@@ -348,13 +348,19 @@ public class McpHttpServer {
             boolean desktop = args.has("desktop")
                     ? args.optBoolean("desktop", false)
                     : ShizukuBridge.isDesktopVirtualDisplay(ctx);
-            Intent i = new Intent(ctx, VirtualDisplayActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            i.putExtra("launch_pkg", args.optString("package_name", ""));
-            i.putExtra("enter_pip", args.optBoolean("enter_pip", true));
-            i.putExtra("desktop_mode", desktop);
-            ctx.startActivity(i);
-            content.put(textContent("{\"ok\":true,\"desktop\":" + desktop + "}"));
+            boolean enterPip = args.optBoolean("enter_pip", true);
+            String pkg = args.optString("package_name", "");
+            if (enterPip) {
+                VirtualDisplayOverlay.open(ctx, pkg, desktop);
+            } else {
+                Intent i = new Intent(ctx, VirtualDisplayActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                i.putExtra("launch_pkg", pkg);
+                i.putExtra("enter_pip", false);
+                i.putExtra("desktop_mode", desktop);
+                ctx.startActivity(i);
+            }
+            content.put(textContent("{\"ok\":true,\"desktop\":" + desktop + ",\"overlay\":" + enterPip + "}"));
             res.put("content", content);
             return res;
         }
@@ -582,15 +588,10 @@ public class McpHttpServer {
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
         if (ShizukuBridge.hasPermission()) {
             int vd = ShizukuBridge.getVirtualDisplayId();
-            if (vd > 0) {
+            if (vd > 0 && VirtualDisplayOverlay.isOpen()) {
                 return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity);
             }
-            Intent i = new Intent(ctx, VirtualDisplayActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            i.putExtra("launch_pkg", pkg.trim());
-            i.putExtra("enter_pip", true);
-            i.putExtra("desktop_mode", desktopMode);
-            ctx.startActivity(i);
+            VirtualDisplayOverlay.open(ctx, pkg.trim(), desktopMode);
             return true;
         }
         McpAccessibilityService svc = McpAccessibilityService.getInstance();
