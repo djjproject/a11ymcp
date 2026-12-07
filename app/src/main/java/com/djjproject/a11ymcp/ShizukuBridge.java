@@ -13,9 +13,69 @@ import org.json.JSONObject;
 import rikka.shizuku.Shizuku;
 
 public class ShizukuBridge {
+    public static final String UI_PREFS = "a11y_mcp_ui";
+    public static final String PREF_LAUNCH_MODE = "launch_display_mode";
+    public static final String PREF_PREFER_VIRTUAL_DISPLAY = "prefer_virtual_display";
+    public static final String PREF_VD_DESKTOP_MODE = "vd_desktop_mode";
+    public static final String MODE_MAIN = "main";
+    public static final String MODE_VIRTUAL = "virtual";
+    public static final String MODE_DESKTOP = "desktop";
     private static volatile boolean initialized = false;
     private static volatile IBinder remoteBinder = null;
     private static volatile CountDownLatch bindLatch = null;
+    private static volatile String activeVdPackage = "";
+
+    public static String getLaunchMode(Context ctx) {
+        if (ctx == null) return MODE_VIRTUAL;
+        android.content.SharedPreferences sp = ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE);
+        String m = sp.getString(PREF_LAUNCH_MODE, "");
+        if (MODE_MAIN.equals(m) || MODE_VIRTUAL.equals(m) || MODE_DESKTOP.equals(m)) {
+            return m;
+        }
+        if (!sp.getBoolean(PREF_PREFER_VIRTUAL_DISPLAY, true)) {
+            return MODE_MAIN;
+        }
+        return sp.getBoolean(PREF_VD_DESKTOP_MODE, false) ? MODE_DESKTOP : MODE_VIRTUAL;
+    }
+
+    public static void setLaunchMode(Context ctx, String mode) {
+        if (ctx == null) return;
+        String norm = MODE_MAIN.equals(mode) ? MODE_MAIN
+                : (MODE_DESKTOP.equals(mode) ? MODE_DESKTOP : MODE_VIRTUAL);
+        ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(PREF_LAUNCH_MODE, norm)
+                .putBoolean(PREF_PREFER_VIRTUAL_DISPLAY, !MODE_MAIN.equals(norm))
+                .putBoolean(PREF_VD_DESKTOP_MODE, MODE_DESKTOP.equals(norm))
+                .apply();
+        if (MODE_MAIN.equals(norm)) {
+            activeVdPackage = "";
+        }
+    }
+
+    public static boolean isDesktopVirtualDisplay(Context ctx) {
+        return MODE_DESKTOP.equals(getLaunchMode(ctx));
+    }
+
+    public static void setDesktopVirtualDisplay(Context ctx, boolean desktop) {
+        setLaunchMode(ctx, desktop ? MODE_DESKTOP : MODE_VIRTUAL);
+    }
+
+    public static boolean isPreferVirtualDisplay(Context ctx) {
+        return !MODE_MAIN.equals(getLaunchMode(ctx));
+    }
+
+    public static void setPreferVirtualDisplay(Context ctx, boolean preferVirtual) {
+        if (!preferVirtual) {
+            setLaunchMode(ctx, MODE_MAIN);
+        } else {
+            setLaunchMode(ctx, isDesktopVirtualDisplay(ctx) ? MODE_DESKTOP : MODE_VIRTUAL);
+        }
+    }
+
+    public static void clearActiveVdPackage() {
+        activeVdPackage = "";
+    }
 
     private static final ServiceConnection conn = new ServiceConnection() {
         @Override
@@ -210,15 +270,40 @@ public class ShizukuBridge {
         }
     }
 
+    public static boolean sendBackToVirtualDisplay(Context ctx) {
+        IBinder b = ensureService(ctx);
+        if (b == null) return false;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            b.transact(ShizukuControlService.TX_BACK_VD, data, reply, 0);
+            reply.readException();
+            return reply.readInt() == 1;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
     public static boolean launchOnVirtualDisplay(Context ctx, String pkg, String activity) {
         int vd = getVirtualDisplayId();
         if (vd <= 0 || pkg == null || pkg.trim().isEmpty()) return false;
+        String cleanPkg = pkg.trim();
+        activeVdPackage = cleanPkg;
+
+        // 1. If pkg already has a stack on another display (e.g. Display 0), move it straight to vd.
+        if (movePkgStackToDisplay(ctx, cleanPkg, vd)) {
+            return true;
+        }
+
         String target = (activity != null && !activity.trim().isEmpty())
-                ? "am start --display " + vd + " -n " + pkg.trim() + "/" + activity.trim()
-                : "monkey -p " + pkg.trim() + " -c android.intent.category.LAUNCHER 1";
+                ? "am start --display " + vd + " -n " + cleanPkg + "/" + activity.trim()
+                : "monkey -p " + cleanPkg + " -c android.intent.category.LAUNCHER 1";
         if (activity == null || activity.trim().isEmpty()) {
-            // Resolve launcher activity via cmd package resolve-activity so we can pass --display
-            String res = execShell(ctx, "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER " + pkg.trim() + " | tail -n 1");
+            String res = execShell(ctx, "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER " + cleanPkg + " | tail -n 1");
             try {
                 String comp = new JSONObject(res).optString("stdout", "").trim();
                 if (comp.contains("/")) {
@@ -228,8 +313,81 @@ public class ShizukuBridge {
             }
         }
         String out = execShell(ctx, target);
+        boolean ok = false;
         try {
-            return new JSONObject(out).optInt("exit", -1) == 0;
+            ok = new JSONObject(out).optInt("exit", -1) == 0;
+        } catch (Exception ignored) {
+        }
+
+        // 2. Trampoline SplashActivity apps (e.g. KakaoTalk) may jump to Display 0; move stack back to vd.
+        try {
+            Thread.sleep(700L);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        movePkgStackToDisplay(ctx, cleanPkg, vd);
+        return ok;
+    }
+
+    public static boolean launchOnMainDisplay(Context ctx, String pkg, String activity) {
+        if (pkg == null || pkg.trim().isEmpty()) return false;
+        String cleanPkg = pkg.trim();
+        activeVdPackage = "";
+        if (hasPermission()) {
+            if (movePkgStackToDisplay(ctx, cleanPkg, 0)) {
+                execShell(ctx, "am start --display 0 -f 0x10200000 -p " + cleanPkg + " >/dev/null 2>&1 || true");
+                return true;
+            }
+            String target = null;
+            if (activity != null && !activity.trim().isEmpty()) {
+                target = "am start --display 0 -n " + cleanPkg + "/" + activity.trim();
+            } else {
+                String res = execShell(ctx, "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER " + cleanPkg + " | tail -n 1");
+                try {
+                    String comp = new JSONObject(res).optString("stdout", "").trim();
+                    if (comp.contains("/")) {
+                        target = "am start --display 0 -n " + comp;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            if (target != null) {
+                String out = execShell(ctx, target);
+                try {
+                    if (new JSONObject(out).optInt("exit", -1) == 0) {
+                        return true;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        McpAccessibilityService svc = McpAccessibilityService.getInstance();
+        return svc != null && svc.launchApp(cleanPkg, activity);
+    }
+
+    public static void ensureActivePkgOnVirtualDisplay(Context ctx) {
+        if (!isPreferVirtualDisplay(ctx)) {
+            return;
+        }
+        int vd = getVirtualDisplayId();
+        String pkg = activeVdPackage;
+        if (vd > 0 && pkg != null && !pkg.isEmpty()) {
+            movePkgStackToDisplay(ctx, pkg, vd);
+        }
+    }
+
+    private static boolean movePkgStackToDisplay(Context ctx, String pkg, int targetDisplayId) {
+        try {
+            String out = execShell(
+                    ctx,
+                    "ID=$(am stack list | grep -B 2 ' " + pkg + "/' | grep -o 'RootTask id=[0-9]*' | head -n 1 | cut -d= -f2); "
+                            + "DISP=$(am stack list | grep -B 2 ' " + pkg + "/' | grep -o 'displayId=[0-9]*' | head -n 1 | cut -d= -f2); "
+                            + "if [ -n \"$ID\" ] && [ \"$DISP\" != \"" + targetDisplayId + "\" ]; then "
+                            + "am display move-stack \"$ID\" " + targetDisplayId + " && echo MOVED:$ID; "
+                            + "elif [ -n \"$ID\" ] && [ \"$DISP\" = \"" + targetDisplayId + "\" ]; then "
+                            + "echo ALREADY:$ID; fi");
+            String stdout = new JSONObject(out).optString("stdout", "");
+            return stdout.contains("MOVED:") || stdout.contains("ALREADY:");
         } catch (Exception e) {
             return false;
         }

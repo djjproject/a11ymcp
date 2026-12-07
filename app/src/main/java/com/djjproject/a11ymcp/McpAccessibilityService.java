@@ -2,6 +2,7 @@ package com.djjproject.a11ymcp;
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
+import android.app.ActivityOptions;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -60,6 +61,10 @@ public class McpAccessibilityService extends AccessibilityService {
     }
 
     public static int getTargetDisplayId() {
+        McpAccessibilityService svc = instance;
+        if (svc != null && !ShizukuBridge.isPreferVirtualDisplay(svc)) {
+            return Display.DEFAULT_DISPLAY;
+        }
         int vd = ShizukuBridge.getVirtualDisplayId();
         return vd > 0 ? vd : Display.DEFAULT_DISPLAY;
     }
@@ -281,17 +286,8 @@ public class McpAccessibilityService extends AccessibilityService {
         String act = actionName.trim().toLowerCase();
         int displayId = getTargetDisplayId();
         if (displayId > 0) {
-            int keyCode = "back".equals(act) ? 4
-                    : "home".equals(act) ? 3
-                    : "recents".equals(act) ? 187
-                    : -1;
-            if (keyCode > 0) {
-                try {
-                    String out = ShizukuBridge.execShell(this, "input -d " + displayId + " keyevent " + keyCode);
-                    return new JSONObject(out).optInt("exit", -1) == 0;
-                } catch (Exception e) {
-                    return false;
-                }
+            if ("back".equals(act)) {
+                return ShizukuBridge.sendBackToVirtualDisplay(this);
             }
             return false;
         }
@@ -328,7 +324,12 @@ public class McpAccessibilityService extends AccessibilityService {
                 return false;
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            startActivity(intent);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Bundle opts = ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle();
+                startActivity(intent, opts);
+            } else {
+                startActivity(intent);
+            }
             return true;
         } catch (Exception e) {
             return false;

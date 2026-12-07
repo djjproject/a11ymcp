@@ -7,7 +7,11 @@ import android.os.Binder;
 import android.os.IBinder;
 import android.os.Parcel;
 import android.os.RemoteException;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.Display;
+import android.view.InputEvent;
+import android.view.KeyEvent;
 import android.view.Surface;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -27,10 +31,14 @@ public class ShizukuControlService extends Binder {
     public static final int TX_DESTROY_VD = IBinder.FIRST_CALL_TRANSACTION + 3;
     public static final int TX_GET_VD_ID = IBinder.FIRST_CALL_TRANSACTION + 4;
     public static final int TX_MOVE_TO_MAIN = IBinder.FIRST_CALL_TRANSACTION + 5;
+    public static final int TX_BACK_VD = IBinder.FIRST_CALL_TRANSACTION + 6;
 
     private final Context ctx;
     private VirtualDisplay virtualDisplay;
     private int virtualDisplayId = -1;
+    private int vdWidth = 0;
+    private int vdHeight = 0;
+    private int vdDpi = 0;
 
     public ShizukuControlService(Context context) {
         this.ctx = context;
@@ -90,6 +98,13 @@ public class ShizukuControlService extends Binder {
                 reply.writeString(res);
                 return true;
             }
+            case TX_BACK_VD: {
+                data.enforceInterface(DESCRIPTOR);
+                boolean ok = sendBackToVirtualDisplay();
+                reply.writeNoException();
+                reply.writeInt(ok ? 1 : 0);
+                return true;
+            }
             default:
                 return super.onTransact(code, data, reply, flags);
         }
@@ -118,6 +133,17 @@ public class ShizukuControlService extends Binder {
     private synchronized String createVirtualDisplay(int width, int height, int dpi, Surface surface) {
         JSONObject obj = new JSONObject();
         try {
+            int reqW = Math.max(360, width);
+            int reqH = Math.max(640, height);
+            int reqDpi = Math.max(160, dpi);
+            if (virtualDisplay != null && virtualDisplayId > 0 && vdWidth == reqW && vdHeight == reqH && vdDpi == reqDpi) {
+                virtualDisplay.setSurface(surface);
+                obj.put("ok", true);
+                obj.put("reused", true);
+                obj.put("display_id", virtualDisplayId);
+                obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
+                return obj.toString();
+            }
             destroyVirtualDisplay();
             Context dmCtx = ctx;
             try {
@@ -130,22 +156,20 @@ public class ShizukuControlService extends Binder {
                 obj.put("error", "DisplayManager unavailable");
                 return obj.toString();
             }
-            // VIRTUAL_DISPLAY_FLAG_PUBLIC (1) | VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY (8)
-            // | VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH (64) | VIRTUAL_DISPLAY_FLAG_ROTATES_WITH_CONTENT (128)
-            // | VIRTUAL_DISPLAY_FLAG_TRUSTED (1024)
-            int[] flagCandidates = new int[] {
-                1 | 8 | 64 | 128 | 1024,
-                1 | 8 | 64 | 128,
-                1 | 8
-            };
+            boolean desktopMode = width > height;
+            // Omit VIRTUAL_DISPLAY_FLAG_TRUSTED (1024) so the virtual display never steals
+            // top-focused display status (preventing other Display 0 apps from launching into it).
+            int[] flagCandidates = desktopMode
+                    ? new int[] { 1 | 8 | 64 | 128 | 512, 1 | 8 | 64 | 128, 1 | 8 }
+                    : new int[] { 1 | 8 | 64 | 128, 1 | 8 };
             Exception lastErr = null;
             for (int f : flagCandidates) {
                 try {
                     virtualDisplay = dm.createVirtualDisplay(
                             "a11ymcp_vd",
-                            Math.max(360, width),
-                            Math.max(640, height),
-                            Math.max(160, dpi),
+                            reqW,
+                            reqH,
+                            reqDpi,
                             surface,
                             f);
                     if (virtualDisplay != null) {
@@ -160,8 +184,18 @@ public class ShizukuControlService extends Binder {
                 obj.put("error", lastErr != null ? lastErr.toString() : "createVirtualDisplay returned null");
                 return obj.toString();
             }
+            vdWidth = reqW;
+            vdHeight = reqH;
+            vdDpi = reqDpi;
             Display d = virtualDisplay.getDisplay();
             virtualDisplayId = d != null ? d.getDisplayId() : -1;
+            if (virtualDisplayId > 0) {
+                if (desktopMode) {
+                    obj.put("desktop_config", configureDesktopDisplay(virtualDisplayId));
+                }
+                obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
+            }
+            obj.put("desktop_mode", desktopMode);
             obj.put("ok", virtualDisplayId > 0);
             obj.put("display_id", virtualDisplayId);
         } catch (Exception e) {
@@ -172,6 +206,117 @@ public class ShizukuControlService extends Binder {
             }
         }
         return obj.toString();
+    }
+
+    private boolean sendBackToVirtualDisplay() {
+        if (virtualDisplayId <= 0) {
+            return false;
+        }
+        // 1. Primary: inject KEYCODE_BACK with explicit displayId via InputManagerGlobal / InputManager
+        try {
+            Object im = null;
+            try {
+                Class<?> img = Class.forName("android.hardware.input.InputManagerGlobal");
+                im = img.getMethod("getInstance").invoke(null);
+            } catch (Throwable ignored) {
+                im = ctx.getSystemService(Context.INPUT_SERVICE);
+            }
+            if (im != null) {
+                java.lang.reflect.Method inject = im.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
+                java.lang.reflect.Method setDisplay = InputEvent.class.getMethod("setDisplayId", int.class);
+                long now = SystemClock.uptimeMillis();
+                KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0);
+                KeyEvent up = new KeyEvent(now, now + 20, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0);
+                setDisplay.invoke(down, virtualDisplayId);
+                setDisplay.invoke(up, virtualDisplayId);
+                boolean okDown = Boolean.TRUE.equals(inject.invoke(im, down, 0));
+                boolean okUp = Boolean.TRUE.equals(inject.invoke(im, up, 0));
+                if (okDown && okUp) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        // 2. Fallback: edge-swipe only if device is using gesture navigation (navigation_mode == 2)
+        try {
+            int navMode = Settings.Secure.getInt(ctx.getContentResolver(), "navigation_mode", 0);
+            if (navMode == 2) {
+                int midY = vdHeight > 0 ? vdHeight / 2 : 780;
+                String out = execShell("input -d " + virtualDisplayId + " swipe 8 " + midY + " 280 " + midY + " 180");
+                return new JSONObject(out).optInt("exit", -1) == 0;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static String configureDesktopDisplay(int displayId) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            Class<?> wmg = Class.forName("android.view.WindowManagerGlobal");
+            Object iwm = wmg.getMethod("getWindowManagerService").invoke(null);
+            if (iwm == null) {
+                return "iwm_null";
+            }
+            try {
+                // 5 = WindowConfiguration.WINDOWING_MODE_FREEFORM
+                iwm.getClass().getMethod("setDisplayWindowingMode", int.class, int.class).invoke(iwm, displayId, 5);
+                sb.append("winMode=5;");
+            } catch (Throwable t) {
+                Throwable cause = t.getCause() != null ? t.getCause() : t;
+                sb.append("winModeErr=").append(cause.getClass().getSimpleName()).append(";");
+            }
+            try {
+                iwm.getClass().getMethod("setShouldShowSystemDecors", int.class, boolean.class).invoke(iwm, displayId, true);
+                sb.append("sysDecors=true;");
+            } catch (Throwable t) {
+                Throwable cause = t.getCause() != null ? t.getCause() : t;
+                sb.append("sysDecorsErr=").append(cause.getClass().getSimpleName()).append(";");
+            }
+            try {
+                iwm.getClass().getMethod("setIsHomeSupported", int.class, boolean.class).invoke(iwm, displayId, true);
+                sb.append("home=true;");
+            } catch (Throwable t) {
+                Throwable cause = t.getCause() != null ? t.getCause() : t;
+                sb.append("homeErr=").append(cause.getClass().getSimpleName()).append(";");
+            }
+        } catch (Throwable t) {
+            sb.append("err:").append(t.getClass().getSimpleName());
+        }
+        String res = sb.toString();
+        android.util.Log.i("ShizukuControl", "configureDesktopDisplay(" + displayId + ") -> " + res);
+        return res;
+    }
+
+    private static String hideImeOnDisplay(int displayId) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            Class<?> wmg = Class.forName("android.view.WindowManagerGlobal");
+            Object iwm = wmg.getMethod("getWindowManagerService").invoke(null);
+            if (iwm == null) {
+                return "iwm_null";
+            }
+            try {
+                // 2 = WindowManager.DISPLAY_IME_POLICY_HIDE
+                iwm.getClass().getMethod("setDisplayImePolicy", int.class, int.class).invoke(iwm, displayId, 2);
+                sb.append("policy=2;");
+            } catch (Throwable t) {
+                Throwable cause = t.getCause() != null ? t.getCause() : t;
+                sb.append("policyErr=").append(cause.getClass().getSimpleName()).append(":").append(cause.getMessage()).append(";");
+            }
+            try {
+                iwm.getClass().getMethod("setShouldShowIme", int.class, boolean.class).invoke(iwm, displayId, false);
+                sb.append("shouldShow=false;");
+            } catch (Throwable t) {
+                Throwable cause = t.getCause() != null ? t.getCause() : t;
+                sb.append("shouldShowErr=").append(cause.getClass().getSimpleName()).append(";");
+            }
+        } catch (Throwable t) {
+            sb.append("err:").append(t.getClass().getSimpleName()).append(":").append(t.getMessage());
+        }
+        String res = sb.toString();
+        android.util.Log.i("ShizukuControl", "hideImeOnDisplay(" + displayId + ") -> " + res);
+        return res;
     }
 
     private synchronized boolean setSurface(Surface surface) {
@@ -189,6 +334,9 @@ public class ShizukuControlService extends Binder {
             virtualDisplay = null;
         }
         virtualDisplayId = -1;
+        vdWidth = 0;
+        vdHeight = 0;
+        vdDpi = 0;
     }
 
     private String moveTopTaskToMain(String pkgFilter) {

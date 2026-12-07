@@ -32,6 +32,8 @@ public class MainActivity extends Activity {
     private TextView tvPairing;
     private TextView tvSessions;
     private TextView tvLogs;
+    private Button btnVdPip;
+    private Button btnLaunchModeToggle;
     private Button btnServerToggle;
     private Button btnTsnetToggle;
     private Button btnOpenAuthUrl;
@@ -86,13 +88,37 @@ public class MainActivity extends Activity {
             handler.postDelayed(this::refreshUi, 400L);
         });
 
-        Button btnVdPip = makeButton(root, "가상 디스플레이 (PiP) 열기");
+        btnVdPip = makeButton(root, "가상 디스플레이 (PiP) 열기");
         btnVdPip.setOnClickListener(v -> {
             if (!ShizukuBridge.hasPermission()) {
                 Toast.makeText(this, "먼저 Shizuku 권한을 승인해주세요", Toast.LENGTH_SHORT).show();
                 return;
             }
             startActivity(new Intent(this, VirtualDisplayActivity.class));
+        });
+
+        btnLaunchModeToggle = makeButton(root, "가상 디스플레이 (1440x3120 PiP)\n(탭하여 데스크탑 디스플레이로 변경)");
+        btnLaunchModeToggle.setAllCaps(false);
+        btnLaunchModeToggle.setOnClickListener(v -> {
+            String cur = ShizukuBridge.getLaunchMode(this);
+            String next;
+            String msg;
+            if (ShizukuBridge.MODE_VIRTUAL.equals(cur)) {
+                next = ShizukuBridge.MODE_DESKTOP;
+                msg = "데스크탑 디스플레이 (1920x1080 PiP)";
+            } else if (ShizukuBridge.MODE_DESKTOP.equals(cur)) {
+                next = ShizukuBridge.MODE_MAIN;
+                msg = "자체 디스플레이 (Display 0)";
+            } else {
+                next = ShizukuBridge.MODE_VIRTUAL;
+                msg = "가상 디스플레이 (1440x3120 PiP)";
+            }
+            ShizukuBridge.setLaunchMode(this, next);
+            if (ShizukuBridge.getVirtualDisplayId() > 0) {
+                ShizukuBridge.destroyVirtualDisplay(getApplicationContext());
+            }
+            Toast.makeText(this, "앱 실행 디스플레이: " + msg, Toast.LENGTH_SHORT).show();
+            refreshUi();
         });
 
         btnServerToggle = makeButton(root, "MCP 서버 시작 (127.0.0.1:8765)");
@@ -229,13 +255,28 @@ public class MainActivity extends Activity {
         boolean shizukuPerm = shizukuAvail && ShizukuBridge.hasPermission();
         int vdId = ShizukuBridge.getVirtualDisplayId();
         boolean srvOk = McpBridgeService.isServerRunning();
+        String launchMode = ShizukuBridge.getLaunchMode(this);
+        String modeLabel;
+        String btnLabel;
+        if (ShizukuBridge.MODE_MAIN.equals(launchMode)) {
+            modeLabel = "자체 디스플레이 (Display 0)";
+            btnLabel = "자체 디스플레이 (Display 0)\n(탭하여 가상 디스플레이로 변경)";
+        } else if (ShizukuBridge.MODE_DESKTOP.equals(launchMode)) {
+            modeLabel = "데스크탑 디스플레이 (1920x1080 PiP)";
+            btnLabel = "데스크탑 디스플레이 (1920x1080 PiP)\n(탭하여 자체 디스플레이로 변경)";
+        } else {
+            modeLabel = "가상 디스플레이 (1440x3120 PiP)";
+            btnLabel = "가상 디스플레이 (1440x3120 PiP)\n(탭하여 데스크탑 디스플레이로 변경)";
+        }
         setTextIfChanged(tvStatus,
                 "\n• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성 (설정에서 켜주세요)")
                         + "\n• 알림 읽기 권한: " + (notiOk ? "연결됨 (ON)" : "비활성 (설정에서 켜주세요)")
                         + "\n• Shizuku: " + (!shizukuAvail ? "미실행" : (shizukuPerm ? "연결됨 (권한 OK)" : "실행 중 (권한 필요)"))
                         + (vdId > 0 ? " / VD=" + vdId : "")
+                        + "\n• 앱 실행 디스플레이: " + modeLabel
                         + "\n• MCP HTTP 서버: " + (srvOk ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")" : "중지됨")
         );
+        btnLaunchModeToggle.setText(btnLabel);
         btnServerToggle.setText(srvOk ? "MCP 서버 중지" : "MCP 서버 시작 (127.0.0.1:8765)");
 
         TsnetBridge.Status ts = TsnetBridge.getStatus();

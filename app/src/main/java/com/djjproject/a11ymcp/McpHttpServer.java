@@ -265,6 +265,7 @@ public class McpHttpServer {
         JSONObject launchProps = new JSONObject();
         launchProps.put("package_name", propDef("string", "Target Android package name (e.g. com.ehyundai.greenfood)"));
         launchProps.put("activity", propDef("string", "Optional explicit activity class name"));
+        launchProps.put("display", propDef("string", "Optional target display: auto (default app setting) | main | virtual | desktop"));
         tools.put(toolDef("a11y_launch_app", "Launch an Android app by package name.", launchProps));
 
         JSONObject notiProps = new JSONObject();
@@ -279,6 +280,7 @@ public class McpHttpServer {
         JSONObject vdOpenProps = new JSONObject();
         vdOpenProps.put("package_name", propDef("string", "Optional package to launch inside virtual display"));
         vdOpenProps.put("enter_pip", propDef("boolean", "Auto-enter PiP mode (default true)"));
+        vdOpenProps.put("desktop", propDef("boolean", "Use Desktop/DeX mode 1920x1080 (defaults to app UI setting)"));
         tools.put(toolDef("vd_open", "Open VirtualDisplay PiP window on device.", vdOpenProps));
 
         JSONObject vdLaunchProps = new JSONObject();
@@ -343,12 +345,16 @@ public class McpHttpServer {
             return res;
         }
         if ("vd_open".equals(name)) {
+            boolean desktop = args.has("desktop")
+                    ? args.optBoolean("desktop", false)
+                    : ShizukuBridge.isDesktopVirtualDisplay(ctx);
             Intent i = new Intent(ctx, VirtualDisplayActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             i.putExtra("launch_pkg", args.optString("package_name", ""));
             i.putExtra("enter_pip", args.optBoolean("enter_pip", true));
+            i.putExtra("desktop_mode", desktop);
             ctx.startActivity(i);
-            content.put(textContent("{\"ok\":true}"));
+            content.put(textContent("{\"ok\":true,\"desktop\":" + desktop + "}"));
             res.put("content", content);
             return res;
         }
@@ -381,8 +387,11 @@ public class McpHttpServer {
         if ("a11y_launch_app".equals(name)) {
             String pkg = args.optString("package_name", "");
             String act = args.optString("activity", "");
-            boolean ok = launchPreferVirtualDisplay(pkg, act);
-            content.put(textContent("{\"ok\":" + ok + ",\"display_id\":" + ShizukuBridge.getVirtualDisplayId() + "}"));
+            String disp = args.optString("display", "auto");
+            boolean useVd = resolveUseVirtualDisplay(disp);
+            boolean ok = launchPreferVirtualDisplay(pkg, act, disp);
+            int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
+            content.put(textContent("{\"ok\":" + ok + ",\"display_id\":" + targetDid + ",\"mode\":\"" + (useVd ? "virtual" : "main") + "\"}"));
             res.put("isError", !ok);
             res.put("content", content);
             return res;
@@ -398,12 +407,17 @@ public class McpHttpServer {
 
         switch (name) {
             case "a11y_dump": {
+                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
                 JSONArray nodes = svc.dumpUiTree();
                 content.put(textContent(nodes.toString()));
                 break;
             }
             case "a11y_tap": {
                 boolean ok = svc.tap((float) args.optDouble("x", 0), (float) args.optDouble("y", 0));
+                if (ok && ShizukuBridge.getVirtualDisplayId() > 0) {
+                    try { Thread.sleep(250L); } catch (InterruptedException ignored) {}
+                    ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+                }
                 content.put(textContent("{\"ok\":" + ok + "}"));
                 res.put("isError", !ok);
                 break;
@@ -424,6 +438,10 @@ public class McpHttpServer {
                         args.optString("text", ""),
                         args.optString("desc", ""),
                         args.optString("resource_id", ""));
+                if (ok && ShizukuBridge.getVirtualDisplayId() > 0) {
+                    try { Thread.sleep(250L); } catch (InterruptedException ignored) {}
+                    ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+                }
                 content.put(textContent("{\"ok\":" + ok + "}"));
                 res.put("isError", !ok);
                 break;
@@ -515,8 +533,11 @@ public class McpHttpServer {
         } else if ("POST".equals(method) && "/api/key".equals(path)) {
             res.put("ok", svc.performGlobal(req.optString("action", "")));
         } else if ("POST".equals(method) && "/api/launch".equals(path)) {
-            res.put("ok", launchPreferVirtualDisplay(req.optString("package_name", ""), req.optString("activity", "")));
-            res.put("display_id", ShizukuBridge.getVirtualDisplayId());
+            String disp = req.optString("display", "auto");
+            boolean useVd = resolveUseVirtualDisplay(disp);
+            res.put("ok", launchPreferVirtualDisplay(req.optString("package_name", ""), req.optString("activity", ""), disp));
+            res.put("display_id", useVd ? ShizukuBridge.getVirtualDisplayId() : 0);
+            res.put("mode", useVd ? "virtual" : "main");
         } else if ("GET".equals(method) && "/api/screenshot".equals(path)) {
             String b64 = svc.takeScreenshotBase64();
             if (b64 == null) {
@@ -532,10 +553,33 @@ public class McpHttpServer {
         sendJson(out, 200, res.toString());
     }
 
-    private boolean launchPreferVirtualDisplay(String pkg, String activity) {
+    private String resolveLaunchDisplayMode(String displayMode) {
+        String m = displayMode != null ? displayMode.trim().toLowerCase(Locale.US) : "auto";
+        if (ShizukuBridge.MODE_DESKTOP.equals(m) || "dex".equals(m)) {
+            return ShizukuBridge.MODE_DESKTOP;
+        }
+        if (ShizukuBridge.MODE_VIRTUAL.equals(m) || "vd".equals(m) || "pip".equals(m)) {
+            return ShizukuBridge.MODE_VIRTUAL;
+        }
+        if (ShizukuBridge.MODE_MAIN.equals(m) || "default".equals(m) || "0".equals(m)) {
+            return ShizukuBridge.MODE_MAIN;
+        }
+        return ShizukuBridge.getLaunchMode(ctx);
+    }
+
+    private boolean resolveUseVirtualDisplay(String displayMode) {
+        return !ShizukuBridge.MODE_MAIN.equals(resolveLaunchDisplayMode(displayMode));
+    }
+
+    private boolean launchPreferVirtualDisplay(String pkg, String activity, String displayMode) {
         if (pkg == null || pkg.trim().isEmpty()) {
             return false;
         }
+        String resolvedMode = resolveLaunchDisplayMode(displayMode);
+        if (ShizukuBridge.MODE_MAIN.equals(resolvedMode)) {
+            return ShizukuBridge.launchOnMainDisplay(ctx, pkg, activity);
+        }
+        boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
         if (ShizukuBridge.hasPermission()) {
             int vd = ShizukuBridge.getVirtualDisplayId();
             if (vd > 0) {
@@ -545,6 +589,7 @@ public class McpHttpServer {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             i.putExtra("launch_pkg", pkg.trim());
             i.putExtra("enter_pip", true);
+            i.putExtra("desktop_mode", desktopMode);
             ctx.startActivity(i);
             return true;
         }
