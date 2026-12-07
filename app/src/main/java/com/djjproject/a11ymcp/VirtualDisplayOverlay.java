@@ -1,0 +1,570 @@
+package com.djjproject.a11ymcp;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Outline;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.SurfaceTexture;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.Surface;
+import android.view.TextureView;
+import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.Toast;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONObject;
+
+/**
+ * Freely resizable floating PiP overlay (pinch-to-zoom + corner drag resize + drag move + bounds memory).
+ * Falls back to VirtualDisplayActivity PiP if SYSTEM_ALERT_WINDOW is unavailable.
+ */
+public class VirtualDisplayOverlay {
+    private static final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private static final ExecutorService exec = Executors.newSingleThreadExecutor();
+
+    private static WindowManager wm;
+    private static WindowManager.LayoutParams lp;
+    private static FrameLayout rootView;
+    private static TextureView textureView;
+    private static FrameLayout controlsOverlay;
+    private static View resizeHandle;
+    private static View resizeCornerVisual;
+    private static Surface vdSurface;
+
+    private static int vdWidth = 1440;
+    private static int vdHeight = 3120;
+    private static int vdDpi = 560;
+    private static boolean curDesktop = false;
+    private static int screenW = 1440;
+    private static int screenH = 3120;
+    private static float density = 3.5f;
+
+    private static final Runnable hideControlsRunnable = () -> {
+        if (controlsOverlay != null && controlsOverlay.getVisibility() == View.VISIBLE) {
+            controlsOverlay.animate().alpha(0f).setDuration(180L).withEndAction(() -> {
+                if (controlsOverlay != null) {
+                    controlsOverlay.setVisibility(View.GONE);
+                }
+            }).start();
+        }
+    };
+
+    public static boolean isOpen() {
+        return rootView != null;
+    }
+
+    public static void open(Context rawCtx, String launchPkg, boolean desktopMode) {
+        final Context appCtx = rawCtx.getApplicationContext();
+        exec.execute(() -> {
+            if (!Settings.canDrawOverlays(appCtx) && ShizukuBridge.hasPermission()) {
+                ShizukuBridge.execShell(appCtx, "appops set " + appCtx.getPackageName() + " SYSTEM_ALERT_WINDOW allow");
+                try {
+                    Thread.sleep(150L);
+                } catch (InterruptedException ignored) {
+                }
+            }
+            boolean canOverlay = Settings.canDrawOverlays(appCtx);
+            mainHandler.post(() -> {
+                if (!canOverlay) {
+                    Intent i = new Intent(appCtx, VirtualDisplayActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (launchPkg != null && !launchPkg.isEmpty()) {
+                        i.putExtra("launch_pkg", launchPkg);
+                    }
+                    i.putExtra("enter_pip", true);
+                    i.putExtra("desktop_mode", desktopMode);
+                    appCtx.startActivity(i);
+                    return;
+                }
+                openOverlayOnMain(appCtx, launchPkg, desktopMode);
+            });
+        });
+    }
+
+    public static void close(Context rawCtx) {
+        final Context appCtx = rawCtx != null ? rawCtx.getApplicationContext() : null;
+        mainHandler.post(() -> removeOverlayOnMain(appCtx, true));
+    }
+
+    private static void removeOverlayOnMain(Context appCtx, boolean destroyVd) {
+        mainHandler.removeCallbacks(hideControlsRunnable);
+        if (rootView != null && wm != null) {
+            try {
+                wm.removeViewImmediate(rootView);
+            } catch (Exception ignored) {
+                try {
+                    wm.removeView(rootView);
+                } catch (Exception ignored2) {
+                }
+            }
+        }
+        rootView = null;
+        textureView = null;
+        controlsOverlay = null;
+        resizeHandle = null;
+        resizeCornerVisual = null;
+        if (vdSurface != null) {
+            try {
+                vdSurface.release();
+            } catch (Exception ignored) {
+            }
+            vdSurface = null;
+        }
+        lp = null;
+        if (destroyVd && appCtx != null) {
+            exec.execute(() -> ShizukuBridge.destroyVirtualDisplay(appCtx));
+        }
+    }
+
+    private static void openOverlayOnMain(Context appCtx, String launchPkg, boolean desktopMode) {
+        if (rootView != null) {
+            if (curDesktop == desktopMode && ShizukuBridge.getVirtualDisplayId() > 0) {
+                if (launchPkg != null && !launchPkg.isEmpty()) {
+                    exec.execute(() -> ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, ""));
+                }
+                return;
+            }
+            removeOverlayOnMain(appCtx, true);
+        }
+
+        wm = (WindowManager) appCtx.getSystemService(Context.WINDOW_SERVICE);
+        if (wm == null) return;
+
+        DisplayMetrics dm = new DisplayMetrics();
+        wm.getDefaultDisplay().getRealMetrics(dm);
+        screenW = Math.min(dm.widthPixels, dm.heightPixels);
+        screenH = Math.max(dm.widthPixels, dm.heightPixels);
+        density = dm.density > 0 ? dm.density : 3.0f;
+
+        curDesktop = desktopMode;
+        if (desktopMode) {
+            vdWidth = 1920;
+            vdHeight = 1080;
+            vdDpi = 240;
+        } else {
+            vdWidth = screenW > 0 ? screenW : 1440;
+            vdHeight = screenH > 0 ? screenH : 3120;
+            vdDpi = Math.max(160, dm.densityDpi);
+        }
+
+        String prefPrefix = desktopMode ? "ov_desk_" : "ov_phone_";
+        SharedPreferences sp = appCtx.getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE);
+        int defaultW = desktopMode ? Math.round(screenW * 0.72f) : Math.round(screenW * 0.44f);
+        int initW = clampWidth(sp.getInt(prefPrefix + "w", defaultW));
+        int initH = computeHeightForWidth(initW);
+        int defaultX = Math.max(0, screenW - initW - dp(12));
+        int defaultY = dp(88);
+        int initX = clampX(sp.getInt(prefPrefix + "x", defaultX), initW);
+        int initY = clampY(sp.getInt(prefPrefix + "y", defaultY), initH);
+
+        int overlayType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+
+        lp = new WindowManager.LayoutParams(
+                initW,
+                initH,
+                overlayType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = initX;
+        lp.y = initY;
+
+        final float cornerRadius = dp(16);
+        rootView = new FrameLayout(appCtx);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF141414);
+        bg.setCornerRadius(cornerRadius);
+        bg.setStroke(dp(1), 0x88FFFFFF);
+        rootView.setBackground(bg);
+        rootView.setClipToOutline(true);
+        ViewOutlineProvider roundOutline = new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadius);
+            }
+        };
+        rootView.setOutlineProvider(roundOutline);
+        rootView.setElevation(dp(10));
+
+        textureView = new TextureView(appCtx);
+        textureView.setClipToOutline(true);
+        textureView.setOutlineProvider(roundOutline);
+        FrameLayout.LayoutParams svLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT);
+        rootView.addView(textureView, svLp);
+
+        // Native Android PiP-style translucent scrim overlay with 3 clean top icons
+        controlsOverlay = new FrameLayout(appCtx);
+        controlsOverlay.setBackgroundColor(0x4D000000);
+        controlsOverlay.setAlpha(0f);
+        controlsOverlay.setVisibility(View.GONE);
+        rootView.addView(controlsOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // Top bar: 3 official Material PiP icons aligned on the exact same horizontal centerline & visual scale
+        LinearLayout topBar = new LinearLayout(appCtx);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(6), dp(6), dp(6), 0);
+
+        // Left: Close (path spans 14/24 -> 5dp pad => ~15.2dp visual)
+        ImageView btnClose = makePipIconButton(appCtx, R.drawable.ic_pip_close, dp(5));
+        btnClose.setOnClickListener(v -> removeOverlayOnMain(appCtx, true));
+        topBar.addView(btnClose, new LinearLayout.LayoutParams(dp(36), dp(36)));
+
+        // Flexible spacer
+        View spacer = new View(appCtx);
+        topBar.addView(spacer, new LinearLayout.LayoutParams(0, dp(1), 1f));
+
+        // Right-inner: Settings (path spans 19.2/24 -> 8dp pad => ~16dp visual)
+        ImageView btnSettings = makePipIconButton(appCtx, R.drawable.ic_pip_settings, dp(8));
+        btnSettings.setOnClickListener(v -> {
+            Intent i = new Intent(appCtx, MainActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            appCtx.startActivity(i);
+            hideControlsRunnable.run();
+        });
+        LinearLayout.LayoutParams setLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        setLp.rightMargin = dp(2);
+        topBar.addView(btnSettings, setLp);
+
+        // Right-outer: Fullscreen/Expand (path spans 18/24 -> 8dp pad => ~15dp visual)
+        ImageView btnFull = makePipIconButton(appCtx, R.drawable.ic_pip_fullscreen, dp(8));
+        btnFull.setOnClickListener(v -> {
+            exec.execute(() -> {
+                ShizukuBridge.moveToMainDisplay(appCtx, "");
+                mainHandler.post(() -> {
+                    Toast.makeText(appCtx, "전체화면으로 이동", Toast.LENGTH_SHORT).show();
+                    removeOverlayOnMain(appCtx, true);
+                });
+            });
+        });
+        topBar.addView(btnFull, new LinearLayout.LayoutParams(dp(36), dp(36)));
+
+        controlsOverlay.addView(topBar, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP));
+
+        // Bottom-right subtle corner bracket indicator (only visible inside controlsOverlay)
+        resizeCornerVisual = makeNativeIconBtn(appCtx, dp(28), false, (c, w, h, p) -> {
+            float pad = w * 0.25f;
+            float r = w * 0.22f;
+            c.drawLine(w - pad, h * 0.35f, w - pad, h - pad - r, p);
+            c.drawLine(w * 0.35f, h - pad, w - pad - r, h - pad, p);
+            c.drawLine(w - pad, h - pad - r, w - pad - r, h - pad, p);
+        });
+        FrameLayout.LayoutParams rcvLp = new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.BOTTOM | Gravity.END);
+        rcvLp.rightMargin = dp(4);
+        rcvLp.bottomMargin = dp(4);
+        controlsOverlay.addView(resizeCornerVisual, rcvLp);
+
+        // Invisible bottom-right 1-finger resize touch target (always active, zero visual clutter)
+        resizeHandle = new View(appCtx);
+        FrameLayout.LayoutParams rhLp = new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.BOTTOM | Gravity.END);
+        rootView.addView(resizeHandle, rhLp);
+
+        attachGestures(appCtx, prefPrefix);
+
+        textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(SurfaceTexture surfaceTexture, int width, int height) {
+                surfaceTexture.setDefaultBufferSize(vdWidth, vdHeight);
+                vdSurface = new Surface(surfaceTexture);
+                exec.execute(() -> {
+                    String res = ShizukuBridge.createVirtualDisplay(appCtx, vdWidth, vdHeight, vdDpi, vdSurface);
+                    try {
+                        JSONObject obj = new JSONObject(res);
+                        boolean ok = obj.optBoolean("ok", false);
+                        if (ok && launchPkg != null && !launchPkg.isEmpty()) {
+                            ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
+                        }
+                    } catch (Exception ignored) {
+                    }
+                });
+            }
+
+            @Override
+            public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {
+                surface.setDefaultBufferSize(vdWidth, vdHeight);
+            }
+
+            @Override
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
+                if (vdSurface != null) {
+                    try {
+                        vdSurface.release();
+                    } catch (Exception ignored) {
+                    }
+                    vdSurface = null;
+                }
+                return true;
+            }
+
+            @Override
+            public void onSurfaceTextureUpdated(SurfaceTexture surface) {
+            }
+        });
+
+        try {
+            wm.addView(rootView, lp);
+            showControlsTemporarily();
+        } catch (Exception e) {
+            removeOverlayOnMain(appCtx, false);
+        }
+    }
+
+    private static void attachGestures(Context appCtx, String prefPrefix) {
+        // 1. Pinch-to-zoom (2 fingers) + Drag-to-move (1 finger) + Tap-to-show-controls
+        final boolean[] isScaling = new boolean[] { false };
+        final ScaleGestureDetector scaleDetector = new ScaleGestureDetector(
+                appCtx,
+                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    private int startW;
+                    private int startX;
+                    private int startY;
+
+                    @Override
+                    public boolean onScaleBegin(ScaleGestureDetector detector) {
+                        isScaling[0] = true;
+                        startW = lp != null ? lp.width : 0;
+                        startX = lp != null ? lp.x : 0;
+                        startY = lp != null ? lp.y : 0;
+                        return true;
+                    }
+
+                    @Override
+                    public boolean onScale(ScaleGestureDetector detector) {
+                        if (lp == null || rootView == null || wm == null) return false;
+                        int newW = clampWidth(Math.round(lp.width * detector.getScaleFactor()));
+                        int newH = computeHeightForWidth(newW);
+                        int centerX = lp.x + lp.width / 2;
+                        int centerY = lp.y + lp.height / 2;
+                        lp.width = newW;
+                        lp.height = newH;
+                        lp.x = clampX(centerX - newW / 2, newW);
+                        lp.y = clampY(centerY - newH / 2, newH);
+                        wm.updateViewLayout(rootView, lp);
+                        return true;
+                    }
+
+                    @Override
+                    public void onScaleEnd(ScaleGestureDetector detector) {
+                        saveBounds(appCtx, prefPrefix);
+                    }
+                });
+
+        rootView.setOnTouchListener(new View.OnTouchListener() {
+            private float downRawX, downRawY;
+            private int startX, startY;
+            private boolean moved;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                if (lp == null || wm == null || rootView == null) return false;
+                scaleDetector.onTouchEvent(ev);
+                if (ev.getPointerCount() > 1 || scaleDetector.isInProgress()) {
+                    moved = true;
+                    return true;
+                }
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        isScaling[0] = false;
+                        moved = false;
+                        downRawX = ev.getRawX();
+                        downRawY = ev.getRawY();
+                        startX = lp.x;
+                        startY = lp.y;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (isScaling[0]) return true;
+                        float dx = ev.getRawX() - downRawX;
+                        float dy = ev.getRawY() - downRawY;
+                        if (Math.abs(dx) > dp(4) || Math.abs(dy) > dp(4)) {
+                            moved = true;
+                        }
+                        if (moved) {
+                            lp.x = clampX(Math.round(startX + dx), lp.width);
+                            lp.y = clampY(Math.round(startY + dy), lp.height);
+                            wm.updateViewLayout(rootView, lp);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (!moved && !isScaling[0]) {
+                            toggleControls();
+                        } else {
+                            saveBounds(appCtx, prefPrefix);
+                        }
+                        isScaling[0] = false;
+                        return true;
+                }
+                return false;
+            }
+        });
+
+        // 2. Corner 1-finger drag resize handle
+        resizeHandle.setOnTouchListener(new View.OnTouchListener() {
+            private float downRawX, downRawY;
+            private int startW, startH;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                if (lp == null || wm == null || rootView == null) return false;
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downRawX = ev.getRawX();
+                        downRawY = ev.getRawY();
+                        startW = lp.width;
+                        startH = lp.height;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = ev.getRawX() - downRawX;
+                        float dy = ev.getRawY() - downRawY;
+                        int candFromX = Math.round(startW + dx);
+                        int candFromY = Math.round((startH + dy) * (vdWidth / (float) vdHeight));
+                        int newW = clampWidth(Math.abs(dx) >= Math.abs(dy) ? candFromX : candFromY);
+                        int newH = computeHeightForWidth(newW);
+                        lp.width = newW;
+                        lp.height = newH;
+                        lp.x = clampX(lp.x, newW);
+                        lp.y = clampY(lp.y, newH);
+                        wm.updateViewLayout(rootView, lp);
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        saveBounds(appCtx, prefPrefix);
+                        return true;
+                }
+                return false;
+            }
+        });
+    }
+
+    private static void toggleControls() {
+        if (controlsOverlay == null) return;
+        if (controlsOverlay.getVisibility() == View.VISIBLE && controlsOverlay.getAlpha() > 0.5f) {
+            mainHandler.removeCallbacks(hideControlsRunnable);
+            hideControlsRunnable.run();
+        } else {
+            showControlsTemporarily();
+        }
+    }
+
+    private static void showControlsTemporarily() {
+        if (controlsOverlay == null) return;
+        controlsOverlay.animate().cancel();
+        controlsOverlay.setVisibility(View.VISIBLE);
+        controlsOverlay.animate().alpha(1f).setDuration(150L).start();
+        mainHandler.removeCallbacks(hideControlsRunnable);
+        mainHandler.postDelayed(hideControlsRunnable, 2800L);
+    }
+
+    private static ImageView makePipIconButton(Context ctx, int resId, int padPx) {
+        ImageView iv = new ImageView(ctx);
+        iv.setImageResource(resId);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setPadding(padPx, padPx, padPx, padPx);
+        iv.setClickable(true);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setShape(GradientDrawable.OVAL);
+        mask.setColor(Color.WHITE);
+        iv.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), null, mask));
+        return iv;
+    }
+
+    private interface IconDrawer {
+        void draw(Canvas canvas, float w, float h, Paint paint);
+    }
+
+    private static View makeNativeIconBtn(Context ctx, int sizePx, boolean circleBg, IconDrawer drawer) {
+        View v = new View(ctx) {
+            private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            {
+                strokePaint.setColor(Color.WHITE);
+                strokePaint.setStyle(Paint.Style.STROKE);
+                strokePaint.setStrokeWidth(Math.max(2f, density * 2.1f));
+                strokePaint.setStrokeCap(Paint.Cap.ROUND);
+                strokePaint.setStrokeJoin(Paint.Join.ROUND);
+                bgPaint.setColor(0x66000000);
+                bgPaint.setStyle(Paint.Style.FILL);
+            }
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                float w = getWidth();
+                float h = getHeight();
+                if (circleBg) {
+                    canvas.drawCircle(w / 2f, h / 2f, Math.min(w, h) / 2f, bgPaint);
+                }
+                drawer.draw(canvas, w, h, strokePaint);
+            }
+        };
+        v.setClickable(true);
+        return v;
+    }
+
+    private static int clampWidth(int w) {
+        int minW = dp(140);
+        int maxWByScreen = Math.max(minW, screenW - dp(12));
+        int maxHByScreen = Math.max(dp(120), screenH - dp(80));
+        int maxWByHeight = Math.round(maxHByScreen * (vdWidth / (float) vdHeight));
+        int maxW = Math.max(minW, Math.min(maxWByScreen, maxWByHeight));
+        return Math.max(minW, Math.min(maxW, w));
+    }
+
+    private static int computeHeightForWidth(int w) {
+        return Math.max(dp(84), Math.round(w * (vdHeight / (float) vdWidth)));
+    }
+
+    private static int clampX(int x, int w) {
+        return Math.max(0, Math.min(Math.max(0, screenW - w), x));
+    }
+
+    private static int clampY(int y, int h) {
+        int minTop = dp(24);
+        int maxTop = Math.max(minTop, screenH - h - dp(24));
+        return Math.max(minTop, Math.min(maxTop, y));
+    }
+
+    private static void saveBounds(Context appCtx, String prefPrefix) {
+        if (lp == null) return;
+        appCtx.getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(prefPrefix + "x", lp.x)
+                .putInt(prefPrefix + "y", lp.y)
+                .putInt(prefPrefix + "w", lp.width)
+                .apply();
+    }
+
+    private static int dp(int v) {
+        return Math.round(v * density);
+    }
+}
