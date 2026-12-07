@@ -1,0 +1,97 @@
+# `a11ymcp` 구현 구조 및 인수인계 문서 (Handoff Guide)
+
+다른 환경/세션에서도 `a11ymcp` (`com.djjproject.a11ymcp`) 개발·빌드·디버깅을 바로 이어서 진행할 수 있도록 아키텍처, 주요 설계 결정, 제약 사항 및 빌드/테스트 절차를 정리한 문서입니다.
+
+---
+
+## 1. 프로젝트 위치 및 빌드/배포 방법
+
+- **루트 디렉터리**: `a11y_mcp_app/`
+- **패키지명**: `com.djjproject.a11ymcp`
+- **APK 빌드 스크립트**: `a11y_mcp_app/build_apk.sh`
+  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 서명된 디버그 APK를 생성합니다.
+  - **주의**: `build_apk.sh`의 최종 출력 파일은 `build/a11y-mcp-debug.apk`입니다. 루트의 `a11ymcp.apk`는 배포용 복사본이므로 빌드 후 반드시 복사해 동기화해야 합니다.
+
+```bash
+cd a11y_mcp_app
+bash build_apk.sh
+cp build/a11y-mcp-debug.apk a11ymcp.apk
+adb install -r build/a11y-mcp-debug.apk
+```
+
+---
+
+## 2. 핵심 컴포넌트 구조
+
+| 파일 | 역할 |
+|---|---|
+| `MainActivity.java` | 권한/서비스 상태 표시, 3단 실행 디스플레이 토글(`자체` / `가상` / `데스크탑`), MCP HTTP 서버 시작/중지, tsnet(Tailscale Funnel) 제어, TOTP/1회용 페어링 OTP 관리 |
+| `McpBridgeService.java` | 포그라운드 서비스로 `McpHttpServer` 및 `TsnetBridge` 수명주기 관리 |
+| `McpHttpServer.java` | `127.0.0.1:8765` HTTP/JSON-RPC MCP 서버 (`/health`, `/auth/pair`, `/mcp`, `/api/*`) |
+| `OtpAuthManager.java` | TOTP(Base32) 및 `/auth/pair` 기반 Bearer 세션 토큰(`X-OTP` 또는 `Authorization: Bearer`) 인증 |
+| `McpAccessibilityService.java` | 타겟 디스플레이 기준 UI 트리 덤프(`a11y_dump`), 탭/스와이프(`input -d` 또는 `dispatchGesture`), 노드 클릭, 텍스트 입력(`ACTION_SET_TEXT`), 뒤로가기, 스크린샷 |
+| `McpNotificationListenerService.java` | 상태바 알림 조회 (`a11y_get_notifications` / `/api/notifications`) |
+| `VirtualDisplayActivity.java` | `SurfaceView`(`AspectSurfaceView`) 기반 가상 디스플레이 호스트 및 PiP(`PictureInPictureParams`) 관리 |
+| `ShizukuBridge.java` | 앱 프로세스와 Shizuku UserService 간 Binder 클라이언트 및 디스플레이 실행 모드(`SharedPreferences`) 관리 |
+| `ShizukuControlService.java` | Shizuku(UID 2000 `com.android.shell`) 프로세스 내부에서 실행되는 특권 서비스 (`DisplayManager.createVirtualDisplay`, `IWindowManager` IME/데스크탑 설정, `InputManager` KeyEvent 주입, `am stack list`/`move-stack`) |
+| `TsnetBridge.java` | Go/JNI 기반 내장 Tailscale Funnel 브리지 |
+
+---
+
+## 3. 디스플레이 모드 및 3단 토글 설계
+
+`MainActivity`의 단일 3단 토글 버튼과 `ShizukuBridge` (`SharedPreferences: "a11y_mcp_ui"`)가 아래 3가지 실행 모드를 관리합니다.
+
+1. **`virtual` (`가상 디스플레이`, 기본값)**
+   - 해상도/DPI: 메인 디스플레이와 동일한 `realW x realH` (`1440x3120`), `dm.densityDpi` (`560dpi`)
+   - 이유: `720x1560 (280dpi)`처럼 1/2 축소 생성 시 WebView(예: 요기요 `FoodCheckOutWebActivity`)가 앱 프로세스의 기본 밀도(`560dpi`)를 참조해 2배 확대 렌더링되면서 우측/하단이 잘리는 문제가 발생해 메인 디스플레이와 동일 해상도/DPI로 통일했습니다.
+2. **`desktop` (`데스크탑 디스플레이`)**
+   - 해상도/DPI: `1920x1080` (16:9 가로), `240dpi` (`sw720dp w1280dp h720dp` 태블릿/데스크탑 레이아웃)
+   - `ShizukuControlService.createVirtualDisplay()`에서 가로 해상도(`width > height`)일 때:
+     - `VIRTUAL_DISPLAY_FLAG_SHOULD_SHOW_SYSTEM_DECORATIONS (512)` 우선 시도
+     - `IWindowManager` 리플렉션으로 `setDisplayWindowingMode(displayId, 5)` (Freeform), `setShouldShowSystemDecors(displayId, true)`, `setIsHomeSupported(displayId, true)` 적용 시도
+3. **`main` (`자체 디스플레이`)**
+   - `Display.DEFAULT_DISPLAY (0)`에서 직접 앱 실행 및 A11y 제어 (`am start --display 0` / `ActivityOptions.setLaunchDisplayId(0)`).
+
+- `a11y_launch_app` 및 `/api/launch`는 선택 파라미터 `display` (`"auto"` | `"main"` | `"virtual"` | `"desktop"`)를 지원하며, `"auto"`(기본값)일 때 앱 UI 설정을 따릅니다.
+
+---
+
+## 4. PiP 렌더링 및 가상 디스플레이 안정화 포인트
+
+### A. `TextureView` → `SurfaceView` (`AspectSurfaceView`) 교체
+- 기존 `TextureView` + `setSourceRectHint(savedPipBounds)` 조합에서 PiP 전환 시 버퍼 스케일링이 어긋나 화면이 잘리는 현상이 있어 `SurfaceView` + `holder.setFixedSize(vdWidth, vdHeight)`로 교체했습니다.
+- `SurfaceFlinger`가 `vdWidth x vdHeight` 버퍼를 PiP 창 크기에 맞춰 직접 하드웨어 스케일링합니다.
+- `buildPipParams()`에서는 저장된 PiP 좌표가 아니라 PiP 진입 전 `surfaceView.getGlobalVisibleRect()`만 `setSourceRectHint`로 전달합니다.
+
+### B. `VIRTUAL_DISPLAY_FLAG_TRUSTED (1024)` 미사용 원칙
+- 플래그 `1024`(`TRUSTED`)를 넣으면 가상 디스플레이가 `topFocusedDisplay`를 빼앗아, 사용자가 메인 화면에서 연 다른 앱(예: 카카오톡)까지 가상 디스플레이 안으로 실행되는 문제가 발생합니다.
+- 따라서 `1 | 8 | 64 | 128` (+ 데스크탑 시 `512`)만 사용하고 `1024`는 의도적으로 제외했습니다.
+
+### C. 가상 디스플레이 뒤로가기 (`sendBackToVirtualDisplay`)
+- `InputManagerGlobal.injectInputEvent()`에 `KeyEvent.setDisplayId(virtualDisplayId)`를 지정해 `KEYCODE_BACK`을 직접 주입합니다.
+- 실패 시 `Settings.Secure.navigation_mode == 2`(제스처 내비게이션)인 경우에만 `input -d <id> swipe` 폴백을 사용합니다.
+
+---
+
+## 5. IME(키보드) 및 텍스트 입력 처리 (`ACTION_SET_TEXT`)
+
+- `ShizukuControlService.hideImeOnDisplay(displayId)`에서 `IWindowManager.setDisplayImePolicy(displayId, 2)`(`DISPLAY_IME_POLICY_HIDE`)와 `setShouldShowIme(displayId, false)`를 호출해 가상 디스플레이 앱 때문에 메인 화면에 키보드가 **새로 올라오지 않도록** 차단합니다.
+- `McpAccessibilityService.setText()`는 **가상 디스플레이(`displayId != 0`)일 때 `ACTION_SET_TEXT`만 허용**하며, `ACTION_FOCUS` 폴백은 `Display.DEFAULT_DISPLAY (0)`일 때만 수행합니다.
+- **알려진 안드로이드 구조적 제약**:
+  - 안드로이드 시스템은 디스플레이와 무관하게 단일 `InputMethodManagerService`를 공유합니다. 따라서 메인 화면(예: Termux)에 이미 키보드가 열려 있는 상태에서 가상 디스플레이 내부의 `EditText`를 **탭**하면, 포커스 전환에 따라 기존 메인 화면 키보드가 내려갔다가 메인 화면 포커스 시 다시 올라올 수 있습니다. (입력 시 탭 대신 `a11y_set_text`를 우선 사용하는 것이 좋습니다.)
+  - 일부 앱(예: 요기요 `NewMainActivity` → `SearchActivity`)은 비신뢰 가상 디스플레이에서 새 액티비티 전환 시 일시적으로 Display 0에서 열린 뒤 `ensureActivePkgOnVirtualDisplay()`에 의해 가상 디스플레이로 복귀하는 순간 깜빡임이 발생할 수 있습니다.
+
+---
+
+## 6. MCP 엔드포인트 및 인증 요약
+
+- **서버 주소**: `http://127.0.0.1:8765`
+- **인증**:
+  - `POST /auth/pair` (`{"otp": "<6자리>"}`) → Bearer 토큰 발급
+  - 또는 매 요청 헤더에 `X-OTP: <6자리 TOTP>` / `Authorization: Bearer <token>` 전달
+- **주요 MCP 툴 (`POST /mcp`, `tools/call`)**:
+  - `a11y_launch_app` (`package_name`, `activity`, `display`)
+  - `a11y_dump`, `a11y_tap`, `a11y_swipe`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_screenshot`
+  - `vd_open` (`package_name`, `enter_pip`, `desktop`), `vd_launch_app`, `vd_tap`, `vd_move_to_main`
+  - `a11y_get_notifications`, `shizuku_exec`

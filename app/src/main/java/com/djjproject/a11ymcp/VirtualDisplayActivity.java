@@ -3,16 +3,19 @@ package com.djjproject.a11ymcp;
 import android.app.Activity;
 import android.app.PictureInPictureParams;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
-import android.graphics.SurfaceTexture;
+import android.graphics.Rect;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.util.Rational;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.Surface;
-import android.view.TextureView;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -23,23 +26,23 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
-public class VirtualDisplayActivity extends Activity implements TextureView.SurfaceTextureListener {
+public class VirtualDisplayActivity extends Activity implements SurfaceHolder.Callback {
     private int vdWidth = 720;
     private int vdHeight = 1560;
     private int vdDpi = 300;
 
     private final ExecutorService exec = Executors.newSingleThreadExecutor();
-    private AspectTextureView textureView;
+    private AspectSurfaceView surfaceView;
     private LinearLayout controlBar;
     private TextView tvInfo;
     private Surface vdSurface;
     private volatile boolean movingToMain = false;
 
-    private static class AspectTextureView extends TextureView {
+    private static class AspectSurfaceView extends SurfaceView {
         private int ratioW = 720;
         private int ratioH = 1560;
 
-        AspectTextureView(android.content.Context ctx) {
+        AspectSurfaceView(android.content.Context ctx) {
             super(ctx);
         }
 
@@ -72,29 +75,39 @@ public class VirtualDisplayActivity extends Activity implements TextureView.Surf
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        DisplayMetrics dm = new DisplayMetrics();
-        getWindowManager().getDefaultDisplay().getRealMetrics(dm);
-        int realW = Math.min(dm.widthPixels, dm.heightPixels);
-        int realH = Math.max(dm.widthPixels, dm.heightPixels);
-        if (realW > 0 && realH > 0) {
-            vdWidth = Math.max(360, realW / 2);
-            vdHeight = Math.max(640, Math.round(vdWidth * (realH / (float) realW)));
-            vdDpi = Math.max(160, Math.round(dm.densityDpi * (vdWidth / (float) realW)));
+        boolean desktopMode = getIntent() != null && getIntent().hasExtra("desktop_mode")
+                ? getIntent().getBooleanExtra("desktop_mode", false)
+                : ShizukuBridge.isDesktopVirtualDisplay(this);
+
+        if (desktopMode) {
+            vdWidth = 1920;
+            vdHeight = 1080;
+            vdDpi = 240;
+        } else {
+            DisplayMetrics dm = new DisplayMetrics();
+            getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+            int realW = Math.min(dm.widthPixels, dm.heightPixels);
+            int realH = Math.max(dm.widthPixels, dm.heightPixels);
+            if (realW > 0 && realH > 0) {
+                vdWidth = realW;
+                vdHeight = realH;
+                vdDpi = Math.max(160, dm.densityDpi);
+            }
         }
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
-        textureView = new AspectTextureView(this);
-        textureView.setAspectRatio(vdWidth, vdHeight);
-        textureView.setSurfaceTextureListener(this);
+        surfaceView = new AspectSurfaceView(this);
+        surfaceView.setAspectRatio(vdWidth, vdHeight);
+        surfaceView.getHolder().addCallback(this);
         FrameLayout.LayoutParams tvLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 Gravity.CENTER);
-        root.addView(textureView, tvLp);
+        root.addView(surfaceView, tvLp);
 
-        textureView.setOnTouchListener((v, ev) -> {
+        surfaceView.setOnTouchListener((v, ev) -> {
             if (isInPictureInPictureMode()) {
                 return false;
             }
@@ -148,17 +161,47 @@ public class VirtualDisplayActivity extends Activity implements TextureView.Surf
         setContentView(root);
     }
 
-    public void enterPip() {
+    private PictureInPictureParams buildPipParams() {
         int rw = vdWidth;
         int rh = vdHeight;
         // Android PiP requires aspect ratio within [1/2.39, 2.39]
         if (rh > rw * 2.35f) {
             rh = Math.round(rw * 2.35f);
         }
-        PictureInPictureParams params = new PictureInPictureParams.Builder()
-                .setAspectRatio(new Rational(rw, rh))
-                .build();
-        enterPictureInPictureMode(params);
+        PictureInPictureParams.Builder b = new PictureInPictureParams.Builder()
+                .setAspectRatio(new Rational(rw, rh));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            b.setSeamlessResizeEnabled(true);
+        }
+        if (!isInPictureInPictureMode() && surfaceView != null
+                && surfaceView.getWidth() > 0 && surfaceView.getHeight() > 0) {
+            Rect hint = new Rect();
+            if (surfaceView.getGlobalVisibleRect(hint) && hint.width() > 0 && hint.height() > 0) {
+                b.setSourceRectHint(hint);
+            }
+        }
+        return b.build();
+    }
+
+    public void enterPip() {
+        enterPictureInPictureMode(buildPipParams());
+    }
+
+    private void savePipBoundsIfInPip() {
+        if (!isInPictureInPictureMode()) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Rect bounds = getWindowManager().getCurrentWindowMetrics().getBounds();
+            if (bounds.width() > 0 && bounds.height() > 0) {
+                getSharedPreferences("a11y_mcp_ui", MODE_PRIVATE).edit()
+                        .putInt("pip_left", bounds.left)
+                        .putInt("pip_top", bounds.top)
+                        .putInt("pip_right", bounds.right)
+                        .putInt("pip_bottom", bounds.bottom)
+                        .apply();
+            }
+        }
     }
 
     private void moveAppToMain() {
@@ -178,16 +221,22 @@ public class VirtualDisplayActivity extends Activity implements TextureView.Surf
         if (controlBar != null) {
             controlBar.setVisibility(isInPictureInPictureMode ? View.GONE : View.VISIBLE);
         }
-        if (textureView != null) {
-            textureView.post(() -> textureView.requestLayout());
+        if (isInPictureInPictureMode) {
+            getWindow().getDecorView().post(this::savePipBoundsIfInPip);
+        }
+        if (surfaceView != null) {
+            surfaceView.post(() -> surfaceView.requestLayout());
         }
     }
 
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (textureView != null) {
-            textureView.post(() -> textureView.requestLayout());
+        if (isInPictureInPictureMode()) {
+            getWindow().getDecorView().post(this::savePipBoundsIfInPip);
+        }
+        if (surfaceView != null) {
+            surfaceView.post(() -> surfaceView.requestLayout());
         }
     }
 
@@ -200,9 +249,9 @@ public class VirtualDisplayActivity extends Activity implements TextureView.Surf
     }
 
     @Override
-    public void onSurfaceTextureAvailable(SurfaceTexture surfaceTexture, int width, int height) {
-        surfaceTexture.setDefaultBufferSize(vdWidth, vdHeight);
-        vdSurface = new Surface(surfaceTexture);
+    public void surfaceCreated(SurfaceHolder holder) {
+        holder.setFixedSize(vdWidth, vdHeight);
+        vdSurface = holder.getSurface();
         exec.execute(() -> {
             String res = ShizukuBridge.createVirtualDisplay(this, vdWidth, vdHeight, vdDpi, vdSurface);
             String launchPkg = getIntent() != null ? getIntent().getStringExtra("launch_pkg") : null;
@@ -216,7 +265,7 @@ public class VirtualDisplayActivity extends Activity implements TextureView.Surf
                 }
                 runOnUiThread(() -> {
                     if (ok) {
-                        tvInfo.setText("가상 디스플레이 실행 중 (displayId=" + did + ")");
+                        tvInfo.setText("가상 디스플레이 실행 중 (displayId=" + did + ", ime=" + obj.optString("ime_policy", "?") + ")");
                         if (autoPip) {
                             enterPip();
                         }
@@ -231,27 +280,19 @@ public class VirtualDisplayActivity extends Activity implements TextureView.Surf
     }
 
     @Override
-    public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {
-        surface.setDefaultBufferSize(vdWidth, vdHeight);
+    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        // Keep fixed VirtualDisplay buffer size (vdWidth x vdHeight); SurfaceFlinger scales to SurfaceView bounds.
     }
 
     @Override
-    public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
-        new Thread(() -> ShizukuBridge.destroyVirtualDisplay(getApplicationContext())).start();
-        if (vdSurface != null) {
-            vdSurface.release();
-            vdSurface = null;
-        }
-        return true;
-    }
-
-    @Override
-    public void onSurfaceTextureUpdated(SurfaceTexture surface) {
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        ShizukuBridge.destroyVirtualDisplay(getApplicationContext());
+        vdSurface = null;
     }
 
     @Override
     protected void onDestroy() {
-        new Thread(() -> ShizukuBridge.destroyVirtualDisplay(getApplicationContext())).start();
+        ShizukuBridge.destroyVirtualDisplay(getApplicationContext());
         exec.shutdownNow();
         super.onDestroy();
     }
