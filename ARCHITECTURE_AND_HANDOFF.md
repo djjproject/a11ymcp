@@ -64,9 +64,14 @@ adb install -r build/a11y-mcp-debug.apk
 - `SurfaceFlinger`가 `vdWidth x vdHeight` 버퍼를 PiP 창 크기에 맞춰 직접 하드웨어 스케일링합니다.
 - `buildPipParams()`에서는 저장된 PiP 좌표가 아니라 PiP 진입 전 `surfaceView.getGlobalVisibleRect()`만 `setSourceRectHint`로 전달합니다.
 
-### B. `VIRTUAL_DISPLAY_FLAG_TRUSTED (1024)` 미사용 원칙
-- 플래그 `1024`(`TRUSTED`)를 넣으면 가상 디스플레이가 `topFocusedDisplay`를 빼앗아, 사용자가 메인 화면에서 연 다른 앱(예: 카카오톡)까지 가상 디스플레이 안으로 실행되는 문제가 발생합니다.
-- 따라서 `1 | 8 | 64 | 128` (+ 데스크탑 시 `512`)만 사용하고 `1024`는 의도적으로 제외했습니다.
+### B. `FLAG_TRUSTED` + `FLAG_STEAL_TOP_FOCUS_DISABLED` + `FLAG_OWN_FOCUS` 조합 (핵심 해결)
+- `VIRTUAL_DISPLAY_FLAG_TRUSTED (1024)`만 단독으로 켜면 가상 디스플레이가 `topFocusedDisplay`를 빼앗아 메인 화면 앱(카카오톡 등)이 가상 디스플레이로 실행되는 문제가 생기고, `TRUSTED`를 완전히 빼면 반대로 가상 디스플레이 앱(`SearchActivity` 등)이 일시적으로 Display 0으로 튀어나가는 문제가 발생했습니다.
+- `ShizukuControlService.java`에서 `DisplayManager`의 `VIRTUAL_DISPLAY_FLAG_TRUSTED`, `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED`, `VIRTUAL_DISPLAY_FLAG_OWN_FOCUS`를 리플렉션으로 조회해 **함께 조합** 적용했습니다(실기기 확인: `FLAG_TRUSTED, FLAG_OWN_FOCUS`).
+- 결과:
+  1. 메인 화면에서 일반 실행한 앱(`Settings` 등)은 `Display 0`에 정상 실행 (가상 디스플레이로 안 끌려감).
+  2. 가상 디스플레이 앱(`Yogiyo` `NewMainActivity` → `SearchActivity`)은 `move-stack` 없이도 `Display 0`으로 튀어나가지 않음.
+  3. 가상 디스플레이가 독립 포커스(`OWN_FOCUS`)를 갖고 전역 포커스를 훔치지 않으므로(`STEAL_TOP_FOCUS_DISABLED`), 가상 디스플레이 내부 `EditText`를 탭해도 메인 화면(Termux)에 열려 있던 키보드(`mInputShown=true`)가 내려가지 않음.
+- 구형 Android에서 `STEAL_TOP_FOCUS_DISABLED` 필드가 없으면 안전하게 `TRUSTED` 없는 기본 플래그(`1 | 8 | 64 | 128`)로 폴백합니다.
 
 ### C. 가상 디스플레이 뒤로가기 (`sendBackToVirtualDisplay`)
 - `InputManagerGlobal.injectInputEvent()`에 `KeyEvent.setDisplayId(virtualDisplayId)`를 지정해 `KEYCODE_BACK`을 직접 주입합니다.
