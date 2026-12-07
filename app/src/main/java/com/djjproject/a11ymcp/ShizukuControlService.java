@@ -157,13 +157,33 @@ public class ShizukuControlService extends Binder {
                 return obj.toString();
             }
             boolean desktopMode = width > height;
-            // Omit VIRTUAL_DISPLAY_FLAG_TRUSTED (1024) so the virtual display never steals
-            // top-focused display status (preventing other Display 0 apps from launching into it).
-            int[] flagCandidates = desktopMode
-                    ? new int[] { 1 | 8 | 64 | 128 | 512, 1 | 8 | 64 | 128, 1 | 8 }
-                    : new int[] { 1 | 8 | 64 | 128, 1 | 8 };
+            int baseFlags = desktopMode ? (1 | 8 | 64 | 128 | 512) : (1 | 8 | 64 | 128);
+            int fallbackBase = 1 | 8 | 64 | 128;
+            int flagTrusted = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_TRUSTED", 0);
+            int flagStealDisabled = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED", 0);
+            int flagOwnFocus = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_OWN_FOCUS", 0);
+
+            // Use TRUSTED only when paired with STEAL_TOP_FOCUS_DISABLED so apps inside VD stay
+            // pinned to VD while Display 0 apps never get pulled into VD.
+            java.util.List<Integer> candidates = new java.util.ArrayList<>();
+            if (flagTrusted > 0 && flagStealDisabled > 0) {
+                if (flagOwnFocus > 0) {
+                    candidates.add(baseFlags | flagTrusted | flagStealDisabled | flagOwnFocus);
+                }
+                candidates.add(baseFlags | flagTrusted | flagStealDisabled);
+                if (desktopMode) {
+                    candidates.add(fallbackBase | flagTrusted | flagStealDisabled);
+                }
+            }
+            candidates.add(baseFlags);
+            if (desktopMode) {
+                candidates.add(fallbackBase);
+            }
+            candidates.add(1 | 8);
+
+            int usedFlags = 0;
             Exception lastErr = null;
-            for (int f : flagCandidates) {
+            for (int f : candidates) {
                 try {
                     virtualDisplay = dm.createVirtualDisplay(
                             "a11ymcp_vd",
@@ -173,6 +193,7 @@ public class ShizukuControlService extends Binder {
                             surface,
                             f);
                     if (virtualDisplay != null) {
+                        usedFlags = f;
                         break;
                     }
                 } catch (Exception e) {
@@ -195,6 +216,13 @@ public class ShizukuControlService extends Binder {
                 }
                 obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
             }
+            obj.put("used_flags", usedFlags);
+            obj.put("flag_trusted", flagTrusted);
+            obj.put("flag_steal_disabled", flagStealDisabled);
+            obj.put("flag_own_focus", flagOwnFocus);
+            android.util.Log.i("ShizukuControl", "createVirtualDisplay id=" + virtualDisplayId
+                    + " usedFlags=" + usedFlags + " trusted=" + flagTrusted
+                    + " stealDisabled=" + flagStealDisabled + " ownFocus=" + flagOwnFocus);
             obj.put("desktop_mode", desktopMode);
             obj.put("ok", virtualDisplayId > 0);
             obj.put("display_id", virtualDisplayId);
@@ -248,6 +276,16 @@ public class ShizukuControlService extends Binder {
         } catch (Throwable ignored) {
         }
         return false;
+    }
+
+    private static int getStaticIntField(Class<?> cls, String name, int defVal) {
+        try {
+            java.lang.reflect.Field f = cls.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.getInt(null);
+        } catch (Throwable ignored) {
+            return defVal;
+        }
     }
 
     private static String configureDesktopDisplay(int displayId) {
