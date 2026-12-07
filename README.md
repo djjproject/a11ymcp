@@ -71,6 +71,36 @@ Android `AccessibilityService` 기반 UI 제어(UI 트리 덤프, 탭, 스와이
    ```
    - Bearer 토큰 대신 매 요청마다 `X-OTP: <6자리>` 헤더를 직접 보내는 방식도 지원합니다.
 
+### 3) MCP를 지원하지 않는 AI 툴 / 자동화 도구 연동 (REST API 직접 호출)
+MCP 클라이언트(`mcpServers`)를 지원하지 않는 AI 툴(ChatGPT Custom GPT Actions, n8n, Make, 일반 Python/curl 에이전트 등)에서는 **일반 HTTPS REST API**로 동일하게 제어할 수 있습니다.
+
+1. **인증 헤더**:
+   - `POST https://<node>.<tailnet>.ts.net/auth/pair` (`{"otp":"123456"}`) 로 발급받은 `Authorization: Bearer <token>` 사용, **또는**
+   - 토큰 발급 없이 매 요청 헤더에 `X-OTP: <6자리>` 직접 전달
+2. **주요 REST 엔드포인트**:
+   | 기능 | Method & Path | 요청 JSON 예시 |
+   | :--- | :--- | :--- |
+   | 상태 확인 | `GET /health` | (인증 불필요) |
+   | 앱 실행 (가상 디스플레이 우선) | `POST /api/launch` | `{"package_name":"com.ehyundai.greenfood"}` |
+   | 화면 UI 트리 덤프 | `GET /api/dump` | - |
+   | 텍스트/ID 노드 클릭 | `POST /api/click` | `{"text":"예약식"}` 또는 `{"resource_id":"yesReserve"}` |
+   | 좌표 탭 | `POST /api/tap` | `{"x":360,"y":780}` |
+   | 스와이프 | `POST /api/swipe` | `{"x1":360,"y1":1200,"x2":360,"y2":400,"duration_ms":300}` |
+   | 텍스트 입력 | `POST /api/text` | `{"text":"hello","resource_id":"search_box"}` |
+   | 네비게이션 키 | `POST /api/key` | `{"action":"back"}` (`back`/`home`/`recents`) |
+   | 스크린샷 (PNG Base64) | `GET /api/screenshot` | - |
+   | 활성 알림 읽기 | `GET /api/notifications` | (선택 Body `{"package_name":"...","limit":20}`) |
+
+   ```bash
+   # 예시: OTP 헤더만으로 앱 실행 → UI 덤프
+   curl -X POST https://<node>.<tailnet>.ts.net/api/launch \
+     -H "Content-Type: application/json" -H "X-OTP: 123456" \
+     -d '{"package_name":"com.ehyundai.greenfood"}'
+
+   curl -s https://<node>.<tailnet>.ts.net/api/dump \
+     -H "X-OTP: 123456"
+   ```
+
 ## Termux 온디바이스 빌드
 ```bash
 ./build_apk.sh
