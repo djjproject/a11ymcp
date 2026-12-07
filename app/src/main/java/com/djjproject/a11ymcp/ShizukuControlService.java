@@ -200,16 +200,22 @@ public class ShizukuControlService extends Binder {
                 return obj.toString();
             }
             String stacks = new JSONObject(execShell("am stack list")).optString("stdout", "");
-            int taskId = findTaskIdOnDisplay(stacks, virtualDisplayId, pkgFilter);
-            if (taskId <= 0) {
+            StackTarget target = findStackOnDisplay(stacks, virtualDisplayId, pkgFilter);
+            if (target == null || target.stackId <= 0) {
                 obj.put("ok", false);
                 obj.put("error", "No task found on display " + virtualDisplayId);
                 return obj.toString();
             }
-            JSONObject mv = new JSONObject(execShell("am display move-task " + taskId + " 0 true"));
+            JSONObject mv = new JSONObject(execShell("am display move-stack " + target.stackId + " 0"));
             boolean ok = mv.optInt("exit", -1) == 0;
+            if (!ok && target.topComponent != null && !target.topComponent.isEmpty()) {
+                JSONObject st = new JSONObject(execShell("am start --display 0 -f 0x10200000 -n " + target.topComponent));
+                ok = st.optInt("exit", -1) == 0;
+                obj.put("fallback_start", target.topComponent);
+            }
             obj.put("ok", ok);
-            obj.put("task_id", taskId);
+            obj.put("stack_id", target.stackId);
+            obj.put("task_id", target.taskId);
             if (!ok) {
                 obj.put("error", mv.optString("stderr", mv.optString("stdout", "")));
             }
@@ -223,35 +229,48 @@ public class ShizukuControlService extends Binder {
         return obj.toString();
     }
 
-    private static int findTaskIdOnDisplay(String stackDump, int displayId, String pkgFilter) {
-        // Parse `displayId=<id>` blocks and `taskId=<id>: <pkg>/...` lines from `am stack list`
-        Pattern dispPat = Pattern.compile("displayId=(\\d+)");
-        Pattern taskPat = Pattern.compile("taskId=(\\d+):\\s*([^/\\s]+)");
+    private static class StackTarget {
+        int stackId = -1;
+        int taskId = -1;
+        String topComponent = "";
+    }
+
+    private static StackTarget findStackOnDisplay(String stackDump, int displayId, String pkgFilter) {
+        Pattern rootPat = Pattern.compile("RootTask id=(\\d+).*displayId=(\\d+)");
+        Pattern taskPat = Pattern.compile("taskId=(\\d+):\\s*([^/\\s]+)/([^\\s]+)");
+        Pattern topPat = Pattern.compile("topActivity=ComponentInfo\\{([^}]+)\\}");
+        int curStack = -1;
         int curDisplay = -1;
-        int fallbackTask = -1;
+        StackTarget fallback = null;
         for (String line : stackDump.split("\n")) {
-            Matcher dm = dispPat.matcher(line);
-            if (dm.find()) {
-                try {
-                    curDisplay = Integer.parseInt(dm.group(1));
-                } catch (NumberFormatException ignored) {
-                }
+            Matcher rm = rootPat.matcher(line);
+            if (rm.find()) {
+                curStack = Integer.parseInt(rm.group(1));
+                curDisplay = Integer.parseInt(rm.group(2));
+                continue;
             }
-            if (curDisplay == displayId) {
+            if (curDisplay == displayId && curStack > 0) {
                 Matcher tm = taskPat.matcher(line);
                 if (tm.find()) {
-                    int tid = Integer.parseInt(tm.group(1));
+                    StackTarget st = new StackTarget();
+                    st.stackId = curStack;
+                    st.taskId = Integer.parseInt(tm.group(1));
                     String pkg = tm.group(2);
-                    if (pkgFilter != null && !pkgFilter.isEmpty() && pkg.equals(pkgFilter)) {
-                        return tid;
+                    st.topComponent = pkg + "/" + tm.group(3);
+                    Matcher topM = topPat.matcher(line);
+                    if (topM.find()) {
+                        st.topComponent = topM.group(1);
                     }
-                    if (fallbackTask < 0) {
-                        fallbackTask = tid;
+                    if (pkgFilter != null && !pkgFilter.isEmpty() && pkg.equals(pkgFilter)) {
+                        return st;
+                    }
+                    if (fallback == null) {
+                        fallback = st;
                     }
                 }
             }
         }
-        return fallbackTask;
+        return fallback;
     }
 
     private static String readAll(InputStream is) throws Exception {
