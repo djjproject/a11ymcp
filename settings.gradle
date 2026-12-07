@@ -1,0 +1,2 @@
+rootProject.name = "AndroidAccessibilityMcp"
+include(":app")
