@@ -298,6 +298,26 @@ public class ShizukuBridge {
         }
     }
 
+    public static boolean sendKeyToDisplay(Context ctx, int displayId, int keyCode) {
+        IBinder b = ensureService(ctx);
+        if (b == null) return false;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeInt(displayId);
+            data.writeInt(keyCode);
+            b.transact(ShizukuControlService.TX_KEY_DISPLAY, data, reply, 0);
+            reply.readException();
+            return reply.readInt() == 1;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
     public static boolean launchOnVirtualDisplay(Context ctx, String pkg, String activity) {
         int vd = getVirtualDisplayId();
         if (vd <= 0 || pkg == null || pkg.trim().isEmpty()) return false;

@@ -32,6 +32,7 @@ public class ShizukuControlService extends Binder {
     public static final int TX_GET_VD_ID = IBinder.FIRST_CALL_TRANSACTION + 4;
     public static final int TX_MOVE_TO_MAIN = IBinder.FIRST_CALL_TRANSACTION + 5;
     public static final int TX_BACK_VD = IBinder.FIRST_CALL_TRANSACTION + 6;
+    public static final int TX_KEY_DISPLAY = IBinder.FIRST_CALL_TRANSACTION + 7;
 
     private final Context ctx;
     private VirtualDisplay virtualDisplay;
@@ -101,6 +102,15 @@ public class ShizukuControlService extends Binder {
             case TX_BACK_VD: {
                 data.enforceInterface(DESCRIPTOR);
                 boolean ok = sendBackToVirtualDisplay();
+                reply.writeNoException();
+                reply.writeInt(ok ? 1 : 0);
+                return true;
+            }
+            case TX_KEY_DISPLAY: {
+                data.enforceInterface(DESCRIPTOR);
+                int dispId = data.readInt();
+                int keyCode = data.readInt();
+                boolean ok = sendKeyToDisplay(dispId, keyCode);
                 reply.writeNoException();
                 reply.writeInt(ok ? 1 : 0);
                 return true;
@@ -234,6 +244,46 @@ public class ShizukuControlService extends Binder {
             }
         }
         return obj.toString();
+    }
+
+    private boolean sendKeyToDisplay(int displayId, int keyCode) {
+        int targetDisplay = displayId >= 0 ? displayId : virtualDisplayId;
+        if (targetDisplay < 0) {
+            return false;
+        }
+        try {
+            Object im = null;
+            try {
+                Class<?> img = Class.forName("android.hardware.input.InputManagerGlobal");
+                im = img.getMethod("getInstance").invoke(null);
+            } catch (Throwable ignored) {
+                im = ctx.getSystemService(Context.INPUT_SERVICE);
+            }
+            if (im != null) {
+                java.lang.reflect.Method inject = im.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
+                java.lang.reflect.Method setDisplay = InputEvent.class.getMethod("setDisplayId", int.class);
+                long now = SystemClock.uptimeMillis();
+                KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0);
+                KeyEvent up = new KeyEvent(now, now + 20, KeyEvent.ACTION_UP, keyCode, 0);
+                setDisplay.invoke(down, targetDisplay);
+                setDisplay.invoke(up, targetDisplay);
+                boolean okDown = Boolean.TRUE.equals(inject.invoke(im, down, 0));
+                boolean okUp = Boolean.TRUE.equals(inject.invoke(im, up, 0));
+                if (okDown && okUp) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            String cmd = targetDisplay > 0
+                    ? "input -d " + targetDisplay + " keyevent " + keyCode
+                    : "input keyevent " + keyCode;
+            String out = execShell(cmd);
+            return new JSONObject(out).optInt("exit", -1) == 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private boolean sendBackToVirtualDisplay() {

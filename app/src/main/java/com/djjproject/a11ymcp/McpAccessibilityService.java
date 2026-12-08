@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.util.Base64;
 import android.util.SparseArray;
 import android.view.Display;
+import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -280,6 +281,10 @@ public class McpAccessibilityService extends AccessibilityService {
     }
 
     public boolean setText(String text, String resourceId) {
+        return setText(text, resourceId, false);
+    }
+
+    public boolean setText(String text, String resourceId, boolean submit) {
         int displayId = getTargetDisplayId();
         if (displayId < 0) {
             return false;
@@ -304,14 +309,53 @@ public class McpAccessibilityService extends AccessibilityService {
             try {
                 Bundle args = new Bundle();
                 args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text != null ? text : "");
-                if (target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-                    return true;
-                }
-                if (displayId == Display.DEFAULT_DISPLAY) {
+                boolean ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                if (!ok && displayId == Display.DEFAULT_DISPLAY) {
                     target.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
-                    return target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                    ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
                 }
-                return false;
+                if (ok && submit) {
+                    try {
+                        Thread.sleep(120L);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                    boolean submitted = false;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        submitted = target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+                    }
+                    if (!submitted) {
+                        ShizukuBridge.sendKeyToDisplay(this, displayId, KeyEvent.KEYCODE_ENTER);
+                    }
+                }
+                return ok;
+            } finally {
+                target.recycle();
+            }
+        } finally {
+            for (AccessibilityNodeInfo r : roots) {
+                r.recycle();
+            }
+        }
+    }
+
+    private boolean performImeEnterOnDisplay(int displayId) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || displayId < 0) {
+            return false;
+        }
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        try {
+            AccessibilityNodeInfo target = null;
+            for (AccessibilityNodeInfo root : roots) {
+                target = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                if (target == null) {
+                    target = findFirstEditable(root);
+                }
+                if (target != null) break;
+            }
+            if (target == null) return false;
+            try {
+                return target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
             } finally {
                 target.recycle();
             }
@@ -334,6 +378,21 @@ public class McpAccessibilityService extends AccessibilityService {
         int displayId = getTargetDisplayId();
         if (displayId < 0) {
             return false;
+        }
+        if ("enter".equals(act) || "search".equals(act)) {
+            if (performImeEnterOnDisplay(displayId)) {
+                return true;
+            }
+            if (ShizukuBridge.sendKeyToDisplay(this, displayId, KeyEvent.KEYCODE_ENTER)) {
+                return true;
+            }
+            return "search".equals(act) && ShizukuBridge.sendKeyToDisplay(this, displayId, KeyEvent.KEYCODE_SEARCH);
+        }
+        if ("tab".equals(act)) {
+            return ShizukuBridge.sendKeyToDisplay(this, displayId, KeyEvent.KEYCODE_TAB);
+        }
+        if ("del".equals(act) || "backspace".equals(act)) {
+            return ShizukuBridge.sendKeyToDisplay(this, displayId, KeyEvent.KEYCODE_DEL);
         }
         if (displayId > 0) {
             if ("back".equals(act)) {
