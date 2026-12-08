@@ -1,11 +1,14 @@
 package com.djjproject.a11ymcp;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -20,21 +23,32 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final String UI_PREFS = "a11y_mcp_ui";
+    private static final String[] TAB_TITLES = new String[] {
+            "상태·인증", "Tailscale", "권한설정", "인증목록", "로그"
+    };
+
     private OtpAuthManager auth;
     private SharedPreferences uiPrefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -54,11 +68,19 @@ public class MainActivity extends Activity {
     private int colTextSecondary;
     private int colRipple;
 
+    private HorizontalScrollView tabBarScroll;
+    private final List<TextView> tabButtons = new ArrayList<>();
+    private SwipePagerView pager;
+    private int currentTab = 0;
+
     private TextView tvStatus;
     private TextView tvTsnet;
     private TextView tvTotp;
     private TextView tvPairing;
-    private TextView tvSessions;
+    private TextView tvPermSummary;
+    private TextView tvSessionsHeader;
+    private LinearLayout sessionsListContainer;
+    private String lastSessionsSignature = "";
     private TextView tvLogs;
     private Button btnVdPip;
     private Button btnLaunchModeToggle;
@@ -76,6 +98,149 @@ public class MainActivity extends Activity {
             handler.postDelayed(this, 1000L);
         }
     };
+
+    private interface OnPageChangedListener {
+        void onPageChanged(int index);
+    }
+
+    private static class SwipePagerView extends HorizontalScrollView {
+        private final LinearLayout pagesRow;
+        private final int touchSlop;
+        private VelocityTracker velocityTracker;
+        private float downX, downY;
+        private boolean horizontalDrag;
+        private int currentPage = 0;
+        private int pageWidth = 0;
+        private OnPageChangedListener listener;
+
+        SwipePagerView(Context ctx) {
+            super(ctx);
+            setHorizontalScrollBarEnabled(false);
+            setOverScrollMode(OVER_SCROLL_NEVER);
+            setFillViewport(false);
+            touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+            pagesRow = new LinearLayout(ctx);
+            pagesRow.setOrientation(LinearLayout.HORIZONTAL);
+            addView(pagesRow, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
+        }
+
+        void setOnPageChangedListener(OnPageChangedListener l) {
+            this.listener = l;
+        }
+
+        void addPage(View page) {
+            int w = pageWidth > 0 ? pageWidth : getResources().getDisplayMetrics().widthPixels;
+            pagesRow.addView(page, new LinearLayout.LayoutParams(w, LayoutParams.MATCH_PARENT));
+        }
+
+        int getPageCount() {
+            return pagesRow.getChildCount();
+        }
+
+        void goToPage(int index, boolean smooth) {
+            int count = getPageCount();
+            if (count <= 0) return;
+            int clamped = Math.max(0, Math.min(count - 1, index));
+            boolean changed = (clamped != currentPage);
+            currentPage = clamped;
+            int w = pageWidth > 0 ? pageWidth : getWidth();
+            if (w > 0) {
+                int targetX = clamped * w;
+                if (smooth) {
+                    smoothScrollTo(targetX, 0);
+                } else {
+                    scrollTo(targetX, 0);
+                }
+            }
+            if (changed && listener != null) {
+                listener.onPageChanged(clamped);
+            }
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (w > 0 && w != pageWidth) {
+                pageWidth = w;
+                for (int i = 0; i < pagesRow.getChildCount(); i++) {
+                    View child = pagesRow.getChildAt(i);
+                    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
+                    if (lp.width != w) {
+                        lp.width = w;
+                        child.setLayoutParams(lp);
+                    }
+                }
+                post(() -> scrollTo(currentPage * pageWidth, 0));
+            }
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = ev.getX();
+                    downY = ev.getY();
+                    horizontalDrag = false;
+                    if (velocityTracker != null) velocityTracker.recycle();
+                    velocityTracker = VelocityTracker.obtain();
+                    velocityTracker.addMovement(ev);
+                    super.onInterceptTouchEvent(ev);
+                    return false;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = Math.abs(ev.getX() - downX);
+                    float dy = Math.abs(ev.getY() - downY);
+                    if (dx > touchSlop && dx > dy * 1.2f) {
+                        horizontalDrag = true;
+                        return true;
+                    }
+                    return false;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    horizontalDrag = false;
+                    return false;
+            }
+            return super.onInterceptTouchEvent(ev);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent ev) {
+            if (velocityTracker == null) {
+                velocityTracker = VelocityTracker.obtain();
+            }
+            velocityTracker.addMovement(ev);
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL: {
+                    velocityTracker.computeCurrentVelocity(1000);
+                    float vx = velocityTracker.getXVelocity();
+                    velocityTracker.recycle();
+                    velocityTracker = null;
+                    int w = pageWidth > 0 ? pageWidth : getWidth();
+                    if (w > 0) {
+                        int sx = getScrollX();
+                        int target = currentPage;
+                        if (Math.abs(vx) > 450f) {
+                            target = vx < 0 ? currentPage + 1 : currentPage - 1;
+                        } else {
+                            float pageOffset = (sx - currentPage * w) / (float) w;
+                            if (pageOffset > 0.25f) target = currentPage + 1;
+                            else if (pageOffset < -0.25f) target = currentPage - 1;
+                        }
+                        goToPage(target, true);
+                    }
+                    horizontalDrag = false;
+                    return true;
+                }
+                default:
+                    return super.onTouchEvent(ev);
+            }
+        }
+
+        @Override
+        public void fling(int velocityX) {
+            // Handled via snap-to-page in ACTION_UP
+        }
+    }
 
     private void initPalette() {
         int nightFlags = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
@@ -134,35 +299,100 @@ public class MainActivity extends Activity {
             }
         }
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(colBg);
-        scroll.setFillViewport(true);
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(colBg);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(20), dp(16), dp(28));
-        scroll.addView(root);
+        // Compact Material 3 Header
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(16), dp(14), dp(16), dp(8));
+        shell.addView(header, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        // Material 3 Top Header
         TextView title = new TextView(this);
         title.setText("A11y MCP");
-        title.setTextSize(26f);
+        title.setTextSize(22f);
         title.setTextColor(colTextPrimary);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        root.addView(title);
+        header.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Accessibility · Shizuku VirtualDisplay · Tailscale");
-        subtitle.setTextSize(13f);
+        subtitle.setText("Accessibility · Shizuku · Tailscale");
+        subtitle.setTextSize(12f);
         subtitle.setTextColor(colTextSecondary);
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        subLp.topMargin = dp(2);
-        subLp.bottomMargin = dp(16);
-        subtitle.setLayoutParams(subLp);
-        root.addView(subtitle);
+        header.addView(subtitle);
 
-        // Card 1: Status & Primary Controls
+        // Material 3 Swipeable Pill Tab Bar
+        tabBarScroll = new HorizontalScrollView(this);
+        tabBarScroll.setHorizontalScrollBarEnabled(false);
+        tabBarScroll.setPadding(dp(12), dp(4), dp(12), dp(8));
+        tabBarScroll.setClipToPadding(false);
+
+        LinearLayout tabRow = new LinearLayout(this);
+        tabRow.setOrientation(LinearLayout.HORIZONTAL);
+        tabBarScroll.addView(tabRow);
+        shell.addView(tabBarScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        for (int i = 0; i < TAB_TITLES.length; i++) {
+            final int idx = i;
+            TextView tb = new TextView(this);
+            tb.setText(TAB_TITLES[i]);
+            tb.setTextSize(13.5f);
+            tb.setGravity(Gravity.CENTER);
+            tb.setPadding(dp(14), dp(8), dp(14), dp(8));
+            tb.setSingleLine(true);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            tlp.rightMargin = dp(8);
+            tb.setLayoutParams(tlp);
+            tb.setOnClickListener(v -> {
+                pager.goToPage(idx, true);
+                updateTabHighlight(idx);
+            });
+            tabRow.addView(tb);
+            tabButtons.add(tb);
+        }
+
+        // Subtle divider
+        View divider = new View(this);
+        divider.setBackgroundColor(isDark ? 0xFF2B303A : 0xFFE3E7EE);
+        shell.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+
+        // Swipeable 5-Page Pager
+        pager = new SwipePagerView(this);
+        pager.setOnPageChangedListener(this::updateTabHighlight);
+        shell.addView(pager, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        pager.addPage(buildTabStatusAndAuth());
+        pager.addPage(buildTabTailscale());
+        pager.addPage(buildTabPermissions());
+        pager.addPage(buildTabAuthenticatedList());
+        pager.addPage(buildTabLogs());
+
+        updateTabHighlight(0);
+        setContentView(shell);
+    }
+
+    private ScrollView makeTabScrollPage(LinearLayout[] outRoot) {
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(14), dp(16), dp(28));
+        sv.addView(root);
+        outRoot[0] = root;
+        return sv;
+    }
+
+    // Tab 1: 상태 및 제어 + 인증
+    private View buildTabStatusAndAuth() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder);
+        LinearLayout root = holder[0];
+
         LinearLayout cardControl = makeCard(root, "상태 및 제어");
         tvStatus = makeBodyText(cardControl, 13.5f, false);
 
@@ -214,35 +444,41 @@ public class MainActivity extends Activity {
             refreshUi();
         });
 
-        btnToolSettings = makeMaterialButton(
-                cardControl,
-                "MCP 기능 ON/OFF 설정",
-                Style.TONAL);
+        btnToolSettings = makeMaterialButton(cardControl, "MCP 기능 ON/OFF 설정", Style.TONAL);
         btnToolSettings.setOnClickListener(v -> showToolSettingsDialog());
 
-        // Card 2: Permissions
-        LinearLayout cardPerms = makeCard(root, "권한 설정");
-        Button btnA11y = makeMaterialButton(cardPerms, "접근성 설정 열기", Style.OUTLINED);
-        btnA11y.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        // Auth Card in Tab 1
+        LinearLayout cardAuth = makeCard(root, "인증 (TOTP · 페어링)");
+        tvTotp = makeBodyText(cardAuth, 13.5f, true);
 
-        Button btnNoti = makeMaterialButton(cardPerms, "알림 접근 설정 열기", Style.OUTLINED);
-        btnNoti.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        Button btnCopyUri = makeMaterialButton(cardAuth, "otpauth:// URI 복사", Style.TONAL);
+        btnCopyUri.setOnClickListener(v -> copyText("otpauth", auth.getOtpAuthUri()));
 
-        Button btnShizuku = makeMaterialButton(cardPerms, "Shizuku 권한 요청", Style.OUTLINED);
-        btnShizuku.setOnClickListener(v -> {
-            if (!ShizukuBridge.isAvailable()) {
-                Toast.makeText(this, "Shizuku 서비스가 실행 중이 아닙니다", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            if (ShizukuBridge.hasPermission()) {
-                Toast.makeText(this, "Shizuku 권한 이미 승인됨", Toast.LENGTH_SHORT).show();
-            } else {
-                ShizukuBridge.requestPermission(101);
-            }
-            handler.postDelayed(this::refreshUi, 400L);
+        Button btnRotateTotp = makeMaterialButton(cardAuth, "TOTP 시크릿 재발급", Style.OUTLINED);
+        btnRotateTotp.setOnClickListener(v -> {
+            auth.rotateTotpSecret();
+            auth.revokeAllSessions();
+            refreshUi();
+            Toast.makeText(this, "새 TOTP 시크릿 발급 및 기존 세션 만료", Toast.LENGTH_SHORT).show();
         });
 
-        // Card 3: Built-in Tailscale Funnel (tsnet)
+        tvPairing = makeBodyText(cardAuth, 13.5f, true);
+        Button btnPairOtp = makeMaterialButton(cardAuth, "1회용 페어링 OTP 생성 (5분 유효)", Style.TONAL);
+        btnPairOtp.setOnClickListener(v -> {
+            String code = auth.generatePairingOtp();
+            copyText("pairing_otp", code);
+            refreshUi();
+        });
+
+        return page;
+    }
+
+    // Tab 2: Tailscale
+    private View buildTabTailscale() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder);
+        LinearLayout root = holder[0];
+
         LinearLayout cardTsnet = makeCard(root, "내장 Tailscale Funnel (tsnet)");
         tvTsnet = makeBodyText(cardTsnet, 13f, true);
 
@@ -300,43 +536,191 @@ public class MainActivity extends Activity {
                 "\"nodeAttrs\": [\n  {\n    \"target\": [\"autogroup:member\"],\n    \"attr\": [\"funnel\"]\n  }\n]"
         ));
 
-        // Card 4: Auth (TOTP / Pairing / Sessions)
-        LinearLayout cardAuth = makeCard(root, "인증 (TOTP · 페어링 · 세션)");
-        tvTotp = makeBodyText(cardAuth, 13.5f, true);
+        return page;
+    }
 
-        Button btnCopyUri = makeMaterialButton(cardAuth, "otpauth:// URI 복사", Style.TONAL);
-        btnCopyUri.setOnClickListener(v -> copyText("otpauth", auth.getOtpAuthUri()));
+    // Tab 3: 권한설정
+    private View buildTabPermissions() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder);
+        LinearLayout root = holder[0];
 
-        Button btnRotateTotp = makeMaterialButton(cardAuth, "TOTP 시크릿 재발급", Style.OUTLINED);
-        btnRotateTotp.setOnClickListener(v -> {
-            auth.rotateTotpSecret();
-            auth.revokeAllSessions();
-            refreshUi();
-            Toast.makeText(this, "새 TOTP 시크릿 발급 및 기존 세션 만료", Toast.LENGTH_SHORT).show();
+        LinearLayout cardPerms = makeCard(root, "권한 설정");
+        tvPermSummary = makeBodyText(cardPerms, 13f, false);
+
+        Button btnA11y = makeMaterialButton(cardPerms, "접근성 설정 열기", Style.OUTLINED);
+        btnA11y.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+
+        Button btnNoti = makeMaterialButton(cardPerms, "알림 접근 설정 열기", Style.OUTLINED);
+        btnNoti.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+
+        Button btnOverlay = makeMaterialButton(cardPerms, "다른 앱 위에 표시(PiP) 권한 열기", Style.OUTLINED);
+        btnOverlay.setOnClickListener(v -> {
+            Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
+            startActivity(i);
         });
 
-        tvPairing = makeBodyText(cardAuth, 13.5f, true);
-        Button btnPairOtp = makeMaterialButton(cardAuth, "1회용 페어링 OTP 생성 (5분 유효)", Style.TONAL);
-        btnPairOtp.setOnClickListener(v -> {
-            String code = auth.generatePairingOtp();
-            copyText("pairing_otp", code);
-            refreshUi();
+        Button btnShizuku = makeMaterialButton(cardPerms, "Shizuku 권한 요청", Style.TONAL);
+        btnShizuku.setOnClickListener(v -> {
+            if (!ShizukuBridge.isAvailable()) {
+                Toast.makeText(this, "Shizuku 서비스가 실행 중이 아닙니다", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (ShizukuBridge.hasPermission()) {
+                Toast.makeText(this, "Shizuku 권한 이미 승인됨", Toast.LENGTH_SHORT).show();
+            } else {
+                ShizukuBridge.requestPermission(101);
+            }
+            handler.postDelayed(this::refreshUi, 400L);
         });
 
-        tvSessions = makeBodyText(cardAuth, 13.5f, false);
-        Button btnRevoke = makeMaterialButton(cardAuth, "활성 세션 모두 만료", Style.DANGER);
+        Button btnGrantExt = makeMaterialButton(cardPerms, "확장 권한 일괄 승인 (위치·캘린더·SMS·통화)", Style.OUTLINED);
+        btnGrantExt.setOnClickListener(v -> {
+            String[] perms = new String[] {
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.READ_CALENDAR,
+                    Manifest.permission.WRITE_CALENDAR,
+                    Manifest.permission.READ_SMS,
+                    Manifest.permission.READ_CALL_LOG
+            };
+            List<String> missing = new ArrayList<>();
+            for (String p : perms) {
+                if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
+                    missing.add(p);
+                }
+            }
+            if (missing.isEmpty()) {
+                Toast.makeText(this, "이미 모든 확장 권한이 승인되어 있습니다", Toast.LENGTH_SHORT).show();
+                refreshUi();
+                return;
+            }
+            btnGrantExt.setEnabled(false);
+            btnGrantExt.setText("확장 권한 승인 중...");
+            new Thread(() -> {
+                boolean shizukuOk = false;
+                if (ShizukuBridge.hasPermission()) {
+                    StringBuilder cmd = new StringBuilder();
+                    String pkg = getPackageName();
+                    for (String p : missing) {
+                        if (cmd.length() > 0) cmd.append("; ");
+                        cmd.append("pm grant ").append(pkg).append(" ").append(p);
+                    }
+                    String out = ShizukuBridge.execShell(getApplicationContext(), cmd.toString());
+                    try {
+                        shizukuOk = new org.json.JSONObject(out).optInt("exit", -1) == 0;
+                    } catch (Exception ignored) {
+                    }
+                }
+                int grantedNow = 0;
+                List<String> stillMissing = new ArrayList<>();
+                for (String p : perms) {
+                    if (checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) {
+                        grantedNow++;
+                    } else {
+                        stillMissing.add(p);
+                    }
+                }
+                final boolean usedShizuku = shizukuOk;
+                final int finalGranted = grantedNow;
+                runOnUiThread(() -> {
+                    btnGrantExt.setEnabled(true);
+                    btnGrantExt.setText("확장 권한 일괄 승인 (위치·캘린더·SMS·통화)");
+                    refreshUi();
+                    if (stillMissing.isEmpty()) {
+                        Toast.makeText(this, "확장 권한 일괄 승인 완료 (" + finalGranted + "/" + perms.length + ")", Toast.LENGTH_SHORT).show();
+                    } else if (usedShizuku) {
+                        Toast.makeText(this, "일부 승인됨 (" + finalGranted + "/" + perms.length + ")", Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, "Shizuku 미연결 — 시스템 권한 팝업을 엽니다", Toast.LENGTH_SHORT).show();
+                        requestPermissions(stillMissing.toArray(new String[0]), 201);
+                    }
+                });
+            }).start();
+        });
+
+        return page;
+    }
+
+    // Tab 4: 인증된 리스트
+    private View buildTabAuthenticatedList() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder);
+        LinearLayout root = holder[0];
+
+        LinearLayout cardSessions = makeCard(root, "인증된 세션 리스트");
+        tvSessionsHeader = makeBodyText(cardSessions, 13.5f, false);
+
+        sessionsListContainer = new LinearLayout(this);
+        sessionsListContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(8);
+        sessionsListContainer.setLayoutParams(slp);
+        cardSessions.addView(sessionsListContainer);
+
+        Button btnRevoke = makeMaterialButton(cardSessions, "활성 세션 모두 만료", Style.DANGER);
         btnRevoke.setOnClickListener(v -> {
             auth.revokeAllSessions();
+            lastSessionsSignature = "";
             refreshUi();
             Toast.makeText(this, "모든 Bearer 세션이 만료되었습니다", Toast.LENGTH_SHORT).show();
         });
 
-        // Card 5: Recent Logs
+        return page;
+    }
+
+    // Tab 5: 로그
+    private View buildTabLogs() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder);
+        LinearLayout root = holder[0];
+
         LinearLayout cardLogs = makeCard(root, "최근 요청 로그");
         tvLogs = makeBodyText(cardLogs, 11.5f, true);
         tvLogs.setTextColor(colTextSecondary);
 
-        setContentView(scroll);
+        Button btnCopyLogs = makeMaterialButton(cardLogs, "로그 복사", Style.OUTLINED);
+        btnCopyLogs.setOnClickListener(v -> copyText("mcp_logs", tvLogs.getText().toString()));
+
+        return page;
+    }
+
+    private void updateTabHighlight(int index) {
+        currentTab = index;
+        for (int i = 0; i < tabButtons.size(); i++) {
+            TextView tb = tabButtons.get(i);
+            boolean active = (i == index);
+            GradientDrawable pill = new GradientDrawable();
+            pill.setCornerRadius(dp(18));
+            if (active) {
+                pill.setColor(colTonalBg);
+                tb.setTextColor(colOnTonal);
+                tb.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            } else {
+                pill.setColor(Color.TRANSPARENT);
+                pill.setStroke(dp(1), isDark ? 0xFF2B303A : 0xFFE3E7EE);
+                tb.setTextColor(colTextSecondary);
+                tb.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+            }
+            tb.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), pill, pill));
+        }
+        if (index >= 0 && index < tabButtons.size()) {
+            View activeTab = tabButtons.get(index);
+            tabBarScroll.post(() -> {
+                int scrollX = activeTab.getLeft() - (tabBarScroll.getWidth() - activeTab.getWidth()) / 2;
+                tabBarScroll.smoothScrollTo(Math.max(0, scrollX), 0);
+            });
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 201) {
+            refreshUi();
+            Toast.makeText(this, "권한 설정이 업데이트되었습니다", Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override
@@ -356,6 +740,7 @@ public class MainActivity extends Activity {
         boolean notiOk = McpNotificationListenerService.isRunning();
         boolean shizukuAvail = ShizukuBridge.isAvailable();
         boolean shizukuPerm = shizukuAvail && ShizukuBridge.hasPermission();
+        boolean overlayOk = Settings.canDrawOverlays(this);
         int vdId = ShizukuBridge.getVirtualDisplayId();
         boolean srvOk = McpBridgeService.isServerRunning();
         String launchMode = ShizukuBridge.getLaunchMode(this);
@@ -372,11 +757,11 @@ public class MainActivity extends Activity {
             btnLabel = "가상 디스플레이 (1440x3120 PiP)\n(탭하여 데스크탑 디스플레이로 변경)";
         }
         setTextIfChanged(tvStatus,
-                "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성 (설정에서 켜주세요)")
-                        + "\n• 알림 읽기 권한: " + (notiOk ? "연결됨 (ON)" : "비활성 (설정에서 켜주세요)")
-                        + "\n• Shizuku: " + (!shizukuAvail ? "미실행" : (shizukuPerm ? "연결됨 (권한 OK)" : "실행 중 (권한 필요)"))
+                "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
+                        + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
+                        + "\n• Shizuku: " + (!shizukuAvail ? "미실행" : (shizukuPerm ? "연결됨 (OK)" : "권한 필요"))
                         + (vdId > 0 ? " / VD=" + vdId : "")
-                        + "\n• 앱 실행 디스플레이: " + modeLabel
+                        + "\n• 실행 디스플레이: " + modeLabel
                         + "\n• MCP HTTP 서버: " + (srvOk ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")" : "중지됨")
         );
         btnLaunchModeToggle.setText(btnLabel);
@@ -385,6 +770,20 @@ public class MainActivity extends Activity {
         btnServerToggle.setText(srvOk ? "MCP 서버 중지" : "MCP 서버 시작 (127.0.0.1:8765)");
         applyButtonStyle(btnServerToggle, srvOk ? Style.DANGER : Style.FILLED);
 
+        // Auth (Tab 1)
+        setTextIfChanged(tvTotp,
+                "• 현재 TOTP: " + auth.getCurrentTotpCode() + " (" + auth.getTotpSecondsRemaining() + "초 남음)\n"
+                        + "• Secret: " + auth.getTotpSecretBase32()
+        );
+        String pair = auth.getActivePairingOtp();
+        setTextIfChanged(tvPairing,
+                "\n• 1회용 페어링 OTP: "
+                        + (pair != null
+                        ? pair + " (" + auth.getPairingSecondsRemaining() + "초 남음)"
+                        : "없음 (버튼을 눌러 생성)")
+        );
+
+        // Tailscale (Tab 2)
         TsnetBridge.Status ts = TsnetBridge.getStatus();
         StringBuilder tsb = new StringBuilder("• 상태: ").append(ts.state);
         if (!ts.funnelUrl.isEmpty()) tsb.append("\n• Funnel URL: ").append(ts.funnelUrl);
@@ -395,21 +794,36 @@ public class MainActivity extends Activity {
         applyButtonStyle(btnTsnetToggle, ts.running ? Style.DANGER : Style.FILLED);
         btnOpenAuthUrl.setText(!ts.authUrl.isEmpty() ? "Tailscale 로그인 URL 열기 / 복사" : "Funnel URL 복사");
 
-        setTextIfChanged(tvTotp,
-                "• 현재 TOTP: " + auth.getCurrentTotpCode() + " (" + auth.getTotpSecondsRemaining() + "초 남음)\n"
-                        + "• Secret: " + auth.getTotpSecretBase32()
+        // Permissions summary (Tab 3)
+        boolean locOk = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean calOk = checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
+        boolean smsOk = checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED;
+        boolean callOk = checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED;
+        setTextIfChanged(tvPermSummary,
+                "• 접근성 서비스: " + (a11yOk ? "허용됨" : "미허용")
+                        + "\n• 알림 접근: " + (notiOk ? "허용됨" : "미허용")
+                        + "\n• 오버레이(PiP): " + (overlayOk ? "허용됨" : "미허용")
+                        + "\n• Shizuku: " + (shizukuPerm ? "허용됨" : (shizukuAvail ? "승인 필요" : "미실행"))
+                        + "\n• 위치 / 캘린더 / SMS / 통화: "
+                        + (locOk ? "O" : "X") + " / " + (calOk ? "O" : "X") + " / "
+                        + (smsOk ? "O" : "X") + " / " + (callOk ? "O" : "X")
         );
 
-        String pair = auth.getActivePairingOtp();
-        setTextIfChanged(tvPairing,
-                "\n• 1회용 페어링 OTP: "
-                        + (pair != null
-                        ? pair + " (" + auth.getPairingSecondsRemaining() + "초 남음)"
-                        : "없음 (버튼을 눌러 생성)")
-        );
+        // Authenticated Sessions List (Tab 4)
+        List<OtpAuthManager.SessionInfo> activeSessions = auth.getActiveSessions();
+        setTextIfChanged(tvSessionsHeader, "• 활성 Bearer 세션: " + activeSessions.size() + "개");
+        StringBuilder sig = new StringBuilder();
+        for (OtpAuthManager.SessionInfo s : activeSessions) {
+            sig.append(s.token).append(':').append(s.requestCount.get()).append(':').append(s.lastUsedAt / 10_000L).append(';');
+        }
+        String sigStr = sig.toString();
+        if (!sigStr.equals(lastSessionsSignature)) {
+            lastSessionsSignature = sigStr;
+            renderSessionsList(activeSessions);
+        }
 
-        setTextIfChanged(tvSessions, "\n• 활성 Bearer 세션: " + auth.getActiveSessionCount() + "개");
-
+        // Logs (Tab 5)
         List<String> logs = McpBridgeService.getRecentLogs();
         StringBuilder sb = new StringBuilder();
         if (logs.isEmpty()) {
@@ -420,6 +834,72 @@ public class MainActivity extends Activity {
             }
         }
         setTextIfChanged(tvLogs, sb.toString().trim());
+    }
+
+    private void renderSessionsList(List<OtpAuthManager.SessionInfo> list) {
+        sessionsListContainer.removeAllViews();
+        if (list.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("현재 인증된 세션이 없습니다.\n/auth/pair로 OTP 인증 시 이곳에 표시됩니다.");
+            empty.setTextSize(13f);
+            empty.setTextColor(colTextSecondary);
+            empty.setPadding(dp(4), dp(8), dp(4), dp(8));
+            sessionsListContainer.addView(empty);
+            return;
+        }
+        SimpleDateFormat fmt = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.US);
+        long now = System.currentTimeMillis();
+        for (OtpAuthManager.SessionInfo s : list) {
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(12), dp(10), dp(12), dp(10));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(colSurfaceAlt);
+            bg.setCornerRadius(dp(14));
+            bg.setStroke(dp(1), isDark ? 0xFF2B303A : 0xFFE3E7EE);
+            item.setBackground(bg);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            ilp.bottomMargin = dp(8);
+            item.setLayoutParams(ilp);
+
+            LinearLayout infoCol = new LinearLayout(this);
+            infoCol.setOrientation(LinearLayout.VERTICAL);
+            infoCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView tvClient = new TextView(this);
+            tvClient.setText(s.clientLabel);
+            tvClient.setTextSize(13.5f);
+            tvClient.setTextColor(colTextPrimary);
+            tvClient.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            infoCol.addView(tvClient);
+
+            long remMin = Math.max(0L, (s.expiresAt - now) / 60_000L);
+            long remHr = remMin / 60L;
+            long remM = remMin % 60L;
+            TextView tvMeta = new TextView(this);
+            tvMeta.setText("토큰: " + s.getMaskedToken()
+                    + "\n발급: " + fmt.format(new Date(s.createdAt))
+                    + " · 요청 " + s.requestCount.get() + "회"
+                    + "\n남은 시간: " + remHr + "시간 " + remM + "분");
+            tvMeta.setTextSize(11.5f);
+            tvMeta.setTypeface(Typeface.MONOSPACE);
+            tvMeta.setTextColor(colTextSecondary);
+            infoCol.addView(tvMeta);
+
+            Button btnRevokeOne = makeCompactPillButton("만료", Style.DANGER);
+            btnRevokeOne.setOnClickListener(v -> {
+                auth.revokeSession(s.token);
+                lastSessionsSignature = "";
+                refreshUi();
+                Toast.makeText(this, "세션이 만료되었습니다", Toast.LENGTH_SHORT).show();
+            });
+
+            item.addView(infoCol);
+            item.addView(btnRevokeOne);
+            sessionsListContainer.addView(item);
+        }
     }
 
     private void showToolSettingsDialog() {
@@ -447,7 +927,6 @@ public class MainActivity extends Activity {
         container.addView(bulkRow);
 
         final List<Switch> allSwitches = new ArrayList<>();
-        final List<String> allToolNames = new ArrayList<>();
 
         Button btnAllOn = makeCompactPillButton("전체 켜기", Style.TONAL);
         LinearLayout.LayoutParams halfLp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -540,7 +1019,6 @@ public class MainActivity extends Activity {
 
                 catSwitches.add(sw);
                 allSwitches.add(sw);
-                allToolNames.add(t.name);
             }
         }
 

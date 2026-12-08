@@ -150,7 +150,11 @@ public class McpHttpServer {
             if ("POST".equals(method) && "/auth/pair".equals(path)) {
                 JSONObject req = bodyStr.isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
                 String otp = req.optString("otp", "");
-                String token = auth.exchangeOtpForToken(otp);
+                String ua = headers.get("user-agent");
+                String clientName = req.optString("client_name", "");
+                String label = !clientName.isEmpty() ? clientName
+                        : (ua != null && !ua.isEmpty() ? ua : String.valueOf(s.getInetAddress().getHostAddress()));
+                String token = auth.exchangeOtpForToken(otp, label);
                 if (token == null) {
                     log("AUTH FAIL /auth/pair");
                     sendError(out, 401, "Invalid or expired OTP");
