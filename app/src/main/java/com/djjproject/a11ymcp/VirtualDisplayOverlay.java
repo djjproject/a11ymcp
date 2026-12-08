@@ -72,6 +72,10 @@ public class VirtualDisplayOverlay {
         return rootView != null;
     }
 
+    public static boolean isOpenForMode(boolean desktopMode) {
+        return rootView != null && curDesktop == desktopMode;
+    }
+
     public static void open(Context rawCtx, String launchPkg, boolean desktopMode) {
         final Context appCtx = rawCtx.getApplicationContext();
         exec.execute(() -> {

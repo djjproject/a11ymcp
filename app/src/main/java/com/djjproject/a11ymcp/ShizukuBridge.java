@@ -7,8 +7,12 @@ import android.content.pm.PackageManager;
 import android.os.IBinder;
 import android.os.Parcel;
 import android.view.Surface;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.json.JSONObject;
 import rikka.shizuku.Shizuku;
 
@@ -71,6 +75,10 @@ public class ShizukuBridge {
         } else {
             setLaunchMode(ctx, isDesktopVirtualDisplay(ctx) ? MODE_DESKTOP : MODE_VIRTUAL);
         }
+    }
+
+    public static String getActiveVdPackage() {
+        return activeVdPackage;
     }
 
     public static void clearActiveVdPackage() {
@@ -218,6 +226,7 @@ public class ShizukuBridge {
     }
 
     public static void destroyVirtualDisplay(Context ctx) {
+        clearActiveVdPackage();
         IBinder b = remoteBinder;
         if (b == null || !b.pingBinder()) return;
         Parcel data = Parcel.obtain();
@@ -252,6 +261,7 @@ public class ShizukuBridge {
     }
 
     public static String moveToMainDisplay(Context ctx, String pkgFilter) {
+        clearActiveVdPackage();
         IBinder b = ensureService(ctx);
         if (b == null) return "{\"ok\":false,\"error\":\"Shizuku unavailable\"}";
         Parcel data = Parcel.obtain();
@@ -376,18 +386,47 @@ public class ShizukuBridge {
         }
     }
 
+    private static final Pattern ROOT_TASK_PAT = Pattern.compile("RootTask id=(\\d+).*displayId=(\\d+)");
+
     private static boolean movePkgStackToDisplay(Context ctx, String pkg, int targetDisplayId) {
+        if (pkg == null || pkg.isEmpty()) {
+            return false;
+        }
         try {
-            String out = execShell(
-                    ctx,
-                    "ID=$(am stack list | grep -B 2 ' " + pkg + "/' | grep -o 'RootTask id=[0-9]*' | head -n 1 | cut -d= -f2); "
-                            + "DISP=$(am stack list | grep -B 2 ' " + pkg + "/' | grep -o 'displayId=[0-9]*' | head -n 1 | cut -d= -f2); "
-                            + "if [ -n \"$ID\" ] && [ \"$DISP\" != \"" + targetDisplayId + "\" ]; then "
-                            + "am display move-stack \"$ID\" " + targetDisplayId + " && echo MOVED:$ID; "
-                            + "elif [ -n \"$ID\" ] && [ \"$DISP\" = \"" + targetDisplayId + "\" ]; then "
-                            + "echo ALREADY:$ID; fi");
-            String stdout = new JSONObject(out).optString("stdout", "");
-            return stdout.contains("MOVED:") || stdout.contains("ALREADY:");
+            String out = execShell(ctx, "am stack list");
+            String stackDump = new JSONObject(out).optString("stdout", "");
+            if (stackDump.isEmpty()) {
+                return false;
+            }
+            Set<Integer> toMove = new LinkedHashSet<>();
+            boolean alreadyOnTarget = false;
+            int curStack = -1;
+            int curDisplay = -1;
+            String pkgPrefix = " " + pkg + "/";
+            String topPrefix = "ComponentInfo{" + pkg + "/";
+            for (String line : stackDump.split("\n")) {
+                Matcher rm = ROOT_TASK_PAT.matcher(line);
+                if (rm.find()) {
+                    curStack = Integer.parseInt(rm.group(1));
+                    curDisplay = Integer.parseInt(rm.group(2));
+                    continue;
+                }
+                if (curStack > 0 && (line.contains(pkgPrefix) || line.contains(topPrefix))) {
+                    if (curDisplay != targetDisplayId) {
+                        toMove.add(curStack);
+                    } else {
+                        alreadyOnTarget = true;
+                    }
+                }
+            }
+            boolean movedAny = false;
+            for (int stackId : toMove) {
+                String mvOut = execShell(ctx, "am display move-stack " + stackId + " " + targetDisplayId);
+                if (new JSONObject(mvOut).optInt("exit", -1) == 0) {
+                    movedAny = true;
+                }
+            }
+            return movedAny || alreadyOnTarget;
         } catch (Exception e) {
             return false;
         }

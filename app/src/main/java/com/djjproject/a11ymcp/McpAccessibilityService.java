@@ -20,14 +20,19 @@ import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class McpAccessibilityService extends AccessibilityService {
     private static volatile McpAccessibilityService instance;
+    private final ExecutorService vdGuardExec = Executors.newSingleThreadExecutor();
+    private final AtomicLong lastVdGuardMs = new AtomicLong(0L);
 
     public static McpAccessibilityService getInstance() {
         return instance;
@@ -45,7 +50,30 @@ public class McpAccessibilityService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        // On-demand queries via dumpUiTree()
+        if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            return;
+        }
+        if (!ShizukuBridge.isPreferVirtualDisplay(this)) {
+            return;
+        }
+        String activePkg = ShizukuBridge.getActiveVdPackage();
+        if (activePkg == null || activePkg.isEmpty()) {
+            return;
+        }
+        CharSequence evPkg = event.getPackageName();
+        if (evPkg == null || !activePkg.equals(evPkg.toString())) {
+            return;
+        }
+        int vd = ShizukuBridge.getVirtualDisplayId();
+        if (vd <= 0) {
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        long prev = lastVdGuardMs.get();
+        if (now - prev < 400L || !lastVdGuardMs.compareAndSet(prev, now)) {
+            return;
+        }
+        vdGuardExec.execute(() -> ShizukuBridge.ensureActivePkgOnVirtualDisplay(getApplicationContext()));
     }
 
     @Override
@@ -57,6 +85,7 @@ public class McpAccessibilityService extends AccessibilityService {
         if (instance == this) {
             instance = null;
         }
+        vdGuardExec.shutdownNow();
         super.onDestroy();
     }
 
@@ -66,7 +95,7 @@ public class McpAccessibilityService extends AccessibilityService {
             return Display.DEFAULT_DISPLAY;
         }
         int vd = ShizukuBridge.getVirtualDisplayId();
-        return vd > 0 ? vd : Display.DEFAULT_DISPLAY;
+        return vd > 0 ? vd : -1;
     }
 
     private List<AccessibilityNodeInfo> getRootsForDisplay(int displayId) {
@@ -98,8 +127,11 @@ public class McpAccessibilityService extends AccessibilityService {
 
     public JSONArray dumpUiTree() throws Exception {
         int displayId = getTargetDisplayId();
-        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
         JSONArray arr = new JSONArray();
+        if (displayId < 0) {
+            return arr;
+        }
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
         for (AccessibilityNodeInfo root : roots) {
             try {
                 collectNodes(root, arr, 0);
@@ -163,6 +195,9 @@ public class McpAccessibilityService extends AccessibilityService {
 
     public boolean swipe(float x1, float y1, float x2, float y2, long durationMs) {
         int displayId = getTargetDisplayId();
+        if (displayId < 0) {
+            return false;
+        }
         if (displayId > 0) {
             int ix1 = Math.round(x1);
             int iy1 = Math.round(y1);
@@ -213,6 +248,9 @@ public class McpAccessibilityService extends AccessibilityService {
 
     public boolean clickNode(String text, String desc, String resourceId) {
         int displayId = getTargetDisplayId();
+        if (displayId < 0) {
+            return false;
+        }
         List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
         try {
             for (AccessibilityNodeInfo root : roots) {
@@ -243,6 +281,9 @@ public class McpAccessibilityService extends AccessibilityService {
 
     public boolean setText(String text, String resourceId) {
         int displayId = getTargetDisplayId();
+        if (displayId < 0) {
+            return false;
+        }
         List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
         try {
             AccessibilityNodeInfo target = null;
@@ -285,6 +326,9 @@ public class McpAccessibilityService extends AccessibilityService {
         if (actionName == null) return false;
         String act = actionName.trim().toLowerCase();
         int displayId = getTargetDisplayId();
+        if (displayId < 0) {
+            return false;
+        }
         if (displayId > 0) {
             if ("back".equals(act)) {
                 return ShizukuBridge.sendBackToVirtualDisplay(this);
@@ -341,6 +385,9 @@ public class McpAccessibilityService extends AccessibilityService {
             return null;
         }
         int displayId = getTargetDisplayId();
+        if (displayId < 0) {
+            return null;
+        }
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<String> result = new AtomicReference<>(null);
         takeScreenshot(displayId, getMainExecutor(), new TakeScreenshotCallback() {

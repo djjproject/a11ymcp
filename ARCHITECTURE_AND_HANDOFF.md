@@ -53,7 +53,7 @@ adb install -r build/a11y-mcp-debug.apk
 3. **`main` (`자체 디스플레이`)**
    - `Display.DEFAULT_DISPLAY (0)`에서 직접 앱 실행 및 A11y 제어 (`am start --display 0` / `ActivityOptions.setLaunchDisplayId(0)`).
 
-- `a11y_launch_app` 및 `/api/launch`는 선택 파라미터 `display` (`"auto"` | `"main"` | `"virtual"` | `"desktop"`)를 지원하며, `"auto"`(기본값)일 때 앱 UI 설정을 따릅니다.
+- `a11y_launch_app` 및 `/api/launch`는 디스플레이 전환 파라미터를 노출하지 않으며, 항상 앱 UI에서 선택한 모드(`자체` / `가상` / `데스크탑`)만 따릅니다. (`vd_open`, `vd_launch_app`, `vd_tap`, `vd_move_to_main`은 MCP에서 제거됨)
 
 ---
 
@@ -96,7 +96,6 @@ adb install -r build/a11y-mcp-debug.apk
   - `POST /auth/pair` (`{"otp": "<6자리>"}`) → Bearer 토큰 발급
   - 또는 매 요청 헤더에 `X-OTP: <6자리 TOTP>` / `Authorization: Bearer <token>` 전달
 - **주요 MCP 툴 (`POST /mcp`, `tools/call`)**:
-  - `a11y_launch_app` (`package_name`, `activity`, `display`)
+  - `a11y_launch_app` (`package_name`, `activity`) — 앱 UI에서 선택한 디스플레이 모드에서만 실행
   - `a11y_dump`, `a11y_tap`, `a11y_swipe`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_screenshot`
-  - `vd_open` (`package_name`, `enter_pip`, `desktop`), `vd_launch_app`, `vd_tap`, `vd_move_to_main`
   - `a11y_get_notifications`, `shizuku_exec`
