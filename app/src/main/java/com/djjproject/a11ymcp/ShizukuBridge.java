@@ -21,6 +21,7 @@ public class ShizukuBridge {
     public static final String PREF_LAUNCH_MODE = "launch_display_mode";
     public static final String PREF_PREFER_VIRTUAL_DISPLAY = "prefer_virtual_display";
     public static final String PREF_VD_DESKTOP_MODE = "vd_desktop_mode";
+    public static final String PREF_VD_ISOLATE_FOCUS = "vd_isolate_focus";
     public static final String MODE_MAIN = "main";
     public static final String MODE_VIRTUAL = "virtual";
     public static final String MODE_DESKTOP = "desktop";
@@ -59,6 +60,20 @@ public class ShizukuBridge {
 
     public static boolean isDesktopVirtualDisplay(Context ctx) {
         return MODE_DESKTOP.equals(getLaunchMode(ctx));
+    }
+
+    public static boolean isVdIsolateFocus(Context ctx) {
+        if (ctx == null) return false;
+        return ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_VD_ISOLATE_FOCUS, false);
+    }
+
+    public static void setVdIsolateFocus(Context ctx, boolean isolate) {
+        if (ctx == null) return;
+        ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_VD_ISOLATE_FOCUS, isolate)
+                .apply();
     }
 
     public static void setDesktopVirtualDisplay(Context ctx, boolean desktop) {
@@ -190,6 +205,7 @@ public class ShizukuBridge {
             } else {
                 data.writeInt(0);
             }
+            data.writeInt(isVdIsolateFocus(ctx) ? 1 : 0);
             b.transact(ShizukuControlService.TX_CREATE_VD, data, reply, 0);
             reply.readException();
             return reply.readString();
@@ -512,6 +528,13 @@ public class ShizukuBridge {
                 }
             }
             boolean movedAny = false;
+            // If the escaped stack is currently mid-trampoline (SchemeActivity / DeepLink), give it a moment to finish routing.
+            if (!toMove.isEmpty() && targetDisplayId > 0) {
+                String lowerDump = stackDump.toLowerCase();
+                if (lowerDump.contains("schemeactivity") || lowerDump.contains("deeplinkactivity") || lowerDump.contains("redirectactivity")) {
+                    try { Thread.sleep(500L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                }
+            }
             for (int stackId : toMove) {
                 String mvOut = execShell(ctx, "am display move-stack " + stackId + " " + targetDisplayId);
                 if (new JSONObject(mvOut).optInt("exit", -1) == 0) {

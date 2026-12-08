@@ -10,6 +10,8 @@ import android.graphics.Path;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Base64;
 import android.util.SparseArray;
 import android.view.Display;
@@ -33,7 +35,11 @@ import org.json.JSONObject;
 public class McpAccessibilityService extends AccessibilityService {
     private static volatile McpAccessibilityService instance;
     private final ExecutorService vdGuardExec = Executors.newSingleThreadExecutor();
+    private final Handler vdGuardHandler = new Handler(Looper.getMainLooper());
     private final AtomicLong lastVdGuardMs = new AtomicLong(0L);
+    private final Runnable vdGuardTask = () -> vdGuardExec.execute(() -> {
+        ShizukuBridge.ensureActivePkgOnVirtualDisplay(getApplicationContext());
+    });
 
     public static McpAccessibilityService getInstance() {
         return instance;
@@ -69,12 +75,50 @@ public class McpAccessibilityService extends AccessibilityService {
         if (vd <= 0) {
             return;
         }
-        long now = android.os.SystemClock.uptimeMillis();
-        long prev = lastVdGuardMs.get();
-        if (now - prev < 400L || !lastVdGuardMs.compareAndSet(prev, now)) {
+        // Only intervene if activePkg actually appeared on Display 0 (not when already on VD)
+        if (!isPackageVisibleOnMainDisplay(activePkg)) {
             return;
         }
-        vdGuardExec.execute(() -> ShizukuBridge.ensureActivePkgOnVirtualDisplay(getApplicationContext()));
+        String cls = event.getClassName() != null ? event.getClassName().toString().toLowerCase() : "";
+        boolean isTrampoline = cls.contains("scheme") || cls.contains("deeplink")
+                || cls.contains("redirect") || cls.contains("bridge") || cls.contains("splash");
+        long delayMs = isTrampoline ? 900L : 650L;
+        long now = android.os.SystemClock.uptimeMillis();
+        long prev = lastVdGuardMs.get();
+        if (now - prev < 350L || !lastVdGuardMs.compareAndSet(prev, now)) {
+            return;
+        }
+        // Debounce so SchemeActivity/WebViewActivity trampolines finish routing before moving stack back to VD
+        vdGuardHandler.removeCallbacks(vdGuardTask);
+        vdGuardHandler.postDelayed(vdGuardTask, delayMs);
+    }
+
+    private boolean isPackageVisibleOnMainDisplay(String pkg) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return true;
+        }
+        try {
+            SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
+            if (all == null) return false;
+            List<AccessibilityWindowInfo> mainWins = all.get(Display.DEFAULT_DISPLAY);
+            if (mainWins == null) return false;
+            for (AccessibilityWindowInfo w : mainWins) {
+                if (w == null) continue;
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r != null) {
+                    try {
+                        CharSequence p = r.getPackageName();
+                        if (p != null && pkg.equals(p.toString())) {
+                            return true;
+                        }
+                    } finally {
+                        r.recycle();
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     @Override
@@ -86,6 +130,7 @@ public class McpAccessibilityService extends AccessibilityService {
         if (instance == this) {
             instance = null;
         }
+        vdGuardHandler.removeCallbacks(vdGuardTask);
         vdGuardExec.shutdownNow();
         super.onDestroy();
     }

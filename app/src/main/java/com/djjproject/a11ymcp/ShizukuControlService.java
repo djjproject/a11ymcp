@@ -45,6 +45,7 @@ public class ShizukuControlService extends Binder {
     private int vdWidth = 0;
     private int vdHeight = 0;
     private int vdDpi = 0;
+    private boolean vdIsolateFocus = false;
 
     public ShizukuControlService(Context context) {
         this.ctx = context;
@@ -95,7 +96,8 @@ public class ShizukuControlService extends Binder {
                 int h = data.readInt();
                 int dpi = data.readInt();
                 Surface surface = data.readInt() != 0 ? Surface.CREATOR.createFromParcel(data) : null;
-                String res = createVirtualDisplay(w, h, dpi, surface);
+                boolean isolateFocus = data.dataAvail() > 0 && data.readInt() != 0;
+                String res = createVirtualDisplay(w, h, dpi, surface, isolateFocus);
                 reply.writeNoException();
                 reply.writeString(res);
                 return true;
@@ -191,13 +193,14 @@ public class ShizukuControlService extends Binder {
         return obj.toString();
     }
 
-    private synchronized String createVirtualDisplay(int width, int height, int dpi, Surface surface) {
+    private synchronized String createVirtualDisplay(int width, int height, int dpi, Surface surface, boolean isolateFocus) {
         JSONObject obj = new JSONObject();
         try {
             int reqW = Math.max(360, width);
             int reqH = Math.max(640, height);
             int reqDpi = Math.max(160, dpi);
-            if (virtualDisplay != null && virtualDisplayId > 0 && vdWidth == reqW && vdHeight == reqH && vdDpi == reqDpi) {
+            if (virtualDisplay != null && virtualDisplayId > 0
+                    && vdWidth == reqW && vdHeight == reqH && vdDpi == reqDpi && vdIsolateFocus == isolateFocus) {
                 virtualDisplay.setSurface(surface);
                 obj.put("ok", true);
                 obj.put("reused", true);
@@ -224,16 +227,29 @@ public class ShizukuControlService extends Binder {
             int flagStealDisabled = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED", 0);
             int flagOwnFocus = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_OWN_FOCUS", 0);
 
-            // Use TRUSTED only when paired with STEAL_TOP_FOCUS_DISABLED so apps inside VD stay
-            // pinned to VD while Display 0 apps never get pulled into VD.
             java.util.List<Integer> candidates = new java.util.ArrayList<>();
-            if (flagTrusted > 0 && flagStealDisabled > 0) {
-                if (flagOwnFocus > 0) {
-                    candidates.add(baseFlags | flagTrusted | flagStealDisabled | flagOwnFocus);
+            if (isolateFocus) {
+                // Keep Display 0 as topFocusedDisplay (protects main-screen app launches & IME)
+                if (flagTrusted > 0 && flagStealDisabled > 0) {
+                    if (flagOwnFocus > 0) {
+                        candidates.add(baseFlags | flagTrusted | flagStealDisabled | flagOwnFocus);
+                    }
+                    candidates.add(baseFlags | flagTrusted | flagStealDisabled);
+                    if (desktopMode) {
+                        candidates.add(fallbackBase | flagTrusted | flagStealDisabled);
+                    }
                 }
-                candidates.add(baseFlags | flagTrusted | flagStealDisabled);
-                if (desktopMode) {
-                    candidates.add(fallbackBase | flagTrusted | flagStealDisabled);
+            } else {
+                // Deeplink-compatible mode: allow VD to hold top focus when interacted with so
+                // FLAG_ACTIVITY_NEW_TASK / SchemeActivity intents (e.g. Naver Pay My Pet) stay inside VD.
+                if (flagTrusted > 0) {
+                    if (flagOwnFocus > 0) {
+                        candidates.add(baseFlags | flagTrusted | flagOwnFocus);
+                    }
+                    candidates.add(baseFlags | flagTrusted);
+                    if (desktopMode) {
+                        candidates.add(fallbackBase | flagTrusted);
+                    }
                 }
             }
             candidates.add(baseFlags);
@@ -269,6 +285,7 @@ public class ShizukuControlService extends Binder {
             vdWidth = reqW;
             vdHeight = reqH;
             vdDpi = reqDpi;
+            vdIsolateFocus = isolateFocus;
             Display d = virtualDisplay.getDisplay();
             virtualDisplayId = d != null ? d.getDisplayId() : -1;
             if (virtualDisplayId > 0) {
