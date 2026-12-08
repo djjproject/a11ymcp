@@ -12,6 +12,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -32,6 +34,10 @@ public class OtpAuthManager {
             this.lastUsedAt = createdAt;
         }
 
+        public boolean isUnlimited() {
+            return expiresAt == Long.MAX_VALUE;
+        }
+
         public String getMaskedToken() {
             if (token == null || token.length() < 12) return "****";
             return token.substring(0, 8) + "…" + token.substring(token.length() - 4);
@@ -40,6 +46,8 @@ public class OtpAuthManager {
 
     private static final String PREFS = "a11y_mcp_auth";
     private static final String KEY_TOTP_SECRET = "totp_secret_b32";
+    private static final String KEY_SESSION_UNLIMITED = "session_unlimited";
+    private static final String KEY_SAVED_SESSIONS = "saved_sessions_json";
     private static final String BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final long TOTP_STEP_MS = 30_000L;
     private static final long PAIRING_TTL_MS = 5 * 60_000L;
@@ -59,6 +67,15 @@ public class OtpAuthManager {
         if (prefs.getString(KEY_TOTP_SECRET, null) == null) {
             rotateTotpSecret();
         }
+        loadSavedSessions();
+    }
+
+    public boolean isSessionUnlimited() {
+        return prefs.getBoolean(KEY_SESSION_UNLIMITED, false);
+    }
+
+    public void setSessionUnlimited(boolean unlimited) {
+        prefs.edit().putBoolean(KEY_SESSION_UNLIMITED, unlimited).apply();
     }
 
     public static synchronized OtpAuthManager getInstance(Context ctx) {
@@ -161,7 +178,9 @@ public class OtpAuthManager {
         if (label.length() > 48) {
             label = label.substring(0, 48) + "…";
         }
-        sessions.put(token, new SessionInfo(token, label, now, now + SESSION_TTL_MS));
+        long exp = isSessionUnlimited() ? Long.MAX_VALUE : (now + SESSION_TTL_MS);
+        sessions.put(token, new SessionInfo(token, label, now, exp));
+        saveSessions();
         return token;
     }
 
@@ -171,7 +190,7 @@ public class OtpAuthManager {
             String token = authHeader.substring(7).trim();
             SessionInfo info = sessions.get(token);
             long now = System.currentTimeMillis();
-            if (info != null && info.expiresAt > now) {
+            if (info != null && (info.isUnlimited() || info.expiresAt > now)) {
                 info.lastUsedAt = now;
                 info.requestCount.incrementAndGet();
                 return true;
@@ -197,20 +216,67 @@ public class OtpAuthManager {
 
     public boolean revokeSession(String token) {
         if (token == null) return false;
-        return sessions.remove(token) != null;
+        boolean removed = sessions.remove(token) != null;
+        if (removed) saveSessions();
+        return removed;
     }
 
     public void revokeAllSessions() {
         sessions.clear();
+        saveSessions();
     }
 
     private void pruneExpiredSessions() {
         long now = System.currentTimeMillis();
+        boolean changed = false;
         Iterator<Map.Entry<String, SessionInfo>> it = sessions.entrySet().iterator();
         while (it.hasNext()) {
-            if (it.next().getValue().expiresAt <= now) {
+            SessionInfo info = it.next().getValue();
+            if (!info.isUnlimited() && info.expiresAt <= now) {
                 it.remove();
+                changed = true;
             }
+        }
+        if (changed) saveSessions();
+    }
+
+    private void loadSavedSessions() {
+        String raw = prefs.getString(KEY_SAVED_SESSIONS, "");
+        if (raw == null || raw.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String tok = o.optString("token", "");
+                String lbl = o.optString("client_label", "MCP Client");
+                long created = o.optLong("created_at", now);
+                long exp = o.optLong("expires_at", 0L);
+                if (!tok.isEmpty() && (exp == Long.MAX_VALUE || exp > now)) {
+                    SessionInfo si = new SessionInfo(tok, lbl, created, exp);
+                    si.lastUsedAt = o.optLong("last_used_at", created);
+                    sessions.put(tok, si);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void saveSessions() {
+        try {
+            JSONArray arr = new JSONArray();
+            for (SessionInfo s : sessions.values()) {
+                JSONObject o = new JSONObject();
+                o.put("token", s.token);
+                o.put("client_label", s.clientLabel);
+                o.put("created_at", s.createdAt);
+                o.put("expires_at", s.expiresAt);
+                o.put("last_used_at", s.lastUsedAt);
+                arr.put(o);
+            }
+            prefs.edit().putString(KEY_SAVED_SESSIONS, arr.toString()).apply();
+        } catch (Exception ignored) {
         }
     }
 

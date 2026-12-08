@@ -164,7 +164,8 @@ public class McpHttpServer {
                 JSONObject res = new JSONObject();
                 res.put("token", token);
                 res.put("token_type", "Bearer");
-                res.put("expires_in", 86400);
+                res.put("expires_in", auth.isSessionUnlimited() ? 0 : 86400);
+                res.put("unlimited", auth.isSessionUnlimited());
                 sendJson(out, 200, res.toString());
                 return;
             }
