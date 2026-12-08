@@ -17,12 +17,9 @@ Android `AccessibilityService` 기반 UI 제어(UI 트리 덤프, 탭, 스와이
   - `a11y_launch_app` (`POST /api/launch`): `package_name`(및 선택적 `activity`)로 앱 실행
   - `a11y_get_notifications` (`GET /api/notifications`): 현재 활성 알림 목록 조회 (`package_name` 필터, `limit`)
   - `a11y_screenshot` (`GET /api/screenshot`): Android 11+ 스크린샷 PNG Base64 반환
-- **Shizuku + 가상 디스플레이 PiP (`ShizukuBridge`, `VirtualDisplayActivity`)**:
+- **Shizuku + 가상 디스플레이 PiP (`ShizukuBridge`, `VirtualDisplayOverlay`)**:
   - `shizuku_exec`: Shizuku(UID 2000 `shell`) 권한으로 쉘 명령 실행
-  - `vd_open`: `720x1280` 가상 디스플레이 + PiP 창 열기 (`package_name`, `enter_pip`)
-  - `vd_launch_app`: 가상 디스플레이(`--display <id>`)에서 앱 실행
-  - `vd_tap`: 가상 디스플레이 좌표 탭 (`input -d <id> tap`)
-  - `vd_move_to_main`: 가상 디스플레이에서 돌던 앱 태스크를 메인 전체화면(`Display 0`)으로 이동 (`am display move-task`)
+  - 디스플레이 모드(`자체` / `가상` / `데스크탑`) 전환과 전체화면 꺼내기는 앱 UI 및 PiP 오버레이 버튼에서만 제어하며, MCP(`a11y_*`)는 항상 앱에서 선택한 디스플레이 모드 안에서만 동작합니다.
 
 ## Tailscale Funnel 내장 연동 (`tsnet`)
 별도 `tailscale` CLI 없이 앱 자체에 **`tailscale.com/tsnet` (`libtsnet.so`, `arm64-v8a`)** 이 내장되어 있습니다.
