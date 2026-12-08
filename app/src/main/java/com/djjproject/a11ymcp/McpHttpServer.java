@@ -262,11 +262,12 @@ public class McpHttpServer {
         JSONObject textProps = new JSONObject();
         textProps.put("text", propDef("string", "Text to input via ACTION_SET_TEXT"));
         textProps.put("resource_id", propDef("string", "Optional target resourceId"));
-        tools.put(toolDef("a11y_set_text", "Set text on focused or matching EditText.", textProps));
+        textProps.put("submit", propDef("boolean", "Press IME Enter/Search after setting text (default false)"));
+        tools.put(toolDef("a11y_set_text", "Set text on focused or matching EditText, optionally submitting with Enter/Search.", textProps));
 
         JSONObject keyProps = new JSONObject();
-        keyProps.put("action", propDef("string", "back | home | recents | notifications | quick_settings | lock_screen"));
-        tools.put(toolDef("a11y_global_action", "Perform global Android navigation or lock_screen action.", keyProps));
+        keyProps.put("action", propDef("string", "back | home | recents | notifications | quick_settings | lock_screen | enter | search | tab | del"));
+        tools.put(toolDef("a11y_global_action", "Perform global Android navigation, lock_screen, or keyboard key (enter/search/tab/del) action.", keyProps));
 
         JSONObject waitProps = new JSONObject();
         waitProps.put("text", propDef("string", "Substring match on node text"));
@@ -733,7 +734,11 @@ public class McpHttpServer {
                 break;
             }
             case "a11y_set_text": {
-                boolean ok = svc.setText(args.optString("text", ""), args.optString("resource_id", ""));
+                boolean submit = args.optBoolean("submit", false);
+                boolean ok = svc.setText(args.optString("text", ""), args.optString("resource_id", ""), submit);
+                if (ok && submit) {
+                    scheduleVirtualDisplayPinCheck();
+                }
                 content.put(textContent("{\"ok\":" + ok + "}"));
                 res.put("isError", !ok);
                 break;
@@ -839,7 +844,10 @@ public class McpHttpServer {
             if (ok) scheduleVirtualDisplayPinCheck();
             res.put("ok", ok);
         } else if ("POST".equals(method) && "/api/text".equals(path)) {
-            res.put("ok", svc.setText(req.optString("text", ""), req.optString("resource_id", "")));
+            boolean submit = req.optBoolean("submit", false);
+            boolean ok = svc.setText(req.optString("text", ""), req.optString("resource_id", ""), submit);
+            if (ok && submit) scheduleVirtualDisplayPinCheck();
+            res.put("ok", ok);
         } else if ("POST".equals(method) && "/api/key".equals(path)) {
             boolean ok = svc.performGlobal(req.optString("action", ""));
             if (ok) scheduleVirtualDisplayPinCheck();
