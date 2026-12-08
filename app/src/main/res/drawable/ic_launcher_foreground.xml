@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle Material elevation shadow for back card -->
+    <path
+        android:pathData="M34,29 L62,29 Q67,29 67,34 L67,66 Q67,71 62,71 L34,71 Q29,71 29,66 L29,34 Q29,29 34,29 Z"
+        android:fillColor="#22000000" />
+
+    <!-- Back Material tonal card (Virtual Display layer) -->
+    <path
+        android:pathData="M33,27 L61,27 Q66,27 66,32 L66,64 Q66,69 61,69 L33,69 Q28,69 28,64 L28,32 Q28,27 33,27 Z"
+        android:fillColor="#A8C7FA" />
+
+    <!-- Subtle Material elevation shadow for front card -->
+    <path
+        android:pathData="M45,38 L75,38 Q80,38 80,43 L80,78 Q80,83 75,83 L45,83 Q40,83 40,78 L40,43 Q40,38 45,38 Z"
+        android:fillColor="#2E041E49" />
+
+    <!-- Front crisp white Material surface card -->
+    <path
+        android:pathData="M43,35 L73,35 Q78,35 78,40 L78,75 Q78,80 73,80 L43,80 Q38,80 38,75 L38,40 Q38,35 43,35 Z"
+        android:fillColor="#FFFFFF" />
+
+    <!-- Material top header bar inside card -->
+    <path
+        android:pathData="M45,42 L61,42 Q63,42 63,44 Q63,46 61,46 L45,46 Q43,46 43,44 Q43,42 45,42 Z"
+        android:fillColor="#D3E3FD" />
+
+    <!-- Clean Material touch/control target (concentric flat circles, no glow) -->
+    <path
+        android:pathData="M58,51 A10,10 0 1,1 57.99,51 Z"
+        android:fillColor="#D3E3FD" />
+    <path
+        android:pathData="M58,55.5 A5.5,5.5 0 1,1 57.99,55.5 Z"
+        android:fillColor="#1A73E8" />
+
+    <!-- Bottom-right Material PiP mini-card accent -->
+    <path
+        android:pathData="M62,67 L72,67 Q74,67 74,69 L74,74 Q74,76 72,76 L62,76 Q60,76 60,74 L60,69 Q60,67 62,67 Z"
+        android:fillColor="#1A73E8" />
+</vector>
