@@ -10,8 +10,10 @@ import android.os.RemoteException;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Display;
+import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.Surface;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -33,6 +35,7 @@ public class ShizukuControlService extends Binder {
     public static final int TX_MOVE_TO_MAIN = IBinder.FIRST_CALL_TRANSACTION + 5;
     public static final int TX_BACK_VD = IBinder.FIRST_CALL_TRANSACTION + 6;
     public static final int TX_KEY_DISPLAY = IBinder.FIRST_CALL_TRANSACTION + 7;
+    public static final int TX_PINCH_DISPLAY = IBinder.FIRST_CALL_TRANSACTION + 8;
     // Shizuku UserService official destroy transaction (rikka.shizuku.ShizukuProvider.USER_SERVICE_TRANSACTION_destroy)
     public static final int TX_SHIZUKU_DESTROY = 16777114;
 
@@ -137,6 +140,19 @@ public class ShizukuControlService extends Binder {
                 int dispId = data.readInt();
                 int keyCode = data.readInt();
                 boolean ok = sendKeyToDisplay(dispId, keyCode);
+                reply.writeNoException();
+                reply.writeInt(ok ? 1 : 0);
+                return true;
+            }
+            case TX_PINCH_DISPLAY: {
+                data.enforceInterface(DESCRIPTOR);
+                int dispId = data.readInt();
+                float cx = data.readFloat();
+                float cy = data.readFloat();
+                float startHalf = data.readFloat();
+                float endHalf = data.readFloat();
+                long durMs = data.readLong();
+                boolean ok = sendPinchToDisplay(dispId, cx, cy, startHalf, endHalf, durMs);
                 reply.writeNoException();
                 reply.writeInt(ok ? 1 : 0);
                 return true;
@@ -279,6 +295,86 @@ public class ShizukuControlService extends Binder {
             }
         }
         return obj.toString();
+    }
+
+    private boolean sendPinchToDisplay(int displayId, float cx, float cy, float startHalf, float endHalf, long durationMs) {
+        int targetDisplay = displayId >= 0 ? displayId : virtualDisplayId;
+        if (targetDisplay < 0) return false;
+        try {
+            Object im = null;
+            try {
+                Class<?> img = Class.forName("android.hardware.input.InputManagerGlobal");
+                im = img.getMethod("getInstance").invoke(null);
+            } catch (Throwable ignored) {
+                im = ctx.getSystemService(Context.INPUT_SERVICE);
+            }
+            if (im == null) return false;
+            java.lang.reflect.Method inject = im.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
+            java.lang.reflect.Method setDisplay = InputEvent.class.getMethod("setDisplayId", int.class);
+
+            MotionEvent.PointerProperties p0 = new MotionEvent.PointerProperties();
+            p0.id = 0;
+            p0.toolType = MotionEvent.TOOL_TYPE_FINGER;
+            MotionEvent.PointerProperties p1 = new MotionEvent.PointerProperties();
+            p1.id = 1;
+            p1.toolType = MotionEvent.TOOL_TYPE_FINGER;
+            MotionEvent.PointerProperties[] props1 = new MotionEvent.PointerProperties[] { p0 };
+            MotionEvent.PointerProperties[] props2 = new MotionEvent.PointerProperties[] { p0, p1 };
+
+            MotionEvent.PointerCoords c0 = new MotionEvent.PointerCoords();
+            c0.pressure = 1.0f;
+            c0.size = 1.0f;
+            MotionEvent.PointerCoords c1 = new MotionEvent.PointerCoords();
+            c1.pressure = 1.0f;
+            c1.size = 1.0f;
+            MotionEvent.PointerCoords[] coords1 = new MotionEvent.PointerCoords[] { c0 };
+            MotionEvent.PointerCoords[] coords2 = new MotionEvent.PointerCoords[] { c0, c1 };
+
+            long downTime = SystemClock.uptimeMillis();
+            c0.x = cx - startHalf;
+            c0.y = cy;
+            c1.x = cx + startHalf;
+            c1.y = cy;
+
+            MotionEvent evDown = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, 1, props1, coords1, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+            setDisplay.invoke(evDown, targetDisplay);
+            inject.invoke(im, evDown, 0);
+            evDown.recycle();
+
+            MotionEvent evP2Down = MotionEvent.obtain(downTime, downTime + 10, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, props2, coords2, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+            setDisplay.invoke(evP2Down, targetDisplay);
+            inject.invoke(im, evP2Down, 0);
+            evP2Down.recycle();
+
+            int steps = Math.max(8, (int) (Math.max(150L, Math.min(2000L, durationMs)) / 20L));
+            long stepSleep = Math.max(10L, durationMs / steps);
+            for (int i = 1; i <= steps; i++) {
+                float t = i / (float) steps;
+                float half = startHalf + (endHalf - startHalf) * t;
+                c0.x = cx - half;
+                c1.x = cx + half;
+                long now = SystemClock.uptimeMillis();
+                MotionEvent evMove = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_MOVE, 2, props2, coords2, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+                setDisplay.invoke(evMove, targetDisplay);
+                inject.invoke(im, evMove, 0);
+                evMove.recycle();
+                try { Thread.sleep(stepSleep); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            }
+
+            long upTime = SystemClock.uptimeMillis();
+            MotionEvent evP2Up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, props2, coords2, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+            setDisplay.invoke(evP2Up, targetDisplay);
+            inject.invoke(im, evP2Up, 0);
+            evP2Up.recycle();
+
+            MotionEvent evUp = MotionEvent.obtain(downTime, upTime + 10, MotionEvent.ACTION_UP, 1, props1, coords1, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+            setDisplay.invoke(evUp, targetDisplay);
+            inject.invoke(im, evUp, 0);
+            evUp.recycle();
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private boolean sendKeyToDisplay(int displayId, int keyCode) {

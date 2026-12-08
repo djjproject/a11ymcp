@@ -246,6 +246,18 @@ public class McpHttpServer {
         tapProps.put("y", propDef("number", "Y pixel coordinate"));
         tools.put(toolDef("a11y_tap", "Tap screen at (x, y).", tapProps));
 
+        JSONObject dtProps = new JSONObject();
+        dtProps.put("x", propDef("number", "X pixel coordinate"));
+        dtProps.put("y", propDef("number", "Y pixel coordinate"));
+        dtProps.put("interval_ms", propDef("integer", "Gap between taps in ms (default 80)"));
+        tools.put(toolDef("a11y_double_tap", "Rapidly double-tap screen at (x, y).", dtProps));
+
+        JSONObject lpProps = new JSONObject();
+        lpProps.put("x", propDef("number", "X pixel coordinate"));
+        lpProps.put("y", propDef("number", "Y pixel coordinate"));
+        lpProps.put("duration_ms", propDef("integer", "Long press duration in ms (default 700)"));
+        tools.put(toolDef("a11y_long_press", "Long press screen at (x, y).", lpProps));
+
         JSONObject swipeProps = new JSONObject();
         swipeProps.put("x1", propDef("number", "Start X"));
         swipeProps.put("y1", propDef("number", "Start Y"));
@@ -253,6 +265,14 @@ public class McpHttpServer {
         swipeProps.put("y2", propDef("number", "End Y"));
         swipeProps.put("duration_ms", propDef("integer", "Swipe duration in ms (default 300)"));
         tools.put(toolDef("a11y_swipe", "Swipe from (x1,y1) to (x2,y2).", swipeProps));
+
+        JSONObject pinchProps = new JSONObject();
+        pinchProps.put("cx", propDef("number", "Center X coordinate"));
+        pinchProps.put("cy", propDef("number", "Center Y coordinate"));
+        pinchProps.put("scale", propDef("number", "Scale factor (>1.0 zoom in, <1.0 zoom out, default 1.5)"));
+        pinchProps.put("distance_px", propDef("number", "Base half-span distance in pixels (default 260)"));
+        pinchProps.put("duration_ms", propDef("integer", "Gesture duration in ms (default 350)"));
+        tools.put(toolDef("a11y_pinch_zoom", "Perform a 2-finger pinch zoom in/out gesture.", pinchProps));
 
         JSONObject clickProps = new JSONObject();
         clickProps.put("text", propDef("string", "Substring match on node text"));
@@ -382,6 +402,10 @@ public class McpHttpServer {
         calAddProps.put("all_day", propDef("boolean", "All-day event flag (default false)"));
         tools.put(toolDef("a11y_calendar_add", "Create a new event in the device primary calendar.", calAddProps));
 
+        JSONObject calDelProps = new JSONObject();
+        calDelProps.put("event_id", propDef("integer", "Calendar event_id from a11y_calendar_events"));
+        tools.put(toolDef("a11y_calendar_delete", "Delete a calendar event by event_id.", calDelProps));
+
         JSONObject smsProps = new JSONObject();
         smsProps.put("query", propDef("string", "Optional keyword filter on SMS body or sender"));
         smsProps.put("address", propDef("string", "Optional sender phone number filter"));
@@ -391,6 +415,188 @@ public class McpHttpServer {
         JSONObject callProps = new JSONObject();
         callProps.put("limit", propDef("integer", "Max call log entries (default 20)"));
         tools.put(toolDef("a11y_get_call_log", "Read recent call log history.", callProps));
+
+        JSONObject forceStopProps = new JSONObject();
+        forceStopProps.put("package_name", propDef("string", "Target Android package name to force-stop"));
+        tools.put(toolDef("a11y_force_stop_app", "Force-stop a running Android app via Shizuku.", forceStopProps));
+
+        tools.put(toolDef("a11y_wake_screen", "Wake the device screen if it is turned off.", new JSONObject()));
+
+        JSONObject dlgConfirmProps = new JSONObject();
+        dlgConfirmProps.put("title", propDef("string", "Dialog title"));
+        dlgConfirmProps.put("message", propDef("string", "Confirmation question to show on device"));
+        dlgConfirmProps.put("positive_label", propDef("string", "Confirm button label (default 확인)"));
+        dlgConfirmProps.put("negative_label", propDef("string", "Cancel button label (default 취소)"));
+        dlgConfirmProps.put("timeout_ms", propDef("integer", "Max wait in ms (default 60000)"));
+        tools.put(toolDef("a11y_dialog_confirm", "Show an on-screen Yes/No confirmation popup and wait for user approval.", dlgConfirmProps));
+
+        JSONObject dlgInputProps = new JSONObject();
+        dlgInputProps.put("title", propDef("string", "Dialog title"));
+        dlgInputProps.put("message", propDef("string", "Optional prompt message"));
+        dlgInputProps.put("hint", propDef("string", "Input field hint"));
+        dlgInputProps.put("default_text", propDef("string", "Initial input text"));
+        dlgInputProps.put("timeout_ms", propDef("integer", "Max wait in ms (default 60000)"));
+        tools.put(toolDef("a11y_dialog_input", "Show an on-screen text input popup and return the user's input.", dlgInputProps));
+
+        JSONObject dlgChoiceProps = new JSONObject();
+        dlgChoiceProps.put("title", propDef("string", "Dialog title"));
+        JSONObject itemsSchema = new JSONObject();
+        itemsSchema.put("type", "array");
+        itemsSchema.put("items", propDef("string", "Choice option"));
+        itemsSchema.put("description", "List of options for the user to pick");
+        dlgChoiceProps.put("items", itemsSchema);
+        dlgChoiceProps.put("timeout_ms", propDef("integer", "Max wait in ms (default 60000)"));
+        tools.put(toolDef("a11y_dialog_choice", "Show an on-screen option list popup and return the user's selected item.", dlgChoiceProps));
+
+        JSONObject contactProps = new JSONObject();
+        contactProps.put("query", propDef("string", "Name or phone number substring filter"));
+        contactProps.put("limit", propDef("integer", "Max contacts (default 50)"));
+        tools.put(toolDef("a11y_search_contacts", "Search Android contacts by name or phone number.", contactProps));
+
+        JSONObject sendSmsProps = new JSONObject();
+        sendSmsProps.put("address", propDef("string", "Recipient phone number"));
+        sendSmsProps.put("message", propDef("string", "SMS body text"));
+        tools.put(toolDef("a11y_send_sms", "Send an SMS text message directly.", sendSmsProps));
+
+        JSONObject makeCallProps = new JSONObject();
+        makeCallProps.put("number", propDef("string", "Phone number to dial"));
+        tools.put(toolDef("a11y_call", "Place a phone call to the given number.", makeCallProps));
+
+        tools.put(toolDef("a11y_end_call", "End the current active phone call (Android 9+).", new JSONObject()));
+
+        JSONObject mediaProps = new JSONObject();
+        mediaProps.put("action", propDef("string", "play_pause | play | pause | next | previous | stop"));
+        tools.put(toolDef("a11y_media_control", "Control media playback (YouTube, Spotify, Melon, etc.).", mediaProps));
+
+        JSONObject alarmProps = new JSONObject();
+        alarmProps.put("hour", propDef("integer", "Hour 0..23"));
+        alarmProps.put("minute", propDef("integer", "Minute 0..59"));
+        alarmProps.put("message", propDef("string", "Optional alarm label"));
+        alarmProps.put("skip_ui", propDef("boolean", "Skip clock UI (default true)"));
+        tools.put(toolDef("a11y_set_alarm", "Create a system alarm.", alarmProps));
+
+        JSONObject timerProps = new JSONObject();
+        timerProps.put("seconds", propDef("integer", "Timer duration in seconds"));
+        timerProps.put("message", propDef("string", "Optional timer label"));
+        timerProps.put("skip_ui", propDef("boolean", "Skip clock UI (default true)"));
+        tools.put(toolDef("a11y_set_timer", "Start a system countdown timer.", timerProps));
+
+        JSONObject flashProps = new JSONObject();
+        flashProps.put("enabled", propDef("boolean", "true to turn flashlight ON, false for OFF"));
+        tools.put(toolDef("a11y_flashlight", "Turn the rear camera flashlight (torch) ON or OFF.", flashProps));
+
+        JSONObject connProps = new JSONObject();
+        connProps.put("target", propDef("string", "wifi | bluetooth | data | dnd | airplane | nfc"));
+        connProps.put("enabled", propDef("boolean", "true to enable, false to disable"));
+        tools.put(toolDef("a11y_set_connectivity", "Toggle Wi-Fi, Bluetooth, NFC, mobile data, DND, or airplane mode.", connProps));
+
+        JSONObject btListProps = new JSONObject();
+        btListProps.put("connected_only", propDef("boolean", "Return only currently connected devices (default false)"));
+        btListProps.put("scan", propDef("boolean", "Also scan nearby unpaired Bluetooth devices (default false)"));
+        btListProps.put("scan_ms", propDef("integer", "Discovery scan duration in ms (default 4000, max 10000)"));
+        tools.put(toolDef("a11y_bluetooth_devices", "List paired Bluetooth devices, live connection status, and optionally scan nearby devices.", btListProps));
+
+        JSONObject btActProps = new JSONObject();
+        btActProps.put("address", propDef("string", "Bluetooth MAC address (e.g. AA:BB:CC:DD:EE:FF)"));
+        btActProps.put("action", propDef("string", "pair | unpair | connect | disconnect"));
+        tools.put(toolDef("a11y_bluetooth_action", "Pair, unpair, connect, or disconnect a Bluetooth device by MAC address.", btActProps));
+
+        JSONObject rotProps = new JSONObject();
+        rotProps.put("mode", propDef("string", "auto | portrait | landscape"));
+        tools.put(toolDef("a11y_set_rotation", "Set screen rotation mode (auto, portrait lock, or landscape lock).", rotProps));
+
+        JSONObject fListProps = new JSONObject();
+        fListProps.put("path", propDef("string", "Directory path (default /sdcard/Download)"));
+        fListProps.put("limit", propDef("integer", "Max entries (default 100)"));
+        tools.put(toolDef("a11y_file_list", "List files in a directory on device storage.", fListProps));
+
+        JSONObject fReadProps = new JSONObject();
+        fReadProps.put("path", propDef("string", "File path to read"));
+        fReadProps.put("max_bytes", propDef("integer", "Max bytes to read (default 32768, max 131072)"));
+        tools.put(toolDef("a11y_file_read", "Read UTF-8 text content from a file on device storage.", fReadProps));
+
+        JSONObject fWriteProps = new JSONObject();
+        fWriteProps.put("path", propDef("string", "File path to write"));
+        fWriteProps.put("content", propDef("string", "UTF-8 text content"));
+        fWriteProps.put("append", propDef("boolean", "Append instead of overwrite (default false)"));
+        tools.put(toolDef("a11y_file_write", "Write UTF-8 text content to a file on device storage.", fWriteProps));
+
+        JSONObject bcProps = new JSONObject();
+        bcProps.put("action", propDef("string", "Broadcast intent action string"));
+        bcProps.put("package_name", propDef("string", "Optional target package name"));
+        bcProps.put("extras", propDef("object", "Optional key-value extras map"));
+        tools.put(toolDef("a11y_send_broadcast", "Send a custom Android broadcast intent (e.g. to trigger Automate/Tasker).", bcProps));
+
+        JSONObject geoProps = new JSONObject();
+        geoProps.put("address", propDef("string", "Address string to convert to lat/lon"));
+        geoProps.put("latitude", propDef("number", "Latitude for reverse geocoding"));
+        geoProps.put("longitude", propDef("number", "Longitude for reverse geocoding"));
+        tools.put(toolDef("a11y_geocode", "Convert between human-readable address and GPS coordinates.", geoProps));
+
+        JSONObject wifiProps = new JSONObject();
+        wifiProps.put("scan", propDef("boolean", "Also include nearby Wi-Fi scan results (default false)"));
+        tools.put(toolDef("a11y_wifi_info", "Get current Wi-Fi SSID, RSSI, IP, link speed, and optional nearby scan.", wifiProps));
+
+        JSONObject wifiConnProps = new JSONObject();
+        wifiConnProps.put("action", propDef("string", "connect | list_saved | forget (default list_saved)"));
+        wifiConnProps.put("ssid", propDef("string", "Target Wi-Fi SSID (for connect)"));
+        wifiConnProps.put("security", propDef("string", "wpa2 | wpa3 | open | owe | wep (default wpa2)"));
+        wifiConnProps.put("password", propDef("string", "Wi-Fi passphrase (for secured networks)"));
+        wifiConnProps.put("network_id", propDef("integer", "Saved network ID (for forget)"));
+        tools.put(toolDef("a11y_wifi_connect", "Connect to a Wi-Fi network, list saved networks, or forget a saved network.", wifiConnProps));
+
+        JSONObject fmProps = new JSONObject();
+        fmProps.put("action", propDef("string", "delete | move | copy | mkdir | storage_info"));
+        fmProps.put("path", propDef("string", "Target file or directory path"));
+        fmProps.put("dest_path", propDef("string", "Destination path for move/copy"));
+        tools.put(toolDef("a11y_file_manage", "Delete, move, copy, mkdir, or check device storage space.", fmProps));
+
+        JSONObject sndProps = new JSONObject();
+        sndProps.put("type", propDef("string", "notification | ringtone | alarm | file (default notification)"));
+        sndProps.put("path", propDef("string", "Audio file path when type=file"));
+        sndProps.put("stop", propDef("boolean", "Set true to stop active playback"));
+        tools.put(toolDef("a11y_play_sound", "Play system notification/ringtone/alarm sound or an audio file.", sndProps));
+
+        JSONObject timeoutProps = new JSONObject();
+        timeoutProps.put("seconds", propDef("integer", "Screen off timeout in seconds (5..3600)"));
+        tools.put(toolDef("a11y_set_screen_timeout", "Change Android screen-off timeout duration.", timeoutProps));
+
+        JSONObject psProps = new JSONObject();
+        psProps.put("enabled", propDef("boolean", "true to enable power save mode, false to disable"));
+        tools.put(toolDef("a11y_power_save", "Enable or disable Android battery saver (power save) mode.", psProps));
+
+        JSONObject addContactProps = new JSONObject();
+        addContactProps.put("name", propDef("string", "Contact display name"));
+        addContactProps.put("phone", propDef("string", "Mobile phone number"));
+        addContactProps.put("email", propDef("string", "Optional email address"));
+        addContactProps.put("note", propDef("string", "Optional note"));
+        tools.put(toolDef("a11y_add_contact", "Add a new contact to Android contacts.", addContactProps));
+
+        tools.put(toolDef("a11y_sensors", "Read hardware sensors (step counter, light lux, proximity, accelerometer, pressure).", new JSONObject()));
+
+        JSONObject shareProps = new JSONObject();
+        shareProps.put("text", propDef("string", "Text or URL to share"));
+        shareProps.put("subject", propDef("string", "Optional share subject"));
+        shareProps.put("package_name", propDef("string", "Optional target app package name"));
+        tools.put(toolDef("a11y_share_text", "Share text or link via Android share sheet or directly to a target app.", shareProps));
+
+        JSONObject usageProps = new JSONObject();
+        usageProps.put("hours", propDef("integer", "Lookback window in hours (default 24, max 720)"));
+        usageProps.put("limit", propDef("integer", "Max apps to return (default 20)"));
+        tools.put(toolDef("a11y_app_usage", "Query recent app foreground usage statistics.", usageProps));
+
+        JSONObject recProps = new JSONObject();
+        recProps.put("action", propDef("string", "start | stop | status"));
+        recProps.put("path", propDef("string", "Optional output .m4a file path (for start)"));
+        recProps.put("max_sec", propDef("integer", "Max recording duration in seconds (default 300)"));
+        tools.put(toolDef("a11y_record_audio", "Start, stop, or check status of microphone audio recording.", recProps));
+
+        JSONObject photoProps = new JSONObject();
+        photoProps.put("facing", propDef("string", "back | front (default back)"));
+        photoProps.put("save_path", propDef("string", "Optional JPEG file path to save the photo"));
+        photoProps.put("return_base64", propDef("boolean", "Return JPEG image directly to MCP (default true)"));
+        photoProps.put("max_width", propDef("integer", "Max width in pixels for downscaling (default 1280)"));
+        tools.put(toolDef("a11y_take_photo", "Capture a photo using the rear or front camera and return JPEG image.", photoProps));
 
         JSONObject shizukuProps = new JSONObject();
         shizukuProps.put("cmd", propDef("string", "Shell command to run via Shizuku (UID 2000)"));
@@ -614,6 +820,32 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
+        if ("a11y_calendar_delete".equals(name)) {
+            JSONObject out = DeviceControlHelper.deleteCalendarEvent(ctx, args.optLong("event_id", 0L));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_bluetooth_devices".equals(name)) {
+            JSONObject out = AutomateToolsHelper.getBluetoothDevices(
+                    ctx,
+                    args.optBoolean("connected_only", false),
+                    args.optBoolean("scan", false),
+                    args.optLong("scan_ms", 4000L));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_bluetooth_action".equals(name)) {
+            JSONObject out = AutomateToolsHelper.bluetoothAction(
+                    ctx, args.optString("address", ""), args.optString("action", "connect"));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
         if ("a11y_get_sms".equals(name)) {
             JSONObject out = DeviceControlHelper.getSms(
                     ctx,
@@ -629,6 +861,295 @@ public class McpHttpServer {
             JSONObject out = DeviceControlHelper.getCallLog(ctx, args.optInt("limit", 20));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_force_stop_app".equals(name)) {
+            JSONObject out = AutomateToolsHelper.forceStopApp(ctx, args.optString("package_name", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_wake_screen".equals(name)) {
+            JSONObject out = AutomateToolsHelper.wakeScreen(ctx);
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_dialog_confirm".equals(name)) {
+            JSONObject out = AutomateToolsHelper.dialogConfirm(
+                    ctx,
+                    args.optString("title", "확인"),
+                    args.optString("message", ""),
+                    args.optString("positive_label", "확인"),
+                    args.optString("negative_label", "취소"),
+                    args.optLong("timeout_ms", 60_000L));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_dialog_input".equals(name)) {
+            JSONObject out = AutomateToolsHelper.dialogInput(
+                    ctx,
+                    args.optString("title", "입력"),
+                    args.optString("message", ""),
+                    args.optString("hint", ""),
+                    args.optString("default_text", ""),
+                    args.optLong("timeout_ms", 60_000L));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_dialog_choice".equals(name)) {
+            JSONObject out = AutomateToolsHelper.dialogChoice(
+                    ctx,
+                    args.optString("title", "선택"),
+                    args.optJSONArray("items"),
+                    args.optLong("timeout_ms", 60_000L));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_search_contacts".equals(name)) {
+            JSONObject out = AutomateToolsHelper.searchContacts(ctx, args.optString("query", ""), args.optInt("limit", 50));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_send_sms".equals(name)) {
+            JSONObject out = AutomateToolsHelper.sendSms(ctx, args.optString("address", ""), args.optString("message", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_call".equals(name)) {
+            JSONObject out = AutomateToolsHelper.makeCall(ctx, args.optString("number", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_end_call".equals(name)) {
+            JSONObject out = AutomateToolsHelper.endCall(ctx);
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_media_control".equals(name)) {
+            JSONObject out = AutomateToolsHelper.mediaControl(ctx, args.optString("action", "play_pause"));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_set_alarm".equals(name)) {
+            JSONObject out = AutomateToolsHelper.setAlarm(
+                    ctx,
+                    args.optInt("hour", -1),
+                    args.optInt("minute", -1),
+                    args.optString("message", ""),
+                    args.optBoolean("skip_ui", true));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_set_timer".equals(name)) {
+            JSONObject out = AutomateToolsHelper.setTimer(
+                    ctx,
+                    args.optInt("seconds", 0),
+                    args.optString("message", ""),
+                    args.optBoolean("skip_ui", true));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_flashlight".equals(name)) {
+            JSONObject out = AutomateToolsHelper.setFlashlight(ctx, args.optBoolean("enabled", false));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_set_connectivity".equals(name)) {
+            JSONObject out = AutomateToolsHelper.setConnectivity(
+                    ctx, args.optString("target", ""), args.optBoolean("enabled", true));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_set_rotation".equals(name)) {
+            JSONObject out = AutomateToolsHelper.setRotation(ctx, args.optString("mode", "portrait"));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_file_list".equals(name)) {
+            JSONObject out = AutomateToolsHelper.fileList(ctx, args.optString("path", "/sdcard/Download"), args.optInt("limit", 100));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_file_read".equals(name)) {
+            JSONObject out = AutomateToolsHelper.fileRead(ctx, args.optString("path", ""), args.optInt("max_bytes", 32_768));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_file_write".equals(name)) {
+            JSONObject out = AutomateToolsHelper.fileWrite(
+                    ctx, args.optString("path", ""), args.optString("content", ""), args.optBoolean("append", false));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_send_broadcast".equals(name)) {
+            JSONObject out = AutomateToolsHelper.sendBroadcast(
+                    ctx, args.optString("action", ""), args.optString("package_name", ""), args.optJSONObject("extras"));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_geocode".equals(name)) {
+            boolean hasLatLon = args.has("latitude") && args.has("longitude");
+            JSONObject out = ExtraAutomateHelper.geocode(
+                    ctx, args.optString("address", ""), args.optDouble("latitude", 0), args.optDouble("longitude", 0), hasLatLon);
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_wifi_info".equals(name)) {
+            JSONObject out = ExtraAutomateHelper.getWifiInfo(ctx, args.optBoolean("scan", false));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_wifi_connect".equals(name)) {
+            JSONObject out = ExtraAutomateHelper.wifiNetworkAction(
+                    ctx,
+                    args.optString("action", "list_saved"),
+                    args.optString("ssid", ""),
+                    args.optString("security", "wpa2"),
+                    args.optString("password", ""),
+                    args.optInt("network_id", -1));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_file_manage".equals(name)) {
+            JSONObject out = ExtraAutomateHelper.fileManage(
+                    ctx, args.optString("action", ""), args.optString("path", ""), args.optString("dest_path", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_play_sound".equals(name)) {
+            JSONObject out = ExtraAutomateHelper.playSound(
+                    ctx, args.optString("type", "notification"), args.optString("path", ""), args.optBoolean("stop", false));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_set_screen_timeout".equals(name)) {
+            JSONObject out = ExtraAutomateHelper.setScreenTimeout(ctx, args.optInt("seconds", 30));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_power_save".equals(name)) {
+            JSONObject out = ExtraAutomateHelper.setPowerSave(ctx, args.optBoolean("enabled", false));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_add_contact".equals(name)) {
+            JSONObject out = ExtraAutomateHelper.addContact(
+                    ctx,
+                    args.optString("name", ""),
+                    args.optString("phone", ""),
+                    args.optString("email", ""),
+                    args.optString("note", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_sensors".equals(name)) {
+            JSONObject out = ExtraAutomateHelper.getSensors(ctx);
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_share_text".equals(name)) {
+            JSONObject out = MediaAndAppHelper.shareText(
+                    ctx, args.optString("text", ""), args.optString("subject", ""), args.optString("package_name", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_app_usage".equals(name)) {
+            JSONObject out = MediaAndAppHelper.getAppUsage(ctx, args.optInt("hours", 24), args.optInt("limit", 20));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_record_audio".equals(name)) {
+            JSONObject out = MediaAndAppHelper.recordAudio(
+                    ctx, args.optString("action", "status"), args.optString("path", ""), args.optInt("max_sec", 300));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_take_photo".equals(name)) {
+            MediaAndAppHelper.PhotoResult pr = MediaAndAppHelper.takePhoto(
+                    ctx,
+                    args.optString("facing", "back"),
+                    args.optString("save_path", ""),
+                    args.optInt("max_width", 1280));
+            if (!pr.ok) {
+                res.put("isError", true);
+                content.put(textContent("{\"ok\":false,\"error\":\"" + (pr.error != null ? pr.error.replace("\"", "'") : "failed") + "\"}"));
+            } else {
+                JSONObject meta = new JSONObject();
+                meta.put("ok", true);
+                meta.put("width", pr.width);
+                meta.put("height", pr.height);
+                if (pr.savedPath != null && !pr.savedPath.isEmpty()) meta.put("saved_path", pr.savedPath);
+                content.put(textContent(meta.toString()));
+                if (args.optBoolean("return_base64", true) && pr.base64Jpeg != null) {
+                    JSONObject img = new JSONObject();
+                    img.put("type", "image");
+                    img.put("data", pr.base64Jpeg);
+                    img.put("mimeType", "image/jpeg");
+                    content.put(img);
+                }
+            }
             res.put("content", content);
             return res;
         }
@@ -708,6 +1229,30 @@ public class McpHttpServer {
                 res.put("isError", !ok);
                 break;
             }
+            case "a11y_double_tap": {
+                boolean ok = svc.doubleTap(
+                        (float) args.optDouble("x", 0),
+                        (float) args.optDouble("y", 0),
+                        args.optLong("interval_ms", 80L));
+                if (ok) {
+                    scheduleVirtualDisplayPinCheck();
+                }
+                content.put(textContent("{\"ok\":" + ok + "}"));
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_long_press": {
+                boolean ok = svc.longPress(
+                        (float) args.optDouble("x", 0),
+                        (float) args.optDouble("y", 0),
+                        args.optLong("duration_ms", 700L));
+                if (ok) {
+                    scheduleVirtualDisplayPinCheck();
+                }
+                content.put(textContent("{\"ok\":" + ok + "}"));
+                res.put("isError", !ok);
+                break;
+            }
             case "a11y_swipe": {
                 boolean ok = svc.swipe(
                         (float) args.optDouble("x1", 0),
@@ -718,6 +1263,17 @@ public class McpHttpServer {
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
                 }
+                content.put(textContent("{\"ok\":" + ok + "}"));
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_pinch_zoom": {
+                boolean ok = svc.pinchZoom(
+                        (float) args.optDouble("cx", 540),
+                        (float) args.optDouble("cy", 1000),
+                        (float) args.optDouble("scale", 1.5),
+                        (float) args.optDouble("distance_px", 260),
+                        args.optLong("duration_ms", 350L));
                 content.put(textContent("{\"ok\":" + ok + "}"));
                 res.put("isError", !ok);
                 break;

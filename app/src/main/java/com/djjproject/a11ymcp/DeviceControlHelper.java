@@ -586,6 +586,30 @@ public class DeviceControlHelper {
         return res;
     }
 
+    public static JSONObject deleteCalendarEvent(Context ctx, long eventId) throws Exception {
+        JSONObject res = new JSONObject();
+        ensurePermission(ctx, Manifest.permission.WRITE_CALENDAR);
+        if (ctx.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            res.put("ok", false);
+            res.put("error", "WRITE_CALENDAR permission not granted");
+            return res;
+        }
+        if (eventId <= 0) {
+            res.put("ok", false);
+            res.put("error", "event_id > 0 is required");
+            return res;
+        }
+        Uri deleteUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId);
+        int rows = ctx.getContentResolver().delete(deleteUri, null, null);
+        res.put("ok", rows > 0);
+        res.put("event_id", eventId);
+        res.put("deleted_rows", rows);
+        if (rows <= 0) {
+            res.put("error", "Event not found or not deletable");
+        }
+        return res;
+    }
+
     private static long findPrimaryCalendarId(ContentResolver cr) {
         String[] proj = new String[] {
                 CalendarContract.Calendars._ID,
