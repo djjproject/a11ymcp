@@ -605,15 +605,25 @@ public class MainActivity extends Activity {
             handler.postDelayed(this::refreshUi, 400L);
         });
 
-        Button btnGrantExt = makeMaterialButton(cardPerms, "확장 권한 일괄 승인 (위치·캘린더·SMS·통화)", Style.OUTLINED);
+        Button btnGrantExt = makeMaterialButton(cardPerms, "확장 권한 일괄 승인 (위치·캘린더·연락처·SMS·통화)", Style.OUTLINED);
         btnGrantExt.setOnClickListener(v -> {
             String[] perms = new String[] {
                     Manifest.permission.ACCESS_FINE_LOCATION,
                     Manifest.permission.ACCESS_COARSE_LOCATION,
                     Manifest.permission.READ_CALENDAR,
                     Manifest.permission.WRITE_CALENDAR,
+                    Manifest.permission.READ_CONTACTS,
+                    Manifest.permission.WRITE_CONTACTS,
                     Manifest.permission.READ_SMS,
-                    Manifest.permission.READ_CALL_LOG
+                    Manifest.permission.SEND_SMS,
+                    Manifest.permission.READ_CALL_LOG,
+                    Manifest.permission.CALL_PHONE,
+                    Manifest.permission.ANSWER_PHONE_CALLS,
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                    Manifest.permission.BLUETOOTH_SCAN,
+                    Manifest.permission.ACTIVITY_RECOGNITION,
+                    Manifest.permission.CAMERA,
+                    Manifest.permission.RECORD_AUDIO
             };
             List<String> missing = new ArrayList<>();
             for (String p : perms) {

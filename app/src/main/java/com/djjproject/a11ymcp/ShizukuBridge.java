@@ -298,6 +298,30 @@ public class ShizukuBridge {
         }
     }
 
+    public static boolean sendPinchToDisplay(Context ctx, int displayId, float cx, float cy, float startHalf, float endHalf, long durationMs) {
+        IBinder b = ensureService(ctx);
+        if (b == null) return false;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeInt(displayId);
+            data.writeFloat(cx);
+            data.writeFloat(cy);
+            data.writeFloat(startHalf);
+            data.writeFloat(endHalf);
+            data.writeLong(durationMs);
+            b.transact(ShizukuControlService.TX_PINCH_DISPLAY, data, reply, 0);
+            reply.readException();
+            return reply.readInt() == 1;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
     public static boolean sendKeyToDisplay(Context ctx, int displayId, int keyCode) {
         IBinder b = ensureService(ctx);
         if (b == null) return false;

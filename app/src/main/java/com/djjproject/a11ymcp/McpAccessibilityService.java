@@ -194,6 +194,106 @@ public class McpAccessibilityService extends AccessibilityService {
         return swipe(x, y, x, y, 50L);
     }
 
+    public boolean doubleTap(float x, float y, long intervalMs) {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return false;
+        long gap = Math.max(30L, Math.min(300L, intervalMs > 0 ? intervalMs : 80L));
+        if (displayId > 0) {
+            int ix = Math.round(x);
+            int iy = Math.round(y);
+            String cmd = "input -d " + displayId + " tap " + ix + " " + iy
+                    + " && sleep " + String.format(java.util.Locale.US, "%.3f", gap / 1000.0)
+                    + " && input -d " + displayId + " tap " + ix + " " + iy;
+            try {
+                String out = ShizukuBridge.execShell(this, cmd);
+                return new JSONObject(out).optInt("exit", -1) == 0;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+        boolean ok1 = tap(x, y);
+        if (!ok1) return false;
+        try {
+            Thread.sleep(gap);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        return tap(x, y);
+    }
+
+    public boolean pinchZoom(float cx, float cy, float scale, float distancePx, long durationMs) {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return false;
+        long dur = Math.max(150L, Math.min(2000L, durationMs > 0 ? durationMs : 350L));
+        float dist = Math.max(80f, Math.min(800f, distancePx > 0 ? distancePx : 260f));
+        float sc = scale > 0f ? scale : 1.5f;
+        float startHalf;
+        float endHalf;
+        if (sc >= 1.0f) {
+            startHalf = Math.max(40f, dist * 0.35f);
+            endHalf = Math.min(600f, startHalf * Math.min(sc, 4.0f));
+        } else {
+            startHalf = Math.min(500f, Math.max(100f, dist));
+            endHalf = Math.max(30f, startHalf * Math.max(sc, 0.2f));
+        }
+        if (displayId > 0) {
+            return ShizukuBridge.sendPinchToDisplay(this, displayId, cx, cy, startHalf, endHalf, dur);
+        }
+        Path p1 = new Path();
+        p1.moveTo(Math.max(1f, cx - startHalf), cy);
+        p1.lineTo(Math.max(1f, cx - endHalf), cy);
+        Path p2 = new Path();
+        p2.moveTo(cx + startHalf, cy);
+        p2.lineTo(cx + endHalf, cy);
+
+        GestureDescription gesture = new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(p1, 0L, dur))
+                .addStroke(new GestureDescription.StrokeDescription(p2, 0L, dur))
+                .build();
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicBoolean ok = new AtomicBoolean(false);
+        boolean dispatched = dispatchGesture(gesture, new GestureResultCallback() {
+            @Override
+            public void onCompleted(GestureDescription gestureDescription) {
+                ok.set(true);
+                latch.countDown();
+            }
+
+            @Override
+            public void onCancelled(GestureDescription gestureDescription) {
+                ok.set(false);
+                latch.countDown();
+            }
+        }, null);
+        if (!dispatched) return false;
+        try {
+            latch.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        return ok.get();
+    }
+
+    public boolean longPress(float x, float y, long durationMs) {
+        long dur = Math.max(300L, Math.min(5000L, durationMs > 0 ? durationMs : 700L));
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) {
+            return false;
+        }
+        if (displayId > 0) {
+            int ix = Math.round(x);
+            int iy = Math.round(y);
+            String cmd = "input -d " + displayId + " swipe " + ix + " " + iy + " " + ix + " " + iy + " " + dur;
+            try {
+                String out = ShizukuBridge.execShell(this, cmd);
+                return new JSONObject(out).optInt("exit", -1) == 0;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+        return swipe(x, y, x, y, dur);
+    }
+
     public boolean swipe(float x1, float y1, float x2, float y2, long durationMs) {
         int displayId = getTargetDisplayId();
         if (displayId < 0) {
