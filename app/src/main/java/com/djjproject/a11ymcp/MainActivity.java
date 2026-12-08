@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
     private TextView tvPermSummary;
     private TextView tvSessionsHeader;
     private LinearLayout sessionsListContainer;
-    private String lastSessionsSignature = "";
+    private String lastSessionsSignature = null;
     private TextView tvLogs;
     private Button btnVdPip;
     private Button btnLaunchModeToggle;
@@ -684,7 +684,7 @@ public class MainActivity extends Activity {
         Button btnRevoke = makeMaterialButton(cardSessions, "활성 세션 모두 만료", Style.DANGER);
         btnRevoke.setOnClickListener(v -> {
             auth.revokeAllSessions();
-            lastSessionsSignature = "";
+            lastSessionsSignature = null;
             refreshUi();
             Toast.makeText(this, "모든 Bearer 세션이 만료되었습니다", Toast.LENGTH_SHORT).show();
         });
@@ -839,7 +839,7 @@ public class MainActivity extends Activity {
         // Authenticated Sessions List (Tab 4)
         List<OtpAuthManager.SessionInfo> activeSessions = auth.getActiveSessions();
         setTextIfChanged(tvSessionsHeader, "• 활성 Bearer 세션: " + activeSessions.size() + "개");
-        StringBuilder sig = new StringBuilder();
+        StringBuilder sig = new StringBuilder("n=").append(activeSessions.size()).append('|');
         for (OtpAuthManager.SessionInfo s : activeSessions) {
             sig.append(s.token).append(':').append(s.requestCount.get()).append(':').append(s.lastUsedAt / 10_000L).append(';');
         }
@@ -917,7 +917,7 @@ public class MainActivity extends Activity {
             Button btnRevokeOne = makeCompactPillButton("만료", Style.DANGER);
             btnRevokeOne.setOnClickListener(v -> {
                 auth.revokeSession(s.token);
-                lastSessionsSignature = "";
+                lastSessionsSignature = null;
                 refreshUi();
                 Toast.makeText(this, "세션이 만료되었습니다", Toast.LENGTH_SHORT).show();
             });
