@@ -312,7 +312,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         TextView title = new TextView(this);
-        title.setText("A11y MCP");
+        title.setText("A11yMCP");
         title.setTextSize(22f);
         title.setTextColor(colTextPrimary);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
