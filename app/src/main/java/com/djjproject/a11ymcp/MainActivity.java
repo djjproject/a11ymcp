@@ -1006,9 +1006,13 @@ public class MainActivity extends Activity {
                 labelCol.addView(tvName);
 
                 Switch sw = new Switch(this);
-                sw.setChecked(McpToolConfig.isToolEnabled(this, t.name));
+                styleMaterialSwitch(sw);
+                boolean enabled = McpToolConfig.isToolEnabled(this, t.name);
+                sw.setChecked(enabled);
+                tvLabel.setTextColor(enabled ? colTextPrimary : colTextSecondary);
                 sw.setOnCheckedChangeListener((btn, isChecked) -> {
                     McpToolConfig.setToolEnabled(this, t.name, isChecked);
+                    tvLabel.setTextColor(isChecked ? colTextPrimary : colTextSecondary);
                     refreshUi();
                 });
 
@@ -1041,6 +1045,21 @@ public class MainActivity extends Activity {
                 .setPositiveButton("닫기", (d, w) -> refreshUi())
                 .create();
         dialog.show();
+    }
+
+    private void styleMaterialSwitch(Switch sw) {
+        int[][] states = new int[][] {
+                new int[] { android.R.attr.state_checked },
+                new int[] {}
+        };
+        int[] thumbColors = isDark
+                ? new int[] { 0xFFFFFFFF, 0xFF9AA0A6 }
+                : new int[] { 0xFFFFFFFF, 0xFFF1F3F4 };
+        int[] trackColors = isDark
+                ? new int[] { 0xFF3B82F6, 0xFF3A3F4B }
+                : new int[] { 0xFF1A73E8, 0xFFBDC1C6 };
+        sw.setThumbTintList(new ColorStateList(states, thumbColors));
+        sw.setTrackTintList(new ColorStateList(states, trackColors));
     }
 
     private Button makeCompactPillButton(String label, Style style) {
