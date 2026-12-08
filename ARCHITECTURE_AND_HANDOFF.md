@@ -96,6 +96,6 @@ adb install -r build/a11y-mcp-debug.apk
   - `POST /auth/pair` (`{"otp": "<6자리>"}`) → Bearer 토큰 발급
   - 또는 매 요청 헤더에 `X-OTP: <6자리 TOTP>` / `Authorization: Bearer <token>` 전달
 - **주요 MCP 툴 (`POST /mcp`, `tools/call`)**:
-  - `a11y_launch_app` (`package_name`, `activity`) — 앱 UI에서 선택한 디스플레이 모드에서만 실행
-  - `a11y_dump`, `a11y_tap`, `a11y_swipe`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_screenshot`
-  - `a11y_get_notifications`, `shizuku_exec`
+  - **UI 제어**: `a11y_launch_app`, `a11y_open_url`, `a11y_list_apps`, `a11y_dump`, `a11y_wait_for_node`, `a11y_scroll_to`, `a11y_tap`, `a11y_swipe`, `a11y_click_node`, `a11y_set_text`, `a11y_clipboard_get`, `a11y_clipboard_set`, `a11y_global_action` (`lock_screen` 포함), `a11y_screenshot`
+  - **알림 / 상태**: `a11y_get_notifications`, `a11y_notification_action` (버튼 클릭/인라인 답장), `a11y_cancel_notification`, `a11y_toast`, `a11y_notify`, `a11y_device_status`
+  - **기기 / Automate 확장**: `a11y_set_volume`, `a11y_set_brightness`, `a11y_vibrate`, `a11y_speak` (TTS), `a11y_get_location`, `a11y_calendar_events`, `a11y_calendar_add`, `a11y_get_sms`, `a11y_get_call_log`, `shizuku_exec`

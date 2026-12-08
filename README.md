@@ -13,9 +13,15 @@ Android `AccessibilityService` 기반 UI 제어(UI 트리 덤프, 탭, 스와이
   - `a11y_swipe` (`POST /api/swipe`): `(x1, y1)` → `(x2, y2)` 스와이프
   - `a11y_click_node` (`POST /api/click`): `text` / `desc` / `resource_id` 매칭 클릭
   - `a11y_set_text` (`POST /api/text`): `ACTION_SET_TEXT` 입력
-  - `a11y_global_action` (`POST /api/key`): `back`, `home`, `recents`, `notifications`, `quick_settings`
+  - `a11y_global_action` (`POST /api/key`): `back`, `home`, `recents`, `notifications`, `quick_settings`, `lock_screen`
   - `a11y_launch_app` (`POST /api/launch`): `package_name`(및 선택적 `activity`)로 앱 실행
-  - `a11y_get_notifications` (`GET /api/notifications`): 현재 활성 알림 목록 조회 (`package_name` 필터, `limit`)
+  - `a11y_wait_for_node`, `a11y_scroll_to`: 조건 대기 / 노드 기반 자동 스크롤
+  - `a11y_clipboard_get`, `a11y_clipboard_set`: 클립보드 읽기/쓰기
+  - `a11y_list_apps`, `a11y_open_url`: 설치 앱 검색 / URL·딥링크 열기
+  - `a11y_get_notifications` (`GET /api/notifications`), `a11y_notification_action`, `a11y_cancel_notification`: 알림 조회, 버튼 클릭·인라인 답장(`RemoteInput`), 알림 삭제
+  - `a11y_toast`, `a11y_notify`, `a11y_device_status`: 토스트/로컬 알림, 배터리·화면·잠금·네트워크·오디오·포그라운드 상태 조회
+  - `a11y_set_volume`, `a11y_set_brightness`, `a11y_vibrate`, `a11y_speak`: 볼륨/밝기/진동/TTS 음성 출력
+  - `a11y_get_location`, `a11y_calendar_events`, `a11y_calendar_add`, `a11y_get_sms`, `a11y_get_call_log`: 위치·캘린더·SMS·통화 기록 연동
   - `a11y_screenshot` (`GET /api/screenshot`): Android 11+ 스크린샷 PNG Base64 반환
 - **Shizuku + 가상 디스플레이 PiP (`ShizukuBridge`, `VirtualDisplayOverlay`)**:
   - `shizuku_exec`: Shizuku(UID 2000 `shell`) 권한으로 쉘 명령 실행
