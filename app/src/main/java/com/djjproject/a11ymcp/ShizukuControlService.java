@@ -479,7 +479,19 @@ public class ShizukuControlService extends Binder {
             }
             JSONObject mv = new JSONObject(execShell("am display move-stack " + target.stackId + " 0"));
             boolean ok = mv.optInt("exit", -1) == 0;
-            if (!ok && target.topComponent != null && !target.topComponent.isEmpty()) {
+            if (ok) {
+                try {
+                    Thread.sleep(100L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                boolean fronted = bringTaskToFront(target.taskId, target.stackId);
+                obj.put("fronted", fronted);
+                if (!fronted && target.topComponent != null && !target.topComponent.isEmpty()) {
+                    execShell("am start --display 0 -f 0x10200000 -n " + target.topComponent);
+                    obj.put("fronted_via_start", target.topComponent);
+                }
+            } else if (target.topComponent != null && !target.topComponent.isEmpty()) {
                 JSONObject st = new JSONObject(execShell("am start --display 0 -f 0x10200000 -n " + target.topComponent));
                 ok = st.optInt("exit", -1) == 0;
                 obj.put("fallback_start", target.topComponent);
@@ -498,6 +510,47 @@ public class ShizukuControlService extends Binder {
             }
         }
         return obj.toString();
+    }
+
+    private boolean bringTaskToFront(int taskId, int stackId) {
+        if (taskId <= 0) {
+            return false;
+        }
+        boolean ok = false;
+        try {
+            Class<?> amCls = Class.forName("android.app.ActivityManager");
+            Object iam = amCls.getMethod("getService").invoke(null);
+            if (iam != null) {
+                for (java.lang.reflect.Method m : iam.getClass().getMethods()) {
+                    if ("moveTaskToFront".equals(m.getName()) && m.getParameterTypes().length == 5) {
+                        m.invoke(iam, null, "com.android.shell", taskId, 0, null);
+                        ok = true;
+                        break;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Class<?> atmCls = Class.forName("android.app.ActivityTaskManager");
+            Object iatm = atmCls.getMethod("getService").invoke(null);
+            if (iatm != null) {
+                try {
+                    iatm.getClass().getMethod("setFocusedTask", int.class).invoke(iatm, taskId);
+                    ok = true;
+                } catch (Throwable ignored) {
+                }
+                if (stackId > 0) {
+                    try {
+                        iatm.getClass().getMethod("setFocusedRootTask", int.class).invoke(iatm, stackId);
+                        ok = true;
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return ok;
     }
 
     private static class StackTarget {

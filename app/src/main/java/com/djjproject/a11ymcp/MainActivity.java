@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
     private Button btnVdPip;
     private Button btnLaunchModeToggle;
     private Button btnToolSettings;
+    private Button btnSessionTtlToggle;
     private Button btnServerToggle;
     private Button btnTsnetToggle;
     private Button btnOpenAuthUrl;
@@ -492,6 +493,14 @@ public class MainActivity extends Activity {
             refreshUi();
         });
 
+        btnSessionTtlToggle = makeMaterialButton(cardAuth, "토큰 만료시간: 24시간", Style.OUTLINED);
+        btnSessionTtlToggle.setOnClickListener(v -> {
+            boolean next = !auth.isSessionUnlimited();
+            auth.setSessionUnlimited(next);
+            Toast.makeText(this, "새 토큰 만료시간: " + (next ? "무제한" : "24시간"), Toast.LENGTH_SHORT).show();
+            refreshUi();
+        });
+
         return page;
     }
 
@@ -809,6 +818,10 @@ public class MainActivity extends Activity {
                         ? pair + " (" + auth.getPairingSecondsRemaining() + "초 남음)"
                         : "없음 (버튼을 눌러 생성)")
         );
+        boolean unlimited = auth.isSessionUnlimited();
+        btnSessionTtlToggle.setText(unlimited
+                ? "토큰 만료시간: 무제한\n(탭하여 24시간으로 변경)"
+                : "토큰 만료시간: 24시간\n(탭하여 무제한으로 변경)");
 
         // Tailscale (Tab 2)
         StringBuilder tsb = new StringBuilder("• 상태: ").append(ts.state);
@@ -901,14 +914,18 @@ public class MainActivity extends Activity {
             tvClient.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             infoCol.addView(tvClient);
 
-            long remMin = Math.max(0L, (s.expiresAt - now) / 60_000L);
-            long remHr = remMin / 60L;
-            long remM = remMin % 60L;
+            String remText;
+            if (s.isUnlimited()) {
+                remText = "무제한";
+            } else {
+                long remMin = Math.max(0L, (s.expiresAt - now) / 60_000L);
+                remText = (remMin / 60L) + "시간 " + (remMin % 60L) + "분";
+            }
             TextView tvMeta = new TextView(this);
             tvMeta.setText("토큰: " + s.getMaskedToken()
                     + "\n발급: " + fmt.format(new Date(s.createdAt))
                     + " · 요청 " + s.requestCount.get() + "회"
-                    + "\n남은 시간: " + remHr + "시간 " + remM + "분");
+                    + "\n남은 시간: " + remText);
             tvMeta.setTextSize(11.5f);
             tvMeta.setTypeface(Typeface.MONOSPACE);
             tvMeta.setTextColor(colTextSecondary);
