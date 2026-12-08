@@ -4,14 +4,40 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import java.nio.ByteBuffer;
 import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 public class OtpAuthManager {
+    public static final class SessionInfo {
+        public final String token;
+        public final String clientLabel;
+        public final long createdAt;
+        public final long expiresAt;
+        public volatile long lastUsedAt;
+        public final AtomicInteger requestCount = new AtomicInteger(0);
+
+        SessionInfo(String token, String clientLabel, long createdAt, long expiresAt) {
+            this.token = token;
+            this.clientLabel = clientLabel;
+            this.createdAt = createdAt;
+            this.expiresAt = expiresAt;
+            this.lastUsedAt = createdAt;
+        }
+
+        public String getMaskedToken() {
+            if (token == null || token.length() < 12) return "****";
+            return token.substring(0, 8) + "…" + token.substring(token.length() - 4);
+        }
+    }
+
     private static final String PREFS = "a11y_mcp_auth";
     private static final String KEY_TOTP_SECRET = "totp_secret_b32";
     private static final String BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -23,7 +49,7 @@ public class OtpAuthManager {
 
     private final SharedPreferences prefs;
     private final SecureRandom random = new SecureRandom();
-    private final ConcurrentHashMap<String, Long> sessions = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, SessionInfo> sessions = new ConcurrentHashMap<>();
 
     private volatile String pairingOtp = null;
     private volatile long pairingExpiresAt = 0L;
@@ -116,6 +142,10 @@ public class OtpAuthManager {
     }
 
     public String exchangeOtpForToken(String otp) {
+        return exchangeOtpForToken(otp, "");
+    }
+
+    public String exchangeOtpForToken(String otp, String clientLabel) {
         if (!verifyOtp(otp)) {
             return null;
         }
@@ -126,7 +156,12 @@ public class OtpAuthManager {
             sb.append(String.format(Locale.US, "%02x", b & 0xff));
         }
         String token = sb.toString();
-        sessions.put(token, System.currentTimeMillis() + SESSION_TTL_MS);
+        long now = System.currentTimeMillis();
+        String label = (clientLabel != null && !clientLabel.trim().isEmpty()) ? clientLabel.trim() : "MCP Client";
+        if (label.length() > 48) {
+            label = label.substring(0, 48) + "…";
+        }
+        sessions.put(token, new SessionInfo(token, label, now, now + SESSION_TTL_MS));
         return token;
     }
 
@@ -134,8 +169,11 @@ public class OtpAuthManager {
         pruneExpiredSessions();
         if (authHeader != null && authHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
             String token = authHeader.substring(7).trim();
-            Long exp = sessions.get(token);
-            if (exp != null && exp > System.currentTimeMillis()) {
+            SessionInfo info = sessions.get(token);
+            long now = System.currentTimeMillis();
+            if (info != null && info.expiresAt > now) {
+                info.lastUsedAt = now;
+                info.requestCount.incrementAndGet();
                 return true;
             }
         }
@@ -150,15 +188,27 @@ public class OtpAuthManager {
         return sessions.size();
     }
 
+    public List<SessionInfo> getActiveSessions() {
+        pruneExpiredSessions();
+        List<SessionInfo> list = new ArrayList<>(sessions.values());
+        Collections.sort(list, (a, b) -> Long.compare(b.lastUsedAt, a.lastUsedAt));
+        return list;
+    }
+
+    public boolean revokeSession(String token) {
+        if (token == null) return false;
+        return sessions.remove(token) != null;
+    }
+
     public void revokeAllSessions() {
         sessions.clear();
     }
 
     private void pruneExpiredSessions() {
         long now = System.currentTimeMillis();
-        Iterator<Map.Entry<String, Long>> it = sessions.entrySet().iterator();
+        Iterator<Map.Entry<String, SessionInfo>> it = sessions.entrySet().iterator();
         while (it.hasNext()) {
-            if (it.next().getValue() <= now) {
+            if (it.next().getValue().expiresAt <= now) {
                 it.remove();
             }
         }
