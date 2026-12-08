@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
     private TextView tvLogs;
     private Button btnVdPip;
     private Button btnLaunchModeToggle;
+    private Button btnFocusIsolateToggle;
     private Button btnToolSettings;
     private Button btnSessionTtlToggle;
     private Button btnServerToggle;
@@ -467,8 +468,19 @@ public class MainActivity extends Activity {
             refreshUi();
         });
 
-        btnToolSettings = makeMaterialButton(cardControl, "MCP 기능 ON/OFF 설정", Style.TONAL);
-        btnToolSettings.setOnClickListener(v -> showToolSettingsDialog());
+        btnFocusIsolateToggle = makeMaterialButton(
+                cardControl,
+                "가상 포커스 격리: OFF (딥링크 호환)",
+                Style.OUTLINED);
+        btnFocusIsolateToggle.setOnClickListener(v -> {
+            boolean next = !ShizukuBridge.isVdIsolateFocus(this);
+            ShizukuBridge.setVdIsolateFocus(this, next);
+            if (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0) {
+                VirtualDisplayOverlay.close(this);
+            }
+            Toast.makeText(this, "가상 포커스 격리: " + (next ? "ON (메인 포커스 보호)" : "OFF (딥링크 호환)"), Toast.LENGTH_SHORT).show();
+            refreshUi();
+        });
 
         // Auth Card in Tab 1
         LinearLayout cardAuth = makeCard(root, "인증 (TOTP · 페어링)");
@@ -578,6 +590,9 @@ public class MainActivity extends Activity {
 
         LinearLayout cardPerms = makeCard(root, "권한 설정");
         tvPermSummary = makeBodyText(cardPerms, 13f, false);
+
+        btnToolSettings = makeMaterialButton(cardPerms, "MCP 기능 ON/OFF 설정", Style.TONAL);
+        btnToolSettings.setOnClickListener(v -> showToolSettingsDialog());
 
         Button btnA11y = makeMaterialButton(cardPerms, "접근성 설정 열기", Style.OUTLINED);
         btnA11y.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
@@ -811,6 +826,10 @@ public class MainActivity extends Activity {
         setTextIfChanged(tvTopStatus, statusText);
         setTextIfChanged(tvStatus, statusText);
         btnLaunchModeToggle.setText(btnLabel);
+        boolean iso = ShizukuBridge.isVdIsolateFocus(this);
+        btnFocusIsolateToggle.setText(iso
+                ? "가상 포커스 격리: ON (메인 포커스 보호)\n(탭하여 OFF · 딥링크 호환으로 변경)"
+                : "가상 포커스 격리: OFF (딥링크 호환)\n(탭하여 ON · 메인 포커스 보호로 변경)");
         btnToolSettings.setText("MCP 기능 ON/OFF 설정 ("
                 + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount() + " 활성)");
         btnServerToggle.setText(srvOk ? "MCP 서버 중지" : "MCP 서버 시작 (127.0.0.1:8765)");

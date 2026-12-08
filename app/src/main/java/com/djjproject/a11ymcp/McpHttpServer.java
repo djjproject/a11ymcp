@@ -1445,15 +1445,18 @@ public class McpHttpServer {
         if (!ShizukuBridge.isPreferVirtualDisplay(ctx) || ShizukuBridge.getVirtualDisplayId() <= 0) {
             return;
         }
-        try {
-            Thread.sleep(250L);
-        } catch (InterruptedException ignored) {
-            Thread.currentThread().interrupt();
-        }
-        ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+        // Wait long enough for trampoline/SchemeActivity -> WebViewActivity transitions to complete
+        // before pulling an escaped task back to the virtual display.
         pool.execute(() -> {
             try {
-                Thread.sleep(900L);
+                Thread.sleep(800L);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+            try {
+                Thread.sleep(1000L);
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
                 return;
