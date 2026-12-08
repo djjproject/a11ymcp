@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
     private SwipePagerView pager;
     private int currentTab = 0;
 
+    private TextView tvTopStatus;
     private TextView tvStatus;
     private TextView tvTsnet;
     private TextView tvTotp;
@@ -322,6 +323,27 @@ public class MainActivity extends Activity {
         subtitle.setTextSize(12f);
         subtitle.setTextColor(colTextSecondary);
         header.addView(subtitle);
+
+        // Always-visible compact status card above the tab bar
+        LinearLayout topStatusCard = new LinearLayout(this);
+        topStatusCard.setOrientation(LinearLayout.VERTICAL);
+        topStatusCard.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable topBg = new GradientDrawable();
+        topBg.setColor(colSurface);
+        topBg.setCornerRadius(dp(14));
+        topBg.setStroke(dp(1), isDark ? 0xFF2B303A : 0xFFE3E7EE);
+        topStatusCard.setBackground(topBg);
+        LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        topLp.topMargin = dp(8);
+        topStatusCard.setLayoutParams(topLp);
+        header.addView(topStatusCard);
+
+        tvTopStatus = new TextView(this);
+        tvTopStatus.setTextSize(12f);
+        tvTopStatus.setTextColor(colTextPrimary);
+        tvTopStatus.setLineSpacing(dp(2), 1f);
+        topStatusCard.addView(tvTopStatus);
 
         // Material 3 Swipeable Pill Tab Bar
         tabBarScroll = new HorizontalScrollView(this);
@@ -756,14 +778,19 @@ public class MainActivity extends Activity {
             modeLabel = "가상 디스플레이 (1440x3120 PiP)";
             btnLabel = "가상 디스플레이 (1440x3120 PiP)\n(탭하여 데스크탑 디스플레이로 변경)";
         }
-        setTextIfChanged(tvStatus,
-                "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
-                        + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
-                        + "\n• Shizuku: " + (!shizukuAvail ? "미실행" : (shizukuPerm ? "연결됨 (OK)" : "권한 필요"))
-                        + (vdId > 0 ? " / VD=" + vdId : "")
-                        + "\n• 실행 디스플레이: " + modeLabel
-                        + "\n• MCP HTTP 서버: " + (srvOk ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")" : "중지됨")
-        );
+        TsnetBridge.Status ts = TsnetBridge.getStatus();
+        String tsLine = ts.running
+                ? (!ts.funnelUrl.isEmpty() ? ts.state + " (" + ts.funnelUrl + ")" : ts.state)
+                : "중지됨";
+        String statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
+                + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
+                + "\n• Shizuku: " + (!shizukuAvail ? "미실행" : (shizukuPerm ? "연결됨 (OK)" : "권한 필요"))
+                + (vdId > 0 ? " / VD=" + vdId : "")
+                + "\n• 실행 디스플레이: " + modeLabel
+                + "\n• MCP HTTP 서버: " + (srvOk ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")" : "중지됨")
+                + "\n• Tailscale Funnel: " + tsLine;
+        setTextIfChanged(tvTopStatus, statusText);
+        setTextIfChanged(tvStatus, statusText);
         btnLaunchModeToggle.setText(btnLabel);
         btnToolSettings.setText("MCP 기능 ON/OFF 설정 ("
                 + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount() + " 활성)");
@@ -784,7 +811,6 @@ public class MainActivity extends Activity {
         );
 
         // Tailscale (Tab 2)
-        TsnetBridge.Status ts = TsnetBridge.getStatus();
         StringBuilder tsb = new StringBuilder("• 상태: ").append(ts.state);
         if (!ts.funnelUrl.isEmpty()) tsb.append("\n• Funnel URL: ").append(ts.funnelUrl);
         if (!ts.authUrl.isEmpty()) tsb.append("\n• 로그인 URL: ").append(ts.authUrl);
