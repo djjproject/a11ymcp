@@ -375,6 +375,54 @@ public class ShizukuBridge {
         return svc != null && svc.launchApp(cleanPkg, activity);
     }
 
+    public static boolean openUrlOnDisplay(Context ctx, String url, String pkg, int displayId) {
+        if (url == null || url.trim().isEmpty()) return false;
+        String cleanUrl = url.trim();
+        String cleanPkg = pkg != null ? pkg.trim() : "";
+        if (displayId > 0 && !cleanPkg.isEmpty()) {
+            activeVdPackage = cleanPkg;
+        }
+        if (hasPermission()) {
+            StringBuilder cmd = new StringBuilder("am start --display ")
+                    .append(Math.max(0, displayId))
+                    .append(" -a android.intent.action.VIEW -d ")
+                    .append(shellQuote(cleanUrl));
+            if (!cleanPkg.isEmpty()) {
+                cmd.append(" -p ").append(shellQuote(cleanPkg));
+            }
+            String out = execShell(ctx, cmd.toString());
+            try {
+                boolean ok = new JSONObject(out).optInt("exit", -1) == 0;
+                if (ok && displayId > 0 && !cleanPkg.isEmpty()) {
+                    try { Thread.sleep(600L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                    movePkgStackToDisplay(ctx, cleanPkg, displayId);
+                }
+                return ok;
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+        if (displayId != 0) {
+            return false;
+        }
+        try {
+            android.content.Intent intent = new android.content.Intent(
+                    android.content.Intent.ACTION_VIEW, android.net.Uri.parse(cleanUrl));
+            if (!cleanPkg.isEmpty()) {
+                intent.setPackage(cleanPkg);
+            }
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static String shellQuote(String s) {
+        return "'" + s.replace("'", "'\"'\"'") + "'";
+    }
+
     public static void ensureActivePkgOnVirtualDisplay(Context ctx) {
         if (!isPreferVirtualDisplay(ctx)) {
             return;

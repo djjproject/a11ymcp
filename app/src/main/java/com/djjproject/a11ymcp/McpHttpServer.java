@@ -261,8 +261,41 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_set_text", "Set text on focused or matching EditText.", textProps));
 
         JSONObject keyProps = new JSONObject();
-        keyProps.put("action", propDef("string", "back | home | recents | notifications | quick_settings"));
-        tools.put(toolDef("a11y_global_action", "Perform global Android navigation action.", keyProps));
+        keyProps.put("action", propDef("string", "back | home | recents | notifications | quick_settings | lock_screen"));
+        tools.put(toolDef("a11y_global_action", "Perform global Android navigation or lock_screen action.", keyProps));
+
+        JSONObject waitProps = new JSONObject();
+        waitProps.put("text", propDef("string", "Substring match on node text"));
+        waitProps.put("desc", propDef("string", "Substring match on contentDescription"));
+        waitProps.put("resource_id", propDef("string", "Exact or suffix match on viewIdResourceName"));
+        waitProps.put("timeout_ms", propDef("integer", "Max wait time in ms (default 5000, max 30000)"));
+        waitProps.put("interval_ms", propDef("integer", "Polling interval in ms (default 300)"));
+        tools.put(toolDef("a11y_wait_for_node", "Wait until a matching UI node appears on the active display.", waitProps));
+
+        JSONObject scrollProps = new JSONObject();
+        scrollProps.put("text", propDef("string", "Substring match on node text"));
+        scrollProps.put("desc", propDef("string", "Substring match on contentDescription"));
+        scrollProps.put("resource_id", propDef("string", "Exact or suffix match on viewIdResourceName"));
+        scrollProps.put("direction", propDef("string", "down | up | left | right (default down)"));
+        scrollProps.put("max_scrolls", propDef("integer", "Max scroll attempts (default 6, max 20)"));
+        tools.put(toolDef("a11y_scroll_to", "Scroll until a matching UI node becomes visible.", scrollProps));
+
+        tools.put(toolDef("a11y_clipboard_get", "Read current Android clipboard text.", new JSONObject()));
+
+        JSONObject clipSetProps = new JSONObject();
+        clipSetProps.put("text", propDef("string", "Text to copy into Android clipboard"));
+        tools.put(toolDef("a11y_clipboard_set", "Set Android clipboard text.", clipSetProps));
+
+        JSONObject listAppsProps = new JSONObject();
+        listAppsProps.put("query", propDef("string", "Optional case-insensitive filter on app label or package name"));
+        listAppsProps.put("include_system", propDef("boolean", "Include system apps (default false)"));
+        listAppsProps.put("limit", propDef("integer", "Max results (default 100)"));
+        tools.put(toolDef("a11y_list_apps", "List or search installed launchable Android apps (label and package_name).", listAppsProps));
+
+        JSONObject openUrlProps = new JSONObject();
+        openUrlProps.put("url", propDef("string", "URL or deep link URI (e.g. https://..., naverpay://..., tel:...)"));
+        openUrlProps.put("package_name", propDef("string", "Optional target package name to handle the URI"));
+        tools.put(toolDef("a11y_open_url", "Open a URL or deep link on the display mode configured in the app UI.", openUrlProps));
 
         JSONObject launchProps = new JSONObject();
         launchProps.put("package_name", propDef("string", "Target Android package name (e.g. com.ehyundai.greenfood)"));
@@ -272,14 +305,100 @@ public class McpHttpServer {
         JSONObject notiProps = new JSONObject();
         notiProps.put("package_name", propDef("string", "Optional package name filter"));
         notiProps.put("limit", propDef("integer", "Max notifications to return (default 50)"));
-        tools.put(toolDef("a11y_get_notifications", "Read active Android status-bar notifications.", notiProps));
+        tools.put(toolDef("a11y_get_notifications", "Read active Android status-bar notifications and their available actions.", notiProps));
+
+        JSONObject notiActProps = new JSONObject();
+        notiActProps.put("key", propDef("string", "Notification key from a11y_get_notifications"));
+        notiActProps.put("action_index", propDef("integer", "Action index (default 0, or -1 to auto-pick RemoteInput action)"));
+        notiActProps.put("action_title", propDef("string", "Optional substring match on action button title"));
+        notiActProps.put("reply_text", propDef("string", "Optional inline reply text for RemoteInput actions"));
+        tools.put(toolDef("a11y_notification_action", "Invoke a notification action button or send an inline reply without opening the app.", notiActProps));
+
+        JSONObject notiCancelProps = new JSONObject();
+        notiCancelProps.put("key", propDef("string", "Notification key to dismiss"));
+        notiCancelProps.put("all", propDef("boolean", "Set true to dismiss all clearable notifications"));
+        tools.put(toolDef("a11y_cancel_notification", "Dismiss a specific notification or all notifications.", notiCancelProps));
+
+        JSONObject toastProps = new JSONObject();
+        toastProps.put("text", propDef("string", "Toast message text"));
+        toastProps.put("long_duration", propDef("boolean", "Use LENGTH_LONG (default false)"));
+        tools.put(toolDef("a11y_toast", "Show a short toast message on the device screen.", toastProps));
+
+        JSONObject localNotiProps = new JSONObject();
+        localNotiProps.put("title", propDef("string", "Notification title"));
+        localNotiProps.put("text", propDef("string", "Notification body text"));
+        localNotiProps.put("id", propDef("integer", "Optional fixed notification ID"));
+        tools.put(toolDef("a11y_notify", "Post a local status-bar notification on the device.", localNotiProps));
+
+        tools.put(toolDef("a11y_device_status", "Get battery, screen, lock, network, audio, DND, display mode, and foreground app status.", new JSONObject()));
+
+        JSONObject volProps = new JSONObject();
+        volProps.put("stream", propDef("string", "music | ring | alarm | notification | call (default music)"));
+        volProps.put("percent", propDef("integer", "Volume percentage 0..100"));
+        volProps.put("level", propDef("integer", "Raw stream volume level (alternative to percent)"));
+        volProps.put("ringer_mode", propDef("string", "Optional ringer mode: normal | vibrate | silent"));
+        tools.put(toolDef("a11y_set_volume", "Set audio stream volume or ringer mode.", volProps));
+
+        JSONObject brightProps = new JSONObject();
+        brightProps.put("percent", propDef("integer", "Manual brightness percentage 0..100"));
+        brightProps.put("auto", propDef("boolean", "Enable/disable adaptive brightness"));
+        tools.put(toolDef("a11y_set_brightness", "Set screen brightness or adaptive brightness mode.", brightProps));
+
+        JSONObject vibProps = new JSONObject();
+        vibProps.put("duration_ms", propDef("integer", "Vibration duration in ms (default 300, max 5000)"));
+        tools.put(toolDef("a11y_vibrate", "Vibrate the device.", vibProps));
+
+        JSONObject speakProps = new JSONObject();
+        speakProps.put("text", propDef("string", "Text to speak via Android TTS"));
+        speakProps.put("lang", propDef("string", "BCP-47 language tag (default ko-KR)"));
+        speakProps.put("pitch", propDef("number", "Voice pitch 0.2..2.0 (default 1.0)"));
+        speakProps.put("rate", propDef("number", "Speech rate 0.2..3.0 (default 1.0)"));
+        speakProps.put("stop", propDef("boolean", "Set true to stop current TTS playback"));
+        tools.put(toolDef("a11y_speak", "Speak text aloud using Android Text-to-Speech.", speakProps));
+
+        JSONObject locProps = new JSONObject();
+        locProps.put("timeout_ms", propDef("integer", "Max wait for fresh fix in ms (default 5000)"));
+        tools.put(toolDef("a11y_get_location", "Get current or last known GPS/network location.", locProps));
+
+        JSONObject calGetProps = new JSONObject();
+        calGetProps.put("days_behind", propDef("integer", "Days in the past to include (default 0)"));
+        calGetProps.put("days_ahead", propDef("integer", "Days ahead to query (default 7)"));
+        calGetProps.put("query", propDef("string", "Optional keyword filter"));
+        calGetProps.put("limit", propDef("integer", "Max events (default 50)"));
+        tools.put(toolDef("a11y_calendar_events", "Query upcoming or recent Android calendar events.", calGetProps));
+
+        JSONObject calAddProps = new JSONObject();
+        calAddProps.put("title", propDef("string", "Event title"));
+        calAddProps.put("start_ms", propDef("integer", "Start epoch time in milliseconds"));
+        calAddProps.put("end_ms", propDef("integer", "End epoch time in milliseconds (default start + 1h)"));
+        calAddProps.put("description", propDef("string", "Optional description"));
+        calAddProps.put("location", propDef("string", "Optional location"));
+        calAddProps.put("all_day", propDef("boolean", "All-day event flag (default false)"));
+        tools.put(toolDef("a11y_calendar_add", "Create a new event in the device primary calendar.", calAddProps));
+
+        JSONObject smsProps = new JSONObject();
+        smsProps.put("query", propDef("string", "Optional keyword filter on SMS body or sender"));
+        smsProps.put("address", propDef("string", "Optional sender phone number filter"));
+        smsProps.put("limit", propDef("integer", "Max messages (default 20)"));
+        tools.put(toolDef("a11y_get_sms", "Read recent SMS messages.", smsProps));
+
+        JSONObject callProps = new JSONObject();
+        callProps.put("limit", propDef("integer", "Max call log entries (default 20)"));
+        tools.put(toolDef("a11y_get_call_log", "Read recent call log history.", callProps));
 
         JSONObject shizukuProps = new JSONObject();
         shizukuProps.put("cmd", propDef("string", "Shell command to run via Shizuku (UID 2000)"));
         tools.put(toolDef("shizuku_exec", "Run a privileged shell command via Shizuku.", shizukuProps));
 
         tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) and return PNG base64.", new JSONObject()));
-        return tools;
+        JSONArray enabled = new JSONArray();
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject t = tools.getJSONObject(i);
+            if (McpToolConfig.isToolEnabled(ctx, t.optString("name", ""))) {
+                enabled.put(t);
+            }
+        }
+        return enabled;
     }
 
     private static JSONObject propDef(String type, String desc) throws Exception {
@@ -303,6 +422,12 @@ public class McpHttpServer {
     private JSONObject executeTool(String name, JSONObject args) throws Exception {
         JSONObject res = new JSONObject();
         JSONArray content = new JSONArray();
+        if (!McpToolConfig.isToolEnabled(ctx, name)) {
+            res.put("isError", true);
+            content.put(textContent("Tool '" + name + "' is disabled in app settings."));
+            res.put("content", content);
+            return res;
+        }
         if ("a11y_get_notifications".equals(name)) {
             McpNotificationListenerService nSvc = McpNotificationListenerService.getInstance();
             if (nSvc == null) {
@@ -315,6 +440,189 @@ public class McpHttpServer {
                     args.optString("package_name", ""),
                     args.optInt("limit", 50));
             content.put(textContent(notis.toString()));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_notification_action".equals(name)) {
+            McpNotificationListenerService nSvc = McpNotificationListenerService.getInstance();
+            if (nSvc == null) {
+                res.put("isError", true);
+                content.put(textContent("NotificationListenerService is not enabled on device."));
+                res.put("content", content);
+                return res;
+            }
+            JSONObject out = nSvc.performNotificationAction(
+                    args.optString("key", ""),
+                    args.has("action_index") ? args.optInt("action_index", 0) : -1,
+                    args.optString("action_title", ""),
+                    args.optString("reply_text", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_cancel_notification".equals(name)) {
+            McpNotificationListenerService nSvc = McpNotificationListenerService.getInstance();
+            if (nSvc == null) {
+                res.put("isError", true);
+                content.put(textContent("NotificationListenerService is not enabled on device."));
+                res.put("content", content);
+                return res;
+            }
+            JSONObject out = nSvc.cancelNotificationByKey(
+                    args.optString("key", ""),
+                    args.optBoolean("all", false));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_clipboard_get".equals(name)) {
+            JSONObject out = DeviceControlHelper.getClipboard(ctx);
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_clipboard_set".equals(name)) {
+            JSONObject out = DeviceControlHelper.setClipboard(ctx, args.optString("text", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_list_apps".equals(name)) {
+            JSONObject out = DeviceControlHelper.listApps(
+                    ctx,
+                    args.optString("query", ""),
+                    args.optBoolean("include_system", false),
+                    args.optInt("limit", 100));
+            content.put(textContent(out.toString()));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_open_url".equals(name)) {
+            String url = args.optString("url", "");
+            String pkg = args.optString("package_name", "");
+            String mode = ShizukuBridge.getLaunchMode(ctx);
+            boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
+            boolean ok = openUrlOnConfiguredDisplay(url, pkg);
+            int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
+            content.put(textContent("{\"ok\":" + ok + ",\"display_id\":" + targetDid + ",\"mode\":\"" + mode + "\"}"));
+            res.put("isError", !ok);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_toast".equals(name)) {
+            JSONObject out = DeviceControlHelper.showToast(ctx, args.optString("text", ""), args.optBoolean("long_duration", false));
+            content.put(textContent(out.toString()));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_notify".equals(name)) {
+            JSONObject out = DeviceControlHelper.showNotification(
+                    ctx, args.optString("title", ""), args.optString("text", ""), args.optInt("id", 0));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_device_status".equals(name)) {
+            JSONObject out = DeviceControlHelper.getDeviceStatus(ctx);
+            content.put(textContent(out.toString()));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_set_volume".equals(name)) {
+            JSONObject out = DeviceControlHelper.setVolume(
+                    ctx,
+                    args.optString("stream", "music"),
+                    args.has("level") ? args.optInt("level", -1) : -1,
+                    args.has("percent") ? args.optInt("percent", -1) : -1,
+                    args.optString("ringer_mode", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_set_brightness".equals(name)) {
+            JSONObject out = DeviceControlHelper.setBrightness(
+                    ctx,
+                    args.has("percent") ? args.optInt("percent", -1) : -1,
+                    args.has("auto") ? Boolean.valueOf(args.optBoolean("auto", false)) : null);
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_vibrate".equals(name)) {
+            JSONObject out = DeviceControlHelper.vibrate(ctx, args.optLong("duration_ms", 300L));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_speak".equals(name)) {
+            JSONObject out = DeviceControlHelper.speak(
+                    ctx,
+                    args.optString("text", ""),
+                    args.optString("lang", "ko-KR"),
+                    (float) args.optDouble("pitch", 1.0),
+                    (float) args.optDouble("rate", 1.0),
+                    args.optBoolean("stop", false));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_get_location".equals(name)) {
+            JSONObject out = DeviceControlHelper.getLocation(ctx, args.optLong("timeout_ms", 5000L));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_calendar_events".equals(name)) {
+            JSONObject out = DeviceControlHelper.getCalendarEvents(
+                    ctx,
+                    args.optInt("days_behind", 0),
+                    args.optInt("days_ahead", 7),
+                    args.optString("query", ""),
+                    args.optInt("limit", 50));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_calendar_add".equals(name)) {
+            JSONObject out = DeviceControlHelper.addCalendarEvent(
+                    ctx,
+                    args.optString("title", ""),
+                    args.optLong("start_ms", 0L),
+                    args.optLong("end_ms", 0L),
+                    args.optString("description", ""),
+                    args.optString("location", ""),
+                    args.optBoolean("all_day", false));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_get_sms".equals(name)) {
+            JSONObject out = DeviceControlHelper.getSms(
+                    ctx,
+                    args.optString("query", ""),
+                    args.optString("address", ""),
+                    args.optInt("limit", 20));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_get_call_log".equals(name)) {
+            JSONObject out = DeviceControlHelper.getCallLog(ctx, args.optInt("limit", 20));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
             return res;
         }
@@ -345,7 +653,9 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
-        if (McpAccessibilityService.getTargetDisplayId() < 0) {
+        boolean isLockScreen = "a11y_global_action".equals(name)
+                && "lock_screen".equalsIgnoreCase(args.optString("action", "").trim());
+        if (!isLockScreen && McpAccessibilityService.getTargetDisplayId() < 0) {
             res.put("isError", true);
             content.put(textContent("Virtual display is not active. Call a11y_launch_app first."));
             res.put("content", content);
@@ -357,6 +667,30 @@ public class McpHttpServer {
                 ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
                 JSONArray nodes = svc.dumpUiTree();
                 content.put(textContent(nodes.toString()));
+                break;
+            }
+            case "a11y_wait_for_node": {
+                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+                JSONObject out = svc.waitForNode(
+                        args.optString("text", ""),
+                        args.optString("desc", ""),
+                        args.optString("resource_id", ""),
+                        args.optLong("timeout_ms", 5000L),
+                        args.optLong("interval_ms", 300L));
+                content.put(textContent(out.toString()));
+                res.put("isError", !out.optBoolean("found", false));
+                break;
+            }
+            case "a11y_scroll_to": {
+                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+                JSONObject out = svc.scrollToNode(
+                        args.optString("text", ""),
+                        args.optString("desc", ""),
+                        args.optString("resource_id", ""),
+                        args.optString("direction", "down"),
+                        args.optInt("max_scrolls", 6));
+                content.put(textContent(out.toString()));
+                res.put("isError", !out.optBoolean("found", false));
                 break;
             }
             case "a11y_tap": {
@@ -441,6 +775,11 @@ public class McpHttpServer {
 
     private void handleRest(OutputStream out, String method, String path, String bodyStr) throws Exception {
         resetScreenOffTimeout();
+        String restTool = mapRestPathToTool(path);
+        if (restTool != null && !McpToolConfig.isToolEnabled(ctx, restTool)) {
+            sendError(out, 403, "Tool '" + restTool + "' is disabled in app settings");
+            return;
+        }
         JSONObject req = bodyStr.isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
         JSONObject res = new JSONObject();
         if ("GET".equals(method) && "/api/notifications".equals(path)) {
@@ -574,6 +913,38 @@ public class McpHttpServer {
         return true;
     }
 
+    private boolean openUrlOnConfiguredDisplay(String url, String pkg) {
+        if (url == null || url.trim().isEmpty()) {
+            return false;
+        }
+        String resolvedMode = ShizukuBridge.getLaunchMode(ctx);
+        if (ShizukuBridge.MODE_MAIN.equals(resolvedMode)) {
+            return ShizukuBridge.openUrlOnDisplay(ctx, url, pkg, 0);
+        }
+        if (!ShizukuBridge.hasPermission()) {
+            return false;
+        }
+        boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
+        int vd = ShizukuBridge.getVirtualDisplayId();
+        if (vd <= 0 || !VirtualDisplayOverlay.isOpenForMode(desktopMode)) {
+            VirtualDisplayOverlay.open(ctx, "", desktopMode);
+            for (int i = 0; i < 20; i++) {
+                try {
+                    Thread.sleep(150L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                vd = ShizukuBridge.getVirtualDisplayId();
+                if (vd > 0) break;
+            }
+        }
+        if (vd <= 0) {
+            return false;
+        }
+        return ShizukuBridge.openUrlOnDisplay(ctx, url, pkg, vd);
+    }
+
     private static String readLine(InputStream in) throws IOException {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         int b;
@@ -602,11 +973,25 @@ public class McpHttpServer {
         sendJson(out, code, err.toString());
     }
 
+    private static String mapRestPathToTool(String path) {
+        if ("/api/notifications".equals(path)) return "a11y_get_notifications";
+        if ("/api/launch".equals(path)) return "a11y_launch_app";
+        if ("/api/dump".equals(path)) return "a11y_dump";
+        if ("/api/tap".equals(path)) return "a11y_tap";
+        if ("/api/swipe".equals(path)) return "a11y_swipe";
+        if ("/api/click".equals(path)) return "a11y_click_node";
+        if ("/api/text".equals(path)) return "a11y_set_text";
+        if ("/api/key".equals(path)) return "a11y_global_action";
+        if ("/api/screenshot".equals(path)) return "a11y_screenshot";
+        return null;
+    }
+
     private static void sendJson(OutputStream out, int code, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         String status = code == 200 ? "200 OK"
                 : code == 204 ? "204 No Content"
                 : code == 401 ? "401 Unauthorized"
+                : code == 403 ? "403 Forbidden"
                 : code == 404 ? "404 Not Found"
                 : code == 501 ? "501 Not Implemented"
                 : "503 Service Unavailable";

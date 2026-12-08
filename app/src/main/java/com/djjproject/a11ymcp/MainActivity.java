@@ -1,6 +1,7 @@
 package com.djjproject.a11ymcp;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -25,9 +26,12 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final String UI_PREFS = "a11y_mcp_ui";
@@ -58,6 +62,7 @@ public class MainActivity extends Activity {
     private TextView tvLogs;
     private Button btnVdPip;
     private Button btnLaunchModeToggle;
+    private Button btnToolSettings;
     private Button btnServerToggle;
     private Button btnTsnetToggle;
     private Button btnOpenAuthUrl;
@@ -208,6 +213,12 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "앱 실행 디스플레이: " + msg, Toast.LENGTH_SHORT).show();
             refreshUi();
         });
+
+        btnToolSettings = makeMaterialButton(
+                cardControl,
+                "MCP 기능 ON/OFF 설정",
+                Style.TONAL);
+        btnToolSettings.setOnClickListener(v -> showToolSettingsDialog());
 
         // Card 2: Permissions
         LinearLayout cardPerms = makeCard(root, "권한 설정");
@@ -369,6 +380,8 @@ public class MainActivity extends Activity {
                         + "\n• MCP HTTP 서버: " + (srvOk ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")" : "중지됨")
         );
         btnLaunchModeToggle.setText(btnLabel);
+        btnToolSettings.setText("MCP 기능 ON/OFF 설정 ("
+                + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount() + " 활성)");
         btnServerToggle.setText(srvOk ? "MCP 서버 중지" : "MCP 서버 시작 (127.0.0.1:8765)");
         applyButtonStyle(btnServerToggle, srvOk ? Style.DANGER : Style.FILLED);
 
@@ -407,6 +420,162 @@ public class MainActivity extends Activity {
             }
         }
         setTextIfChanged(tvLogs, sb.toString().trim());
+    }
+
+    private void showToolSettingsDialog() {
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(colSurface);
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(16), dp(14), dp(16), dp(16));
+        sv.addView(container);
+
+        TextView tvHint = new TextView(this);
+        tvHint.setText("끈 기능은 MCP tools/list에서 숨겨지며 호출도 즉시 차단됩니다.");
+        tvHint.setTextSize(12.5f);
+        tvHint.setTextColor(colTextSecondary);
+        container.addView(tvHint);
+
+        LinearLayout bulkRow = new LinearLayout(this);
+        bulkRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams bulkLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        bulkLp.topMargin = dp(10);
+        bulkLp.bottomMargin = dp(6);
+        bulkRow.setLayoutParams(bulkLp);
+        container.addView(bulkRow);
+
+        final List<Switch> allSwitches = new ArrayList<>();
+        final List<String> allToolNames = new ArrayList<>();
+
+        Button btnAllOn = makeCompactPillButton("전체 켜기", Style.TONAL);
+        LinearLayout.LayoutParams halfLp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        halfLp1.rightMargin = dp(6);
+        btnAllOn.setLayoutParams(halfLp1);
+        bulkRow.addView(btnAllOn);
+
+        Button btnAllOff = makeCompactPillButton("전체 끄기", Style.OUTLINED);
+        LinearLayout.LayoutParams halfLp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        halfLp2.leftMargin = dp(6);
+        btnAllOff.setLayoutParams(halfLp2);
+        bulkRow.addView(btnAllOff);
+
+        Map<String, List<McpToolConfig.ToolInfo>> byCat = McpToolConfig.getToolsByCategory();
+        for (Map.Entry<String, List<McpToolConfig.ToolInfo>> entry : byCat.entrySet()) {
+            String cat = entry.getKey();
+            List<McpToolConfig.ToolInfo> tools = entry.getValue();
+
+            LinearLayout catHeader = new LinearLayout(this);
+            catHeader.setOrientation(LinearLayout.HORIZONTAL);
+            catHeader.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            chLp.topMargin = dp(14);
+            chLp.bottomMargin = dp(4);
+            catHeader.setLayoutParams(chLp);
+            container.addView(catHeader);
+
+            TextView tvCat = new TextView(this);
+            tvCat.setText(cat);
+            tvCat.setTextSize(14f);
+            tvCat.setTextColor(colPrimary);
+            tvCat.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            tvCat.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            catHeader.addView(tvCat);
+
+            final List<Switch> catSwitches = new ArrayList<>();
+            Button btnCatToggle = makeCompactPillButton("그룹 토글", Style.OUTLINED);
+            btnCatToggle.setOnClickListener(v -> {
+                boolean anyOff = false;
+                for (McpToolConfig.ToolInfo t : tools) {
+                    if (!McpToolConfig.isToolEnabled(this, t.name)) {
+                        anyOff = true;
+                        break;
+                    }
+                }
+                boolean target = anyOff;
+                McpToolConfig.setCategoryEnabled(this, cat, target);
+                for (Switch sw : catSwitches) {
+                    sw.setChecked(target);
+                }
+                refreshUi();
+            });
+            catHeader.addView(btnCatToggle);
+
+            for (McpToolConfig.ToolInfo t : tools) {
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(4), dp(8), dp(4), dp(8));
+
+                LinearLayout labelCol = new LinearLayout(this);
+                labelCol.setOrientation(LinearLayout.VERTICAL);
+                labelCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                TextView tvLabel = new TextView(this);
+                tvLabel.setText(t.label);
+                tvLabel.setTextSize(14f);
+                tvLabel.setTextColor(colTextPrimary);
+                labelCol.addView(tvLabel);
+
+                TextView tvName = new TextView(this);
+                tvName.setText(t.name);
+                tvName.setTextSize(11.5f);
+                tvName.setTypeface(Typeface.MONOSPACE);
+                tvName.setTextColor(colTextSecondary);
+                labelCol.addView(tvName);
+
+                Switch sw = new Switch(this);
+                sw.setChecked(McpToolConfig.isToolEnabled(this, t.name));
+                sw.setOnCheckedChangeListener((btn, isChecked) -> {
+                    McpToolConfig.setToolEnabled(this, t.name, isChecked);
+                    refreshUi();
+                });
+
+                row.addView(labelCol);
+                row.addView(sw);
+                row.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+                container.addView(row);
+
+                catSwitches.add(sw);
+                allSwitches.add(sw);
+                allToolNames.add(t.name);
+            }
+        }
+
+        btnAllOn.setOnClickListener(v -> {
+            McpToolConfig.setAllEnabled(this, true);
+            for (Switch sw : allSwitches) sw.setChecked(true);
+            refreshUi();
+        });
+        btnAllOff.setOnClickListener(v -> {
+            McpToolConfig.setAllEnabled(this, false);
+            for (Switch sw : allSwitches) sw.setChecked(false);
+            refreshUi();
+        });
+
+        AlertDialog dialog = new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("MCP 기능 ON/OFF 설정")
+                .setView(sv)
+                .setPositiveButton("닫기", (d, w) -> refreshUi())
+                .create();
+        dialog.show();
+    }
+
+    private Button makeCompactPillButton(String label, Style style) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(12.5f);
+        b.setPadding(dp(12), dp(6), dp(12), dp(6));
+        b.setMinHeight(dp(34));
+        b.setMinimumHeight(dp(34));
+        b.setStateListAnimator(null);
+        applyButtonStyle(b, style);
+        return b;
     }
 
     private enum Style { FILLED, TONAL, OUTLINED, DANGER }

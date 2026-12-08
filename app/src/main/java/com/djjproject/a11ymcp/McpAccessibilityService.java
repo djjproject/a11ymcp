@@ -325,6 +325,12 @@ public class McpAccessibilityService extends AccessibilityService {
     public boolean performGlobal(String actionName) {
         if (actionName == null) return false;
         String act = actionName.trim().toLowerCase();
+        if ("lock_screen".equals(act)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
+            }
+            return false;
+        }
         int displayId = getTargetDisplayId();
         if (displayId < 0) {
             return false;
@@ -349,6 +355,201 @@ public class McpAccessibilityService extends AccessibilityService {
             default:
                 return false;
         }
+    }
+
+    public JSONObject waitForNode(String text, String desc, String resourceId, long timeoutMs, long intervalMs) throws Exception {
+        long start = android.os.SystemClock.uptimeMillis();
+        long maxWait = Math.max(200L, Math.min(30_000L, timeoutMs > 0 ? timeoutMs : 5000L));
+        long step = Math.max(100L, Math.min(2000L, intervalMs > 0 ? intervalMs : 300L));
+        JSONObject res = new JSONObject();
+        while (true) {
+            JSONObject found = findMatchingNodeJson(text, desc, resourceId);
+            long elapsed = android.os.SystemClock.uptimeMillis() - start;
+            if (found != null) {
+                res.put("found", true);
+                res.put("elapsed_ms", elapsed);
+                res.put("node", found);
+                return res;
+            }
+            if (elapsed >= maxWait) {
+                res.put("found", false);
+                res.put("elapsed_ms", elapsed);
+                return res;
+            }
+            try {
+                Thread.sleep(Math.min(step, maxWait - elapsed));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                res.put("found", false);
+                res.put("elapsed_ms", android.os.SystemClock.uptimeMillis() - start);
+                return res;
+            }
+        }
+    }
+
+    public JSONObject scrollToNode(String text, String desc, String resourceId, String direction, int maxScrolls) throws Exception {
+        String dir = direction != null ? direction.trim().toLowerCase() : "down";
+        int limit = Math.max(1, Math.min(20, maxScrolls > 0 ? maxScrolls : 6));
+        JSONObject res = new JSONObject();
+        JSONObject found = findMatchingNodeJson(text, desc, resourceId);
+        if (found != null) {
+            res.put("found", true);
+            res.put("scrolls", 0);
+            res.put("node", found);
+            return res;
+        }
+        int scrolls = 0;
+        for (int i = 0; i < limit; i++) {
+            boolean didScroll = performScrollStep(dir);
+            scrolls++;
+            if (!didScroll) {
+                break;
+            }
+            try {
+                Thread.sleep(350L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            found = findMatchingNodeJson(text, desc, resourceId);
+            if (found != null) {
+                res.put("found", true);
+                res.put("scrolls", scrolls);
+                res.put("node", found);
+                return res;
+            }
+        }
+        res.put("found", false);
+        res.put("scrolls", scrolls);
+        return res;
+    }
+
+    public String getForegroundPackage() {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return "";
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        try {
+            for (AccessibilityNodeInfo r : roots) {
+                if (r != null && r.getPackageName() != null) {
+                    String p = r.getPackageName().toString();
+                    if (!p.isEmpty() && !"com.android.systemui".equals(p)) {
+                        return p;
+                    }
+                }
+            }
+            if (!roots.isEmpty() && roots.get(0).getPackageName() != null) {
+                return roots.get(0).getPackageName().toString();
+            }
+            return "";
+        } finally {
+            for (AccessibilityNodeInfo r : roots) {
+                r.recycle();
+            }
+        }
+    }
+
+    private JSONObject findMatchingNodeJson(String text, String desc, String resourceId) throws Exception {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return null;
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        try {
+            for (AccessibilityNodeInfo root : roots) {
+                AccessibilityNodeInfo target = findMatchingNode(root, text, desc, resourceId);
+                if (target != null) {
+                    try {
+                        Rect rect = new Rect();
+                        target.getBoundsInScreen(rect);
+                        JSONObject obj = new JSONObject();
+                        obj.put("text", target.getText() != null ? target.getText().toString() : "");
+                        obj.put("desc", target.getContentDescription() != null ? target.getContentDescription().toString() : "");
+                        obj.put("resource_id", target.getViewIdResourceName() != null ? target.getViewIdResourceName() : "");
+                        obj.put("class", target.getClassName() != null ? target.getClassName().toString() : "");
+                        obj.put("package", target.getPackageName() != null ? target.getPackageName().toString() : "");
+                        obj.put("clickable", target.isClickable());
+                        obj.put("bounds", "[" + rect.left + "," + rect.top + "][" + rect.right + "," + rect.bottom + "]");
+                        obj.put("center_x", rect.centerX());
+                        obj.put("center_y", rect.centerY());
+                        return obj;
+                    } finally {
+                        target.recycle();
+                    }
+                }
+            }
+            return null;
+        } finally {
+            for (AccessibilityNodeInfo r : roots) {
+                r.recycle();
+            }
+        }
+    }
+
+    private boolean performScrollStep(String dir) {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return false;
+        boolean forward = "down".equals(dir) || "right".equals(dir);
+        Rect fallbackRect = null;
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        try {
+            for (AccessibilityNodeInfo root : roots) {
+                AccessibilityNodeInfo sc = findFirstScrollable(root);
+                if (sc != null) {
+                    try {
+                        Rect r = new Rect();
+                        sc.getBoundsInScreen(r);
+                        if (r.width() > 0 && r.height() > 0) {
+                            fallbackRect = r;
+                        }
+                        int action = forward
+                                ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                                : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+                        if (sc.performAction(action)) {
+                            return true;
+                        }
+                    } finally {
+                        sc.recycle();
+                    }
+                }
+            }
+        } finally {
+            for (AccessibilityNodeInfo r : roots) {
+                r.recycle();
+            }
+        }
+        int cx = fallbackRect != null ? fallbackRect.centerX() : 540;
+        int cy = fallbackRect != null ? fallbackRect.centerY() : 1000;
+        int dx = fallbackRect != null ? Math.max(120, fallbackRect.width() / 3) : 300;
+        int dy = fallbackRect != null ? Math.max(200, fallbackRect.height() / 3) : 500;
+        switch (dir) {
+            case "up":
+                return swipe(cx, cy - dy / 2f, cx, cy + dy / 2f, 320L);
+            case "left":
+                return swipe(cx - dx / 2f, cy, cx + dx / 2f, cy, 320L);
+            case "right":
+                return swipe(cx + dx / 2f, cy, cx - dx / 2f, cy, 320L);
+            default:
+                return swipe(cx, cy + dy / 2f, cx, cy - dy / 2f, 320L);
+        }
+    }
+
+    private AccessibilityNodeInfo findFirstScrollable(AccessibilityNodeInfo node) {
+        if (node == null) return null;
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        if (node.isScrollable() && node.isVisibleToUser() && r.width() > 50 && r.height() > 50) {
+            return AccessibilityNodeInfo.obtain(node);
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                try {
+                    AccessibilityNodeInfo found = findFirstScrollable(child);
+                    if (found != null) return found;
+                } finally {
+                    child.recycle();
+                }
+            }
+        }
+        return null;
     }
 
     public boolean launchApp(String packageName, String activityName) {
