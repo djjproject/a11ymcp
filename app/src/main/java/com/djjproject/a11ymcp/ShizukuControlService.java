@@ -33,6 +33,8 @@ public class ShizukuControlService extends Binder {
     public static final int TX_MOVE_TO_MAIN = IBinder.FIRST_CALL_TRANSACTION + 5;
     public static final int TX_BACK_VD = IBinder.FIRST_CALL_TRANSACTION + 6;
     public static final int TX_KEY_DISPLAY = IBinder.FIRST_CALL_TRANSACTION + 7;
+    // Shizuku UserService official destroy transaction (rikka.shizuku.ShizukuProvider.USER_SERVICE_TRANSACTION_destroy)
+    public static final int TX_SHIZUKU_DESTROY = 16777114;
 
     private final Context ctx;
     private VirtualDisplay virtualDisplay;
@@ -43,6 +45,30 @@ public class ShizukuControlService extends Binder {
 
     public ShizukuControlService(Context context) {
         this.ctx = context;
+        new Thread(this::killOtherShizukuInstances, "shizuku-reaper").start();
+    }
+
+    private void killOtherShizukuInstances() {
+        int myPid = android.os.Process.myPid();
+        try {
+            String out = execShell("ps -A -o PID,NAME | grep 'com\\.djjproject\\.a11ymcp:shizuku$'");
+            String stdout = new JSONObject(out).optString("stdout", "");
+            for (String line : stdout.split("\n")) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) continue;
+                String[] parts = trimmed.split("\\s+");
+                if (parts.length >= 1) {
+                    try {
+                        int pid = Integer.parseInt(parts[0]);
+                        if (pid > 0 && pid != myPid) {
+                            android.os.Process.killProcess(pid);
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -113,6 +139,15 @@ public class ShizukuControlService extends Binder {
                 boolean ok = sendKeyToDisplay(dispId, keyCode);
                 reply.writeNoException();
                 reply.writeInt(ok ? 1 : 0);
+                return true;
+            }
+            case TX_SHIZUKU_DESTROY: {
+                destroyVirtualDisplay();
+                reply.writeNoException();
+                new Thread(() -> {
+                    try { Thread.sleep(100L); } catch (InterruptedException ignored) {}
+                    System.exit(0);
+                }, "shizuku-exit").start();
                 return true;
             }
             default:
