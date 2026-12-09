@@ -9,14 +9,12 @@
 - **루트 디렉터리**: `a11y_mcp_app/`
 - **패키지명**: `com.djjproject.a11ymcp`
 - **APK 빌드 스크립트**: `a11y_mcp_app/build_apk.sh`
-  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 서명된 디버그 APK를 생성합니다.
-  - **주의**: `build_apk.sh`의 최종 출력 파일은 `build/a11y-mcp-debug.apk`입니다. 루트의 `a11ymcp.apk`는 배포용 복사본이므로 빌드 후 반드시 복사해 동기화해야 합니다.
+  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 69개 도구)**과 **Lite(`AndroidManifest.lite.xml`, 51개 최소 권한 도구)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
 
 ```bash
 cd a11y_mcp_app
 bash build_apk.sh
-cp build/a11y-mcp-debug.apk a11ymcp.apk
-adb install -r build/a11y-mcp-debug.apk
+adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 ```
 
 ---
