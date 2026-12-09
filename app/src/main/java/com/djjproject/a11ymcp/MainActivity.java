@@ -573,10 +573,29 @@ public class MainActivity extends Activity {
                         + "2) ACL: https://login.tailscale.com/admin/acls/file → nodeAttrs에 funnel 추가\n"
                         + "3) 저장 후 Funnel 중지 → 다시 시작"
         );
-        Button btnCopyAcl = makeMaterialButton(cardTsnet, "Funnel ACL JSON 복사", Style.OUTLINED);
+        Button btnCopyAcl = makeMaterialButton(cardTsnet, "Funnel ACL 전체 예제 복사", Style.OUTLINED);
         btnCopyAcl.setOnClickListener(v -> copyText(
                 "funnel_acl",
-                "\"nodeAttrs\": [\n  {\n    \"target\": [\"autogroup:member\"],\n    \"attr\": [\"funnel\"]\n  }\n]"
+                "// Example/default ACLs for unrestricted connections.\n"
+                        + "{\n"
+                        + "\t\"acls\": [\n"
+                        + "\t\t{\"action\": \"accept\", \"src\": [\"*\"], \"dst\": [\"*:*\"]},\n"
+                        + "\t],\n"
+                        + "\t\"ssh\": [\n"
+                        + "\t\t{\n"
+                        + "\t\t\t\"action\": \"check\",\n"
+                        + "\t\t\t\"src\":    [\"autogroup:member\"],\n"
+                        + "\t\t\t\"dst\":    [\"autogroup:self\"],\n"
+                        + "\t\t\t\"users\":  [\"autogroup:nonroot\", \"root\"],\n"
+                        + "\t\t},\n"
+                        + "\t],\n"
+                        + "\t\"nodeAttrs\": [\n"
+                        + "\t\t{\n"
+                        + "\t\t\t\"target\": [\"autogroup:member\"],\n"
+                        + "\t\t\t\"attr\":   [\"funnel\"],\n"
+                        + "\t\t},\n"
+                        + "\t],\n"
+                        + "}\n"
         ));
 
         return page;
