@@ -314,7 +314,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         TextView title = new TextView(this);
-        title.setText("A11yMCP");
+        title.setText(McpToolConfig.isLiteFlavor(this) ? "A11yMCP Lite" : "A11yMCP");
         title.setTextSize(22f);
         title.setTextColor(colTextPrimary);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -621,6 +621,9 @@ public class MainActivity extends Activity {
         });
 
         Button btnGrantExt = makeMaterialButton(cardPerms, "확장 권한 일괄 승인 (위치·캘린더·연락처·SMS·통화)", Style.OUTLINED);
+        if (McpToolConfig.isLiteFlavor(this)) {
+            btnGrantExt.setVisibility(View.GONE);
+        }
         btnGrantExt.setOnClickListener(v -> {
             String[] perms = new String[] {
                     Manifest.permission.ACCESS_FINE_LOCATION,
@@ -831,7 +834,7 @@ public class MainActivity extends Activity {
                 ? "가상 포커스 격리: ON (메인 포커스 보호)\n(탭하여 OFF · 딥링크 호환으로 변경)"
                 : "가상 포커스 격리: OFF (딥링크 호환)\n(탭하여 ON · 메인 포커스 보호로 변경)");
         btnToolSettings.setText("MCP 기능 ON/OFF 설정 ("
-                + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount() + " 활성)");
+                + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + " 활성)");
         btnServerToggle.setText(srvOk ? "MCP 서버 중지" : "MCP 서버 시작 (127.0.0.1:8765)");
         applyButtonStyle(btnServerToggle, srvOk ? Style.DANGER : Style.FILLED);
 
@@ -868,15 +871,16 @@ public class MainActivity extends Activity {
         boolean calOk = checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
         boolean smsOk = checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED;
         boolean callOk = checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED;
-        setTextIfChanged(tvPermSummary,
-                "• 접근성 서비스: " + (a11yOk ? "허용됨" : "미허용")
-                        + "\n• 알림 접근: " + (notiOk ? "허용됨" : "미허용")
-                        + "\n• 오버레이(PiP): " + (overlayOk ? "허용됨" : "미허용")
-                        + "\n• Shizuku: " + (shizukuPerm ? "허용됨" : (shizukuAvail ? "승인 필요" : "미실행"))
-                        + "\n• 위치 / 캘린더 / SMS / 통화: "
-                        + (locOk ? "O" : "X") + " / " + (calOk ? "O" : "X") + " / "
-                        + (smsOk ? "O" : "X") + " / " + (callOk ? "O" : "X")
-        );
+        String permText = "• 접근성 서비스: " + (a11yOk ? "허용됨" : "미허용")
+                + "\n• 알림 접근: " + (notiOk ? "허용됨" : "미허용")
+                + "\n• 오버레이(PiP): " + (overlayOk ? "허용됨" : "미허용")
+                + "\n• Shizuku: " + (shizukuPerm ? "허용됨" : (shizukuAvail ? "승인 필요" : "미실행"));
+        if (!McpToolConfig.isLiteFlavor(this)) {
+            permText += "\n• 위치 / 캘린더 / SMS / 통화: "
+                    + (locOk ? "O" : "X") + " / " + (calOk ? "O" : "X") + " / "
+                    + (smsOk ? "O" : "X") + " / " + (callOk ? "O" : "X");
+        }
+        setTextIfChanged(tvPermSummary, permText);
 
         // Authenticated Sessions List (Tab 4)
         List<OtpAuthManager.SessionInfo> activeSessions = auth.getActiveSessions();
@@ -1012,7 +1016,7 @@ public class MainActivity extends Activity {
         btnAllOff.setLayoutParams(halfLp2);
         bulkRow.addView(btnAllOff);
 
-        Map<String, List<McpToolConfig.ToolInfo>> byCat = McpToolConfig.getToolsByCategory();
+        Map<String, List<McpToolConfig.ToolInfo>> byCat = McpToolConfig.getToolsByCategory(this);
         for (Map.Entry<String, List<McpToolConfig.ToolInfo>> entry : byCat.entrySet()) {
             String cat = entry.getKey();
             List<McpToolConfig.ToolInfo> tools = entry.getValue();
