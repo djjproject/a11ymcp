@@ -2,11 +2,16 @@ package com.djjproject.a11ymcp;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Registry and SharedPreferences persistence for enabling/disabling individual MCP tools.
@@ -14,6 +19,49 @@ import java.util.Map;
 public class McpToolConfig {
     private static final String PREFS_NAME = "a11y_mcp_tools";
     private static final String KEY_PREFIX = "tool_";
+    private static volatile Boolean cachedLiteFlavor = null;
+
+    private static final Set<String> FULL_ONLY_TOOLS = new HashSet<>(Arrays.asList(
+            "a11y_get_location",
+            "a11y_geocode",
+            "a11y_search_contacts",
+            "a11y_add_contact",
+            "a11y_calendar_events",
+            "a11y_calendar_add",
+            "a11y_calendar_delete",
+            "a11y_get_sms",
+            "a11y_send_sms",
+            "a11y_get_call_log",
+            "a11y_call",
+            "a11y_end_call",
+            "a11y_take_photo",
+            "a11y_record_audio",
+            "a11y_app_usage",
+            "a11y_bluetooth_devices",
+            "a11y_bluetooth_action",
+            "a11y_sensors"
+    ));
+
+    public static boolean isLiteFlavor(Context ctx) {
+        if (cachedLiteFlavor != null) return cachedLiteFlavor;
+        if (ctx == null) return false;
+        boolean lite = false;
+        try {
+            ApplicationInfo ai = ctx.getPackageManager().getApplicationInfo(
+                    ctx.getPackageName(), PackageManager.GET_META_DATA);
+            if (ai != null && ai.metaData != null) {
+                lite = "lite".equalsIgnoreCase(ai.metaData.getString("a11ymcp.flavor", ""));
+            }
+        } catch (Throwable ignored) {
+        }
+        cachedLiteFlavor = lite;
+        return lite;
+    }
+
+    public static boolean isToolSupported(Context ctx, String toolName) {
+        if (toolName == null || toolName.isEmpty()) return false;
+        return !(isLiteFlavor(ctx) && FULL_ONLY_TOOLS.contains(toolName));
+    }
 
     public static final class ToolInfo {
         public final String name;
@@ -118,9 +166,24 @@ public class McpToolConfig {
         return ALL_TOOLS;
     }
 
-    public static Map<String, List<ToolInfo>> getToolsByCategory() {
-        Map<String, List<ToolInfo>> map = new LinkedHashMap<>();
+    public static List<ToolInfo> getAllTools(Context ctx) {
+        if (!isLiteFlavor(ctx)) return ALL_TOOLS;
+        List<ToolInfo> filtered = new ArrayList<>();
         for (ToolInfo t : ALL_TOOLS) {
+            if (!FULL_ONLY_TOOLS.contains(t.name)) {
+                filtered.add(t);
+            }
+        }
+        return filtered;
+    }
+
+    public static Map<String, List<ToolInfo>> getToolsByCategory() {
+        return getToolsByCategory(null);
+    }
+
+    public static Map<String, List<ToolInfo>> getToolsByCategory(Context ctx) {
+        Map<String, List<ToolInfo>> map = new LinkedHashMap<>();
+        for (ToolInfo t : getAllTools(ctx)) {
             List<ToolInfo> grp = map.get(t.category);
             if (grp == null) {
                 grp = new ArrayList<>();
@@ -133,6 +196,7 @@ public class McpToolConfig {
 
     public static boolean isToolEnabled(Context ctx, String toolName) {
         if (ctx == null || toolName == null || toolName.isEmpty()) return true;
+        if (!isToolSupported(ctx, toolName)) return false;
         SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         return sp.getBoolean(KEY_PREFIX + toolName, true);
     }
@@ -150,7 +214,7 @@ public class McpToolConfig {
         SharedPreferences.Editor ed = ctx.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit();
-        for (ToolInfo t : ALL_TOOLS) {
+        for (ToolInfo t : getAllTools(ctx)) {
             if (category.equals(t.category)) {
                 ed.putBoolean(KEY_PREFIX + t.name, enabled);
             }
@@ -163,7 +227,7 @@ public class McpToolConfig {
         SharedPreferences.Editor ed = ctx.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit();
-        for (ToolInfo t : ALL_TOOLS) {
+        for (ToolInfo t : getAllTools(ctx)) {
             ed.putBoolean(KEY_PREFIX + t.name, enabled);
         }
         ed.apply();
@@ -171,7 +235,7 @@ public class McpToolConfig {
 
     public static int getEnabledCount(Context ctx) {
         int count = 0;
-        for (ToolInfo t : ALL_TOOLS) {
+        for (ToolInfo t : getAllTools(ctx)) {
             if (isToolEnabled(ctx, t.name)) {
                 count++;
             }
@@ -181,5 +245,9 @@ public class McpToolConfig {
 
     public static int getTotalCount() {
         return ALL_TOOLS.size();
+    }
+
+    public static int getTotalCount(Context ctx) {
+        return getAllTools(ctx).size();
     }
 }
