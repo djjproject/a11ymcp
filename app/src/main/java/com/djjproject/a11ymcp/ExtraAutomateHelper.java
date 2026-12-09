@@ -512,6 +512,103 @@ public class ExtraAutomateHelper {
         return res;
     }
 
+    public static JSONObject inspectDeeplinks(
+            Context ctx, String packageName, boolean includeSchemes, boolean includeRecentStarts) throws Exception {
+        JSONObject res = new JSONObject();
+        if (!ShizukuBridge.hasPermission()) {
+            res.put("ok", false);
+            res.put("error", "Shizuku permission required for inspecting deep links and intents");
+            return res;
+        }
+        String pkg = packageName != null ? packageName.trim() : "";
+        if (pkg.isEmpty()) {
+            McpAccessibilityService svc = McpAccessibilityService.getInstance();
+            if (svc != null) {
+                pkg = svc.getForegroundPackage();
+            }
+        }
+        if (pkg.isEmpty()) {
+            pkg = ShizukuBridge.getActiveVdPackage();
+        }
+        res.put("package_name", pkg);
+        res.put("display_id", McpAccessibilityService.getTargetDisplayId());
+
+        // 1. Current active intents on the device (filtered by package if available)
+        String actCmd = pkg.isEmpty()
+                ? "dumpsys activity activities | grep -E 'Display #|Hist  #|Intent \\{' | head -n 60"
+                : "dumpsys activity activities | grep -E 'Display #|Hist  #|Intent \\{' | grep -B 1 -A 1 " + shellQuote(pkg) + " | head -n 80";
+        String actOut = new JSONObject(ShizukuBridge.execShell(ctx, actCmd)).optString("stdout", "");
+        JSONArray currentIntents = new JSONArray();
+        java.util.regex.Pattern datPat = java.util.regex.Pattern.compile("dat=([^\\s}]+)");
+        java.util.regex.Pattern cmpPat = java.util.regex.Pattern.compile("cmp=([^\\s}]+)");
+        for (String line : actOut.split("\n")) {
+            String t = line.trim();
+            if (t.startsWith("Intent {")) {
+                JSONObject o = new JSONObject();
+                o.put("intent", t);
+                java.util.regex.Matcher dm = datPat.matcher(t);
+                if (dm.find()) o.put("data_uri", dm.group(1));
+                java.util.regex.Matcher cm = cmpPat.matcher(t);
+                if (cm.find()) o.put("component", cm.group(1));
+                currentIntents.put(o);
+            }
+        }
+        res.put("current_intents", currentIntents);
+
+        // 2. Registered deep link schemes from dumpsys package
+        if (includeSchemes && !pkg.isEmpty()) {
+            String pkgOut = new JSONObject(ShizukuBridge.execShell(
+                    ctx, "dumpsys package " + shellQuote(pkg) + " | sed -n '/Schemes:/,/Non-Data Actions:/p' | head -n 120"))
+                    .optString("stdout", "");
+            JSONArray schemesArr = new JSONArray();
+            java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+            String curComp = "";
+            for (String line : pkgOut.split("\n")) {
+                String t = line.trim();
+                if (t.contains(" filter ") && t.contains("/")) {
+                    String[] parts = t.split("\\s+");
+                    if (parts.length >= 2) curComp = parts[1];
+                } else if (t.startsWith("Scheme:")) {
+                    String scheme = t.replace("Scheme:", "").replace("\"", "").trim();
+                    String key = scheme + "|" + curComp;
+                    if (!scheme.isEmpty() && seen.add(key)) {
+                        JSONObject o = new JSONObject();
+                        o.put("scheme", scheme);
+                        o.put("component", curComp);
+                        schemesArr.put(o);
+                    }
+                } else if (t.startsWith("Authority:")) {
+                    String auth = t.replace("Authority:", "").replace("\"", "").trim();
+                    String key = "auth:" + auth + "|" + curComp;
+                    if (!auth.isEmpty() && seen.add(key)) {
+                        JSONObject o = new JSONObject();
+                        o.put("authority", auth);
+                        o.put("component", curComp);
+                        schemesArr.put(o);
+                    }
+                }
+            }
+            res.put("registered_schemes", schemesArr);
+        }
+
+        // 3. Recent ActivityTaskManager START u0 intents
+        if (includeRecentStarts) {
+            String logCmd = pkg.isEmpty()
+                    ? "logcat -d -s ActivityTaskManager:I | grep 'START u0' | tail -n 15"
+                    : "logcat -d -s ActivityTaskManager:I | grep 'START u0' | grep " + shellQuote(pkg) + " | tail -n 15";
+            String logOut = new JSONObject(ShizukuBridge.execShell(ctx, logCmd)).optString("stdout", "");
+            JSONArray recentArr = new JSONArray();
+            for (String line : logOut.split("\n")) {
+                String t = line.trim();
+                if (!t.isEmpty()) recentArr.put(t);
+            }
+            res.put("recent_starts", recentArr);
+        }
+
+        res.put("ok", true);
+        return res;
+    }
+
     private static void ensurePermission(Context ctx, String perm) {
         if (ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) return;
         if (ShizukuBridge.hasPermission()) {
