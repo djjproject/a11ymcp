@@ -569,8 +569,8 @@ public class MainActivity extends Activity {
         tvFunnelGuide.setTextColor(colTextSecondary);
         tvFunnelGuide.setText(
                 "\n[Funnel 오류 시 관리자 콘솔 1회 설정]\n"
-                        + "1) DNS: login.tailscale.com/admin/dns → Enable HTTPS\n"
-                        + "2) ACL: login.tailscale.com/admin/acls → nodeAttrs에 funnel 추가\n"
+                        + "1) DNS: https://login.tailscale.com/admin/dns → Enable HTTPS\n"
+                        + "2) ACL: https://login.tailscale.com/admin/acls/file → nodeAttrs에 funnel 추가\n"
                         + "3) 저장 후 Funnel 중지 → 다시 시작"
         );
         Button btnCopyAcl = makeMaterialButton(cardTsnet, "Funnel ACL JSON 복사", Style.OUTLINED);
