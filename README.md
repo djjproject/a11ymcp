@@ -45,7 +45,29 @@ Android `AccessibilityService` + `NotificationListenerService` + Shizuku 가상 
    - 노드 이름(`a11y-mcp` 등) 입력 후 **내장 Tailscale Funnel 시작** 클릭
    - Auth Key를 비우면 로그인 URL이 생성되므로 브라우저에서 승인
    - 연결 완료 후 표시되는 `https://<node>.<tailnet>.ts.net` 주소 복사
-   - *(최초 1회: Tailscale 관리자 콘솔 `DNS` → **Enable HTTPS**, `ACLs` → `nodeAttrs`에 `"funnel"` 허용 필요)*
+   - *(최초 1회: Tailscale 관리자 콘솔 `https://login.tailscale.com/admin/dns` → **Enable HTTPS**, `https://login.tailscale.com/admin/acls/file` → 아래 ACL 예제 전체 붙여넣기 후 저장)*
+     ```jsonc
+     // Example/default ACLs for unrestricted connections.
+     {
+       "grants": [
+         {"src": ["*"], "dst": ["*"], "ip": ["*"]},
+       ],
+       "ssh": [
+         {
+           "action": "check",
+           "src":    ["autogroup:member"],
+           "dst":    ["autogroup:self"],
+           "users":  ["autogroup:nonroot", "root"],
+         },
+       ],
+       "nodeAttrs": [
+         {
+           "target": ["autogroup:member"],
+           "attr":   ["funnel"],
+         },
+       ],
+     }
+     ```
 
 ---
 
