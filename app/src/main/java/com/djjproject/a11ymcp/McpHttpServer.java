@@ -323,6 +323,12 @@ public class McpHttpServer {
         openUrlProps.put("package_name", propDef("string", "Optional target package name to handle the URI"));
         tools.put(toolDef("a11y_open_url", "Open a URL or deep link on the display mode configured in the app UI.", openUrlProps));
 
+        JSONObject inspectDlProps = new JSONObject();
+        inspectDlProps.put("package_name", propDef("string", "Optional package name (defaults to current foreground app)"));
+        inspectDlProps.put("include_schemes", propDef("boolean", "Include registered manifest deep-link schemes/authorities (default true)"));
+        inspectDlProps.put("include_recent_starts", propDef("boolean", "Include recent ActivityTaskManager START u0 intents (default true)"));
+        tools.put(toolDef("a11y_inspect_deeplinks", "Extract active activity Intent/deep-link URIs, registered app schemes, and recent START intents.", inspectDlProps));
+
         JSONObject launchProps = new JSONObject();
         launchProps.put("package_name", propDef("string", "Target Android package name (e.g. com.ehyundai.greenfood)"));
         launchProps.put("activity", propDef("string", "Optional explicit activity class name"));
@@ -722,6 +728,17 @@ public class McpHttpServer {
             int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
             content.put(textContent("{\"ok\":" + ok + ",\"display_id\":" + targetDid + ",\"mode\":\"" + mode + "\"}"));
             res.put("isError", !ok);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_inspect_deeplinks".equals(name)) {
+            JSONObject out = ExtraAutomateHelper.inspectDeeplinks(
+                    ctx,
+                    args.optString("package_name", ""),
+                    args.optBoolean("include_schemes", true),
+                    args.optBoolean("include_recent_starts", true));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
             return res;
         }
