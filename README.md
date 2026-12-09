@@ -1,6 +1,6 @@
 # A11yMCP (`com.djjproject.a11ymcp`)
 
-Android `AccessibilityService` + `NotificationListenerService` + Shizuku 가상 디스플레이(PiP) 기반 **68개 MCP 도구**를 로컬 HTTP/MCP 서버(`127.0.0.1:8765`)와 내장 **Tailscale Funnel (`tsnet`)** 로 노출하고, **TOTP + 1회용 페어링 OTP + 24시간/무제한 Bearer 세션**으로 보호하는 Android APK 프로젝트입니다.
+Android `AccessibilityService` + `NotificationListenerService` + Shizuku 가상 디스플레이(PiP) 기반 **69개 MCP 도구**를 로컬 HTTP/MCP 서버(`127.0.0.1:8765`)와 내장 **Tailscale Funnel (`tsnet`)** 로 노출하고, **TOTP + 1회용 페어링 OTP + 24시간/무제한 Bearer 세션**으로 보호하는 Android APK 프로젝트입니다.
 
 ---
 
@@ -10,16 +10,16 @@ Android `AccessibilityService` + `NotificationListenerService` + Shizuku 가상 
 - **TOTP (RFC 6238)**: 앱 내 시크릿(`otpauth://` URI 복사 지원)으로 Google Authenticator 등과 연동, 30초 단위 6자리 코드 검증 (±1스텝 허용).
 - **1회용 페어링 OTP**: 앱 `상태·인증` 탭에서 5분 유효 6자리 코드 생성 (1회 사용 시 즉시 폐기).
 - **Bearer 세션 토큰 (24시간 / 무제한 선택)**: `POST /auth/pair` (`{"otp":"123456","client_name":"..."}`)로 256-bit Bearer 토큰 발급. 앱 `인증목록` 탭에서 연결된 클라이언트별 개별 만료 또는 전체 만료 가능.
-- **MCP 기능 개별 ON/OFF 설정**: 앱 `상태·인증` 탭의 **`MCP 기능 ON/OFF 설정`** 에서 68개 도구를 카테고리별·개별 스위치로 켜고 끌 수 있으며, 끈 도구는 `tools/list`에서 즉시 숨겨지고 호출 시 차단됩니다.
+- **MCP 기능 개별 ON/OFF 설정**: 앱 `권한설정` 탭의 **`MCP 기능 ON/OFF 설정`** 에서 69개 도구를 카테고리별·개별 스위치로 켜고 끌 수 있으며, 끈 도구는 `tools/list`에서 즉시 숨겨지고 호출 시 차단됩니다.
 
-### 2. 68개 MCP 도구 (`POST /mcp`)
-- **UI 조작 · 앱 실행**: `a11y_dump`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text` (`submit: true` 지원), `a11y_wait_for_node`, `a11y_scroll_to`, `a11y_global_action` (`back`/`home`/`recents`/`notifications`/`quick_settings`/`lock_screen`/`enter`/`search`/`tab`/`del`), `a11y_launch_app`, `a11y_force_stop_app`, `a11y_list_apps`, `a11y_app_usage`, `a11y_open_url`, `a11y_share_text`, `a11y_screenshot`
+### 2. 69개 MCP 도구 (`POST /mcp`)
+- **UI 조작 · 앱 실행**: `a11y_dump`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text` (`submit: true` 지원), `a11y_wait_for_node`, `a11y_scroll_to`, `a11y_global_action` (`back`/`home`/`recents`/`notifications`/`quick_settings`/`lock_screen`/`enter`/`search`/`tab`/`del`), `a11y_launch_app`, `a11y_force_stop_app`, `a11y_list_apps`, `a11y_app_usage`, `a11y_open_url`, `a11y_inspect_deeplinks` (현재 액티비티 Intent/딥링크·등록 스킴·최근 START 로그 추출), `a11y_share_text`, `a11y_screenshot`
 - **알림 · 대화상자(HITL) · 클립보드**: `a11y_get_notifications`, `a11y_notification_action` (버튼 클릭/인라인 답장), `a11y_cancel_notification`, `a11y_dialog_confirm`, `a11y_dialog_input`, `a11y_dialog_choice`, `a11y_clipboard_get`, `a11y_clipboard_set`, `a11y_toast`, `a11y_notify`
 - **기기 제어 · 연결 · 미디어 · 카메라**: `a11y_device_status`, `a11y_wake_screen`, `a11y_set_volume`, `a11y_set_brightness`, `a11y_set_screen_timeout`, `a11y_power_save`, `a11y_set_rotation`, `a11y_flashlight`, `a11y_set_connectivity` (`wifi`/`bluetooth`/`nfc`/`data`/`dnd`/`airplane`), `a11y_wifi_info`, `a11y_wifi_connect`, `a11y_bluetooth_devices` (`scan: true` 지원), `a11y_bluetooth_action` (`pair`/`unpair`/`connect`/`disconnect`), `a11y_media_control`, `a11y_play_sound`, `a11y_record_audio`, `a11y_take_photo`, `a11y_set_alarm`, `a11y_set_timer`, `a11y_vibrate`, `a11y_speak`, `a11y_sensors`
 - **개인정보 · 통신 · 파일 · 고급**: `a11y_get_location`, `a11y_geocode`, `a11y_search_contacts`, `a11y_add_contact`, `a11y_calendar_events`, `a11y_calendar_add`, `a11y_calendar_delete`, `a11y_get_sms`, `a11y_send_sms`, `a11y_get_call_log`, `a11y_call`, `a11y_end_call`, `a11y_file_list`, `a11y_file_read`, `a11y_file_write`, `a11y_file_manage`, `a11y_send_broadcast`, `shizuku_exec`
 
 ### 3. Shizuku + 가상 디스플레이 PiP
-- 실행 디스플레이 모드(`자체` / `가상` / `데스크탑`) 전환과 PiP 확대(전체화면 꺼내기)는 앱 UI 및 PiP 오버레이 버튼에서만 제어합니다.
+- 실행 디스플레이 모드(`자체` / `가상` / `데스크탑`), **가상 포커스 격리**(`OFF`: 딥링크 호환 / `ON`: 메인 포커스 보호), PiP 확대(전체화면 꺼내기)는 앱 UI 및 PiP 오버레이 버튼에서만 제어합니다.
 - MCP 요청 수신 시 화면 꺼짐 타이머를 자동 초기화해 작업 중 화면이 꺼지지 않도록 유지합니다.
 
 ---
@@ -28,14 +28,14 @@ Android `AccessibilityService` + `NotificationListenerService` + Shizuku 가상 
 
 1. `a11ymcp.apk` 설치 후 **A11yMCP** 실행.
 2. **`권한설정` 탭**에서 아래 권한 활성화:
+   - **MCP 기능 ON/OFF 설정**에서 AI에게 허용할 기능만 켜두기
    - **접근성 설정 열기** → `A11yMCP Accessibility` ON
    - **알림 접근 설정 열기** → `A11yMCP Notifications` ON
-   - **Shizuku 권한 요청** → 허용 (가상 디스플레이·강제종료·연결 제어 사용 시)
+   - **Shizuku 권한 요청** → 허용 (가상 디스플레이·강제종료·연결 제어·딥링크 추출 사용 시)
    - **확장 권한 일괄 승인** (위치·캘린더·연락처·SMS·통화·블루투스·카메라·녹음)
 3. **`상태·인증` 탭**에서:
    - **MCP 서버 시작 (127.0.0.1:8765)** 클릭
    - 필요 시 **토큰 만료시간**을 `24시간` 또는 `무제한`으로 선택
-   - **MCP 기능 ON/OFF 설정**에서 노출할 기능만 켜두기
 4. **`Tailscale` 탭**에서 외부 접속용 HTTPS 주소 생성:
    - 노드 이름(`a11y-mcp` 등) 입력 후 **내장 Tailscale Funnel 시작** 클릭
    - Auth Key를 비우면 로그인 URL이 생성되므로 브라우저에서 승인
