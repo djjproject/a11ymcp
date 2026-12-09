@@ -46,9 +46,19 @@ public class VirtualDisplayOverlay {
     private static FrameLayout rootView;
     private static TextureView textureView;
     private static FrameLayout controlsOverlay;
+    private static FrameLayout bubbleView;
+    private static GradientDrawable rootBg;
     private static View resizeHandle;
     private static View resizeCornerVisual;
     private static Surface vdSurface;
+
+    private static boolean isBubbleMode = false;
+    private static int savedPipX = 0;
+    private static int savedPipY = 0;
+    private static int savedPipW = 0;
+    private static int savedPipH = 0;
+    private static int savedBubbleX = -1;
+    private static int savedBubbleY = -1;
 
     private static int vdWidth = 1440;
     private static int vdHeight = 3120;
@@ -124,8 +134,11 @@ public class VirtualDisplayOverlay {
         rootView = null;
         textureView = null;
         controlsOverlay = null;
+        bubbleView = null;
+        rootBg = null;
         resizeHandle = null;
         resizeCornerVisual = null;
+        isBubbleMode = false;
         if (vdSurface != null) {
             try {
                 vdSurface.release();
@@ -197,17 +210,22 @@ public class VirtualDisplayOverlay {
         lp.y = initY;
 
         final float cornerRadius = dp(16);
+        isBubbleMode = false;
         rootView = new FrameLayout(appCtx);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF141414);
-        bg.setCornerRadius(cornerRadius);
-        bg.setStroke(dp(1), 0x88FFFFFF);
-        rootView.setBackground(bg);
+        rootBg = new GradientDrawable();
+        rootBg.setColor(0xFF141414);
+        rootBg.setCornerRadius(cornerRadius);
+        rootBg.setStroke(dp(1), 0x88FFFFFF);
+        rootView.setBackground(rootBg);
         rootView.setClipToOutline(true);
         ViewOutlineProvider roundOutline = new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadius);
+                if (isBubbleMode) {
+                    outline.setOval(0, 0, view.getWidth(), view.getHeight());
+                } else {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadius);
+                }
             }
         };
         rootView.setOutlineProvider(roundOutline);
@@ -240,6 +258,13 @@ public class VirtualDisplayOverlay {
         ImageView btnClose = makePipIconButton(appCtx, R.drawable.ic_pip_close, dp(5));
         btnClose.setOnClickListener(v -> removeOverlayOnMain(appCtx, true));
         topBar.addView(btnClose, new LinearLayout.LayoutParams(dp(36), dp(36)));
+
+        // Left-inner: Minimize to floating bubble
+        ImageView btnMinimize = makePipIconButton(appCtx, R.drawable.ic_pip_minimize, dp(7));
+        btnMinimize.setOnClickListener(v -> enterBubbleMode(appCtx));
+        LinearLayout.LayoutParams minLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        minLp.leftMargin = dp(2);
+        topBar.addView(btnMinimize, minLp);
 
         // Flexible spacer
         View spacer = new View(appCtx);
@@ -292,6 +317,25 @@ public class VirtualDisplayOverlay {
         resizeHandle = new View(appCtx);
         FrameLayout.LayoutParams rhLp = new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.BOTTOM | Gravity.END);
         rootView.addView(resizeHandle, rhLp);
+
+        // Circular floating bubble view (shown when minimized, keeps VirtualDisplay alive underneath)
+        bubbleView = new FrameLayout(appCtx);
+        GradientDrawable bBg = new GradientDrawable();
+        bBg.setShape(GradientDrawable.OVAL);
+        bBg.setColor(0xFF1A73E8);
+        bBg.setStroke(dp(2), 0xCCFFFFFF);
+        bubbleView.setBackground(bBg);
+        ImageView bIcon = new ImageView(appCtx);
+        bIcon.setImageResource(R.drawable.ic_launcher_monochrome);
+        bIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        bIcon.setPadding(dp(8), dp(8), dp(8), dp(8));
+        bubbleView.addView(bIcon, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        bubbleView.setVisibility(View.GONE);
+        rootView.addView(bubbleView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
 
         attachGestures(appCtx, prefPrefix);
 
@@ -391,10 +435,12 @@ public class VirtualDisplayOverlay {
             @Override
             public boolean onTouch(View v, MotionEvent ev) {
                 if (lp == null || wm == null || rootView == null) return false;
-                scaleDetector.onTouchEvent(ev);
-                if (ev.getPointerCount() > 1 || scaleDetector.isInProgress()) {
-                    moved = true;
-                    return true;
+                if (!isBubbleMode) {
+                    scaleDetector.onTouchEvent(ev);
+                    if (ev.getPointerCount() > 1 || scaleDetector.isInProgress()) {
+                        moved = true;
+                        return true;
+                    }
                 }
                 switch (ev.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
@@ -421,9 +467,18 @@ public class VirtualDisplayOverlay {
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         if (!moved && !isScaling[0]) {
-                            toggleControls();
+                            if (isBubbleMode) {
+                                exitBubbleMode(appCtx);
+                            } else {
+                                toggleControls();
+                            }
                         } else {
-                            saveBounds(appCtx, prefPrefix);
+                            if (isBubbleMode) {
+                                savedBubbleX = lp.x;
+                                savedBubbleY = lp.y;
+                            } else {
+                                saveBounds(appCtx, prefPrefix);
+                            }
                         }
                         isScaling[0] = false;
                         return true;
@@ -468,6 +523,80 @@ public class VirtualDisplayOverlay {
                 return false;
             }
         });
+    }
+
+    private static void enterBubbleMode(Context appCtx) {
+        if (isBubbleMode || lp == null || wm == null || rootView == null) return;
+        mainHandler.removeCallbacks(hideControlsRunnable);
+        savedPipX = lp.x;
+        savedPipY = lp.y;
+        savedPipW = lp.width;
+        savedPipH = lp.height;
+        isBubbleMode = true;
+
+        if (controlsOverlay != null) {
+            controlsOverlay.animate().cancel();
+            controlsOverlay.setAlpha(0f);
+            controlsOverlay.setVisibility(View.GONE);
+        }
+        if (resizeHandle != null) {
+            resizeHandle.setVisibility(View.GONE);
+        }
+        if (textureView != null) {
+            textureView.setAlpha(0f);
+        }
+        if (bubbleView != null) {
+            bubbleView.setVisibility(View.VISIBLE);
+        }
+        int size = dp(52);
+        if (rootBg != null) {
+            rootBg.setCornerRadius(size / 2f);
+            rootBg.setColor(Color.TRANSPARENT);
+            rootBg.setStroke(0, Color.TRANSPARENT);
+        }
+        lp.width = size;
+        lp.height = size;
+        if (savedBubbleX >= 0 && savedBubbleY >= 0) {
+            lp.x = clampX(savedBubbleX, size);
+            lp.y = clampY(savedBubbleY, size);
+        } else {
+            boolean snapLeft = (savedPipX + savedPipW / 2) < (screenW / 2);
+            lp.x = snapLeft ? dp(10) : Math.max(0, screenW - size - dp(10));
+            lp.y = clampY(savedPipY, size);
+        }
+        rootView.invalidateOutline();
+        wm.updateViewLayout(rootView, lp);
+    }
+
+    private static void exitBubbleMode(Context appCtx) {
+        if (!isBubbleMode || lp == null || wm == null || rootView == null) return;
+        savedBubbleX = lp.x;
+        savedBubbleY = lp.y;
+        isBubbleMode = false;
+
+        if (bubbleView != null) {
+            bubbleView.setVisibility(View.GONE);
+        }
+        if (textureView != null) {
+            textureView.setAlpha(1f);
+        }
+        if (resizeHandle != null) {
+            resizeHandle.setVisibility(View.VISIBLE);
+        }
+        if (rootBg != null) {
+            rootBg.setColor(0xFF141414);
+            rootBg.setCornerRadius(dp(16));
+            rootBg.setStroke(dp(1), 0x88FFFFFF);
+        }
+        int restoreW = savedPipW > 0 ? clampWidth(savedPipW) : clampWidth(Math.round(screenW * 0.44f));
+        int restoreH = savedPipH > 0 ? savedPipH : computeHeightForWidth(restoreW);
+        lp.width = restoreW;
+        lp.height = restoreH;
+        lp.x = clampX(savedPipX, restoreW);
+        lp.y = clampY(savedPipY, restoreH);
+        rootView.invalidateOutline();
+        wm.updateViewLayout(rootView, lp);
+        showControlsTemporarily();
     }
 
     private static void toggleControls() {
