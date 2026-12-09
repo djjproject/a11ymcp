@@ -18,15 +18,20 @@ Android `AccessibilityService` + `NotificationListenerService` + Shizuku 가상 
 - **기기 제어 · 연결 · 미디어 · 카메라**: `a11y_device_status`, `a11y_wake_screen`, `a11y_set_volume`, `a11y_set_brightness`, `a11y_set_screen_timeout`, `a11y_power_save`, `a11y_set_rotation`, `a11y_flashlight`, `a11y_set_connectivity` (`wifi`/`bluetooth`/`nfc`/`data`/`dnd`/`airplane`), `a11y_wifi_info`, `a11y_wifi_connect`, `a11y_bluetooth_devices` (`scan: true` 지원), `a11y_bluetooth_action` (`pair`/`unpair`/`connect`/`disconnect`), `a11y_media_control`, `a11y_play_sound`, `a11y_record_audio`, `a11y_take_photo`, `a11y_set_alarm`, `a11y_set_timer`, `a11y_vibrate`, `a11y_speak`, `a11y_sensors`
 - **개인정보 · 통신 · 파일 · 고급**: `a11y_get_location`, `a11y_geocode`, `a11y_search_contacts`, `a11y_add_contact`, `a11y_calendar_events`, `a11y_calendar_add`, `a11y_calendar_delete`, `a11y_get_sms`, `a11y_send_sms`, `a11y_get_call_log`, `a11y_call`, `a11y_end_call`, `a11y_file_list`, `a11y_file_read`, `a11y_file_write`, `a11y_file_manage`, `a11y_send_broadcast`, `shizuku_exec`
 
-### 3. Shizuku + 가상 디스플레이 PiP
+### 3. Shizuku + 가상 디스플레이 PiP & 버블 최소화
 - 실행 디스플레이 모드(`자체` / `가상` / `데스크탑`), **가상 포커스 격리**(`OFF`: 딥링크 호환 / `ON`: 메인 포커스 보호), PiP 확대(전체화면 꺼내기)는 앱 UI 및 PiP 오버레이 버튼에서만 제어합니다.
+- PiP 상단 `—` 버튼으로 **52dp 원형 플로팅 버블**로 잠시 숨길 수 있으며(가상 디스플레이·MCP 작업 유지), 버블을 탭하면 원래 PiP 크기·위치로 복원됩니다.
 - MCP 요청 수신 시 화면 꺼짐 타이머를 자동 초기화해 작업 중 화면이 꺼지지 않도록 유지합니다.
+
+### 4. Full vs Lite 빌드 선택
+- **`a11ymcp-lite.apk` (51개 도구, 권장)**: SMS·통화·연락처·카메라·마이크·위치·캘린더·저장소·블루투스·센서 권한을 `AndroidManifest.lite.xml`에서 제거해 Play 프로텍트/삼성 피싱 오탐을 최소화한 경량 안전 버전.
+- **`a11ymcp-full.apk` (69개 전체 도구)**: SMS·통화·연락처·카메라·녹음·위치·캘린더·블루투스·센서까지 모두 포함된 전체 기능 버전 (`adb install` 또는 신뢰 환경용).
 
 ---
 
 ## 사전 준비 (안드로이드 기기 설정)
 
-1. `a11ymcp.apk` 설치 후 **A11yMCP** 실행.
+1. **`a11ymcp-lite.apk`** (일반 설치 권장) 또는 **`a11ymcp-full.apk`** 설치 후 **A11yMCP** 실행.
 2. **`권한설정` 탭**에서 아래 권한 활성화:
    - **MCP 기능 ON/OFF 설정**에서 AI에게 허용할 기능만 켜두기
    - **접근성 설정 열기** → `A11yMCP Accessibility` ON
@@ -158,11 +163,13 @@ URL 기반 Remote MCP(Streamable HTTP / JSON-RPC)를 지원하는 AI 클라이�
 
 ---
 
-## Termux 온디바이스 빌드
+## Termux 온디바이스 빌드 (Full + Lite 동시 생성)
 ```bash
 cd a11y_mcp_app
 bash build_apk.sh
-cp build/a11y-mcp-debug.apk a11ymcp.apk
-adb install -r build/a11y-mcp-debug.apk
+# 출력:
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — 69개 전체 도구
+#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 51개 최소 권한 도구
+adb install -r a11ymcp-lite.apk
 ```
-- `tsnet_jni/`를 먼저 NDK/clang(`arm64-v8a`)으로 `libtsnet.so`로 빌드한 뒤 `./build_apk.sh`를 실행하면 `build/a11y-mcp-debug.apk`가 생성됩니다.
+- `tsnet_jni/`를 먼저 NDK/clang(`arm64-v8a`)으로 `libtsnet.so`로 빌드한 뒤 `bash build_apk.sh`를 실행하면 Full/Lite 2종의 서명 APK가 한 번에 생성됩니다.
