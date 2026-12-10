@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./docs/hero_banner.jpg" alt="A11yMCP — On-Device Android MCP Server" width="100%" />
+</p>
+
 # A11yMCP
 
 > Android `AccessibilityService` · `NotificationListenerService` · Shizuku 가상 디스플레이(PiP) 기반 **온디바이스 MCP 서버**
