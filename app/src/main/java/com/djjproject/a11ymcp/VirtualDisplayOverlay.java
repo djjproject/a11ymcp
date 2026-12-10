@@ -1,5 +1,6 @@
 package com.djjproject.a11ymcp;
 
+import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -12,9 +13,12 @@ import android.graphics.PixelFormat;
 import android.graphics.SurfaceTexture;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.media.Image;
+import android.media.ImageReader;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
@@ -51,6 +55,8 @@ public class VirtualDisplayOverlay {
     private static View resizeHandle;
     private static View resizeCornerVisual;
     private static Surface vdSurface;
+    private static ImageReader headlessReader;
+    private static volatile boolean headlessActive = false;
 
     private static boolean isBubbleMode = false;
     private static int savedPipX = 0;
@@ -79,15 +85,96 @@ public class VirtualDisplayOverlay {
     };
 
     public static boolean isOpen() {
-        return rootView != null;
+        return rootView != null || headlessActive;
     }
 
     public static boolean isOpenForMode(boolean desktopMode) {
-        return rootView != null && curDesktop == desktopMode;
+        return (rootView != null || headlessActive) && curDesktop == desktopMode;
+    }
+
+    private static boolean isScreenOffOrLocked(Context ctx) {
+        try {
+            PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) {
+                return true;
+            }
+            KeyguardManager km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
+            if (km != null && km.isKeyguardLocked()) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static void closeHeadlessReader() {
+        headlessActive = false;
+        if (headlessReader != null) {
+            try {
+                headlessReader.close();
+            } catch (Exception ignored) {
+            }
+            headlessReader = null;
+        }
+    }
+
+    public static void openHeadless(Context rawCtx, String launchPkg, boolean desktopMode) {
+        final Context appCtx = rawCtx.getApplicationContext();
+        exec.execute(() -> {
+            if (headlessActive && curDesktop == desktopMode && ShizukuBridge.getVirtualDisplayId() > 0) {
+                if (launchPkg != null && !launchPkg.isEmpty()) {
+                    ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
+                }
+                return;
+            }
+            WindowManager w = (WindowManager) appCtx.getSystemService(Context.WINDOW_SERVICE);
+            int sw = 1440, sh = 3120, sdpi = 560;
+            if (w != null) {
+                DisplayMetrics dm = new DisplayMetrics();
+                w.getDefaultDisplay().getRealMetrics(dm);
+                sw = Math.min(dm.widthPixels, dm.heightPixels);
+                sh = Math.max(dm.widthPixels, dm.heightPixels);
+                sdpi = Math.max(160, dm.densityDpi);
+            }
+            curDesktop = desktopMode;
+            if (desktopMode) {
+                vdWidth = 1920;
+                vdHeight = 1080;
+                vdDpi = 240;
+            } else {
+                vdWidth = sw > 0 ? sw : 1440;
+                vdHeight = sh > 0 ? sh : 3120;
+                vdDpi = sdpi;
+            }
+            closeHeadlessReader();
+            ImageReader reader = ImageReader.newInstance(vdWidth, vdHeight, PixelFormat.RGBA_8888, 2);
+            reader.setOnImageAvailableListener(r -> {
+                try (Image img = r.acquireLatestImage()) {
+                    // Drain buffer so VirtualDisplay keeps rendering cleanly while screen is off.
+                } catch (Throwable ignored) {
+                }
+            }, mainHandler);
+            headlessReader = reader;
+            String res = ShizukuBridge.createVirtualDisplay(appCtx, vdWidth, vdHeight, vdDpi, reader.getSurface());
+            try {
+                JSONObject obj = new JSONObject(res);
+                boolean ok = obj.optBoolean("ok", false);
+                headlessActive = ok;
+                if (ok && launchPkg != null && !launchPkg.isEmpty()) {
+                    ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
+                }
+            } catch (Exception ignored) {
+                headlessActive = false;
+            }
+        });
     }
 
     public static void open(Context rawCtx, String launchPkg, boolean desktopMode) {
         final Context appCtx = rawCtx.getApplicationContext();
+        if (ShizukuBridge.isVdScreenOffRun(appCtx) && isScreenOffOrLocked(appCtx)) {
+            openHeadless(appCtx, launchPkg, desktopMode);
+            return;
+        }
         exec.execute(() -> {
             if (!Settings.canDrawOverlays(appCtx) && ShizukuBridge.hasPermission()) {
                 ShizukuBridge.execShell(appCtx, "appops set " + appCtx.getPackageName() + " SYSTEM_ALERT_WINDOW allow");
@@ -147,8 +234,11 @@ public class VirtualDisplayOverlay {
             vdSurface = null;
         }
         lp = null;
-        if (destroyVd && appCtx != null) {
-            exec.execute(() -> ShizukuBridge.destroyVirtualDisplay(appCtx));
+        if (destroyVd) {
+            closeHeadlessReader();
+            if (appCtx != null) {
+                exec.execute(() -> ShizukuBridge.destroyVirtualDisplay(appCtx));
+            }
         }
     }
 
