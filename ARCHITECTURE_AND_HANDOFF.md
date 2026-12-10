@@ -25,7 +25,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 
 | 파일 | 역할 |
 |---|---|
-| `MainActivity.java` | 권한/서비스 상태 표시, 3단 실행 디스플레이 토글(`자체` / `가상` / `데스크탑`), MCP HTTP 서버 시작/중지, tsnet(Tailscale Funnel) 제어, TOTP/1회용 페어링 OTP 관리 |
+| `MainActivity.java` | 6개 탭 UI(`상태·제어` · `인증` · `Tailscale` · `권한설정` · `인증목록` · `로그`), 3단 실행 디스플레이 토글(`자체`/`가상`/`데스크탑`), 포커스 격리 및 화면OFF/잠금 실행 토글, MCP 서버 및 tsnet 제어, TOTP/페어링 OTP 관리 |
 | `McpBridgeService.java` | 포그라운드 서비스로 `McpHttpServer` 및 `TsnetBridge` 수명주기 관리 (`BindException` 등 포트 `8765` 충돌 감지 시 토스트 알림 + `lastServerError` 저장 후 서비스 자동 정리) |
 | `McpHttpServer.java` | `127.0.0.1:8765` HTTP/JSON-RPC MCP 서버 (`/health`, `/auth/pair`, `/mcp`, `/api/*`) |
 | `OtpAuthManager.java` | TOTP(Base32) 및 `/auth/pair` 기반 Bearer 세션 토큰(`X-OTP` 또는 `Authorization: Bearer`) 인증 + OTP 5회 연속 실패 시 5분 자동 잠금(`HTTP 429`) 브루트포스 방어 |
@@ -72,6 +72,13 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
   2. 가상 디스플레이 앱(`Yogiyo` `NewMainActivity` → `SearchActivity`)은 `move-stack` 없이도 `Display 0`으로 튀어나가지 않음.
   3. 가상 디스플레이가 독립 포커스(`OWN_FOCUS`)를 갖고 전역 포커스를 훔치지 않으므로(`STEAL_TOP_FOCUS_DISABLED`), 가상 디스플레이 내부 `EditText`를 탭해도 메인 화면(Termux)에 열려 있던 키보드(`mInputShown=true`)가 내려가지 않음.
 - 구형 Android에서 `STEAL_TOP_FOCUS_DISABLED` 필드가 없으면 안전하게 `TRUSTED` 없는 기본 플래그(`1 | 8 | 64 | 128`)로 폴백합니다.
+
+### D. 화면 꺼짐 / 잠금 시 가상 디스플레이 실행 (`vd_screen_off_run`)
+- `MainActivity`의 `상태·제어` 탭 토글(`ShizukuBridge.PREF_VD_SCREEN_OFF_RUN`, 기본값 `false`, Lite에서는 숨김)로 ON/OFF 가능합니다.
+- ON 시 동작:
+  1. `ShizukuControlService.createVirtualDisplay()`가 `VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED (4096)` + `VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP (2048)`를 조합해 가상 디스플레이를 생성합니다(주의: `VIRTUAL_DISPLAY_FLAG_CAN_SHOW_WITH_INSECURE_KEYGUARD (32)`는 `PUBLIC (1)`과 조합 시 `IllegalArgumentException`이 발생하므로 제외).
+  2. `VirtualDisplayOverlay.open()`이 메인 화면 OFF(`!PowerManager.isInteractive()`) 또는 잠금(`KeyguardManager.isKeyguardLocked()`)을 감지하면 자동으로 `ImageReader` 헤드리스 Surface(`openHeadless`)를 연결해 버퍼를 소비하며 계속 렌더링합니다.
+  3. `McpBridgeService`가 `PowerManager.PARTIAL_WAKE_LOCK` (`a11ymcp:screen_off_vd`)을 유지하고 `dumpsys deviceidle whitelist +<pkg>`로 Doze 예외를 등록합니다.
 
 ### C. 가상 디스플레이 뒤로가기 (`sendBackToVirtualDisplay`)
 - `InputManagerGlobal.injectInputEvent()`에 `KeyEvent.setDisplayId(virtualDisplayId)`를 지정해 `KEYCODE_BACK`을 직접 주입합니다.
