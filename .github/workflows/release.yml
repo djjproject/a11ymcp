@@ -31,8 +31,18 @@ jobs:
           )
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" a11ymcp-lite.apk a11ymcp-full.apk --clobber
+            gh release edit "$TAG" --draft=false --title "A11yMCP ${TAG}" --notes "$NOTES"
           else
-            gh release create "$TAG" a11ymcp-lite.apk a11ymcp-full.apk \
+            gh release create "$TAG" \
               --title "A11yMCP ${TAG}" \
-              --notes "$NOTES"
+              --notes "$NOTES" \
+              --draft
+            for attempt in 1 2 3; do
+              if gh release upload "$TAG" a11ymcp-lite.apk a11ymcp-full.apk --clobber; then
+                break
+              fi
+              echo "Upload attempt ${attempt} failed, retrying..."
+              sleep 5
+            done
+            gh release edit "$TAG" --draft=false
           fi
