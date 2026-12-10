@@ -66,9 +66,9 @@ public class ShizukuBridge {
     }
 
     public static boolean isVdIsolateFocus(Context ctx) {
-        if (ctx == null) return false;
+        if (ctx == null) return true;
         return ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
-                .getBoolean(PREF_VD_ISOLATE_FOCUS, false);
+                .getBoolean(PREF_VD_ISOLATE_FOCUS, true);
     }
 
     public static void setVdIsolateFocus(Context ctx, boolean isolate) {
