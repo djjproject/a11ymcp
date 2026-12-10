@@ -40,6 +40,7 @@ aapt2 link -I "$ANDROID_JAR" \
 
 aapt2 link -I "$ANDROID_JAR" \
   --manifest "$ROOT_DIR/app/src/main/AndroidManifest.lite.xml" \
+  --rename-manifest-package com.djjproject.a11ymcplite \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
   --version-code 1 \
