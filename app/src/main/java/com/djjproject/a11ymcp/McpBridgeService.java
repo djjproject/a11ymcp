@@ -36,6 +36,7 @@ public class McpBridgeService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        ShizukuBridge.setLiteDisabled(McpToolConfig.isLiteFlavor(this));
         String action = intent != null ? intent.getAction() : ACTION_START;
         if (ACTION_STOP.equals(action)) {
             TsnetBridge.stop();

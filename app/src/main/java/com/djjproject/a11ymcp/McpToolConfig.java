@@ -39,7 +39,13 @@ public class McpToolConfig {
             "a11y_app_usage",
             "a11y_bluetooth_devices",
             "a11y_bluetooth_action",
-            "a11y_sensors"
+            "a11y_sensors",
+            "shizuku_exec",
+            "a11y_force_stop_app",
+            "a11y_inspect_deeplinks",
+            "a11y_set_connectivity",
+            "a11y_wifi_connect",
+            "a11y_power_save"
     ));
 
     public static boolean isLiteFlavor(Context ctx) {
