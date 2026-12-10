@@ -7,7 +7,9 @@
 ## 1. 프로젝트 위치 및 빌드/배포 방법
 
 - **루트 디렉터리**: `a11y_mcp_app/`
-- **패키지명**: `com.djjproject.a11ymcp`
+- **패키지명 / 앱 이름**:
+  - Full: `com.djjproject.a11ymcp` (`A11yMCP`)
+  - Lite: `com.djjproject.a11ymcplite` (`A11yMCP Lite`) — `--rename-manifest-package`로 분리되어 동시 설치 가능
 - **APK 빌드 스크립트**: `a11y_mcp_app/build_apk.sh`
   - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 69개 도구, Shizuku 포함)**과 **Lite(`AndroidManifest.lite.xml`, 45개 최소 권한 도구, Shizuku 제외)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
 

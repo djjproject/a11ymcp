@@ -1,4 +1,4 @@
-# A11yMCP (`com.djjproject.a11ymcp`)
+# A11yMCP (`com.djjproject.a11ymcp` / Lite: `com.djjproject.a11ymcplite`)
 
 Android `AccessibilityService` + `NotificationListenerService` + Shizuku 가상 디스플레이(PiP) 기반 **69개 MCP 도구**를 로컬 HTTP/MCP 서버(`127.0.0.1:8765`)와 내장 **Tailscale Funnel (`tsnet`)** 로 노출하고, **TOTP + 1회용 페어링 OTP + 24시간/무제한 Bearer 세션**으로 보호하는 Android APK 프로젝트입니다.
 
@@ -23,9 +23,10 @@ Android `AccessibilityService` + `NotificationListenerService` + Shizuku 가상 
 - PiP 상단 `—` 버튼으로 **52dp 원형 플로팅 버블**로 잠시 숨길 수 있으며(가상 디스플레이·MCP 작업 유지), 버블을 탭하면 원래 PiP 크기·위치로 복원됩니다.
 - MCP 요청 수신 시 화면 꺼짐 타이머를 자동 초기화해 작업 중 화면이 꺼지지 않도록 유지합니다.
 
-### 4. Full vs Lite 빌드 선택
-- **`a11ymcp-lite.apk` (45개 도구, Shizuku 불필요, 권장)**: Shizuku(`API_V23`, `INTERACT_ACROSS_USERS_FULL`) 및 SMS·통화·연락처·카메라·마이크·위치·캘린더·저장소·블루투스·센서 권한을 `AndroidManifest.lite.xml`에서 모두 제거해 Play 프로텍트/삼성 피싱 오탐을 최소화한 순수 접근성+알림 단독 실행 버전 (자체 디스플레이 전용).
-- **`a11ymcp-full.apk` (69개 전체 도구)**: Shizuku 가상 디스플레이 PiP/버블 + SMS·통화·연락처·카메라·녹음·위치·캘린더·블루투스·센서까지 모두 포함된 전체 기능 버전 (`adb install` 또는 신뢰 환경용).
+### 4. Full vs Lite 빌드 선택 (동시 설치 가능)
+- **`a11ymcp-lite.apk` (`com.djjproject.a11ymcplite` / 앱 이름 `A11yMCP Lite`, 45개 도구, Shizuku 불필요, 권장)**: Shizuku(`API_V23`, `INTERACT_ACROSS_USERS_FULL`) 및 SMS·통화·연락처·카메라·마이크·위치·캘린더·저장소·블루투스·센서 권한을 `AndroidManifest.lite.xml`에서 모두 제거해 Play 프로텍트/삼성 피싱 오탐을 최소화한 순수 접근성+알림 단독 실행 버전 (자체 디스플레이 전용).
+- **`a11ymcp-full.apk` (`com.djjproject.a11ymcp` / 앱 이름 `A11yMCP`, 69개 전체 도구)**: Shizuku 가상 디스플레이 PiP/버블 + SMS·통화·연락처·카메라·녹음·위치·캘린더·블루투스·센서까지 모두 포함된 전체 기능 버전 (`adb install` 또는 신뢰 환경용).
+- 패키지명이 분리되어 있어 **한 기기에 두 버전을 동시에 설치**해 테스트할 수 있습니다. *(로컬 포트 `8765`를 공유하므로 서버는 한쪽씩 실행)*
 
 ---
 
