@@ -139,7 +139,7 @@
 
 - **디스플레이 모드 (`Full` 전용)**: 앱 UI에서 `자체 디스플레이` / `가상 디스플레이 (1440x3120 PiP)` / `데스크탑 디스플레이 (1920x1080 PiP)` 중 선택하며, MCP 도구는 항상 앱이 선택한 디스플레이에서만 동작합니다.
 - **가상 포커스 격리 (`ON` 기본)**: `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED` + `IWindowManager.setDontMoveToTop`/`setCanStealTopFocus`를 적용해 메인 디스플레이의 포커스 및 키보드 입력을 보호합니다. (일부 앱의 딥링크 호환이 필요할 때만 `OFF` 전환)
-- **화면 꺼짐/잠금 시 가상 실행 (`OFF` 기본)**: `상태·제어` 탭에서 `ON`으로 켜면 `VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED` + `VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP` + 헤드리스 `ImageReader` Surface + `PARTIAL_WAKE_LOCK`(Doze 예외 포함)을 적용해 메인 화면이 꺼지고 잠긴 상태(`Dozing`)에서도 가상 디스플레이에서 앱을 실행·제어할 수 있습니다.
+- **화면 꺼짐/잠금 시 가상 실행 (`OFF` 기본)**: `상태·제어` 탭에서 `ON`으로 켜면 `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + 헤드리스 `ImageReader` Surface + `PARTIAL_WAKE_LOCK`(Doze 예외 포함)을 적용합니다. 또한 화면이 꺼진(`Dozing`) 상태에서 UI MCP 도구가 호출되면 Shizuku `KEYCODE_WAKEUP(224)` + 5초 `SCREEN_DIM_WAKE_LOCK`으로 **잠금은 풀지 않은 채** 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`까지 정상 수행합니다.
 - **플로팅 버블 최소화**: PiP 상단 `—` 버튼으로 52dp 원형 버블로 접어두고, 탭하면 원래 크기·위치로 복원됩니다.
 - **화면 꺼짐 방지**: MCP 요청 수신 시 화면 꺼짐 타이머를 자동 초기화합니다.
 

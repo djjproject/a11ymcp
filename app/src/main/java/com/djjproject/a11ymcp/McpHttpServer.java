@@ -665,6 +665,9 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
+        if (needsVirtualDisplayAwake(name)) {
+            ShizukuBridge.ensureDisplayAwakeForVd(ctx);
+        }
         if ("a11y_get_notifications".equals(name)) {
             McpNotificationListenerService nSvc = McpNotificationListenerService.getInstance();
             if (nSvc == null) {
@@ -1382,6 +1385,9 @@ public class McpHttpServer {
             sendError(out, 403, "Tool '" + restTool + "' is disabled in app settings");
             return;
         }
+        if (restTool != null && needsVirtualDisplayAwake(restTool)) {
+            ShizukuBridge.ensureDisplayAwakeForVd(ctx);
+        }
         JSONObject req = bodyStr.isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
         JSONObject res = new JSONObject();
         if ("GET".equals(method) && "/api/notifications".equals(path)) {
@@ -1499,6 +1505,28 @@ public class McpHttpServer {
             }
             ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
         });
+    }
+
+    private static boolean needsVirtualDisplayAwake(String toolName) {
+        if (toolName == null) return false;
+        if (toolName.startsWith("vd_")) return true;
+        switch (toolName) {
+            case "a11y_dump":
+            case "a11y_tap":
+            case "a11y_double_tap":
+            case "a11y_long_press":
+            case "a11y_swipe":
+            case "a11y_pinch":
+            case "a11y_click_node":
+            case "a11y_set_text":
+            case "a11y_global_action":
+            case "a11y_screenshot":
+            case "a11y_launch_app":
+            case "a11y_open_url":
+                return true;
+            default:
+                return false;
+        }
     }
 
     private boolean launchOnConfiguredDisplay(String pkg, String activity) {
