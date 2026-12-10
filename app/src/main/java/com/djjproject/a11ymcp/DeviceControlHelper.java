@@ -610,6 +610,62 @@ public class DeviceControlHelper {
         return res;
     }
 
+    public static JSONObject updateCalendarEvent(
+            Context ctx,
+            long eventId,
+            String title,
+            Long startMs,
+            Long endMs,
+            String description,
+            String location,
+            Boolean allDay) throws Exception {
+        JSONObject res = new JSONObject();
+        ensurePermission(ctx, Manifest.permission.WRITE_CALENDAR);
+        if (ctx.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            res.put("ok", false);
+            res.put("error", "WRITE_CALENDAR permission not granted");
+            return res;
+        }
+        if (eventId <= 0) {
+            res.put("ok", false);
+            res.put("error", "event_id > 0 is required");
+            return res;
+        }
+        ContentValues cv = new ContentValues();
+        if (title != null) {
+            cv.put(CalendarContract.Events.TITLE, title.trim());
+        }
+        if (startMs != null && startMs > 0) {
+            cv.put(CalendarContract.Events.DTSTART, startMs);
+        }
+        if (endMs != null && endMs > 0) {
+            cv.put(CalendarContract.Events.DTEND, endMs);
+        }
+        if (description != null) {
+            cv.put(CalendarContract.Events.DESCRIPTION, description);
+        }
+        if (location != null) {
+            cv.put(CalendarContract.Events.EVENT_LOCATION, location);
+        }
+        if (allDay != null) {
+            cv.put(CalendarContract.Events.ALL_DAY, allDay ? 1 : 0);
+        }
+        if (cv.size() == 0) {
+            res.put("ok", false);
+            res.put("error", "At least one field (title, start_ms, end_ms, description, location, all_day) is required");
+            return res;
+        }
+        Uri updateUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId);
+        int rows = ctx.getContentResolver().update(updateUri, cv, null, null);
+        res.put("ok", rows > 0);
+        res.put("event_id", eventId);
+        res.put("updated_rows", rows);
+        if (rows <= 0) {
+            res.put("error", "Event not found or not writable");
+        }
+        return res;
+    }
+
     private static long findPrimaryCalendarId(ContentResolver cr) {
         String[] proj = new String[] {
                 CalendarContract.Calendars._ID,

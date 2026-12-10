@@ -2,8 +2,12 @@ package com.djjproject.a11ymcp;
 
 import android.Manifest;
 import android.content.ContentProviderOperation;
+import android.content.ContentProviderResult;
+import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -432,11 +436,207 @@ public class ExtraAutomateHelper {
                     .withValue(ContactsContract.CommonDataKinds.Note.NOTE, note.trim())
                     .build());
         }
-        ctx.getContentResolver().applyBatch(ContactsContract.AUTHORITY, ops);
+        ContentProviderResult[] results = ctx.getContentResolver().applyBatch(ContactsContract.AUTHORITY, ops);
         res.put("ok", true);
+        if (results != null && results.length > 0 && results[0] != null && results[0].uri != null) {
+            res.put("raw_contact_id", ContentUris.parseId(results[0].uri));
+        }
         res.put("name", name.trim());
         res.put("phone", phone != null ? phone.trim() : "");
         return res;
+    }
+
+    public static JSONObject updateContact(
+            Context ctx,
+            long contactId,
+            long rawContactId,
+            String name,
+            String phone,
+            String email,
+            String note) throws Exception {
+        JSONObject res = new JSONObject();
+        ensurePermission(ctx, Manifest.permission.READ_CONTACTS);
+        ensurePermission(ctx, Manifest.permission.WRITE_CONTACTS);
+        if (ctx.checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            res.put("ok", false);
+            res.put("error", "WRITE_CONTACTS permission not granted");
+            return res;
+        }
+        ContentResolver cr = ctx.getContentResolver();
+        long targetRawId = rawContactId;
+        if (targetRawId <= 0 && contactId > 0) {
+            try (Cursor c = cr.query(
+                    ContactsContract.RawContacts.CONTENT_URI,
+                    new String[] { ContactsContract.RawContacts._ID },
+                    ContactsContract.RawContacts.CONTACT_ID + "=? AND " + ContactsContract.RawContacts.DELETED + "=0",
+                    new String[] { String.valueOf(contactId) },
+                    null)) {
+                if (c != null && c.moveToFirst()) {
+                    targetRawId = c.getLong(0);
+                }
+            }
+        }
+        if (targetRawId <= 0) {
+            res.put("ok", false);
+            res.put("error", "Valid raw_contact_id or contact_id is required");
+            return res;
+        }
+        if (name == null && phone == null && email == null && note == null) {
+            res.put("ok", false);
+            res.put("error", "At least one field (name, phone, email, note) is required");
+            return res;
+        }
+        ArrayList<ContentProviderOperation> ops = new ArrayList<>();
+        JSONArray updatedFields = new JSONArray();
+
+        if (name != null) {
+            String trimmed = name.trim();
+            if (!trimmed.isEmpty()) {
+                long dataId = findContactDataId(cr, targetRawId, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE);
+                if (dataId > 0) {
+                    ops.add(ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
+                            .withSelection(ContactsContract.Data._ID + "=?", new String[] { String.valueOf(dataId) })
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, trimmed)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME, null)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.MIDDLE_NAME, null)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME, null)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.PREFIX, null)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.SUFFIX, null)
+                            .build());
+                } else {
+                    ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                            .withValue(ContactsContract.Data.RAW_CONTACT_ID, targetRawId)
+                            .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
+                            .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, trimmed)
+                            .build());
+                }
+                updatedFields.put("name");
+            }
+        }
+        if (phone != null) {
+            upsertContactDataField(
+                    cr, ops, targetRawId,
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER,
+                    phone.trim(),
+                    ContactsContract.CommonDataKinds.Phone.TYPE,
+                    ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE);
+            updatedFields.put("phone");
+        }
+        if (email != null) {
+            upsertContactDataField(
+                    cr, ops, targetRawId,
+                    ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE,
+                    ContactsContract.CommonDataKinds.Email.DATA,
+                    email.trim(),
+                    ContactsContract.CommonDataKinds.Email.TYPE,
+                    ContactsContract.CommonDataKinds.Email.TYPE_HOME);
+            updatedFields.put("email");
+        }
+        if (note != null) {
+            upsertContactDataField(
+                    cr, ops, targetRawId,
+                    ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE,
+                    ContactsContract.CommonDataKinds.Note.NOTE,
+                    note.trim(),
+                    null,
+                    null);
+            updatedFields.put("note");
+        }
+        if (ops.isEmpty()) {
+            res.put("ok", false);
+            res.put("error", "No valid update operations generated");
+            return res;
+        }
+        cr.applyBatch(ContactsContract.AUTHORITY, ops);
+        res.put("ok", true);
+        res.put("raw_contact_id", targetRawId);
+        if (contactId > 0) {
+            res.put("contact_id", contactId);
+        }
+        res.put("updated_fields", updatedFields);
+        return res;
+    }
+
+    public static JSONObject deleteContact(Context ctx, long contactId, long rawContactId) throws Exception {
+        JSONObject res = new JSONObject();
+        ensurePermission(ctx, Manifest.permission.WRITE_CONTACTS);
+        if (ctx.checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            res.put("ok", false);
+            res.put("error", "WRITE_CONTACTS permission not granted");
+            return res;
+        }
+        int rows;
+        if (rawContactId > 0) {
+            rows = ctx.getContentResolver().delete(
+                    ContactsContract.RawContacts.CONTENT_URI,
+                    ContactsContract.RawContacts._ID + "=?",
+                    new String[] { String.valueOf(rawContactId) });
+        } else if (contactId > 0) {
+            rows = ctx.getContentResolver().delete(
+                    ContactsContract.RawContacts.CONTENT_URI,
+                    ContactsContract.RawContacts.CONTACT_ID + "=?",
+                    new String[] { String.valueOf(contactId) });
+        } else {
+            res.put("ok", false);
+            res.put("error", "raw_contact_id or contact_id is required");
+            return res;
+        }
+        res.put("ok", rows > 0);
+        res.put("deleted_rows", rows);
+        if (contactId > 0) res.put("contact_id", contactId);
+        if (rawContactId > 0) res.put("raw_contact_id", rawContactId);
+        if (rows <= 0) {
+            res.put("error", "Contact not found or not deletable");
+        }
+        return res;
+    }
+
+    private static long findContactDataId(ContentResolver cr, long rawContactId, String mimeType) {
+        try (Cursor c = cr.query(
+                ContactsContract.Data.CONTENT_URI,
+                new String[] { ContactsContract.Data._ID },
+                ContactsContract.Data.RAW_CONTACT_ID + "=? AND " + ContactsContract.Data.MIMETYPE + "=?",
+                new String[] { String.valueOf(rawContactId), mimeType },
+                null)) {
+            if (c != null && c.moveToFirst()) {
+                return c.getLong(0);
+            }
+        }
+        return -1L;
+    }
+
+    private static void upsertContactDataField(
+            ContentResolver cr,
+            ArrayList<ContentProviderOperation> ops,
+            long rawContactId,
+            String mimeType,
+            String dataColumn,
+            String value,
+            String typeColumn,
+            Integer defaultType) {
+        long dataId = findContactDataId(cr, rawContactId, mimeType);
+        if (dataId > 0) {
+            if (value.isEmpty()) {
+                ops.add(ContentProviderOperation.newDelete(ContactsContract.Data.CONTENT_URI)
+                        .withSelection(ContactsContract.Data._ID + "=?", new String[] { String.valueOf(dataId) })
+                        .build());
+            } else {
+                ops.add(ContentProviderOperation.newUpdate(ContactsContract.Data.CONTENT_URI)
+                        .withSelection(ContactsContract.Data._ID + "=?", new String[] { String.valueOf(dataId) })
+                        .withValue(dataColumn, value)
+                        .build());
+            }
+        } else if (!value.isEmpty()) {
+            ContentProviderOperation.Builder b = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                    .withValue(ContactsContract.Data.RAW_CONTACT_ID, rawContactId)
+                    .withValue(ContactsContract.Data.MIMETYPE, mimeType)
+                    .withValue(dataColumn, value);
+            if (typeColumn != null && defaultType != null) {
+                b.withValue(typeColumn, defaultType);
+            }
+            ops.add(b.build());
+        }
     }
 
     public static JSONObject getSensors(Context ctx) throws Exception {

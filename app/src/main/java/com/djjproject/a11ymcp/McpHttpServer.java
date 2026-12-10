@@ -431,6 +431,16 @@ public class McpHttpServer {
         calDelProps.put("event_id", propDef("integer", "Calendar event_id from a11y_calendar_events"));
         tools.put(toolDef("a11y_calendar_delete", "Delete a calendar event by event_id.", calDelProps));
 
+        JSONObject calUpdProps = new JSONObject();
+        calUpdProps.put("event_id", propDef("integer", "Calendar event_id from a11y_calendar_events"));
+        calUpdProps.put("title", propDef("string", "Optional new event title"));
+        calUpdProps.put("start_ms", propDef("integer", "Optional new start epoch time in milliseconds"));
+        calUpdProps.put("end_ms", propDef("integer", "Optional new end epoch time in milliseconds"));
+        calUpdProps.put("description", propDef("string", "Optional new description (empty string to clear)"));
+        calUpdProps.put("location", propDef("string", "Optional new location (empty string to clear)"));
+        calUpdProps.put("all_day", propDef("boolean", "Optional new all-day flag"));
+        tools.put(toolDef("a11y_calendar_update", "Update fields of an existing calendar event by event_id.", calUpdProps));
+
         JSONObject smsProps = new JSONObject();
         smsProps.put("query", propDef("string", "Optional keyword filter on SMS body or sender"));
         smsProps.put("address", propDef("string", "Optional sender phone number filter"));
@@ -596,6 +606,20 @@ public class McpHttpServer {
         addContactProps.put("email", propDef("string", "Optional email address"));
         addContactProps.put("note", propDef("string", "Optional note"));
         tools.put(toolDef("a11y_add_contact", "Add a new contact to Android contacts.", addContactProps));
+
+        JSONObject updContactProps = new JSONObject();
+        updContactProps.put("contact_id", propDef("integer", "contact_id from a11y_search_contacts (optional if raw_contact_id given)"));
+        updContactProps.put("raw_contact_id", propDef("integer", "raw_contact_id from a11y_search_contacts or a11y_add_contact"));
+        updContactProps.put("name", propDef("string", "Optional new display name"));
+        updContactProps.put("phone", propDef("string", "Optional new phone number (empty string to remove)"));
+        updContactProps.put("email", propDef("string", "Optional new email address (empty string to remove)"));
+        updContactProps.put("note", propDef("string", "Optional new note (empty string to remove)"));
+        tools.put(toolDef("a11y_update_contact", "Update an existing Android contact by raw_contact_id or contact_id.", updContactProps));
+
+        JSONObject delContactProps = new JSONObject();
+        delContactProps.put("contact_id", propDef("integer", "contact_id from a11y_search_contacts (optional if raw_contact_id given)"));
+        delContactProps.put("raw_contact_id", propDef("integer", "raw_contact_id from a11y_search_contacts or a11y_add_contact"));
+        tools.put(toolDef("a11y_delete_contact", "Delete an Android contact by raw_contact_id or contact_id.", delContactProps));
 
         tools.put(toolDef("a11y_sensors", "Read hardware sensors (step counter, light lux, proximity, accelerometer, pressure).", new JSONObject()));
 
@@ -866,6 +890,21 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
+        if ("a11y_calendar_update".equals(name)) {
+            JSONObject out = DeviceControlHelper.updateCalendarEvent(
+                    ctx,
+                    args.optLong("event_id", 0L),
+                    args.has("title") && !args.isNull("title") ? args.optString("title", "") : null,
+                    args.has("start_ms") && !args.isNull("start_ms") ? args.optLong("start_ms", 0L) : null,
+                    args.has("end_ms") && !args.isNull("end_ms") ? args.optLong("end_ms", 0L) : null,
+                    args.has("description") && !args.isNull("description") ? args.optString("description", "") : null,
+                    args.has("location") && !args.isNull("location") ? args.optString("location", "") : null,
+                    args.has("all_day") && !args.isNull("all_day") ? args.optBoolean("all_day", false) : null);
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
         if ("a11y_bluetooth_devices".equals(name)) {
             JSONObject out = AutomateToolsHelper.getBluetoothDevices(
                     ctx,
@@ -1130,6 +1169,30 @@ public class McpHttpServer {
                     args.optString("phone", ""),
                     args.optString("email", ""),
                     args.optString("note", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_update_contact".equals(name)) {
+            JSONObject out = ExtraAutomateHelper.updateContact(
+                    ctx,
+                    args.optLong("contact_id", 0L),
+                    args.optLong("raw_contact_id", 0L),
+                    args.has("name") && !args.isNull("name") ? args.optString("name", "") : null,
+                    args.has("phone") && !args.isNull("phone") ? args.optString("phone", "") : null,
+                    args.has("email") && !args.isNull("email") ? args.optString("email", "") : null,
+                    args.has("note") && !args.isNull("note") ? args.optString("note", "") : null);
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_delete_contact".equals(name)) {
+            JSONObject out = ExtraAutomateHelper.deleteContact(
+                    ctx,
+                    args.optLong("contact_id", 0L),
+                    args.optLong("raw_contact_id", 0L));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);

@@ -26,8 +26,11 @@ public class McpToolConfig {
             "a11y_geocode",
             "a11y_search_contacts",
             "a11y_add_contact",
+            "a11y_update_contact",
+            "a11y_delete_contact",
             "a11y_calendar_events",
             "a11y_calendar_add",
+            "a11y_calendar_update",
             "a11y_calendar_delete",
             "a11y_get_sms",
             "a11y_send_sms",
@@ -150,8 +153,11 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_geocode", "주소 ↔ GPS 좌표 변환", catPriv));
         list.add(new ToolInfo("a11y_search_contacts", "연락처 검색", catPriv));
         list.add(new ToolInfo("a11y_add_contact", "연락처 추가", catPriv));
+        list.add(new ToolInfo("a11y_update_contact", "연락처 수정", catPriv));
+        list.add(new ToolInfo("a11y_delete_contact", "연락처 삭제", catPriv));
         list.add(new ToolInfo("a11y_calendar_events", "캘린더 일정 조회", catPriv));
         list.add(new ToolInfo("a11y_calendar_add", "캘린더 일정 추가", catPriv));
+        list.add(new ToolInfo("a11y_calendar_update", "캘린더 일정 수정", catPriv));
         list.add(new ToolInfo("a11y_calendar_delete", "캘린더 일정 삭제", catPriv));
         list.add(new ToolInfo("a11y_get_sms", "SMS 문자 읽기", catPriv));
         list.add(new ToolInfo("a11y_send_sms", "SMS 문자 발송", catPriv));

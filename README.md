@@ -13,7 +13,7 @@
 | :--- | :--- | :--- |
 | APK 파일 | `a11ymcp-lite.apk` | `a11ymcp-full.apk` |
 | 패키지명 | `com.djjproject.a11ymcplite` | `com.djjproject.a11ymcp` |
-| 제공 도구 수 | **45개** (접근성·알림 중심) | **69개 전체** (Shizuku·확장 권한 포함) |
+| 제공 도구 수 | **45개** (접근성·알림 중심) | **72개 전체** (Shizuku·확장 권한 포함) |
 | Shizuku / 가상 디스플레이 | 불필요 (자체 디스플레이 전용) | 지원 (PiP · 버블 · 포커스/키보드 격리) |
 | 특징 | 민감 권한 제거로 Play 프로텍트 오탐 최소화 | 전체 기기 제어 + 백그라운드 가상 화면 |
 
@@ -23,7 +23,7 @@
 
 ## 목차
 1. [인증 및 보안](#1-인증-및-보안)
-2. [69개 MCP 도구 목록](#2-69개-mcp-도구-목록)
+2. [72개 MCP 도구 목록](#2-72개-mcp-도구-목록)
 3. [가상 디스플레이 PiP & 포커스 격리](#3-가상-디스플레이-pip--포커스-격리)
 4. [사전 준비 (단계별 설정 가이드)](#4-사전-준비-단계별-설정-가이드)
 5. [MCP 연결 가이드 (일반 클라이언트)](#5-mcp-연결-가이드-일반-클라이언트)
@@ -42,7 +42,7 @@
 
 ---
 
-## 2. 69개 MCP 도구 목록
+## 2. 72개 MCP 도구 목록
 
 ### UI 조작 · 앱 실행 (19개)
 
@@ -116,10 +116,13 @@
 | :--- | :--- | :---: |
 | `a11y_get_location` | 현재 GPS/네트워크 위치 좌표 조회 | Full |
 | `a11y_geocode` | 주소 ↔ 위경도 좌표 변환 | Full |
-| `a11y_search_contacts` | 주소록 연락처 검색 | Full |
-| `a11y_add_contact` | 새 연락처 추가 | Full |
+| `a11y_search_contacts` | 주소록 연락처 검색 (`contact_id`, `raw_contact_id` 포함) | Full |
+| `a11y_add_contact` | 새 연락처 추가 (`raw_contact_id` 반환) | Full |
+| `a11y_update_contact` | 기존 연락처 부분 수정 (이름·번호·이메일·메모) | Full |
+| `a11y_delete_contact` | 연락처 삭제 (`raw_contact_id` / `contact_id`) | Full |
 | `a11y_calendar_events` | 캘린더 일정 조회 | Full |
 | `a11y_calendar_add` | 캘린더 일정 추가 | Full |
+| `a11y_calendar_update` | 캘린더 일정 부분 수정 (`event_id` 기준) | Full |
 | `a11y_calendar_delete` | 캘린더 일정 삭제 | Full |
 | `a11y_get_sms` | 수신/발신 SMS 문자 읽기 | Full |
 | `a11y_send_sms` | SMS 문자 발송 | Full |
@@ -393,7 +396,7 @@ n8n, Make, 단축어, 쉘 스크립트 등에서는 `/api/*` REST 엔드포인�
 cd ~/a11ymcp
 bash build_apk.sh
 # 출력:
-#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — 69개 전체 도구 (Shizuku 포함)
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — 72개 전체 도구 (Shizuku 포함)
 #   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 45개 최소 권한 도구 (Shizuku 제외)
 adb install -r a11ymcp-lite.apk
 ```
