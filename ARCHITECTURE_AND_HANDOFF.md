@@ -28,7 +28,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 | `MainActivity.java` | 권한/서비스 상태 표시, 3단 실행 디스플레이 토글(`자체` / `가상` / `데스크탑`), MCP HTTP 서버 시작/중지, tsnet(Tailscale Funnel) 제어, TOTP/1회용 페어링 OTP 관리 |
 | `McpBridgeService.java` | 포그라운드 서비스로 `McpHttpServer` 및 `TsnetBridge` 수명주기 관리 (`BindException` 등 포트 `8765` 충돌 감지 시 토스트 알림 + `lastServerError` 저장 후 서비스 자동 정리) |
 | `McpHttpServer.java` | `127.0.0.1:8765` HTTP/JSON-RPC MCP 서버 (`/health`, `/auth/pair`, `/mcp`, `/api/*`) |
-| `OtpAuthManager.java` | TOTP(Base32) 및 `/auth/pair` 기반 Bearer 세션 토큰(`X-OTP` 또는 `Authorization: Bearer`) 인증 |
+| `OtpAuthManager.java` | TOTP(Base32) 및 `/auth/pair` 기반 Bearer 세션 토큰(`X-OTP` 또는 `Authorization: Bearer`) 인증 + OTP 5회 연속 실패 시 5분 자동 잠금(`HTTP 429`) 브루트포스 방어 |
 | `McpAccessibilityService.java` | 타겟 디스플레이 기준 UI 트리 덤프(`a11y_dump`), 탭/스와이프(`input -d` 또는 `dispatchGesture`), 노드 클릭, 텍스트 입력(`ACTION_SET_TEXT`), 뒤로가기, 스크린샷 |
 | `McpNotificationListenerService.java` | 상태바 알림 조회 (`a11y_get_notifications` / `/api/notifications`) |
 | `VirtualDisplayActivity.java` | `SurfaceView`(`AspectSurfaceView`) 기반 가상 디스플레이 호스트 및 PiP(`PictureInPictureParams`) 관리 |

@@ -52,6 +52,8 @@ public class OtpAuthManager {
     private static final long TOTP_STEP_MS = 30_000L;
     private static final long PAIRING_TTL_MS = 5 * 60_000L;
     private static final long SESSION_TTL_MS = 24 * 60 * 60_000L;
+    private static final int OTP_MAX_FAILURES = 5;
+    private static final long OTP_LOCKOUT_MS = 5 * 60_000L;
 
     private static OtpAuthManager instance;
 
@@ -61,6 +63,8 @@ public class OtpAuthManager {
 
     private volatile String pairingOtp = null;
     private volatile long pairingExpiresAt = 0L;
+    private int consecutiveOtpFailures = 0;
+    private long otpLockedUntil = 0L;
 
     private OtpAuthManager(Context ctx) {
         this.prefs = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -98,6 +102,7 @@ public class OtpAuthManager {
         random.nextBytes(raw);
         String b32 = encodeBase32(raw);
         prefs.edit().putString(KEY_TOTP_SECRET, b32).apply();
+        resetOtpLockout();
         return b32;
     }
 
@@ -119,7 +124,30 @@ public class OtpAuthManager {
         int code = random.nextInt(1_000_000);
         pairingOtp = String.format(Locale.US, "%06d", code);
         pairingExpiresAt = System.currentTimeMillis() + PAIRING_TTL_MS;
+        resetOtpLockout();
         return pairingOtp;
+    }
+
+    public synchronized boolean isOtpLocked() {
+        return System.currentTimeMillis() < otpLockedUntil;
+    }
+
+    public synchronized int getOtpLockoutSecondsRemaining() {
+        long rem = (otpLockedUntil - System.currentTimeMillis() + 999L) / 1000L;
+        return rem > 0 ? (int) rem : 0;
+    }
+
+    public synchronized void resetOtpLockout() {
+        consecutiveOtpFailures = 0;
+        otpLockedUntil = 0L;
+    }
+
+    private void recordOtpFailure(long now) {
+        consecutiveOtpFailures++;
+        if (consecutiveOtpFailures >= OTP_MAX_FAILURES) {
+            otpLockedUntil = now + OTP_LOCKOUT_MS;
+            consecutiveOtpFailures = 0;
+        }
     }
 
     public String getActivePairingOtp() {
@@ -136,14 +164,24 @@ public class OtpAuthManager {
     }
 
     public synchronized boolean verifyOtp(String code) {
-        if (code == null) return false;
-        String clean = code.trim();
-        if (clean.length() != 6) return false;
-
         long now = System.currentTimeMillis();
+        if (now < otpLockedUntil) {
+            return false;
+        }
+        if (code == null) {
+            recordOtpFailure(now);
+            return false;
+        }
+        String clean = code.trim();
+        if (clean.length() != 6) {
+            recordOtpFailure(now);
+            return false;
+        }
+
         if (pairingOtp != null && now <= pairingExpiresAt && constantTimeEquals(clean, pairingOtp)) {
             pairingOtp = null;
             pairingExpiresAt = 0L;
+            resetOtpLockout();
             return true;
         }
 
@@ -152,9 +190,11 @@ public class OtpAuthManager {
         for (long delta = -1; delta <= 1; delta++) {
             String expected = computeTotp(key, counter + delta);
             if (constantTimeEquals(clean, expected)) {
+                resetOtpLockout();
                 return true;
             }
         }
+        recordOtpFailure(now);
         return false;
     }
 

@@ -148,6 +148,12 @@ public class McpHttpServer {
             }
 
             if ("POST".equals(method) && "/auth/pair".equals(path)) {
+                if (auth.isOtpLocked()) {
+                    int rem = auth.getOtpLockoutSecondsRemaining();
+                    log("429 AUTH LOCKED /auth/pair (" + rem + "s)");
+                    sendError(out, 429, "Too many failed OTP attempts. Retry after " + rem + "s");
+                    return;
+                }
                 JSONObject req = bodyStr.isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
                 String otp = req.optString("otp", "");
                 String ua = headers.get("user-agent");
@@ -156,6 +162,12 @@ public class McpHttpServer {
                         : (ua != null && !ua.isEmpty() ? ua : String.valueOf(s.getInetAddress().getHostAddress()));
                 String token = auth.exchangeOtpForToken(otp, label);
                 if (token == null) {
+                    if (auth.isOtpLocked()) {
+                        int rem = auth.getOtpLockoutSecondsRemaining();
+                        log("429 AUTH LOCKED /auth/pair (" + rem + "s)");
+                        sendError(out, 429, "Too many failed OTP attempts. Locked for " + rem + "s");
+                        return;
+                    }
                     log("AUTH FAIL /auth/pair");
                     sendError(out, 401, "Invalid or expired OTP");
                     return;
@@ -171,6 +183,13 @@ public class McpHttpServer {
             }
 
             if (!auth.isAuthorized(headers.get("authorization"), headers.get("x-otp"))) {
+                String xOtp = headers.get("x-otp");
+                if (xOtp != null && !xOtp.trim().isEmpty() && auth.isOtpLocked()) {
+                    int rem = auth.getOtpLockoutSecondsRemaining();
+                    log("429 " + method + " " + path + " (OTP locked " + rem + "s)");
+                    sendError(out, 429, "Too many failed OTP attempts. Retry after " + rem + "s");
+                    return;
+                }
                 log("401 " + method + " " + path);
                 sendError(out, 401, "Unauthorized: provide Bearer token or X-OTP");
                 return;
@@ -1582,6 +1601,7 @@ public class McpHttpServer {
                 : code == 401 ? "401 Unauthorized"
                 : code == 403 ? "403 Forbidden"
                 : code == 404 ? "404 Not Found"
+                : code == 429 ? "429 Too Many Requests"
                 : code == 501 ? "501 Not Implemented"
                 : "503 Service Unavailable";
         String hdr = "HTTP/1.1 " + status + "\r\n"
