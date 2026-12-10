@@ -22,7 +22,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          TAG_MSG="$(git tag -l --format='%(contents)' "$TAG" | sed '/^[[:space:]]*$/d')"
+          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          TAG_MSG="$(git for-each-ref --format='%(contents)' "refs/tags/${TAG}" | sed '/^[[:space:]]*$/d')"
           PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
           if [ -n "$PREV_TAG" ]; then
             COMMITS="$(git log "${PREV_TAG}..${TAG}" --pretty=format:'- %s (`%h`)' --no-merges)"
