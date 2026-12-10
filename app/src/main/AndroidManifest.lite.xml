@@ -17,7 +17,7 @@
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="A11yMCP Lite"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@android:style/Theme.Material.Light.DarkActionBar">
 
@@ -26,7 +26,7 @@
             android:value="lite" />
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.djjproject.a11ymcp.MainActivity"
             android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
             <intent-filter>
@@ -36,14 +36,14 @@
         </activity>
 
         <service
-            android:name=".McpBridgeService"
+            android:name="com.djjproject.a11ymcp.McpBridgeService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <service
-            android:name=".McpAccessibilityService"
+            android:name="com.djjproject.a11ymcp.McpAccessibilityService"
             android:exported="true"
-            android:label="@string/a11y_service_label"
+            android:label="A11yMCP Lite Accessibility"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -54,9 +54,9 @@
         </service>
 
         <service
-            android:name=".McpNotificationListenerService"
+            android:name="com.djjproject.a11ymcp.McpNotificationListenerService"
             android:exported="true"
-            android:label="@string/noti_service_label"
+            android:label="A11yMCP Lite Notifications"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
