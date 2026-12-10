@@ -205,6 +205,7 @@ public class ShizukuControlService extends Binder {
                 obj.put("ok", true);
                 obj.put("reused", true);
                 obj.put("display_id", virtualDisplayId);
+                obj.put("focus_isolation", configureFocusIsolation(virtualDisplayId, isolateFocus));
                 obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
                 return obj.toString();
             }
@@ -292,6 +293,7 @@ public class ShizukuControlService extends Binder {
                 if (desktopMode) {
                     obj.put("desktop_config", configureDesktopDisplay(virtualDisplayId));
                 }
+                obj.put("focus_isolation", configureFocusIsolation(virtualDisplayId, isolateFocus));
                 obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
             }
             obj.put("used_flags", usedFlags);
@@ -524,6 +526,56 @@ public class ShizukuControlService extends Binder {
         return res;
     }
 
+    private static String configureFocusIsolation(int displayId, boolean isolate) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            Class<?> wmg = Class.forName("android.view.WindowManagerGlobal");
+            Object iwm = wmg.getMethod("getWindowManagerService").invoke(null);
+            if (iwm == null) {
+                return "iwm_null";
+            }
+            try {
+                iwm.getClass().getMethod("setDontMoveToTop", int.class, boolean.class)
+                        .invoke(iwm, displayId, isolate);
+                sb.append("dontMoveToTop=").append(isolate).append(";");
+            } catch (Throwable t) {
+                Throwable cause = t.getCause() != null ? t.getCause() : t;
+                sb.append("dontMoveErr=").append(cause.getClass().getSimpleName()).append(";");
+            }
+            try {
+                iwm.getClass().getMethod("setCanStealTopFocus", int.class, boolean.class)
+                        .invoke(iwm, displayId, !isolate);
+                sb.append("canStealTopFocus=").append(!isolate).append(";");
+            } catch (Throwable t) {
+                Throwable cause = t.getCause() != null ? t.getCause() : t;
+                sb.append("canStealErr=").append(cause.getClass().getSimpleName()).append(";");
+            }
+        } catch (Throwable t) {
+            sb.append("err:").append(t.getClass().getSimpleName());
+        }
+        String res = sb.toString();
+        android.util.Log.i("ShizukuControl", "configureFocusIsolation(" + displayId + "," + isolate + ") -> " + res);
+        return res;
+    }
+
+    private static void ensureMainDisplayIme() {
+        try {
+            Class<?> wmg = Class.forName("android.view.WindowManagerGlobal");
+            Object iwm = wmg.getMethod("getWindowManagerService").invoke(null);
+            if (iwm == null) return;
+            try {
+                // 0 = WindowManager.DISPLAY_IME_POLICY_LOCAL
+                iwm.getClass().getMethod("setDisplayImePolicy", int.class, int.class).invoke(iwm, 0, 0);
+            } catch (Throwable ignored) {
+            }
+            try {
+                iwm.getClass().getMethod("setShouldShowIme", int.class, boolean.class).invoke(iwm, 0, true);
+            } catch (Throwable ignored) {
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static String hideImeOnDisplay(int displayId) {
         StringBuilder sb = new StringBuilder();
         try {
@@ -573,6 +625,7 @@ public class ShizukuControlService extends Binder {
         vdWidth = 0;
         vdHeight = 0;
         vdDpi = 0;
+        ensureMainDisplayIme();
     }
 
     private String moveTopTaskToMain(String pkgFilter) {
@@ -599,6 +652,7 @@ public class ShizukuControlService extends Binder {
                     Thread.currentThread().interrupt();
                 }
                 boolean fronted = bringTaskToFront(target.taskId, target.stackId);
+                ensureMainDisplayIme();
                 obj.put("fronted", fronted);
                 if (!fronted && target.topComponent != null && !target.topComponent.isEmpty()) {
                     execShell("am start --display 0 -f 0x10200000 -n " + target.topComponent);

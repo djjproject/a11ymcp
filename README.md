@@ -19,7 +19,7 @@ Android `AccessibilityService` + `NotificationListenerService` + Shizuku 가상 
 - **개인정보 · 통신 · 파일 · 고급**: `a11y_get_location`, `a11y_geocode`, `a11y_search_contacts`, `a11y_add_contact`, `a11y_calendar_events`, `a11y_calendar_add`, `a11y_calendar_delete`, `a11y_get_sms`, `a11y_send_sms`, `a11y_get_call_log`, `a11y_call`, `a11y_end_call`, `a11y_file_list`, `a11y_file_read`, `a11y_file_write`, `a11y_file_manage`, `a11y_send_broadcast`, `shizuku_exec`
 
 ### 3. Shizuku + 가상 디스플레이 PiP & 버블 최소화
-- 실행 디스플레이 모드(`자체` / `가상` / `데스크탑`), **가상 포커스 격리**(`OFF`: 딥링크 호환 / `ON`: 메인 포커스 보호), PiP 확대(전체화면 꺼내기)는 앱 UI 및 PiP 오버레이 버튼에서만 제어합니다.
+- 실행 디스플레이 모드(`자체` / `가상` / `데스크탑`), **가상 포커스 격리**(`ON` 기본: 메인 포커스·키보드 보호 / `OFF`: 딥링크 호환), PiP 확대(전체화면 꺼내기)는 앱 UI 및 PiP 오버레이 버튼에서만 제어합니다. `ON` 상태에서는 `STEAL_TOP_FOCUS_DISABLED` + `IWindowManager.setDontMoveToTop`/`setCanStealTopFocus`를 함께 적용해 메인 디스플레이 키보드 간섭을 차단합니다.
 - PiP 상단 `—` 버튼으로 **52dp 원형 플로팅 버블**로 잠시 숨길 수 있으며(가상 디스플레이·MCP 작업 유지), 버블을 탭하면 원래 PiP 크기·위치로 복원됩니다.
 - MCP 요청 수신 시 화면 꺼짐 타이머를 자동 초기화해 작업 중 화면이 꺼지지 않도록 유지합니다.
 

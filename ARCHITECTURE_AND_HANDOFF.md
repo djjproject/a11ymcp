@@ -66,7 +66,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 
 ### B. `FLAG_TRUSTED` + `FLAG_STEAL_TOP_FOCUS_DISABLED` + `FLAG_OWN_FOCUS` 조합 (핵심 해결)
 - `VIRTUAL_DISPLAY_FLAG_TRUSTED (1024)`만 단독으로 켜면 가상 디스플레이가 `topFocusedDisplay`를 빼앗아 메인 화면 앱(카카오톡 등)이 가상 디스플레이로 실행되는 문제가 생기고, `TRUSTED`를 완전히 빼면 반대로 가상 디스플레이 앱(`SearchActivity` 등)이 일시적으로 Display 0으로 튀어나가는 문제가 발생했습니다.
-- `ShizukuControlService.java`에서 `DisplayManager`의 `VIRTUAL_DISPLAY_FLAG_TRUSTED`, `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED`, `VIRTUAL_DISPLAY_FLAG_OWN_FOCUS`를 리플렉션으로 조회해 **함께 조합** 적용했습니다(실기기 확인: `FLAG_TRUSTED, FLAG_OWN_FOCUS`).
+- `ShizukuControlService.java`에서 `DisplayManager`의 `VIRTUAL_DISPLAY_FLAG_TRUSTED`, `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED`, `VIRTUAL_DISPLAY_FLAG_OWN_FOCUS`를 리플렉션으로 조회해 **함께 조합** 적용하고(`vd_isolate_focus` 기본값 `true`), 추가로 `IWindowManager.setDontMoveToTop(vd, true)` / `setCanStealTopFocus(vd, false)`까지 적용해 가상 디스플레이가 Display 0의 포커스·키보드를 훔치지 않도록 이중 격리합니다. PiP 확대(`moveTopTaskToMain`) 및 가상 디스플레이 종료(`destroyVirtualDisplay`) 시에도 Display 0의 IME 정책(`DISPLAY_IME_POLICY_LOCAL`, `setShouldShowIme(0, true)`)을 복구합니다.
 - 결과:
   1. 메인 화면에서 일반 실행한 앱(`Settings` 등)은 `Display 0`에 정상 실행 (가상 디스플레이로 안 끌려감).
   2. 가상 디스플레이 앱(`Yogiyo` `NewMainActivity` → `SearchActivity`)은 `move-stack` 없이도 `Display 0`으로 튀어나가지 않음.

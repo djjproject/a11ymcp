@@ -473,7 +473,7 @@ public class MainActivity extends Activity {
 
         btnFocusIsolateToggle = makeMaterialButton(
                 cardControl,
-                "가상 포커스 격리: OFF (딥링크 호환)",
+                "가상 포커스 격리: ON (메인 포커스·키보드 보호)",
                 Style.OUTLINED);
         btnFocusIsolateToggle.setOnClickListener(v -> {
             boolean next = !ShizukuBridge.isVdIsolateFocus(this);
@@ -481,7 +481,7 @@ public class MainActivity extends Activity {
             if (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0) {
                 VirtualDisplayOverlay.close(this);
             }
-            Toast.makeText(this, "가상 포커스 격리: " + (next ? "ON (메인 포커스 보호)" : "OFF (딥링크 호환)"), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "가상 포커스 격리: " + (next ? "ON (메인 포커스·키보드 보호)" : "OFF (딥링크 호환 · 키보드 간섭 가능)"), Toast.LENGTH_SHORT).show();
             refreshUi();
         });
         if (McpToolConfig.isLiteFlavor(this)) {
@@ -883,8 +883,8 @@ public class MainActivity extends Activity {
         btnLaunchModeToggle.setText(btnLabel);
         boolean iso = ShizukuBridge.isVdIsolateFocus(this);
         btnFocusIsolateToggle.setText(iso
-                ? "가상 포커스 격리: ON (메인 포커스 보호)\n(탭하여 OFF · 딥링크 호환으로 변경)"
-                : "가상 포커스 격리: OFF (딥링크 호환)\n(탭하여 ON · 메인 포커스 보호로 변경)");
+                ? "가상 포커스 격리: ON (메인 포커스·키보드 보호)\n(탭하여 OFF · 딥링크 호환으로 변경)"
+                : "가상 포커스 격리: OFF (딥링크 호환 · 키보드 간섭 가능)\n(탭하여 ON · 메인 포커스·키보드 보호로 변경)");
         btnToolSettings.setText("MCP 기능 ON/OFF 설정 ("
                 + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + " 활성)");
         btnServerToggle.setText(srvOk ? "MCP 서버 중지" : "MCP 서버 시작 (127.0.0.1:8765)");
