@@ -22,6 +22,7 @@ public class ShizukuBridge {
     public static final String PREF_PREFER_VIRTUAL_DISPLAY = "prefer_virtual_display";
     public static final String PREF_VD_DESKTOP_MODE = "vd_desktop_mode";
     public static final String PREF_VD_ISOLATE_FOCUS = "vd_isolate_focus";
+    public static final String PREF_VD_SCREEN_OFF_RUN = "vd_screen_off_run";
     public static final String MODE_MAIN = "main";
     public static final String MODE_VIRTUAL = "virtual";
     public static final String MODE_DESKTOP = "desktop";
@@ -76,6 +77,20 @@ public class ShizukuBridge {
         ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(PREF_VD_ISOLATE_FOCUS, isolate)
+                .apply();
+    }
+
+    public static boolean isVdScreenOffRun(Context ctx) {
+        if (ctx == null) return false;
+        return ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_VD_SCREEN_OFF_RUN, false);
+    }
+
+    public static void setVdScreenOffRun(Context ctx, boolean enabled) {
+        if (ctx == null) return;
+        ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_VD_SCREEN_OFF_RUN, enabled)
                 .apply();
     }
 
@@ -217,6 +232,7 @@ public class ShizukuBridge {
                 data.writeInt(0);
             }
             data.writeInt(isVdIsolateFocus(ctx) ? 1 : 0);
+            data.writeInt(isVdScreenOffRun(ctx) ? 1 : 0);
             b.transact(ShizukuControlService.TX_CREATE_VD, data, reply, 0);
             reply.readException();
             return reply.readString();

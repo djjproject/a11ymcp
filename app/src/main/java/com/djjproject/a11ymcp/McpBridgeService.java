@@ -10,6 +10,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.widget.Toast;
 import java.io.IOException;
 import java.net.BindException;
@@ -21,6 +22,7 @@ public class McpBridgeService extends Service {
     public static final String ACTION_STOP = "com.djjproject.a11ymcp.STOP";
     public static final String ACTION_START_TSNET = "com.djjproject.a11ymcp.START_TSNET";
     public static final String ACTION_STOP_TSNET = "com.djjproject.a11ymcp.STOP_TSNET";
+    public static final String ACTION_SYNC_WAKELOCK = "com.djjproject.a11ymcp.SYNC_WAKELOCK";
     public static final String EXTRA_HOSTNAME = "hostname";
     public static final String EXTRA_AUTH_KEY = "auth_key";
     public static final String EXTRA_USE_FUNNEL = "use_funnel";
@@ -30,6 +32,7 @@ public class McpBridgeService extends Service {
 
     private static volatile McpHttpServer server;
     private static volatile String lastServerError = "";
+    private PowerManager.WakeLock screenOffWakeLock;
 
     public static boolean isServerRunning() {
         return server != null && server.isRunning();
@@ -49,11 +52,16 @@ public class McpBridgeService extends Service {
         String action = intent != null ? intent.getAction() : ACTION_START;
         if (ACTION_STOP.equals(action)) {
             lastServerError = "";
+            releaseScreenOffWakeLock();
             TsnetBridge.stop();
             if (server != null) server.stop();
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
+        }
+        if (ACTION_SYNC_WAKELOCK.equals(action)) {
+            syncScreenOffWakeLock();
+            return START_STICKY;
         }
         if (ACTION_STOP_TSNET.equals(action)) {
             TsnetBridge.stop();
@@ -61,6 +69,7 @@ public class McpBridgeService extends Service {
         }
 
         ensureForeground();
+        syncScreenOffWakeLock();
         if (!ensureHttpServer()) {
             if (!TsnetBridge.getStatus().running) {
                 stopForeground(true);
@@ -125,8 +134,49 @@ public class McpBridgeService extends Service {
                 Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_LONG).show());
     }
 
+    private void syncScreenOffWakeLock() {
+        boolean want = !McpToolConfig.isLiteFlavor(this) && ShizukuBridge.isVdScreenOffRun(this);
+        if (want) {
+            acquireScreenOffWakeLock();
+            if (ShizukuBridge.hasPermission()) {
+                new Thread(() -> ShizukuBridge.execShell(
+                        getApplicationContext(),
+                        "dumpsys deviceidle whitelist +" + getPackageName() + " >/dev/null 2>&1 || true"),
+                        "a11ymcp-doze-wl").start();
+            }
+        } else {
+            releaseScreenOffWakeLock();
+        }
+    }
+
+    private void acquireScreenOffWakeLock() {
+        try {
+            if (screenOffWakeLock == null) {
+                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                if (pm != null) {
+                    screenOffWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "a11ymcp:screen_off_vd");
+                    screenOffWakeLock.setReferenceCounted(false);
+                }
+            }
+            if (screenOffWakeLock != null && !screenOffWakeLock.isHeld()) {
+                screenOffWakeLock.acquire();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void releaseScreenOffWakeLock() {
+        try {
+            if (screenOffWakeLock != null && screenOffWakeLock.isHeld()) {
+                screenOffWakeLock.release();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     @Override
     public void onDestroy() {
+        releaseScreenOffWakeLock();
         TsnetBridge.stop();
         if (server != null) {
             server.stop();

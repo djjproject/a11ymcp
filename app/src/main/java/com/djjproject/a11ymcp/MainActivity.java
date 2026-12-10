@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
     private Button btnVdPip;
     private Button btnLaunchModeToggle;
     private Button btnFocusIsolateToggle;
+    private Button btnScreenOffVdToggle;
     private Button btnToolSettings;
     private Button btnSessionTtlToggle;
     private Button btnServerToggle;
@@ -484,10 +485,32 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "가상 포커스 격리: " + (next ? "ON (메인 포커스·키보드 보호)" : "OFF (딥링크 호환 · 키보드 간섭 가능)"), Toast.LENGTH_SHORT).show();
             refreshUi();
         });
+
+        btnScreenOffVdToggle = makeMaterialButton(
+                cardControl,
+                "화면 꺼짐/잠금 시 가상 실행: OFF\n(탭하여 ON · 잠금/화면OFF 실행 허용)",
+                Style.OUTLINED);
+        btnScreenOffVdToggle.setOnClickListener(v -> {
+            boolean next = !ShizukuBridge.isVdScreenOffRun(this);
+            ShizukuBridge.setVdScreenOffRun(this, next);
+            if (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0) {
+                VirtualDisplayOverlay.close(this);
+            }
+            if (McpBridgeService.isServerRunning()) {
+                Intent svc = new Intent(this, McpBridgeService.class);
+                svc.setAction(McpBridgeService.ACTION_SYNC_WAKELOCK);
+                startService(svc);
+            }
+            Toast.makeText(this,
+                    "화면 꺼짐/잠금 시 가상 실행: " + (next ? "ON (ALWAYS_UNLOCKED · WakeLock)" : "OFF"),
+                    Toast.LENGTH_SHORT).show();
+            refreshUi();
+        });
         if (McpToolConfig.isLiteFlavor(this)) {
             btnVdPip.setVisibility(View.GONE);
             btnLaunchModeToggle.setVisibility(View.GONE);
             btnFocusIsolateToggle.setVisibility(View.GONE);
+            btnScreenOffVdToggle.setVisibility(View.GONE);
         }
 
         // Auth Card in Tab 1
@@ -885,6 +908,10 @@ public class MainActivity extends Activity {
         btnFocusIsolateToggle.setText(iso
                 ? "가상 포커스 격리: ON (메인 포커스·키보드 보호)\n(탭하여 OFF · 딥링크 호환으로 변경)"
                 : "가상 포커스 격리: OFF (딥링크 호환 · 키보드 간섭 가능)\n(탭하여 ON · 메인 포커스·키보드 보호로 변경)");
+        boolean screenOffRun = ShizukuBridge.isVdScreenOffRun(this);
+        btnScreenOffVdToggle.setText(screenOffRun
+                ? "화면 꺼짐/잠금 시 가상 실행: ON (ALWAYS_UNLOCKED · WakeLock)\n(탭하여 OFF로 변경)"
+                : "화면 꺼짐/잠금 시 가상 실행: OFF\n(탭하여 ON · 잠금/화면OFF 실행 허용으로 변경)");
         btnToolSettings.setText("MCP 기능 ON/OFF 설정 ("
                 + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + " 활성)");
         btnServerToggle.setText(srvOk ? "MCP 서버 중지" : "MCP 서버 시작 (127.0.0.1:8765)");

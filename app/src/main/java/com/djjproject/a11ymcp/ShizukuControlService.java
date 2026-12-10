@@ -46,6 +46,7 @@ public class ShizukuControlService extends Binder {
     private int vdHeight = 0;
     private int vdDpi = 0;
     private boolean vdIsolateFocus = false;
+    private boolean vdScreenOffRun = false;
 
     public ShizukuControlService(Context context) {
         this.ctx = context;
@@ -97,7 +98,8 @@ public class ShizukuControlService extends Binder {
                 int dpi = data.readInt();
                 Surface surface = data.readInt() != 0 ? Surface.CREATOR.createFromParcel(data) : null;
                 boolean isolateFocus = data.dataAvail() > 0 && data.readInt() != 0;
-                String res = createVirtualDisplay(w, h, dpi, surface, isolateFocus);
+                boolean screenOffRun = data.dataAvail() > 0 && data.readInt() != 0;
+                String res = createVirtualDisplay(w, h, dpi, surface, isolateFocus, screenOffRun);
                 reply.writeNoException();
                 reply.writeString(res);
                 return true;
@@ -193,14 +195,15 @@ public class ShizukuControlService extends Binder {
         return obj.toString();
     }
 
-    private synchronized String createVirtualDisplay(int width, int height, int dpi, Surface surface, boolean isolateFocus) {
+    private synchronized String createVirtualDisplay(int width, int height, int dpi, Surface surface, boolean isolateFocus, boolean screenOffRun) {
         JSONObject obj = new JSONObject();
         try {
             int reqW = Math.max(360, width);
             int reqH = Math.max(640, height);
             int reqDpi = Math.max(160, dpi);
             if (virtualDisplay != null && virtualDisplayId > 0
-                    && vdWidth == reqW && vdHeight == reqH && vdDpi == reqDpi && vdIsolateFocus == isolateFocus) {
+                    && vdWidth == reqW && vdHeight == reqH && vdDpi == reqDpi
+                    && vdIsolateFocus == isolateFocus && vdScreenOffRun == screenOffRun) {
                 virtualDisplay.setSurface(surface);
                 obj.put("ok", true);
                 obj.put("reused", true);
@@ -227,37 +230,51 @@ public class ShizukuControlService extends Binder {
             int flagTrusted = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_TRUSTED", 0);
             int flagStealDisabled = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED", 0);
             int flagOwnFocus = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_OWN_FOCUS", 0);
+            int flagAlwaysUnlocked = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED", 4096);
+            int flagOwnDisplayGroup = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP", 2048);
 
-            java.util.List<Integer> candidates = new java.util.ArrayList<>();
+            java.util.List<Integer> baseCandidates = new java.util.ArrayList<>();
             if (isolateFocus) {
-                // Keep Display 0 as topFocusedDisplay (protects main-screen app launches & IME)
                 if (flagTrusted > 0 && flagStealDisabled > 0) {
                     if (flagOwnFocus > 0) {
-                        candidates.add(baseFlags | flagTrusted | flagStealDisabled | flagOwnFocus);
+                        baseCandidates.add(baseFlags | flagTrusted | flagStealDisabled | flagOwnFocus);
                     }
-                    candidates.add(baseFlags | flagTrusted | flagStealDisabled);
+                    baseCandidates.add(baseFlags | flagTrusted | flagStealDisabled);
                     if (desktopMode) {
-                        candidates.add(fallbackBase | flagTrusted | flagStealDisabled);
+                        baseCandidates.add(fallbackBase | flagTrusted | flagStealDisabled);
                     }
                 }
             } else {
-                // Deeplink-compatible mode: allow VD to hold top focus when interacted with so
-                // FLAG_ACTIVITY_NEW_TASK / SchemeActivity intents (e.g. Naver Pay My Pet) stay inside VD.
                 if (flagTrusted > 0) {
                     if (flagOwnFocus > 0) {
-                        candidates.add(baseFlags | flagTrusted | flagOwnFocus);
+                        baseCandidates.add(baseFlags | flagTrusted | flagOwnFocus);
                     }
-                    candidates.add(baseFlags | flagTrusted);
+                    baseCandidates.add(baseFlags | flagTrusted);
                     if (desktopMode) {
-                        candidates.add(fallbackBase | flagTrusted);
+                        baseCandidates.add(fallbackBase | flagTrusted);
                     }
                 }
             }
-            candidates.add(baseFlags);
+            baseCandidates.add(baseFlags);
             if (desktopMode) {
-                candidates.add(fallbackBase);
+                baseCandidates.add(fallbackBase);
             }
-            candidates.add(1 | 8);
+            baseCandidates.add(1 | 8);
+
+            java.util.List<Integer> candidates = new java.util.ArrayList<>();
+            if (screenOffRun) {
+                int extraBoth = flagAlwaysUnlocked | flagOwnDisplayGroup;
+                for (int c : baseCandidates) {
+                    candidates.add(c | extraBoth);
+                }
+                for (int c : baseCandidates) {
+                    candidates.add(c | flagAlwaysUnlocked);
+                }
+                for (int c : baseCandidates) {
+                    candidates.add(c | flagOwnDisplayGroup);
+                }
+            }
+            candidates.addAll(baseCandidates);
 
             int usedFlags = 0;
             Exception lastErr = null;
@@ -287,6 +304,7 @@ public class ShizukuControlService extends Binder {
             vdHeight = reqH;
             vdDpi = reqDpi;
             vdIsolateFocus = isolateFocus;
+            vdScreenOffRun = screenOffRun;
             Display d = virtualDisplay.getDisplay();
             virtualDisplayId = d != null ? d.getDisplayId() : -1;
             if (virtualDisplayId > 0) {
@@ -294,15 +312,21 @@ public class ShizukuControlService extends Binder {
                     obj.put("desktop_config", configureDesktopDisplay(virtualDisplayId));
                 }
                 obj.put("focus_isolation", configureFocusIsolation(virtualDisplayId, isolateFocus));
+                if (screenOffRun) {
+                    obj.put("keyguard_allow", configureKeyguardAllowed(virtualDisplayId));
+                }
                 obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
             }
             obj.put("used_flags", usedFlags);
+            obj.put("screen_off_run", screenOffRun);
             obj.put("flag_trusted", flagTrusted);
             obj.put("flag_steal_disabled", flagStealDisabled);
             obj.put("flag_own_focus", flagOwnFocus);
+            obj.put("flag_always_unlocked", flagAlwaysUnlocked);
+            obj.put("flag_own_display_group", flagOwnDisplayGroup);
             android.util.Log.i("ShizukuControl", "createVirtualDisplay id=" + virtualDisplayId
-                    + " usedFlags=" + usedFlags + " trusted=" + flagTrusted
-                    + " stealDisabled=" + flagStealDisabled + " ownFocus=" + flagOwnFocus);
+                    + " usedFlags=" + usedFlags + " screenOffRun=" + screenOffRun
+                    + " alwaysUnlocked=" + flagAlwaysUnlocked + " ownGroup=" + flagOwnDisplayGroup);
             obj.put("desktop_mode", desktopMode);
             obj.put("ok", virtualDisplayId > 0);
             obj.put("display_id", virtualDisplayId);
@@ -523,6 +547,28 @@ public class ShizukuControlService extends Binder {
         }
         String res = sb.toString();
         android.util.Log.i("ShizukuControl", "configureDesktopDisplay(" + displayId + ") -> " + res);
+        return res;
+    }
+
+    private static String configureKeyguardAllowed(int displayId) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            Class<?> wmg = Class.forName("android.view.WindowManagerGlobal");
+            Object iwm = wmg.getMethod("getWindowManagerService").invoke(null);
+            if (iwm == null) return "iwm_null";
+            try {
+                iwm.getClass().getMethod("setShouldShowWithInsecureKeyguard", int.class, boolean.class)
+                        .invoke(iwm, displayId, true);
+                sb.append("insecureKeyguard=true;");
+            } catch (Throwable t) {
+                Throwable cause = t.getCause() != null ? t.getCause() : t;
+                sb.append("insecureKeyguardErr=").append(cause.getClass().getSimpleName()).append(";");
+            }
+        } catch (Throwable t) {
+            sb.append("err:").append(t.getClass().getSimpleName());
+        }
+        String res = sb.toString();
+        android.util.Log.i("ShizukuControl", "configureKeyguardAllowed(" + displayId + ") -> " + res);
         return res;
     }
 
