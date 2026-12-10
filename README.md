@@ -24,8 +24,8 @@ Android `AccessibilityService` + `NotificationListenerService` + Shizuku 가상 
 - MCP 요청 수신 시 화면 꺼짐 타이머를 자동 초기화해 작업 중 화면이 꺼지지 않도록 유지합니다.
 
 ### 4. Full vs Lite 빌드 선택
-- **`a11ymcp-lite.apk` (51개 도구, 권장)**: SMS·통화·연락처·카메라·마이크·위치·캘린더·저장소·블루투스·센서 권한을 `AndroidManifest.lite.xml`에서 제거해 Play 프로텍트/삼성 피싱 오탐을 최소화한 경량 안전 버전.
-- **`a11ymcp-full.apk` (69개 전체 도구)**: SMS·통화·연락처·카메라·녹음·위치·캘린더·블루투스·센서까지 모두 포함된 전체 기능 버전 (`adb install` 또는 신뢰 환경용).
+- **`a11ymcp-lite.apk` (45개 도구, Shizuku 불필요, 권장)**: Shizuku(`API_V23`, `INTERACT_ACROSS_USERS_FULL`) 및 SMS·통화·연락처·카메라·마이크·위치·캘린더·저장소·블루투스·센서 권한을 `AndroidManifest.lite.xml`에서 모두 제거해 Play 프로텍트/삼성 피싱 오탐을 최소화한 순수 접근성+알림 단독 실행 버전 (자체 디스플레이 전용).
+- **`a11ymcp-full.apk` (69개 전체 도구)**: Shizuku 가상 디스플레이 PiP/버블 + SMS·통화·연락처·카메라·녹음·위치·캘린더·블루투스·센서까지 모두 포함된 전체 기능 버전 (`adb install` 또는 신뢰 환경용).
 
 ---
 
@@ -190,8 +190,8 @@ URL 기반 Remote MCP(Streamable HTTP / JSON-RPC)를 지원하는 AI 클라이�
 cd a11y_mcp_app
 bash build_apk.sh
 # 출력:
-#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — 69개 전체 도구
-#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 51개 최소 권한 도구
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — 69개 전체 도구 (Shizuku 포함)
+#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 45개 최소 권한 도구 (Shizuku 제외)
 adb install -r a11ymcp-lite.apk
 ```
 - `tsnet_jni/`를 먼저 NDK/clang(`arm64-v8a`)으로 `libtsnet.so`로 빌드한 뒤 `bash build_apk.sh`를 실행하면 Full/Lite 2종의 서명 APK가 한 번에 생성됩니다.

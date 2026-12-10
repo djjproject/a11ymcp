@@ -32,6 +32,9 @@ public class ShizukuBridge {
 
     public static String getLaunchMode(Context ctx) {
         if (ctx == null) return MODE_VIRTUAL;
+        if (McpToolConfig.isLiteFlavor(ctx)) {
+            return MODE_MAIN;
+        }
         android.content.SharedPreferences sp = ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE);
         String m = sp.getString(PREF_LAUNCH_MODE, "");
         if (MODE_MAIN.equals(m) || MODE_VIRTUAL.equals(m) || MODE_DESKTOP.equals(m)) {
@@ -120,7 +123,14 @@ public class ShizukuBridge {
         Shizuku.addBinderDeadListener(() -> remoteBinder = null);
     }
 
+    private static volatile boolean liteDisabled = false;
+
+    public static void setLiteDisabled(boolean disabled) {
+        liteDisabled = disabled;
+    }
+
     public static boolean isAvailable() {
+        if (liteDisabled) return false;
         init();
         try {
             return Shizuku.pingBinder();
@@ -130,7 +140,7 @@ public class ShizukuBridge {
     }
 
     public static boolean hasPermission() {
-        if (!isAvailable()) return false;
+        if (liteDisabled || !isAvailable()) return false;
         try {
             return Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
         } catch (Throwable t) {
@@ -153,6 +163,7 @@ public class ShizukuBridge {
     }
 
     public static synchronized IBinder ensureService(Context ctx) {
+        if (liteDisabled || McpToolConfig.isLiteFlavor(ctx)) return null;
         if (isUserServiceBound()) return remoteBinder;
         if (!hasPermission()) return null;
         bindLatch = new CountDownLatch(1);

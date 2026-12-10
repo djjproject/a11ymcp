@@ -283,6 +283,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         initPalette();
+        ShizukuBridge.setLiteDisabled(McpToolConfig.isLiteFlavor(this));
         auth = OtpAuthManager.getInstance(this);
         uiPrefs = getSharedPreferences(UI_PREFS, MODE_PRIVATE);
 
@@ -321,7 +322,9 @@ public class MainActivity extends Activity {
         header.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Accessibility · Shizuku · Tailscale");
+        subtitle.setText(McpToolConfig.isLiteFlavor(this)
+                ? "Accessibility · Notifications · Tailscale"
+                : "Accessibility · Shizuku · Tailscale");
         subtitle.setTextSize(12f);
         subtitle.setTextColor(colTextSecondary);
         header.addView(subtitle);
@@ -481,6 +484,11 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "가상 포커스 격리: " + (next ? "ON (메인 포커스 보호)" : "OFF (딥링크 호환)"), Toast.LENGTH_SHORT).show();
             refreshUi();
         });
+        if (McpToolConfig.isLiteFlavor(this)) {
+            btnVdPip.setVisibility(View.GONE);
+            btnLaunchModeToggle.setVisibility(View.GONE);
+            btnFocusIsolateToggle.setVisibility(View.GONE);
+        }
 
         // Auth Card in Tab 1
         LinearLayout cardAuth = makeCard(root, "인증 (TOTP · 페어링)");
@@ -635,6 +643,9 @@ public class MainActivity extends Activity {
         });
 
         Button btnShizuku = makeMaterialButton(cardPerms, "Shizuku 권한 요청", Style.TONAL);
+        if (McpToolConfig.isLiteFlavor(this)) {
+            btnShizuku.setVisibility(View.GONE);
+        }
         btnShizuku.setOnClickListener(v -> {
             if (!ShizukuBridge.isAvailable()) {
                 Toast.makeText(this, "Shizuku 서비스가 실행 중이 아닙니다", Toast.LENGTH_SHORT).show();
@@ -847,13 +858,22 @@ public class MainActivity extends Activity {
         String tsLine = ts.running
                 ? (!ts.funnelUrl.isEmpty() ? ts.state + " (" + ts.funnelUrl + ")" : ts.state)
                 : "중지됨";
-        String statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
-                + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
-                + "\n• Shizuku: " + (!shizukuAvail ? "미실행" : (shizukuPerm ? "연결됨 (OK)" : "권한 필요"))
-                + (vdId > 0 ? " / VD=" + vdId : "")
-                + "\n• 실행 디스플레이: " + modeLabel
-                + "\n• MCP HTTP 서버: " + (srvOk ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")" : "중지됨")
-                + "\n• Tailscale Funnel: " + tsLine;
+        String statusText;
+        if (McpToolConfig.isLiteFlavor(this)) {
+            statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
+                    + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
+                    + "\n• 실행 디스플레이: 자체 디스플레이 (Display 0)"
+                    + "\n• MCP HTTP 서버: " + (srvOk ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")" : "중지됨")
+                    + "\n• Tailscale Funnel: " + tsLine;
+        } else {
+            statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
+                    + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
+                    + "\n• Shizuku: " + (!shizukuAvail ? "미실행" : (shizukuPerm ? "연결됨 (OK)" : "권한 필요"))
+                    + (vdId > 0 ? " / VD=" + vdId : "")
+                    + "\n• 실행 디스플레이: " + modeLabel
+                    + "\n• MCP HTTP 서버: " + (srvOk ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")" : "중지됨")
+                    + "\n• Tailscale Funnel: " + tsLine;
+        }
         setTextIfChanged(tvTopStatus, statusText);
         setTextIfChanged(tvStatus, statusText);
         btnLaunchModeToggle.setText(btnLabel);
@@ -901,10 +921,10 @@ public class MainActivity extends Activity {
         boolean callOk = checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED;
         String permText = "• 접근성 서비스: " + (a11yOk ? "허용됨" : "미허용")
                 + "\n• 알림 접근: " + (notiOk ? "허용됨" : "미허용")
-                + "\n• 오버레이(PiP): " + (overlayOk ? "허용됨" : "미허용")
-                + "\n• Shizuku: " + (shizukuPerm ? "허용됨" : (shizukuAvail ? "승인 필요" : "미실행"));
+                + "\n• 오버레이: " + (overlayOk ? "허용됨" : "미허용");
         if (!McpToolConfig.isLiteFlavor(this)) {
-            permText += "\n• 위치 / 캘린더 / SMS / 통화: "
+            permText += "\n• Shizuku: " + (shizukuPerm ? "허용됨" : (shizukuAvail ? "승인 필요" : "미실행"))
+                    + "\n• 위치 / 캘린더 / SMS / 통화: "
                     + (locOk ? "O" : "X") + " / " + (calOk ? "O" : "X") + " / "
                     + (smsOk ? "O" : "X") + " / " + (callOk ? "O" : "X");
         }
