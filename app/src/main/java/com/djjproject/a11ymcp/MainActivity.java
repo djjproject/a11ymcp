@@ -46,7 +46,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private static final String UI_PREFS = "a11y_mcp_ui";
     private static final String[] TAB_TITLES = new String[] {
-            "상태·인증", "Tailscale", "권한설정", "인증목록", "로그"
+            "상태·제어", "인증", "Tailscale", "권한설정", "인증목록", "로그"
     };
 
     private OtpAuthManager auth;
@@ -388,13 +388,14 @@ public class MainActivity extends Activity {
         divider.setBackgroundColor(isDark ? 0xFF2B303A : 0xFFE3E7EE);
         shell.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
 
-        // Swipeable 5-Page Pager
+        // Swipeable 6-Page Pager
         pager = new SwipePagerView(this);
         pager.setOnPageChangedListener(this::updateTabHighlight);
         shell.addView(pager, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        pager.addPage(buildTabStatusAndAuth());
+        pager.addPage(buildTabStatusAndControl());
+        pager.addPage(buildTabAuth());
         pager.addPage(buildTabTailscale());
         pager.addPage(buildTabPermissions());
         pager.addPage(buildTabAuthenticatedList());
@@ -415,8 +416,8 @@ public class MainActivity extends Activity {
         return sv;
     }
 
-    // Tab 1: 상태 및 제어 + 인증
-    private View buildTabStatusAndAuth() {
+    // Tab 1: 상태 및 제어
+    private View buildTabStatusAndControl() {
         LinearLayout[] holder = new LinearLayout[1];
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
@@ -513,7 +514,15 @@ public class MainActivity extends Activity {
             btnScreenOffVdToggle.setVisibility(View.GONE);
         }
 
-        // Auth Card in Tab 1
+        return page;
+    }
+
+    // Tab 2: 인증 (TOTP · 페어링)
+    private View buildTabAuth() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder);
+        LinearLayout root = holder[0];
+
         LinearLayout cardAuth = makeCard(root, "인증 (TOTP · 페어링)");
         tvTotp = makeBodyText(cardAuth, 13.5f, true);
 
