@@ -425,6 +425,7 @@ public class McpHttpServer {
         calAddProps.put("description", propDef("string", "Optional description"));
         calAddProps.put("location", propDef("string", "Optional location"));
         calAddProps.put("all_day", propDef("boolean", "All-day event flag (default false)"));
+        calAddProps.put("timezone", propDef("string", "Optional IANA timezone ID (e.g. Asia/Seoul, UTC; default device timezone)"));
         tools.put(toolDef("a11y_calendar_add", "Create a new event in the device primary calendar.", calAddProps));
 
         JSONObject calDelProps = new JSONObject();
@@ -439,6 +440,7 @@ public class McpHttpServer {
         calUpdProps.put("description", propDef("string", "Optional new description (empty string to clear)"));
         calUpdProps.put("location", propDef("string", "Optional new location (empty string to clear)"));
         calUpdProps.put("all_day", propDef("boolean", "Optional new all-day flag"));
+        calUpdProps.put("timezone", propDef("string", "Optional new IANA timezone ID (e.g. Asia/Seoul, UTC, GMT+09:00)"));
         tools.put(toolDef("a11y_calendar_update", "Update fields of an existing calendar event by event_id.", calUpdProps));
 
         JSONObject smsProps = new JSONObject();
@@ -877,7 +879,8 @@ public class McpHttpServer {
                     args.optLong("end_ms", 0L),
                     args.optString("description", ""),
                     args.optString("location", ""),
-                    args.optBoolean("all_day", false));
+                    args.optBoolean("all_day", false),
+                    args.has("timezone") && !args.isNull("timezone") ? args.optString("timezone", "") : null);
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
@@ -899,7 +902,8 @@ public class McpHttpServer {
                     args.has("end_ms") && !args.isNull("end_ms") ? args.optLong("end_ms", 0L) : null,
                     args.has("description") && !args.isNull("description") ? args.optString("description", "") : null,
                     args.has("location") && !args.isNull("location") ? args.optString("location", "") : null,
-                    args.has("all_day") && !args.isNull("all_day") ? args.optBoolean("all_day", false) : null);
+                    args.has("all_day") && !args.isNull("all_day") ? args.optBoolean("all_day", false) : null,
+                    args.has("timezone") && !args.isNull("timezone") ? args.optString("timezone", "") : null);
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);

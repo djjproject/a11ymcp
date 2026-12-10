@@ -506,7 +506,8 @@ public class DeviceControlHelper {
                 CalendarContract.Instances.END,
                 CalendarContract.Instances.ALL_DAY,
                 CalendarContract.Instances.EVENT_LOCATION,
-                CalendarContract.Instances.DESCRIPTION
+                CalendarContract.Instances.DESCRIPTION,
+                CalendarContract.Instances.EVENT_TIMEZONE
         };
         JSONArray arr = new JSONArray();
         try (Cursor c = ctx.getContentResolver().query(
@@ -516,6 +517,7 @@ public class DeviceControlHelper {
                     String title = c.getString(1) != null ? c.getString(1) : "";
                     String loc = c.getString(5) != null ? c.getString(5) : "";
                     String desc = c.getString(6) != null ? c.getString(6) : "";
+                    String tz = c.getString(7) != null ? c.getString(7) : "";
                     if (!q.isEmpty()
                             && !title.toLowerCase(Locale.ROOT).contains(q)
                             && !loc.toLowerCase(Locale.ROOT).contains(q)
@@ -530,18 +532,20 @@ public class DeviceControlHelper {
                     obj.put("all_day", c.getInt(4) == 1);
                     obj.put("location", loc);
                     obj.put("description", desc);
+                    obj.put("timezone", tz);
                     arr.put(obj);
                 }
             }
         }
         res.put("ok", true);
+        res.put("device_timezone", TimeZone.getDefault().getID());
         res.put("count", arr.length());
         res.put("events", arr);
         return res;
     }
 
     public static JSONObject addCalendarEvent(
-            Context ctx, String title, long startMs, long endMs, String description, String location, boolean allDay) throws Exception {
+            Context ctx, String title, long startMs, long endMs, String description, String location, boolean allDay, String timezone) throws Exception {
         JSONObject res = new JSONObject();
         ensurePermission(ctx, Manifest.permission.READ_CALENDAR);
         ensurePermission(ctx, Manifest.permission.WRITE_CALENDAR);
@@ -562,13 +566,17 @@ public class DeviceControlHelper {
             return res;
         }
         long actualEnd = endMs > startMs ? endMs : (startMs + 3_600_000L);
+        String tzId = (timezone != null && !timezone.trim().isEmpty())
+                ? timezone.trim()
+                : TimeZone.getDefault().getID();
         ContentValues cv = new ContentValues();
         cv.put(CalendarContract.Events.CALENDAR_ID, calId);
         cv.put(CalendarContract.Events.TITLE, title.trim());
         cv.put(CalendarContract.Events.DTSTART, startMs);
         cv.put(CalendarContract.Events.DTEND, actualEnd);
         cv.put(CalendarContract.Events.ALL_DAY, allDay ? 1 : 0);
-        cv.put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().getID());
+        cv.put(CalendarContract.Events.EVENT_TIMEZONE, tzId);
+        cv.put(CalendarContract.Events.EVENT_END_TIMEZONE, tzId);
         if (description != null && !description.isEmpty()) {
             cv.put(CalendarContract.Events.DESCRIPTION, description);
         }
@@ -580,6 +588,7 @@ public class DeviceControlHelper {
         if (inserted != null) {
             res.put("event_id", ContentUris.parseId(inserted));
             res.put("calendar_id", calId);
+            res.put("timezone", tzId);
         } else {
             res.put("error", "Failed to insert calendar event");
         }
@@ -618,7 +627,8 @@ public class DeviceControlHelper {
             Long endMs,
             String description,
             String location,
-            Boolean allDay) throws Exception {
+            Boolean allDay,
+            String timezone) throws Exception {
         JSONObject res = new JSONObject();
         ensurePermission(ctx, Manifest.permission.WRITE_CALENDAR);
         if (ctx.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
@@ -650,9 +660,15 @@ public class DeviceControlHelper {
         if (allDay != null) {
             cv.put(CalendarContract.Events.ALL_DAY, allDay ? 1 : 0);
         }
+        String appliedTz = null;
+        if (timezone != null && !timezone.trim().isEmpty()) {
+            appliedTz = timezone.trim();
+            cv.put(CalendarContract.Events.EVENT_TIMEZONE, appliedTz);
+            cv.put(CalendarContract.Events.EVENT_END_TIMEZONE, appliedTz);
+        }
         if (cv.size() == 0) {
             res.put("ok", false);
-            res.put("error", "At least one field (title, start_ms, end_ms, description, location, all_day) is required");
+            res.put("error", "At least one field (title, start_ms, end_ms, description, location, all_day, timezone) is required");
             return res;
         }
         Uri updateUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId);
@@ -660,6 +676,9 @@ public class DeviceControlHelper {
         res.put("ok", rows > 0);
         res.put("event_id", eventId);
         res.put("updated_rows", rows);
+        if (appliedTz != null) {
+            res.put("timezone", appliedTz);
+        }
         if (rows <= 0) {
             res.put("error", "Event not found or not writable");
         }
