@@ -1,0 +1,38 @@
+name: Release APKs
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create GitHub Release with Full and Lite APKs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          NOTES=$(cat <<'EOF'
+          ## A11yMCP Release
+
+          - **`a11ymcp-lite.apk`** (`com.djjproject.a11ymcplite` / **A11yMCP Lite**, 45개 도구, Shizuku 불필요, 일반 설치 권장)
+          - **`a11ymcp-full.apk`** (`com.djjproject.a11ymcp` / **A11yMCP**, 69개 전체 도구, Shizuku 가상 디스플레이 PiP · 버블 · 포커스 격리 포함)
+
+          > 패키지명이 분리되어 있어 한 기기에 Lite와 Full을 동시에 설치할 수 있습니다. (로컬 포트 `8765` 공유)
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" a11ymcp-lite.apk a11ymcp-full.apk --clobber
+          else
+            gh release create "$TAG" a11ymcp-lite.apk a11ymcp-full.apk \
+              --title "A11yMCP ${TAG}" \
+              --notes "$NOTES"
+          fi
