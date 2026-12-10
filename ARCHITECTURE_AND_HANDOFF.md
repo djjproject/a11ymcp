@@ -11,7 +11,7 @@
   - Full: `com.djjproject.a11ymcp` (`A11yMCP`)
   - Lite: `com.djjproject.a11ymcplite` (`A11yMCP Lite`) — `--rename-manifest-package`로 분리되어 동시 설치 가능
 - **APK 빌드 스크립트**: `a11y_mcp_app/build_apk.sh`
-  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 69개 도구, Shizuku 포함)**과 **Lite(`AndroidManifest.lite.xml`, 45개 최소 권한 도구, Shizuku 제외)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
+  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 72개 도구, Shizuku 포함)**과 **Lite(`AndroidManifest.lite.xml`, 45개 최소 권한 도구, Shizuku 제외)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
 
 ```bash
 cd a11y_mcp_app
@@ -103,8 +103,8 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 - **인증**:
   - `POST /auth/pair` (`{"otp": "<6자리>"}`) → Bearer 토큰 발급
   - 또는 매 요청 헤더에 `X-OTP: <6자리 TOTP>` / `Authorization: Bearer <token>` 전달
-- **주요 MCP 툴 (`POST /mcp`, `tools/call` — 총 69개, `McpToolConfig`로 개별 ON/OFF 가능)**:
+- **주요 MCP 툴 (`POST /mcp`, `tools/call` — 총 72개, `McpToolConfig`로 개별 ON/OFF 가능)**:
   - **UI 제어 · 앱**: `a11y_launch_app`, `a11y_force_stop_app`, `a11y_open_url`, `a11y_inspect_deeplinks`, `a11y_list_apps`, `a11y_app_usage`, `a11y_share_text`, `a11y_dump`, `a11y_wait_for_node`, `a11y_scroll_to`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text` (`submit` 지원), `a11y_global_action` (`enter`/`search`/`tab`/`del`/`lock_screen` 포함), `a11y_screenshot`
   - **알림 · 대화상자 · 클립보드**: `a11y_get_notifications`, `a11y_notification_action`, `a11y_cancel_notification`, `a11y_dialog_confirm`, `a11y_dialog_input`, `a11y_dialog_choice`, `a11y_clipboard_get`, `a11y_clipboard_set`, `a11y_toast`, `a11y_notify`
   - **기기 · 연결 · 미디어 · 카메라 · 센서**: `a11y_device_status`, `a11y_wake_screen`, `a11y_set_volume`, `a11y_set_brightness`, `a11y_set_screen_timeout`, `a11y_power_save`, `a11y_set_rotation`, `a11y_flashlight`, `a11y_set_connectivity` (`wifi`/`bluetooth`/`nfc`/`data`/`dnd`/`airplane`), `a11y_wifi_info`, `a11y_wifi_connect`, `a11y_bluetooth_devices` (`scan` 지원), `a11y_bluetooth_action`, `a11y_media_control`, `a11y_play_sound`, `a11y_record_audio`, `a11y_take_photo`, `a11y_set_alarm`, `a11y_set_timer`, `a11y_vibrate`, `a11y_speak`, `a11y_sensors`
-  - **개인정보 · 통신 · 파일 · 고급**: `a11y_get_location`, `a11y_geocode`, `a11y_search_contacts`, `a11y_add_contact`, `a11y_calendar_events`, `a11y_calendar_add`, `a11y_calendar_delete`, `a11y_get_sms`, `a11y_send_sms`, `a11y_get_call_log`, `a11y_call`, `a11y_end_call`, `a11y_file_list`, `a11y_file_read`, `a11y_file_write`, `a11y_file_manage`, `a11y_send_broadcast`, `shizuku_exec`
+  - **개인정보 · 통신 · 파일 · 고급**: `a11y_get_location`, `a11y_geocode`, `a11y_search_contacts`, `a11y_add_contact`, `a11y_update_contact`, `a11y_delete_contact`, `a11y_calendar_events`, `a11y_calendar_add`, `a11y_calendar_update`, `a11y_calendar_delete`, `a11y_get_sms`, `a11y_send_sms`, `a11y_get_call_log`, `a11y_call`, `a11y_end_call`, `a11y_file_list`, `a11y_file_read`, `a11y_file_write`, `a11y_file_manage`, `a11y_send_broadcast`, `shizuku_exec`

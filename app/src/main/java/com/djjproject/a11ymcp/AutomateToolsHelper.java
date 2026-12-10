@@ -349,7 +349,9 @@ public class AutomateToolsHelper {
         int max = limit > 0 ? Math.min(limit, 200) : 50;
         String[] proj = new String[] {
                 ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                ContactsContract.CommonDataKinds.Phone.NUMBER
+                ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID
         };
         JSONArray arr = new JSONArray();
         try (Cursor c = ctx.getContentResolver().query(
@@ -368,6 +370,8 @@ public class AutomateToolsHelper {
                         continue;
                     }
                     JSONObject o = new JSONObject();
+                    o.put("contact_id", c.getLong(2));
+                    o.put("raw_contact_id", c.getLong(3));
                     o.put("name", name);
                     o.put("number", num);
                     arr.put(o);
