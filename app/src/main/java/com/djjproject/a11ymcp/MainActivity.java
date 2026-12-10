@@ -858,12 +858,16 @@ public class MainActivity extends Activity {
         String tsLine = ts.running
                 ? (!ts.funnelUrl.isEmpty() ? ts.state + " (" + ts.funnelUrl + ")" : ts.state)
                 : "중지됨";
+        String srvErr = McpBridgeService.getLastServerError();
+        String srvLine = srvOk
+                ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")"
+                : (!srvErr.isEmpty() ? "오류 — " + srvErr : "중지됨");
         String statusText;
         if (McpToolConfig.isLiteFlavor(this)) {
             statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
                     + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
                     + "\n• 실행 디스플레이: 자체 디스플레이 (Display 0)"
-                    + "\n• MCP HTTP 서버: " + (srvOk ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")" : "중지됨")
+                    + "\n• MCP HTTP 서버: " + srvLine
                     + "\n• Tailscale Funnel: " + tsLine;
         } else {
             statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
@@ -871,7 +875,7 @@ public class MainActivity extends Activity {
                     + "\n• Shizuku: " + (!shizukuAvail ? "미실행" : (shizukuPerm ? "연결됨 (OK)" : "권한 필요"))
                     + (vdId > 0 ? " / VD=" + vdId : "")
                     + "\n• 실행 디스플레이: " + modeLabel
-                    + "\n• MCP HTTP 서버: " + (srvOk ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")" : "중지됨")
+                    + "\n• MCP HTTP 서버: " + srvLine
                     + "\n• Tailscale Funnel: " + tsLine;
         }
         setTextIfChanged(tvTopStatus, statusText);

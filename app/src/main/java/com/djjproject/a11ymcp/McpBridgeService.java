@@ -7,8 +7,12 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.widget.Toast;
 import java.io.IOException;
+import java.net.BindException;
 import java.util.Collections;
 import java.util.List;
 
@@ -25,9 +29,14 @@ public class McpBridgeService extends Service {
     private static final int NOTIF_ID = 1001;
 
     private static volatile McpHttpServer server;
+    private static volatile String lastServerError = "";
 
     public static boolean isServerRunning() {
         return server != null && server.isRunning();
+    }
+
+    public static String getLastServerError() {
+        return lastServerError != null ? lastServerError : "";
     }
 
     public static List<String> getRecentLogs() {
@@ -39,6 +48,7 @@ public class McpBridgeService extends Service {
         ShizukuBridge.setLiteDisabled(McpToolConfig.isLiteFlavor(this));
         String action = intent != null ? intent.getAction() : ACTION_START;
         if (ACTION_STOP.equals(action)) {
+            lastServerError = "";
             TsnetBridge.stop();
             if (server != null) server.stop();
             stopForeground(true);
@@ -51,7 +61,13 @@ public class McpBridgeService extends Service {
         }
 
         ensureForeground();
-        ensureHttpServer();
+        if (!ensureHttpServer()) {
+            if (!TsnetBridge.getStatus().running) {
+                stopForeground(true);
+                stopSelf();
+            }
+            return START_NOT_STICKY;
+        }
 
         if (ACTION_START_TSNET.equals(action) && intent != null) {
             String host = intent.getStringExtra(EXTRA_HOSTNAME);
@@ -78,16 +94,35 @@ public class McpBridgeService extends Service {
         startForeground(NOTIF_ID, notif);
     }
 
-    private void ensureHttpServer() {
+    private boolean ensureHttpServer() {
         if (server == null) {
             server = new McpHttpServer(this, McpHttpServer.DEFAULT_PORT);
         }
         if (!server.isRunning()) {
             try {
                 server.start();
-            } catch (IOException ignored) {
+                lastServerError = "";
+                return true;
+            } catch (BindException e) {
+                lastServerError = "포트 " + McpHttpServer.DEFAULT_PORT
+                        + " 충돌 — 이미 사용 중입니다 (다른 A11yMCP 버전 서버를 먼저 중지하세요)";
+                showErrorToast(lastServerError);
+                return false;
+            } catch (IOException e) {
+                String msg = e.getMessage();
+                lastServerError = "MCP 서버 시작 실패: "
+                        + (msg != null && !msg.isEmpty() ? msg : e.getClass().getSimpleName());
+                showErrorToast(lastServerError);
+                return false;
             }
         }
+        lastServerError = "";
+        return true;
+    }
+
+    private void showErrorToast(String msg) {
+        new Handler(Looper.getMainLooper()).post(() ->
+                Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_LONG).show());
     }
 
     @Override
