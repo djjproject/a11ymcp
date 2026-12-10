@@ -65,8 +65,9 @@ full_apk, lite_apk, dex_path, so_path = sys.argv[1], sys.argv[2], sys.argv[3], s
 for apk_path in (full_apk, lite_apk):
     with zipfile.ZipFile(apk_path, "a", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.write(dex_path, "classes.dex")
-        if os.path.exists(so_path):
-            zf.write(so_path, "lib/arm64-v8a/libtsnet.so")
+        if not os.path.exists(so_path):
+            raise SystemExit(f"ERROR: Native library missing: {so_path}")
+        zf.write(so_path, "lib/arm64-v8a/libtsnet.so")
 PY
 
 echo "[6/6] apksigner (full & lite)..."
