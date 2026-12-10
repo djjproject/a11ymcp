@@ -264,11 +264,22 @@ public class ShizukuControlService extends Binder {
             java.util.List<Integer> candidates = new java.util.ArrayList<>();
             if (screenOffRun) {
                 int extraBoth = flagAlwaysUnlocked | flagOwnDisplayGroup;
+                // Omit VIRTUAL_DISPLAY_FLAG_PUBLIC (1) first so OWN_DISPLAY_GROUP assigns a separate
+                // DisplayGroup (mDisplayGroupId != 0) that stays STATE_ON even when Display 0 turns OFF.
+                for (int c : baseCandidates) {
+                    candidates.add((c & ~1) | extraBoth);
+                }
                 for (int c : baseCandidates) {
                     candidates.add(c | extraBoth);
                 }
                 for (int c : baseCandidates) {
+                    candidates.add((c & ~1) | flagAlwaysUnlocked);
+                }
+                for (int c : baseCandidates) {
                     candidates.add(c | flagAlwaysUnlocked);
+                }
+                for (int c : baseCandidates) {
+                    candidates.add((c & ~1) | flagOwnDisplayGroup);
                 }
                 for (int c : baseCandidates) {
                     candidates.add(c | flagOwnDisplayGroup);

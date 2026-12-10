@@ -94,6 +94,52 @@ public class ShizukuBridge {
                 .apply();
     }
 
+    /**
+     * When screen-off/locked VD execution is enabled and the physical display is currently
+     * Dozing/OFF (!isInteractive), briefly wake the display group at dim brightness WITHOUT
+     * unlocking the keyguard so the VirtualDisplay transitions to STATE_ON and AccessibilityService
+     * can read/interact with its UI tree.
+     */
+    @SuppressWarnings("deprecation")
+    public static void ensureDisplayAwakeForVd(Context ctx) {
+        if (ctx == null || !isVdScreenOffRun(ctx) || !isPreferVirtualDisplay(ctx)) {
+            return;
+        }
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            if (pm == null || pm.isInteractive()) {
+                return;
+            }
+            // Samsung One UI intercepts SCREEN_DIM_WAKE_LOCK from background services as EDGELIGHTING;
+            // use Shizuku KEYCODE_WAKEUP (224) to reliably bring the display group to STATE_ON without unlocking.
+            if (hasPermission()) {
+                execShell(ctx, "input keyevent 224");
+            }
+            android.os.PowerManager.WakeLock wl = pm.newWakeLock(
+                    android.os.PowerManager.SCREEN_DIM_WAKE_LOCK | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                    "a11ymcp:vd_dim_wake");
+            wl.setReferenceCounted(false);
+            wl.acquire(5000L);
+            for (int i = 0; i < 12; i++) {
+                if (pm.isInteractive()) {
+                    break;
+                }
+                try {
+                    Thread.sleep(50L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            try {
+                Thread.sleep(250L);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void setDesktopVirtualDisplay(Context ctx, boolean desktop) {
         setLaunchMode(ctx, desktop ? MODE_DESKTOP : MODE_VIRTUAL);
     }
