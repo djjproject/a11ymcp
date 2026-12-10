@@ -120,9 +120,9 @@
 | `a11y_add_contact` | 새 연락처 추가 (`raw_contact_id` 반환) | Full |
 | `a11y_update_contact` | 기존 연락처 부분 수정 (이름·번호·이메일·메모) | Full |
 | `a11y_delete_contact` | 연락처 삭제 (`raw_contact_id` / `contact_id`) | Full |
-| `a11y_calendar_events` | 캘린더 일정 조회 | Full |
-| `a11y_calendar_add` | 캘린더 일정 추가 | Full |
-| `a11y_calendar_update` | 캘린더 일정 부분 수정 (`event_id` 기준) | Full |
+| `a11y_calendar_events` | 캘린더 일정 조회 (`timezone`, `device_timezone` 포함) | Full |
+| `a11y_calendar_add` | 캘린더 일정 추가 (`timezone` 선택 지정 가능) | Full |
+| `a11y_calendar_update` | 캘린더 일정 부분 수정 (`event_id` 기준, `timezone` 포함) | Full |
 | `a11y_calendar_delete` | 캘린더 일정 삭제 | Full |
 | `a11y_get_sms` | 수신/발신 SMS 문자 읽기 | Full |
 | `a11y_send_sms` | SMS 문자 발송 | Full |
