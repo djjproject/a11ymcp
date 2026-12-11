@@ -50,6 +50,7 @@ public class OtpAuthManager {
     private static final String KEY_SAVED_SESSIONS = "saved_sessions_json";
     private static final String BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final long TOTP_STEP_MS = 30_000L;
+    private static final int PAIRING_OTP_DIGITS = 16;
     private static final long PAIRING_TTL_MS = 5 * 60_000L;
     private static final long SESSION_TTL_MS = 24 * 60 * 60_000L;
     private static final int OTP_MAX_FAILURES = 5;
@@ -121,8 +122,11 @@ public class OtpAuthManager {
     }
 
     public synchronized String generatePairingOtp() {
-        int code = random.nextInt(1_000_000);
-        pairingOtp = String.format(Locale.US, "%06d", code);
+        StringBuilder sb = new StringBuilder(PAIRING_OTP_DIGITS);
+        for (int i = 0; i < PAIRING_OTP_DIGITS; i++) {
+            sb.append(random.nextInt(10));
+        }
+        pairingOtp = sb.toString();
         pairingExpiresAt = System.currentTimeMillis() + PAIRING_TTL_MS;
         resetOtpLockout();
         return pairingOtp;
@@ -172,17 +176,20 @@ public class OtpAuthManager {
             recordOtpFailure(now);
             return false;
         }
-        String clean = code.trim();
-        if (clean.length() != 6) {
+        String clean = code.replaceAll("[\\s-]+", "");
+        if (clean.length() == PAIRING_OTP_DIGITS) {
+            if (pairingOtp != null && now <= pairingExpiresAt && constantTimeEquals(clean, pairingOtp)) {
+                pairingOtp = null;
+                pairingExpiresAt = 0L;
+                resetOtpLockout();
+                return true;
+            }
             recordOtpFailure(now);
             return false;
         }
-
-        if (pairingOtp != null && now <= pairingExpiresAt && constantTimeEquals(clean, pairingOtp)) {
-            pairingOtp = null;
-            pairingExpiresAt = 0L;
-            resetOtpLockout();
-            return true;
+        if (clean.length() != 6) {
+            recordOtpFailure(now);
+            return false;
         }
 
         byte[] key = decodeBase32(getTotpSecretBase32());
