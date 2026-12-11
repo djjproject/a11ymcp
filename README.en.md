@@ -49,7 +49,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 ## 1. Authentication & Security
 
 - **TOTP (RFC 6238)**: Compatible with Google Authenticator via in-app `otpauth://` URI copy (6-digit 30s window, ±1 step tolerance).
-- **One-Time Pairing OTP**: Generate a 5-minute 16-digit numeric pairing code in the `Auth` tab (invalidated immediately upon first use).
+- **One-Time Pairing OTP**: Generate a 5-minute 8-digit numeric pairing code in the `Auth` tab (invalidated immediately upon first use).
 - **Brute-Force Protection**: **5 consecutive failed OTP attempts trigger a 5-minute lockout** (`HTTP 429 Too Many Requests`). Generating a new one-time OTP or rotating the TOTP secret unlocks immediately. *(Existing valid Bearer sessions remain unaffected.)*
 - **Bearer Session Tokens (24h / Unlimited)**: Issued via `POST /auth/pair` (256-bit token). Revoke individual or all sessions in the `Sessions` tab.
 - **Per-Tool ON/OFF Toggles**: Toggle individual tools or categories under `Permissions` → **`MCP Tool ON/OFF Settings`**. Disabled tools are hidden from `tools/list` and blocked at invocation.
@@ -199,7 +199,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 1. In **`Status & Control`**, tap **Start MCP Server (127.0.0.1:8765)**.
 2. *(Full only)* Configure display mode, virtual focus isolation (`ON` recommended), and screen-off/locked execution if needed.
-3. In the **`Auth`** tab, choose session expiration (`24h` or `Unlimited`) and tap **Generate One-Time Pairing OTP (valid 5m)** to copy the 16-digit numeric code.
+3. In the **`Auth`** tab, choose session expiration (`24h` or `Unlimited`) and tap **Generate One-Time Pairing OTP (valid 5m)** to copy the 8-digit numeric code.
 
 <table>
   <tr>
@@ -263,7 +263,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 Clients supporting URL-based Remote MCP (Streamable HTTP / JSON-RPC) such as Cursor, Windsurf, Claude Connectors, and OpenAI can connect directly:
 
-1. Exchange your 16-digit pairing OTP (or 6-digit TOTP) for a Bearer token:
+1. Exchange your 8-digit pairing OTP (or 6-digit TOTP) for a Bearer token:
    ```bash
    curl -X POST https://<node>.<tailnet>.ts.net/auth/pair \
      -H "Content-Type: application/json" \
@@ -307,19 +307,19 @@ For stdio-only MCP clients (Claude Desktop, Cursor stdio, Antigravity CLI, etc.)
 
 ### Option 3) Pairing Prompt for AI Agents Without MCP Config
 
-For AI agents that only have HTTP request capabilities (`curl`, `fetch`, Web/API tools), copy and paste the prompt below together with your Funnel URL and 16-digit OTP:
+For AI agents that only have HTTP request capabilities (`curl`, `fetch`, Web/API tools), copy and paste the prompt below together with your Funnel URL and 8-digit OTP:
 
 > ```text
 > You are an AI agent connected to the A11yMCP server running on my Android smartphone.
 > First pair (authenticate) using the details below, inspect the available tools, and then follow my instructions.
 >
 > - Server Base URL: https://<node>.<tailnet>.ts.net
-> - Pairing OTP (16 digits): <1234567890123456>
+> - Pairing OTP (8 digits): <12345678>
 >
 > [Step 1: Pair & Obtain Bearer Token]
 > POST https://<node>.<tailnet>.ts.net/auth/pair
 > Content-Type: application/json
-> Body: {"otp": "<1234567890123456>", "client_name": "AI Agent"}
+> Body: {"otp": "<12345678>", "client_name": "AI Agent"}
 > -> Save the "token" value from the JSON response. (Skip if you already have a valid token.)
 >
 > [Step 2: List Enabled MCP Tools]
@@ -373,12 +373,12 @@ Mobile AI agent apps such as **Meta Muse** and **Pickle** require no config file
 ---
 
 ### 6-1. Meta Muse
-1. Copy and send **[Option 3 Prompt](#option-3-pairing-prompt-for-ai-agents-without-mcp-config)** as-is in Meta Muse chat, together with your **Funnel URL and 16-digit OTP**.
+1. Copy and send **[Option 3 Prompt](#option-3-pairing-prompt-for-ai-agents-without-mcp-config)** as-is in Meta Muse chat, together with your **Funnel URL and 8-digit OTP**.
 2. Meta Muse automatically pairs via `/auth/pair`, stores the Bearer token, and inspects available tools via `tools/list`.
 3. When running in **Main Display** mode, Rule 5 automatically returns to Meta Muse once tasks finish.
 
 ### 6-2. Pickle
-1. Copy and send **[Option 3 Prompt](#option-3-pairing-prompt-for-ai-agents-without-mcp-config)** as-is in Pickle chat, together with your **Funnel URL and 16-digit OTP**.
+1. Copy and send **[Option 3 Prompt](#option-3-pairing-prompt-for-ai-agents-without-mcp-config)** as-is in Pickle chat, together with your **Funnel URL and 8-digit OTP**.
 2. Pickle automatically saves the Bearer token and can run briefings, notification summaries, and app automations via A11yMCP.
 3. Sensitive actions prompt on-screen approval via `a11y_dialog_confirm`, and **Main Display** tasks automatically return to Pickle when finished.
 
