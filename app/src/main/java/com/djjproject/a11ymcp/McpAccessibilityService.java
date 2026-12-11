@@ -786,11 +786,21 @@ public class McpAccessibilityService extends AccessibilityService {
     }
 
     public String takeScreenshotBase64() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return null;
-        }
         int displayId = getTargetDisplayId();
         if (displayId < 0) {
+            return null;
+        }
+        if (displayId > 0) {
+            String vdB64 = VirtualDisplayOverlay.captureScreenshotBase64();
+            if (vdB64 != null && !vdB64.isEmpty()) {
+                return vdB64;
+            }
+            String actB64 = VirtualDisplayActivity.captureScreenshotBase64();
+            if (actB64 != null && !actB64.isEmpty()) {
+                return actB64;
+            }
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             return null;
         }
         CountDownLatch latch = new CountDownLatch(1);

@@ -453,10 +453,17 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_calendar_update", "Update fields of an existing calendar event by event_id.", calUpdProps));
 
         JSONObject smsProps = new JSONObject();
-        smsProps.put("query", propDef("string", "Optional keyword filter on SMS body or sender"));
+        smsProps.put("query", propDef("string", "Optional keyword filter on SMS/MMS body, subject, or sender"));
         smsProps.put("address", propDef("string", "Optional sender phone number filter"));
         smsProps.put("limit", propDef("integer", "Max messages (default 20)"));
-        tools.put(toolDef("a11y_get_sms", "Read recent SMS messages.", smsProps));
+        smsProps.put("include_mms", propDef("boolean", "Include LMS/MMS messages and attachment metadata (default true)"));
+        tools.put(toolDef("a11y_get_sms", "Read recent SMS, LMS, and MMS messages (including attachment part_id metadata).", smsProps));
+
+        JSONObject mmsAttProps = new JSONObject();
+        mmsAttProps.put("part_id", propDef("integer", "MMS attachment part_id from a11y_get_sms attachments array"));
+        mmsAttProps.put("save_path", propDef("string", "Optional file path to save raw attachment bytes on device"));
+        mmsAttProps.put("max_image_dim", propDef("integer", "Max image width/height when returning inline image (default 1280)"));
+        tools.put(toolDef("a11y_get_mms_attachment", "Fetch an MMS attachment (image returned as MCP image content, or save any file to disk).", mmsAttProps));
 
         JSONObject callProps = new JSONObject();
         callProps.put("limit", propDef("integer", "Max call log entries (default 20)"));
@@ -942,9 +949,32 @@ public class McpHttpServer {
                     ctx,
                     args.optString("query", ""),
                     args.optString("address", ""),
-                    args.optInt("limit", 20));
+                    args.optInt("limit", 20),
+                    args.optBoolean("include_mms", true));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_get_mms_attachment".equals(name)) {
+            JSONObject out = DeviceControlHelper.getMmsAttachment(
+                    ctx,
+                    args.optLong("part_id", 0L),
+                    args.optString("save_path", ""),
+                    args.optInt("max_image_dim", 1280));
+            boolean ok = out.optBoolean("ok", false);
+            if (ok && out.optBoolean("is_image", false) && out.has("base64")) {
+                String b64 = out.optString("base64", "");
+                String mime = out.optString("mime_type", "image/jpeg");
+                out.remove("base64");
+                JSONObject img = new JSONObject();
+                img.put("type", "image");
+                img.put("data", b64);
+                img.put("mimeType", mime);
+                content.put(img);
+            }
+            content.put(textContent(out.toString()));
+            res.put("isError", !ok);
             res.put("content", content);
             return res;
         }
