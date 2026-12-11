@@ -152,11 +152,19 @@ public class McpHttpServer {
                 res.put("shizuku_available", ShizukuBridge.isAvailable());
                 res.put("shizuku_permission", ShizukuBridge.hasPermission());
                 res.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
+                res.put("auth_accepting", auth.isAuthAcceptingRequests());
+                res.put("auth_mode", auth.getAuthAcceptMode());
+                res.put("auth_window_remaining_sec", auth.getAuthWindowSecondsRemaining());
                 sendJson(out, 200, res.toString());
                 return;
             }
 
             if ("POST".equals(method) && "/auth/pair".equals(path)) {
+                if (!auth.isAuthAcceptingRequests()) {
+                    log("403 AUTH DISABLED /auth/pair");
+                    sendError(out, 403, "Authentication/pairing is currently disabled in A11yMCP app");
+                    return;
+                }
                 if (auth.isOtpLocked()) {
                     int rem = auth.getOtpLockoutSecondsRemaining();
                     log("429 AUTH LOCKED /auth/pair (" + rem + "s)");
@@ -193,11 +201,18 @@ public class McpHttpServer {
 
             if (!auth.isAuthorized(headers.get("authorization"), headers.get("x-otp"))) {
                 String xOtp = headers.get("x-otp");
-                if (xOtp != null && !xOtp.trim().isEmpty() && auth.isOtpLocked()) {
-                    int rem = auth.getOtpLockoutSecondsRemaining();
-                    log("429 " + method + " " + path + " (OTP locked " + rem + "s)");
-                    sendError(out, 429, "Too many failed OTP attempts. Retry after " + rem + "s");
-                    return;
+                if (xOtp != null && !xOtp.trim().isEmpty()) {
+                    if (!auth.isAuthAcceptingRequests()) {
+                        log("403 " + method + " " + path + " (auth disabled)");
+                        sendError(out, 403, "Authentication/pairing is currently disabled in A11yMCP app");
+                        return;
+                    }
+                    if (auth.isOtpLocked()) {
+                        int rem = auth.getOtpLockoutSecondsRemaining();
+                        log("429 " + method + " " + path + " (OTP locked " + rem + "s)");
+                        sendError(out, 429, "Too many failed OTP attempts. Retry after " + rem + "s");
+                        return;
+                    }
                 }
                 log("401 " + method + " " + path);
                 sendError(out, 401, "Unauthorized: provide Bearer token or X-OTP");

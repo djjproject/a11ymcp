@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
     private Button btnFocusIsolateToggle;
     private Button btnScreenOffVdToggle;
     private Button btnToolSettings;
+    private Button btnAuthAcceptToggle;
     private Button btnSessionTtlToggle;
     private Button btnServerToggle;
     private Button btnTsnetToggle;
@@ -535,7 +536,26 @@ public class MainActivity extends Activity {
         LinearLayout root = holder[0];
 
         LinearLayout cardAuth = makeCard(root, "인증 (TOTP · 페어링)");
+        btnAuthAcceptToggle = makeMaterialButton(cardAuth, "신규 인증 요청: OFF (차단 중)", Style.OUTLINED);
+        btnAuthAcceptToggle.setOnClickListener(v -> {
+            if (auth.isAuthAlwaysEnabled()) {
+                auth.setAuthAlwaysEnabled(false);
+                Toast.makeText(this, "신규 인증 요청: OFF (차단됨)", Toast.LENGTH_SHORT).show();
+            } else if (auth.isAuthWindowActive()) {
+                auth.setAuthAlwaysEnabled(false);
+                Toast.makeText(this, "1회용 인증 허용을 즉시 종료했습니다 (OFF)", Toast.LENGTH_SHORT).show();
+            } else {
+                auth.setAuthAlwaysEnabled(true);
+                Toast.makeText(this, "신규 인증 요청: ON (상시 허용)", Toast.LENGTH_SHORT).show();
+            }
+            refreshUi();
+        });
         tvTotp = makeBodyText(cardAuth, 13.5f, true);
+        LinearLayout.LayoutParams totpLp = (LinearLayout.LayoutParams) tvTotp.getLayoutParams();
+        if (totpLp != null) {
+            totpLp.topMargin = dp(14);
+            tvTotp.setLayoutParams(totpLp);
+        }
 
         Button btnCopyUri = makeMaterialButton(cardAuth, "otpauth:// URI 복사", Style.TONAL);
         btnCopyUri.setOnClickListener(v -> copyText("otpauth", auth.getOtpAuthUri()));
@@ -905,12 +925,19 @@ public class MainActivity extends Activity {
         String srvLine = srvOk
                 ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")"
                 : (!srvErr.isEmpty() ? "오류 — " + srvErr : "중지됨");
+        boolean authAlways = auth.isAuthAlwaysEnabled();
+        boolean authWindow = auth.isAuthWindowActive();
+        int authWinRem = auth.getPairingSecondsRemaining();
+        String authGateLine = authAlways
+                ? "허용 (상시 ON)"
+                : (authWindow ? "1회용 허용 중 (" + authWinRem + "초 남음)" : "차단됨 (OFF)");
         String statusText;
         if (McpToolConfig.isLiteFlavor(this)) {
             statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
                     + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
                     + "\n• 실행 디스플레이: 자체 디스플레이 (Display 0)"
                     + "\n• MCP HTTP 서버: " + srvLine
+                    + "\n• 신규 인증 요청: " + authGateLine
                     + "\n• Tailscale Funnel: " + tsLine;
         } else {
             statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
@@ -919,6 +946,7 @@ public class MainActivity extends Activity {
                     + (vdId > 0 ? " / VD=" + vdId : "")
                     + "\n• 실행 디스플레이: " + modeLabel
                     + "\n• MCP HTTP 서버: " + srvLine
+                    + "\n• 신규 인증 요청: " + authGateLine
                     + "\n• Tailscale Funnel: " + tsLine;
         }
         setTextIfChanged(tvTopStatus, statusText);
@@ -938,6 +966,16 @@ public class MainActivity extends Activity {
         applyButtonStyle(btnServerToggle, srvOk ? Style.DANGER : Style.FILLED);
 
         // Auth (Tab 1)
+        if (authAlways) {
+            btnAuthAcceptToggle.setText("신규 인증 요청: ON (상시 허용)\n(탭하여 OFF · 차단으로 변경)");
+            applyButtonStyle(btnAuthAcceptToggle, Style.FILLED);
+        } else if (authWindow) {
+            btnAuthAcceptToggle.setText("신규 인증 요청: 1회용 허용 중 (" + authWinRem + "초 남음)\n(탭하여 즉시 차단 · OFF)");
+            applyButtonStyle(btnAuthAcceptToggle, Style.TONAL);
+        } else {
+            btnAuthAcceptToggle.setText("신규 인증 요청: OFF (차단 중)\n(탭하여 ON · 상시 허용 / 아래 버튼으로 5분 1회용 허용)");
+            applyButtonStyle(btnAuthAcceptToggle, Style.OUTLINED);
+        }
         setTextIfChanged(tvTotp,
                 "• 현재 TOTP: " + auth.getCurrentTotpCode() + " (" + auth.getTotpSecondsRemaining() + "초 남음)\n"
                         + "• Secret: " + auth.getTotpSecretBase32()
