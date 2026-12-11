@@ -24,6 +24,16 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
 fi
 
+VERSION_NAME="${APP_VERSION_NAME:-}"
+if [ -z "$VERSION_NAME" ] && [ -f "$ROOT_DIR/VERSION" ]; then
+  VERSION_NAME="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
+fi
+if [ -z "$VERSION_NAME" ]; then
+  VERSION_NAME="$(git -C "$ROOT_DIR" describe --tags --always 2>/dev/null | sed 's/^v//' || echo '1.0.0')"
+fi
+VERSION_CODE="${APP_VERSION_CODE:-$(git -C "$ROOT_DIR" rev-list --count HEAD 2>/dev/null || echo 1)}"
+echo "Version: ${VERSION_NAME} (Lite: ${VERSION_NAME}-lite), versionCode=${VERSION_CODE}"
+
 echo "[1/6] aapt2 compile..."
 aapt2 compile --dir "$ROOT_DIR/app/src/main/res" -o "$BUILD_DIR/res.zip"
 
@@ -33,8 +43,8 @@ aapt2 link -I "$ANDROID_JAR" \
   --java "$BUILD_DIR/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 1 \
-  --version-name 1.0.0 \
+  --version-code "$VERSION_CODE" \
+  --version-name "$VERSION_NAME" \
   -o "$BUILD_DIR/unsigned-full.apk" \
   "$BUILD_DIR/res.zip"
 
@@ -43,8 +53,8 @@ aapt2 link -I "$ANDROID_JAR" \
   --rename-manifest-package com.djjproject.a11ymcplite \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 1 \
-  --version-name 1.0.0-lite \
+  --version-code "$VERSION_CODE" \
+  --version-name "${VERSION_NAME}-lite" \
   -o "$BUILD_DIR/unsigned-lite.apk" \
   "$BUILD_DIR/res.zip"
 

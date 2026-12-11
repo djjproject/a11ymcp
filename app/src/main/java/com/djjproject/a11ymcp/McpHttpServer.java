@@ -138,6 +138,15 @@ public class McpHttpServer {
                 JSONObject res = new JSONObject();
                 res.put("ok", true);
                 res.put("service", "a11y-mcp");
+                try {
+                    android.content.pm.PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+                    if (pi != null) {
+                        res.put("version_name", pi.versionName != null ? pi.versionName : "");
+                        res.put("version_code", android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P
+                                ? pi.getLongVersionCode() : pi.versionCode);
+                    }
+                } catch (Throwable ignored) {
+                }
                 res.put("accessibility_enabled", McpAccessibilityService.isRunning());
                 res.put("notification_listener_enabled", McpNotificationListenerService.isRunning());
                 res.put("shizuku_available", ShizukuBridge.isAvailable());

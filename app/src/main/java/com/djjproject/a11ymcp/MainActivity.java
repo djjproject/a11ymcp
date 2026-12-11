@@ -322,10 +322,21 @@ public class MainActivity extends Activity {
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         header.addView(title);
 
+        String verLabel = "";
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (pi != null && pi.versionName != null && !pi.versionName.isEmpty()) {
+                long vCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                        ? pi.getLongVersionCode()
+                        : pi.versionCode;
+                verLabel = "v" + pi.versionName + " (" + vCode + ") · ";
+            }
+        } catch (Throwable ignored) {
+        }
         TextView subtitle = new TextView(this);
-        subtitle.setText(McpToolConfig.isLiteFlavor(this)
+        subtitle.setText(verLabel + (McpToolConfig.isLiteFlavor(this)
                 ? "Accessibility · Notifications · Tailscale"
-                : "Accessibility · Shizuku · Tailscale");
+                : "Accessibility · Shizuku · Tailscale"));
         subtitle.setTextSize(12f);
         subtitle.setTextColor(colTextSecondary);
         header.addView(subtitle);
