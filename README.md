@@ -163,6 +163,7 @@
    - **접근성 설정 열기** → `A11yMCP Accessibility` ON
    - **알림 접근 설정 열기** → `A11yMCP Notifications` ON
    - *(Full 전용)* **다른 앱 위에 표시(PiP)** · **Shizuku 권한 요청** · **확장 권한 일괄 승인**
+     - **추천 Shizuku 버전**: [Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi) (최신 Android / 무선 디버깅 호환 권장)
 3. **`MCP 기능 ON/OFF 설정`** 에서 AI에게 허용할 도구만 켜둡니다.
 
 <table>
