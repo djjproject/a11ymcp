@@ -1,10 +1,24 @@
 <p align="center">
+  <a href="./README.md"><img src="https://img.shields.io/badge/🇰🇷%20한국어-1A73E8?style=for-the-badge" alt="한국어" /></a>
+  <a href="./README.en.md"><img src="https://img.shields.io/badge/🇺🇸%20English-5F6368?style=for-the-badge" alt="English" /></a>
+</p>
+
+<p align="center">
   <img src="./docs/hero_banner.jpg" alt="A11yMCP — On-Device Android MCP Server" width="100%" />
 </p>
 
 # A11yMCP
 
 > Android `AccessibilityService` · `NotificationListenerService` · Shizuku 가상 디스플레이(PiP) 기반 **온디바이스 MCP 서버**
+
+<p align="center">
+  <a href="https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk"><img src="https://img.shields.io/badge/Download-A11yMCP%20Lite%20APK%20(권장)-2E7D32?style=for-the-badge&logo=android&logoColor=white" alt="Download A11yMCP Lite APK" /></a>
+  <a href="https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk"><img src="https://img.shields.io/badge/Download-A11yMCP%20Full%20APK-1A73E8?style=for-the-badge&logo=android&logoColor=white" alt="Download A11yMCP Full APK" /></a>
+  <a href="https://github.com/djjproject/a11ymcp/releases/latest"><img src="https://img.shields.io/badge/GitHub-Latest%20Release-24292F?style=for-the-badge&logo=github&logoColor=white" alt="Latest Release" /></a>
+</p>
+
+- **A11yMCP Lite (일반 설치 권장 · 45개 도구 · Shizuku 불필요)**: [a11ymcp-lite.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
+- **A11yMCP Full (전체 73개 도구 · Shizuku 가상 디스플레이 PiP 포함)**: [a11ymcp-full.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk) · [추천 Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi)
 
 로컬 HTTP/MCP 서버(`127.0.0.1:8765`)와 내장 **Tailscale Funnel (`tsnet`)** 을 통해 외부 AI 에이전트가 안드로이드 기기를 안전하게 제어할 수 있습니다.  
 **TOTP + 1회용 페어링 OTP + Bearer 세션(24시간/무제한)** 과 **도구별 ON/OFF 제어**로 보안을 보호합니다.
@@ -110,7 +124,7 @@
 | `a11y_vibrate` | 지정 시간 진동 울리기 | O |
 | `a11y_speak` | TTS 음성으로 텍스트 읽기 | O |
 
-### 개인정보 · 통신 · 파일 · 고급 (18개)
+### 개인정보 · 통신 · 파일 · 고급 (22개)
 
 | 도구명 | 기능 설명 | Lite 지원 |
 | :--- | :--- | :---: |
@@ -185,8 +199,7 @@
 
 1. **`상태·제어` 탭**에서 **MCP 서버 시작 (127.0.0.1:8765)** 을 누릅니다.
 2. *(Full 전용)* 필요 시 실행 디스플레이 모드, 가상 포커스 격리(`ON` 권장), 화면 꺼짐/잠금 시 가상 실행 옵션을 설정합니다.
-3. **`인증` 탭**에서 TOTP 시크릿 또는 **1회용 페어링 OTP 생성 (5분 유효)** 을 발급받습니다.
-3. 아래 **인증 (TOTP · 페어링)** 카드에서 토큰 만료시간(`24시간` 또는 `무제한`)을 선택한 뒤 **1회용 페어링 OTP 생성 (5분 유효)** 을 눌러 6자리 코드를 복사합니다.
+3. **`인증` 탭**에서 토큰 만료시간(`24시간` 또는 `무제한`)을 선택한 뒤 **1회용 페어링 OTP 생성 (5분 유효)** 을 눌러 6자리 코드를 복사합니다.
 
 <table>
   <tr>
