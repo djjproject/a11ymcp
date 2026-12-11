@@ -29,7 +29,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 | `MainActivity.java` | 6개 탭 UI(`상태·제어` · `인증` · `Tailscale` · `권한설정` · `인증목록` · `로그`), 3단 실행 디스플레이 토글(`자체`/`가상`/`데스크탑`), 포커스 격리 및 화면OFF/잠금 실행 토글, MCP 서버 및 tsnet 제어, TOTP/페어링 OTP 관리 |
 | `McpBridgeService.java` | 포그라운드 서비스로 `McpHttpServer` 및 `TsnetBridge` 수명주기 관리 (`BindException` 등 포트 `8765` 충돌 감지 시 토스트 알림 + `lastServerError` 저장 후 서비스 자동 정리, `ConnectivityManager.NetworkCallback`으로 VPN 연결/해제 및 네트워크 전환 시 `TsnetBridge` 자동 재연결) |
 | `McpHttpServer.java` | `127.0.0.1:8765` HTTP/JSON-RPC MCP 서버 (`/health`, `/auth/pair`, `/mcp`, `/api/*`) |
-| `OtpAuthManager.java` | TOTP(RFC 6238, 6자리) · 1회용 페어링 OTP(8자리 숫자, 5분 유효) 및 `/auth/pair` 기반 Bearer 세션 토큰(`X-OTP` 또는 `Authorization: Bearer`) 인증 + OTP 5회 연속 실패 시 5분 자동 잠금(`HTTP 429`) 브루트포스 방어 |
+| `OtpAuthManager.java` | 신규 인증 요청 ON/OFF 게이트(기본 `OFF`, 1회용 OTP 발급 시 5분간만 자동 허용 후 사용/만료 시 즉시 차단, 기존 Bearer 세션은 유지), TOTP(RFC 6238, 6자리) · 1회용 페어링 OTP(8자리 숫자, 5분 유효) 및 `/auth/pair` 기반 Bearer 세션 토큰(`X-OTP` 또는 `Authorization: Bearer`) 인증 + OTP 5회 연속 실패 시 5분 자동 잠금(`HTTP 429`) 브루트포스 방어 |
 | `McpAccessibilityService.java` | 타겟 디스플레이 기준 UI 트리 덤프(`a11y_dump`), 탭/스와이프(`input -d` 또는 `dispatchGesture`), 노드 클릭, 텍스트 입력(`ACTION_SET_TEXT`), 뒤로가기, 스크린샷(메인 디스플레이 `takeScreenshot` + 가상 디스플레이 `VirtualDisplayOverlay`/`VirtualDisplayActivity` 직접 캡처) |
 | `McpNotificationListenerService.java` | 상태바 알림 조회 (`a11y_get_notifications` / `/api/notifications`) |
 | `VirtualDisplayOverlay.java` | `TextureView` 기반 플로팅 PiP/버블 오버레이 및 화면 꺼짐/잠금 시 헤드리스 `ImageReader` 가상 디스플레이 호스트 (+ `captureScreenshotBase64()` 지원) |

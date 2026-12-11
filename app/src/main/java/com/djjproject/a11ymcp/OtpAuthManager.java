@@ -47,6 +47,7 @@ public class OtpAuthManager {
     private static final String PREFS = "a11y_mcp_auth";
     private static final String KEY_TOTP_SECRET = "totp_secret_b32";
     private static final String KEY_SESSION_UNLIMITED = "session_unlimited";
+    private static final String KEY_AUTH_ACCEPT_ALWAYS = "auth_accept_always";
     private static final String KEY_SAVED_SESSIONS = "saved_sessions_json";
     private static final String BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final long TOTP_STEP_MS = 30_000L;
@@ -81,6 +82,37 @@ public class OtpAuthManager {
 
     public void setSessionUnlimited(boolean unlimited) {
         prefs.edit().putBoolean(KEY_SESSION_UNLIMITED, unlimited).apply();
+    }
+
+    public boolean isAuthAlwaysEnabled() {
+        return prefs.getBoolean(KEY_AUTH_ACCEPT_ALWAYS, false);
+    }
+
+    public synchronized void setAuthAlwaysEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTH_ACCEPT_ALWAYS, enabled).apply();
+        if (!enabled) {
+            pairingOtp = null;
+            pairingExpiresAt = 0L;
+        }
+    }
+
+    public boolean isAuthWindowActive() {
+        return pairingOtp != null && System.currentTimeMillis() <= pairingExpiresAt;
+    }
+
+    public boolean isAuthAcceptingRequests() {
+        return isAuthAlwaysEnabled() || isAuthWindowActive();
+    }
+
+    public String getAuthAcceptMode() {
+        if (isAuthAlwaysEnabled()) return "always";
+        if (isAuthWindowActive()) return "pairing_window";
+        return "off";
+    }
+
+    public int getAuthWindowSecondsRemaining() {
+        if (isAuthAlwaysEnabled()) return -1;
+        return getPairingSecondsRemaining();
     }
 
     public static synchronized OtpAuthManager getInstance(Context ctx) {
@@ -169,6 +201,9 @@ public class OtpAuthManager {
 
     public synchronized boolean verifyOtp(String code) {
         long now = System.currentTimeMillis();
+        if (!isAuthAcceptingRequests()) {
+            return false;
+        }
         if (now < otpLockedUntil) {
             return false;
         }

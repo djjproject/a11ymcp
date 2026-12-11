@@ -49,8 +49,9 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 ## 1. Authentication & Security
 
+- **New Auth Request ON/OFF Gate (`OFF` by default)**: New `/auth/pair` and `X-OTP` authentication requests are blocked with **`HTTP 403`** by default. *(Existing valid Bearer sessions remain unaffected.)* Tapping **Generate One-Time Pairing OTP (5m)** automatically opens a **5-minute pairing window** (closed immediately on first use or expiration), and you can toggle always-ON/OFF anytime in the `Auth` tab while monitoring live status in the app status card and `/health`.
 - **TOTP (RFC 6238)**: Compatible with Google Authenticator via in-app `otpauth://` URI copy (6-digit 30s window, ±1 step tolerance).
-- **One-Time Pairing OTP**: Generate a 5-minute 8-digit numeric pairing code in the `Auth` tab (invalidated immediately upon first use).
+- **One-Time Pairing OTP**: Generate a 5-minute 8-digit numeric pairing code in the `Auth` tab (invalidated immediately upon first use, closing the temporary auth window).
 - **Brute-Force Protection**: **5 consecutive failed OTP attempts trigger a 5-minute lockout** (`HTTP 429 Too Many Requests`). Generating a new one-time OTP or rotating the TOTP secret unlocks immediately. *(Existing valid Bearer sessions remain unaffected.)*
 - **Bearer Session Tokens (24h / Unlimited)**: Issued via `POST /auth/pair` (256-bit token). Revoke individual or all sessions in the `Sessions` tab.
 - **Per-Tool ON/OFF Toggles**: Toggle individual tools or categories under `Permissions` → **`MCP Tool ON/OFF Settings`**. Disabled tools are hidden from `tools/list` and blocked at invocation.
