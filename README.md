@@ -18,7 +18,8 @@
 </p>
 
 - **A11yMCP Lite (일반 설치 권장 · 45개 도구 · Shizuku 불필요)**: [a11ymcp-lite.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
-- **A11yMCP Full (전체 73개 도구 · Shizuku 가상 디스플레이 PiP 포함)**: [a11ymcp-full.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk) · [추천 Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi)
+- **A11yMCP Full (전체 73개 도구 · Shizuku 가상 디스플레이 PiP 포함)**: [a11ymcp-full.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
+  - Full 버전용 추천 Shizuku: [Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi)
 
 로컬 HTTP/MCP 서버(`127.0.0.1:8765`)와 내장 **Tailscale Funnel (`tsnet`)** 을 통해 외부 AI 에이전트가 안드로이드 기기를 안전하게 제어할 수 있습니다.  
 **TOTP + 1회용 페어링 OTP + Bearer 세션(24시간/무제한)** 과 **도구별 ON/OFF 제어**로 보안을 보호합니다.
