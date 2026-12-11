@@ -37,6 +37,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 ---
 
 ## Table of Contents
+0. [Demo Video](#0-demo-video)
 1. [Authentication & Security](#1-authentication--security)
 2. [All 73 MCP Tools](#2-all-73-mcp-tools)
 3. [Virtual Display PiP & Focus Isolation](#3-virtual-display-pip--focus-isolation)
@@ -44,6 +45,17 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 5. [Connecting MCP Clients](#5-connecting-mcp-clients)
 6. [Meta Muse & Pickle Integration Guide](#6-meta-muse--pickle-integration-guide)
 7. [On-Device Build (Termux)](#7-on-device-build-termux)
+
+---
+
+## 0. Demo Video
+
+<p align="center">
+  <a href="https://youtu.be/IF-ovnbi1Gk">
+    <img src="https://img.youtube.com/vi/IF-ovnbi1Gk/hqdefault.jpg" alt="Naver MyPet Auto-Feeding Demo" width="480" />
+  </a><br />
+  <a href="https://youtu.be/IF-ovnbi1Gk"><b>▶ Naver MyPet Auto-Feeding</b></a>
+</p>
 
 ---
 

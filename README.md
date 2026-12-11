@@ -37,6 +37,7 @@
 ---
 
 ## 목차
+0. [동작 영상](#0-동작-영상)
 1. [인증 및 보안](#1-인증-및-보안)
 2. [73개 MCP 도구 목록](#2-73개-mcp-도구-목록)
 3. [가상 디스플레이 PiP & 포커스 격리](#3-가상-디스플레이-pip--포커스-격리)
@@ -44,6 +45,17 @@
 5. [MCP 연결 가이드 (일반 클라이언트)](#5-mcp-연결-가이드-일반-클라이언트)
 6. [메타뮤즈(Meta Muse) · 피클(Pickle) 연동 가이드](#6-메타뮤즈meta-muse--피클pickle-연동-가이드)
 7. [온디바이스 빌드 (Termux)](#7-온디바이스-빌드-termux)
+
+---
+
+## 0. 동작 영상
+
+<p align="center">
+  <a href="https://youtu.be/IF-ovnbi1Gk">
+    <img src="https://img.youtube.com/vi/IF-ovnbi1Gk/hqdefault.jpg" alt="네이버 마이펫 밥주기 동작 샘플" width="480" />
+  </a><br />
+  <a href="https://youtu.be/IF-ovnbi1Gk"><b>▶ 네이버 마이펫 밥주기</b></a>
+</p>
 
 ---
 
