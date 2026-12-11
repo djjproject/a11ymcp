@@ -206,6 +206,7 @@
 1. **`Tailscale` 탭**에서 노드 이름(예: `a11y-mcp`)을 입력하고 **내장 Tailscale Funnel 시작**을 누릅니다.
 2. Auth Key를 비워두면 로그인 URL이 생성되므로 브라우저에서 승인합니다.
 3. 연결 완료 후 **Funnel URL 복사** 버튼으로 `https://<node>.<tailnet>.ts.net` 주소를 복사합니다.
+4. Wi-Fi↔모바일 전환이나 VPN 연결/해제(IPv6 라우트 변경 포함)가 감지되면 내장 Funnel이 자동으로 재연결됩니다.
 
 <p align="center">
   <img src="./docs/screenshots/03_tailscale_funnel.png" width="280" alt="Tailscale Funnel 탭" /><br />
