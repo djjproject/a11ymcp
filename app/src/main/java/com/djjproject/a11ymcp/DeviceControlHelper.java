@@ -16,6 +16,8 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.location.Location;
 import android.location.LocationManager;
 import android.media.AudioManager;
@@ -35,7 +37,13 @@ import android.provider.CallLog;
 import android.provider.Settings;
 import android.provider.Telephony;
 import android.speech.tts.TextToSpeech;
+import android.util.Base64;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -710,6 +718,10 @@ public class DeviceControlHelper {
     }
 
     public static JSONObject getSms(Context ctx, String query, String addressFilter, int limit) throws Exception {
+        return getSms(ctx, query, addressFilter, limit, true);
+    }
+
+    public static JSONObject getSms(Context ctx, String query, String addressFilter, int limit, boolean includeMms) throws Exception {
         JSONObject res = new JSONObject();
         ensurePermission(ctx, Manifest.permission.READ_SMS);
         if (ctx.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
@@ -721,6 +733,7 @@ public class DeviceControlHelper {
         String q = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
         String addr = addressFilter != null ? addressFilter.trim() : "";
 
+        List<JSONObject> merged = new ArrayList<>();
         String[] proj = new String[] {
                 Telephony.Sms._ID,
                 Telephony.Sms.ADDRESS,
@@ -728,11 +741,11 @@ public class DeviceControlHelper {
                 Telephony.Sms.DATE,
                 Telephony.Sms.TYPE
         };
-        JSONArray arr = new JSONArray();
         try (Cursor c = ctx.getContentResolver().query(
                 Telephony.Sms.CONTENT_URI, proj, null, null, Telephony.Sms.DATE + " DESC")) {
             if (c != null) {
-                while (c.moveToNext() && arr.length() < max) {
+                int smsCount = 0;
+                while (c.moveToNext() && smsCount < max) {
                     String a = c.getString(1) != null ? c.getString(1) : "";
                     String body = c.getString(2) != null ? c.getString(2) : "";
                     if (!addr.isEmpty() && !a.contains(addr)) continue;
@@ -742,18 +755,299 @@ public class DeviceControlHelper {
                     int type = c.getInt(4);
                     JSONObject obj = new JSONObject();
                     obj.put("id", c.getLong(0));
+                    obj.put("kind", "sms");
                     obj.put("address", a);
                     obj.put("body", body);
                     obj.put("date_ms", c.getLong(3));
                     obj.put("type", type == Telephony.Sms.MESSAGE_TYPE_INBOX ? "inbox"
                             : (type == Telephony.Sms.MESSAGE_TYPE_SENT ? "sent" : String.valueOf(type)));
-                    arr.put(obj);
+                    merged.add(obj);
+                    smsCount++;
                 }
             }
         }
+
+        if (includeMms) {
+            collectMmsMessages(ctx.getContentResolver(), q, addr, max, merged);
+        }
+
+        Collections.sort(merged, (a, b) -> Long.compare(b.optLong("date_ms", 0L), a.optLong("date_ms", 0L)));
+        JSONArray arr = new JSONArray();
+        for (int i = 0; i < merged.size() && i < max; i++) {
+            arr.put(merged.get(i));
+        }
         res.put("ok", true);
+        res.put("include_mms", includeMms);
         res.put("count", arr.length());
         res.put("messages", arr);
+        return res;
+    }
+
+    private static void collectMmsMessages(
+            ContentResolver cr, String queryLower, String addrFilter, int max, List<JSONObject> out) {
+        Uri mmsUri = Uri.parse("content://mms");
+        String[] proj = new String[] { "_id", "date", "msg_box", "sub", "sub_cs" };
+        int scanLimit = Math.max(max * 4, 80);
+        int scanned = 0;
+        int matched = 0;
+        try (Cursor c = cr.query(mmsUri, proj, null, null, "date DESC")) {
+            if (c == null) return;
+            while (c.moveToNext() && matched < max && scanned < scanLimit) {
+                scanned++;
+                long mmsId = c.getLong(0);
+                long rawDate = c.getLong(1);
+                long dateMs = rawDate > 10_000_000_000L ? rawDate : rawDate * 1000L;
+                int msgBox = c.getInt(2);
+                String rawSub = c.getString(3);
+                int subCs = c.isNull(4) ? 0 : c.getInt(4);
+                String subject = decodeMmsSubject(rawSub, subCs);
+
+                String address = getMmsAddress(cr, mmsId, msgBox);
+                if (!addrFilter.isEmpty() && !address.contains(addrFilter)) {
+                    continue;
+                }
+
+                StringBuilder bodySb = new StringBuilder();
+                JSONArray attachments = new JSONArray();
+                readMmsParts(cr, mmsId, bodySb, attachments);
+                String body = bodySb.toString().trim();
+
+                if (!queryLower.isEmpty()
+                        && !body.toLowerCase(Locale.ROOT).contains(queryLower)
+                        && !subject.toLowerCase(Locale.ROOT).contains(queryLower)
+                        && !address.toLowerCase(Locale.ROOT).contains(queryLower)) {
+                    continue;
+                }
+
+                JSONObject obj = new JSONObject();
+                obj.put("id", mmsId);
+                obj.put("kind", "mms");
+                obj.put("address", address);
+                if (!subject.isEmpty()) {
+                    obj.put("subject", subject);
+                }
+                obj.put("body", body);
+                obj.put("date_ms", dateMs);
+                obj.put("type", msgBox == 1 ? "inbox" : (msgBox == 2 ? "sent" : String.valueOf(msgBox)));
+                if (attachments.length() > 0) {
+                    obj.put("attachments", attachments);
+                }
+                out.add(obj);
+                matched++;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String decodeMmsSubject(String rawSub, int charset) {
+        if (rawSub == null || rawSub.isEmpty()) return "";
+        if (charset == 106) {
+            boolean allLatin1 = true;
+            for (int i = 0; i < rawSub.length(); i++) {
+                if (rawSub.charAt(i) > 0xFF) {
+                    allLatin1 = false;
+                    break;
+                }
+            }
+            if (allLatin1) {
+                try {
+                    return new String(rawSub.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return rawSub;
+    }
+
+    private static String getMmsAddress(ContentResolver cr, long mmsId, int msgBox) {
+        Uri addrUri = Uri.parse("content://mms/" + mmsId + "/addr");
+        int preferredType = (msgBox == 2) ? 151 : 137; // 137=FROM, 151=TO
+        String fallback = "";
+        try (Cursor c = cr.query(addrUri, new String[] { "address", "type" }, null, null, null)) {
+            if (c != null) {
+                while (c.moveToNext()) {
+                    String a = c.getString(0);
+                    int t = c.getInt(1);
+                    if (a == null || a.isEmpty() || "insert-address-token".equals(a)) {
+                        continue;
+                    }
+                    if (t == preferredType) {
+                        return a;
+                    }
+                    if (fallback.isEmpty()) {
+                        fallback = a;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return fallback;
+    }
+
+    private static void readMmsParts(ContentResolver cr, long mmsId, StringBuilder bodyOut, JSONArray attachmentsOut) {
+        Uri partUri = Uri.parse("content://mms/part");
+        String[] proj = new String[] { "_id", "ct", "text", "_data", "name", "cl" };
+        try (Cursor c = cr.query(partUri, proj, "mid=?", new String[] { String.valueOf(mmsId) }, null)) {
+            if (c == null) return;
+            while (c.moveToNext()) {
+                long partId = c.getLong(0);
+                String ct = c.getString(1) != null ? c.getString(1) : "";
+                String text = c.getString(2);
+                String dataPath = c.getString(3);
+                String name = c.getString(4);
+                String cl = c.getString(5);
+
+                if ("text/plain".equalsIgnoreCase(ct)) {
+                    String piece = text;
+                    if ((piece == null || piece.isEmpty()) && dataPath != null && !dataPath.isEmpty()) {
+                        byte[] bytes = readMmsPartBytes(cr, partId, 512 * 1024);
+                        if (bytes != null) {
+                            piece = new String(bytes, StandardCharsets.UTF_8);
+                        }
+                    }
+                    if (piece != null && !piece.isEmpty()) {
+                        if (bodyOut.length() > 0) bodyOut.append("\n");
+                        bodyOut.append(piece);
+                    }
+                } else if (!ct.isEmpty() && !"application/smil".equalsIgnoreCase(ct)) {
+                    JSONObject att = new JSONObject();
+                    att.put("part_id", partId);
+                    att.put("content_type", ct);
+                    String fname = (name != null && !name.isEmpty()) ? name : (cl != null ? cl : "");
+                    if (!fname.isEmpty()) {
+                        att.put("name", fname);
+                    }
+                    attachmentsOut.put(att);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static byte[] readMmsPartBytes(ContentResolver cr, long partId, int maxBytes) {
+        Uri uri = Uri.parse("content://mms/part/" + partId);
+        try (InputStream is = cr.openInputStream(uri)) {
+            if (is == null) return null;
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int total = 0;
+            int n;
+            while ((n = is.read(buf)) > 0) {
+                if (total + n > maxBytes) {
+                    baos.write(buf, 0, maxBytes - total);
+                    break;
+                }
+                baos.write(buf, 0, n);
+                total += n;
+            }
+            return baos.toByteArray();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    public static JSONObject getMmsAttachment(
+            Context ctx, long partId, String savePath, int maxImageDim) throws Exception {
+        JSONObject res = new JSONObject();
+        ensurePermission(ctx, Manifest.permission.READ_SMS);
+        if (ctx.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
+            res.put("ok", false);
+            res.put("error", "READ_SMS permission not granted");
+            return res;
+        }
+        if (partId <= 0) {
+            res.put("ok", false);
+            res.put("error", "part_id > 0 is required");
+            return res;
+        }
+        ContentResolver cr = ctx.getContentResolver();
+        String ct = "";
+        String fname = "";
+        String inlineText = null;
+        Uri partUri = Uri.parse("content://mms/part/" + partId);
+        try (Cursor c = cr.query(partUri, new String[] { "ct", "name", "cl", "text" }, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                ct = c.getString(0) != null ? c.getString(0) : "";
+                String name = c.getString(1);
+                String cl = c.getString(2);
+                fname = (name != null && !name.isEmpty()) ? name : (cl != null ? cl : "");
+                inlineText = c.getString(3);
+            } else {
+                res.put("ok", false);
+                res.put("error", "MMS part not found: " + partId);
+                return res;
+            }
+        }
+
+        byte[] raw = readMmsPartBytes(cr, partId, 15 * 1024 * 1024);
+        if ((raw == null || raw.length == 0) && inlineText != null) {
+            raw = inlineText.getBytes(StandardCharsets.UTF_8);
+        }
+        if (raw == null || raw.length == 0) {
+            res.put("ok", false);
+            res.put("error", "Failed to read MMS part bytes (empty or unreadable)");
+            return res;
+        }
+
+        res.put("ok", true);
+        res.put("part_id", partId);
+        res.put("content_type", ct);
+        if (!fname.isEmpty()) {
+            res.put("name", fname);
+        }
+        res.put("size_bytes", raw.length);
+
+        if (savePath != null && !savePath.trim().isEmpty()) {
+            File outFile = new File(savePath.trim());
+            File parent = outFile.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                fos.write(raw);
+            }
+            res.put("saved_path", outFile.getAbsolutePath());
+            return res;
+        }
+
+        if (ct.toLowerCase(Locale.ROOT).startsWith("image/")) {
+            Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+            if (bmp != null) {
+                int maxDim = maxImageDim > 0 ? Math.min(maxImageDim, 2048) : 1280;
+                int w = bmp.getWidth();
+                int h = bmp.getHeight();
+                Bitmap outBmp = bmp;
+                if (Math.max(w, h) > maxDim) {
+                    float scale = maxDim / (float) Math.max(w, h);
+                    int nw = Math.max(1, Math.round(w * scale));
+                    int nh = Math.max(1, Math.round(h * scale));
+                    outBmp = Bitmap.createScaledBitmap(bmp, nw, nh, true);
+                    bmp.recycle();
+                }
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                boolean isPng = "image/png".equalsIgnoreCase(ct);
+                outBmp.compress(isPng ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, isPng ? 90 : 85, baos);
+                res.put("width", outBmp.getWidth());
+                res.put("height", outBmp.getHeight());
+                res.put("is_image", true);
+                res.put("mime_type", isPng ? "image/png" : "image/jpeg");
+                res.put("base64", Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP));
+                outBmp.recycle();
+                return res;
+            }
+        }
+
+        if (ct.toLowerCase(Locale.ROOT).startsWith("text/")) {
+            res.put("text", new String(raw, StandardCharsets.UTF_8));
+            return res;
+        }
+
+        if (raw.length <= 2 * 1024 * 1024) {
+            res.put("base64", Base64.encodeToString(raw, Base64.NO_WRAP));
+        } else {
+            res.put("ok", false);
+            res.put("error", "Attachment exceeds 2MB inline limit (" + raw.length + " bytes); provide save_path to save to disk.");
+        }
         return res;
     }
 

@@ -33,6 +33,7 @@ public class McpToolConfig {
             "a11y_calendar_update",
             "a11y_calendar_delete",
             "a11y_get_sms",
+            "a11y_get_mms_attachment",
             "a11y_send_sms",
             "a11y_get_call_log",
             "a11y_call",
@@ -159,7 +160,8 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_calendar_add", "캘린더 일정 추가", catPriv));
         list.add(new ToolInfo("a11y_calendar_update", "캘린더 일정 수정", catPriv));
         list.add(new ToolInfo("a11y_calendar_delete", "캘린더 일정 삭제", catPriv));
-        list.add(new ToolInfo("a11y_get_sms", "SMS 문자 읽기", catPriv));
+        list.add(new ToolInfo("a11y_get_sms", "SMS·LMS·MMS 문자 읽기", catPriv));
+        list.add(new ToolInfo("a11y_get_mms_attachment", "MMS 첨부파일(이미지·파일) 읽기", catPriv));
         list.add(new ToolInfo("a11y_send_sms", "SMS 문자 발송", catPriv));
         list.add(new ToolInfo("a11y_get_call_log", "통화 기록 읽기", catPriv));
         list.add(new ToolInfo("a11y_call", "전화 걸기", catPriv));

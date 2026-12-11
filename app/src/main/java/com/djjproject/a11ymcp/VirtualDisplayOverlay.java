@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
@@ -20,6 +21,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.Base64;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -33,8 +35,13 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONObject;
 
 /**
@@ -57,6 +64,9 @@ public class VirtualDisplayOverlay {
     private static Surface vdSurface;
     private static ImageReader headlessReader;
     private static volatile boolean headlessActive = false;
+    private static final Object headlessFrameLock = new Object();
+    private static Bitmap lastHeadlessBitmap = null;
+    private static long lastHeadlessCopyMs = 0L;
 
     private static boolean isBubbleMode = false;
     private static int savedPipX = 0;
@@ -116,6 +126,91 @@ public class VirtualDisplayOverlay {
             }
             headlessReader = null;
         }
+        synchronized (headlessFrameLock) {
+            if (lastHeadlessBitmap != null) {
+                try {
+                    lastHeadlessBitmap.recycle();
+                } catch (Exception ignored) {
+                }
+                lastHeadlessBitmap = null;
+            }
+            lastHeadlessCopyMs = 0L;
+        }
+    }
+
+    public static String captureScreenshotBase64() {
+        int srcW = vdWidth > 0 ? vdWidth : 1080;
+        int srcH = vdHeight > 0 ? vdHeight : 1920;
+        float scale = 1.0f;
+        int maxDim = Math.max(srcW, srcH);
+        if (maxDim > 1280) {
+            scale = 1280f / maxDim;
+        }
+        final int capW = Math.max(1, Math.round(srcW * scale));
+        final int capH = Math.max(1, Math.round(srcH * scale));
+
+        if (textureView != null && textureView.isAvailable()) {
+            final CountDownLatch latch = new CountDownLatch(1);
+            final AtomicReference<Bitmap> bmpRef = new AtomicReference<>(null);
+            Runnable grab = () -> {
+                try {
+                    TextureView tv = textureView;
+                    if (tv != null && tv.isAvailable()) {
+                        bmpRef.set(tv.getBitmap(capW, capH));
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    latch.countDown();
+                }
+            };
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                grab.run();
+            } else {
+                mainHandler.post(grab);
+                try {
+                    latch.await(3, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            Bitmap bmp = bmpRef.get();
+            if (bmp != null) {
+                try {
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    bmp.compress(Bitmap.CompressFormat.PNG, 90, baos);
+                    return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                } catch (Throwable ignored) {
+                } finally {
+                    try {
+                        bmp.recycle();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }
+
+        if (headlessActive) {
+            Bitmap copy = null;
+            synchronized (headlessFrameLock) {
+                if (lastHeadlessBitmap != null && !lastHeadlessBitmap.isRecycled()) {
+                    copy = Bitmap.createScaledBitmap(lastHeadlessBitmap, capW, capH, true);
+                }
+            }
+            if (copy != null) {
+                try {
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    copy.compress(Bitmap.CompressFormat.PNG, 90, baos);
+                    return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                } catch (Throwable ignored) {
+                } finally {
+                    try {
+                        copy.recycle();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     public static void openHeadless(Context rawCtx, String launchPkg, boolean desktopMode) {
@@ -150,7 +245,34 @@ public class VirtualDisplayOverlay {
             ImageReader reader = ImageReader.newInstance(vdWidth, vdHeight, PixelFormat.RGBA_8888, 2);
             reader.setOnImageAvailableListener(r -> {
                 try (Image img = r.acquireLatestImage()) {
-                    // Drain buffer so VirtualDisplay keeps rendering cleanly while screen is off.
+                    if (img != null) {
+                        long now = System.currentTimeMillis();
+                        if (now - lastHeadlessCopyMs >= 300L) {
+                            Image.Plane[] planes = img.getPlanes();
+                            if (planes != null && planes.length > 0) {
+                                ByteBuffer buf = planes[0].getBuffer();
+                                int pixelStride = planes[0].getPixelStride();
+                                int rowStride = planes[0].getRowStride();
+                                int imgW = img.getWidth();
+                                int imgH = img.getHeight();
+                                int rowPadding = rowStride - pixelStride * imgW;
+                                Bitmap raw = Bitmap.createBitmap(
+                                        imgW + rowPadding / Math.max(1, pixelStride), imgH, Bitmap.Config.ARGB_8888);
+                                raw.copyPixelsFromBuffer(buf);
+                                Bitmap cropped = (raw.getWidth() == imgW) ? raw : Bitmap.createBitmap(raw, 0, 0, imgW, imgH);
+                                if (cropped != raw) {
+                                    raw.recycle();
+                                }
+                                synchronized (headlessFrameLock) {
+                                    if (lastHeadlessBitmap != null) {
+                                        lastHeadlessBitmap.recycle();
+                                    }
+                                    lastHeadlessBitmap = cropped;
+                                    lastHeadlessCopyMs = now;
+                                }
+                            }
+                        }
+                    }
                 } catch (Throwable ignored) {
                 }
             }, mainHandler);

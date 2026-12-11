@@ -5,14 +5,19 @@ import android.app.PictureInPictureParams;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Base64;
 import android.util.DisplayMetrics;
 import android.util.Rational;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.PixelCopy;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
@@ -22,11 +27,16 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
 
 public class VirtualDisplayActivity extends Activity implements SurfaceHolder.Callback {
+    private static volatile VirtualDisplayActivity activeInstance;
     private int vdWidth = 720;
     private int vdHeight = 1560;
     private int vdDpi = 300;
@@ -74,6 +84,7 @@ public class VirtualDisplayActivity extends Activity implements SurfaceHolder.Ca
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        activeInstance = this;
 
         boolean desktopMode = getIntent() != null && getIntent().hasExtra("desktop_mode")
                 ? getIntent().getBooleanExtra("desktop_mode", false)
@@ -290,8 +301,49 @@ public class VirtualDisplayActivity extends Activity implements SurfaceHolder.Ca
         vdSurface = null;
     }
 
+    public static String captureScreenshotBase64() {
+        VirtualDisplayActivity inst = activeInstance;
+        if (inst == null || inst.vdSurface == null || !inst.vdSurface.isValid()) {
+            return null;
+        }
+        int srcW = inst.vdWidth > 0 ? inst.vdWidth : 720;
+        int srcH = inst.vdHeight > 0 ? inst.vdHeight : 1560;
+        float scale = 1.0f;
+        int maxDim = Math.max(srcW, srcH);
+        if (maxDim > 1280) {
+            scale = 1280f / maxDim;
+        }
+        int capW = Math.max(1, Math.round(srcW * scale));
+        int capH = Math.max(1, Math.round(srcH * scale));
+        Bitmap bmp = Bitmap.createBitmap(capW, capH, Bitmap.Config.ARGB_8888);
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicBoolean ok = new AtomicBoolean(false);
+        try {
+            PixelCopy.request(inst.vdSurface, bmp, copyResult -> {
+                ok.set(copyResult == PixelCopy.SUCCESS);
+                latch.countDown();
+            }, new Handler(Looper.getMainLooper()));
+            latch.await(3, TimeUnit.SECONDS);
+            if (ok.get()) {
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                bmp.compress(Bitmap.CompressFormat.PNG, 90, baos);
+                return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            try {
+                bmp.recycle();
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
     @Override
     protected void onDestroy() {
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
         ShizukuBridge.destroyVirtualDisplay(getApplicationContext());
         exec.shutdownNow();
         super.onDestroy();
