@@ -50,7 +50,7 @@ public class OtpAuthManager {
     private static final String KEY_SAVED_SESSIONS = "saved_sessions_json";
     private static final String BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final long TOTP_STEP_MS = 30_000L;
-    private static final int PAIRING_OTP_DIGITS = 16;
+    private static final int PAIRING_OTP_DIGITS = 8;
     private static final long PAIRING_TTL_MS = 5 * 60_000L;
     private static final long SESSION_TTL_MS = 24 * 60 * 60_000L;
     private static final int OTP_MAX_FAILURES = 5;
