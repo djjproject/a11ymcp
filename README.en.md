@@ -1,0 +1,418 @@
+<p align="center">
+  <a href="./README.md"><img src="https://img.shields.io/badge/🇰🇷%20한국어-5F6368?style=for-the-badge" alt="한국어" /></a>
+  <a href="./README.en.md"><img src="https://img.shields.io/badge/🇺🇸%20English-1A73E8?style=for-the-badge" alt="English" /></a>
+</p>
+
+<p align="center">
+  <img src="./docs/hero_banner.jpg" alt="A11yMCP — On-Device Android MCP Server" width="100%" />
+</p>
+
+# A11yMCP
+
+> **On-Device Android MCP Server** powered by `AccessibilityService` · `NotificationListenerService` · Shizuku Virtual Display (PiP)
+
+<p align="center">
+  <a href="https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk"><img src="https://img.shields.io/badge/Download-A11yMCP%20Lite%20APK%20(Recommended)-2E7D32?style=for-the-badge&logo=android&logoColor=white" alt="Download A11yMCP Lite APK" /></a>
+  <a href="https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk"><img src="https://img.shields.io/badge/Download-A11yMCP%20Full%20APK-1A73E8?style=for-the-badge&logo=android&logoColor=white" alt="Download A11yMCP Full APK" /></a>
+  <a href="https://github.com/djjproject/a11ymcp/releases/latest"><img src="https://img.shields.io/badge/GitHub-Latest%20Release-24292F?style=for-the-badge&logo=github&logoColor=white" alt="Latest Release" /></a>
+</p>
+
+- **A11yMCP Lite (Recommended · 45 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
+- **A11yMCP Full (All 73 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk) · [Recommended Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi)
+
+Control your Android device safely from external AI agents via a local HTTP/MCP server (`127.0.0.1:8765`) and built-in **Tailscale Funnel (`tsnet`)**.  
+Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)** and **per-tool ON/OFF toggles**.
+
+| Feature | **A11yMCP Lite** *(Recommended)* | **A11yMCP (Full)** |
+| :--- | :--- | :--- |
+| APK File | `a11ymcp-lite.apk` | `a11ymcp-full.apk` |
+| Package Name | `com.djjproject.a11ymcplite` | `com.djjproject.a11ymcp` |
+| Tool Count | **45 tools** (Accessibility & Notifications) | **All 73 tools** (Shizuku & Extended Permissions) |
+| Shizuku / Virtual Display | Not required (Main display only) | Supported (PiP · Bubble · Focus/IME Isolation) |
+| Highlights | Minimal permissions to avoid Play Protect warnings | Full device control + background virtual screen |
+
+> Because the package names are separate, **Full and Lite can be installed side-by-side on the same device**. They share local port `8765`, so run one server at a time (port conflicts are shown via toast and status error).
+
+---
+
+## Table of Contents
+1. [Authentication & Security](#1-authentication--security)
+2. [All 73 MCP Tools](#2-all-73-mcp-tools)
+3. [Virtual Display PiP & Focus Isolation](#3-virtual-display-pip--focus-isolation)
+4. [Setup Guide (Step by Step)](#4-setup-guide-step-by-step)
+5. [Connecting MCP Clients](#5-connecting-mcp-clients)
+6. [Meta Muse & Pickle Integration Guide](#6-meta-muse--pickle-integration-guide)
+7. [On-Device Build (Termux)](#7-on-device-build-termux)
+
+---
+
+## 1. Authentication & Security
+
+- **TOTP (RFC 6238)**: Compatible with Google Authenticator via in-app `otpauth://` URI copy (6-digit 30s window, ±1 step tolerance).
+- **One-Time Pairing OTP**: Generate a 5-minute 6-digit pairing code in the `Auth` tab (invalidated immediately upon first use).
+- **Brute-Force Protection**: **5 consecutive failed OTP attempts trigger a 5-minute lockout** (`HTTP 429 Too Many Requests`). Generating a new one-time OTP or rotating the TOTP secret unlocks immediately. *(Existing valid Bearer sessions remain unaffected.)*
+- **Bearer Session Tokens (24h / Unlimited)**: Issued via `POST /auth/pair` (256-bit token). Revoke individual or all sessions in the `Sessions` tab.
+- **Per-Tool ON/OFF Toggles**: Toggle individual tools or categories under `Permissions` → **`MCP Tool ON/OFF Settings`**. Disabled tools are hidden from `tools/list` and blocked at invocation.
+
+---
+
+## 2. All 73 MCP Tools
+
+### UI Automation & App Launch (19)
+
+| Tool | Description | Lite |
+| :--- | :--- | :---: |
+| `a11y_dump` | Dump current screen UI hierarchy (text, IDs, bounds) | O |
+| `a11y_tap` | Tap at screen coordinates | O |
+| `a11y_double_tap` | Quick double tap at coordinates | O |
+| `a11y_long_press` | Long press at coordinates | O |
+| `a11y_swipe` | Swipe from start to end coordinates | O |
+| `a11y_pinch_zoom` | Two-finger pinch zoom (in/out) | O |
+| `a11y_click_node` | Click a UI node by text, content-desc, or resource ID | O |
+| `a11y_set_text` | Set text in an input field (supports `submit: true`) | O |
+| `a11y_wait_for_node` | Wait until a matching UI node appears | O |
+| `a11y_scroll_to` | Auto-scroll until a matching UI node is visible | O |
+| `a11y_global_action` | System/key actions (`back`, `home`, `recents`, `notifications`, `quick_settings`, `lock_screen`, `enter`, `search`, `tab`, `del`) | O |
+| `a11y_launch_app` | Launch an app by package name | O |
+| `a11y_force_stop_app` | Force-stop a running app | Full |
+| `a11y_list_apps` | Search installed apps and package names | O |
+| `a11y_app_usage` | Query app usage time statistics | Full |
+| `a11y_open_url` | Open a URL or app deep link | O |
+| `a11y_inspect_deeplinks` | Inspect current activity Intent, deep links, schemes, and recent START logs | Full |
+| `a11y_share_text` | Send share-text intent to another app | O |
+| `a11y_screenshot` | Capture current display screenshot (PNG Base64, supports PiP/VD) | O |
+
+### Notifications, HITL Dialogs & Clipboard (10)
+
+| Tool | Description | Lite |
+| :--- | :--- | :---: |
+| `a11y_get_notifications` | List active status bar notifications | O |
+| `a11y_notification_action` | Click notification action button or send inline reply | O |
+| `a11y_cancel_notification` | Dismiss a specific notification | O |
+| `a11y_dialog_confirm` | Show on-screen Yes/No confirmation popup (HITL) | O |
+| `a11y_dialog_input` | Show on-screen text input popup | O |
+| `a11y_dialog_choice` | Show on-screen option picker popup | O |
+| `a11y_clipboard_get` | Read clipboard text | O |
+| `a11y_clipboard_set` | Write clipboard text | O |
+| `a11y_toast` | Show a toast message on screen | O |
+| `a11y_notify` | Post a local status bar notification | O |
+
+### Device Control, Connectivity, Media & Camera (22)
+
+| Tool | Description | Lite |
+| :--- | :--- | :---: |
+| `a11y_device_status` | Query battery, screen, network, and device status | O |
+| `a11y_wake_screen` | Wake up the screen | O |
+| `a11y_set_volume` | Control volume and ringer/vibrate/silent mode | O |
+| `a11y_set_brightness` | Control screen brightness and auto-brightness | O |
+| `a11y_set_screen_timeout` | Configure screen-off timeout | O |
+| `a11y_power_save` | Toggle battery saver mode | Full |
+| `a11y_set_rotation` | Control auto-rotate / screen orientation | O |
+| `a11y_flashlight` | Toggle rear flashlight | O |
+| `a11y_set_connectivity` | Control Wi-Fi, Bluetooth, NFC, mobile data, DND, airplane mode | Full |
+| `a11y_wifi_info` | Get current Wi-Fi info and scan nearby SSIDs | O |
+| `a11y_wifi_connect` | Connect to Wi-Fi, list saved networks, or forget | Full |
+| `a11y_bluetooth_devices` | List paired Bluetooth devices and scan (`scan: true`) | Full |
+| `a11y_bluetooth_action` | Pair, unpair, connect, or disconnect Bluetooth devices | Full |
+| `a11y_media_control` | Play/pause/next/previous media control | O |
+| `a11y_play_sound` | Play notification, ringtone, or local audio | O |
+| `a11y_record_audio` | Start/stop microphone audio recording | Full |
+| `a11y_take_photo` | Capture front/rear camera photo | Full |
+| `a11y_sensors` | Read hardware sensors (steps, light, proximity, accelerometer, etc.) | Full |
+| `a11y_set_alarm` | Set a clock alarm | O |
+| `a11y_set_timer` | Set a countdown timer | O |
+| `a11y_vibrate` | Vibrate for a specified duration | O |
+| `a11y_speak` | Speak text via TTS | O |
+
+### Personal Data, Messaging, Files & Advanced (22)
+
+| Tool | Description | Lite |
+| :--- | :--- | :---: |
+| `a11y_get_location` | Get current GPS/network location coordinates | Full |
+| `a11y_geocode` | Convert between address and GPS coordinates | Full |
+| `a11y_search_contacts` | Search contacts (returns `contact_id`, `raw_contact_id`) | Full |
+| `a11y_add_contact` | Add a new contact (returns `raw_contact_id`) | Full |
+| `a11y_update_contact` | Partially update a contact (name, phone, email, note) | Full |
+| `a11y_delete_contact` | Delete a contact (`raw_contact_id` / `contact_id`) | Full |
+| `a11y_calendar_events` | Query calendar events (includes `timezone`, `device_timezone`) | Full |
+| `a11y_calendar_add` | Create a calendar event (optional `timezone`) | Full |
+| `a11y_calendar_update` | Partially update a calendar event by `event_id` (including `timezone`) | Full |
+| `a11y_calendar_delete` | Delete a calendar event | Full |
+| `a11y_get_sms` | Read recent SMS, LMS, and MMS messages (with attachment metadata) | Full |
+| `a11y_get_mms_attachment` | Fetch MMS attachments (images as MCP image content, or save files) | Full |
+| `a11y_send_sms` | Send an SMS message | Full |
+| `a11y_get_call_log` | Read recent call log history | Full |
+| `a11y_call` | Place a phone call | Full |
+| `a11y_end_call` | End an active phone call | Full |
+| `a11y_file_list` | List files in a directory | O |
+| `a11y_file_read` | Read text file contents | O |
+| `a11y_file_write` | Write or append text to a file | O |
+| `a11y_file_manage` | Delete, move, copy files and check storage space | O |
+| `a11y_send_broadcast` | Send a custom broadcast Intent | O |
+| `shizuku_exec` | Execute a shell command via Shizuku (UID 2000) | Full |
+
+---
+
+## 3. Virtual Display PiP & Focus Isolation
+
+- **Display Modes (`Full` only)**: Choose between `Main Display`, `Virtual Display (1440x3120 PiP)`, and `Desktop Display (1920x1080 PiP)` in the app UI. All UI MCP tools run strictly on the selected display.
+- **Virtual Focus Isolation (`ON` by default)**: Uses `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED` + `IWindowManager.setDontMoveToTop`/`setCanStealTopFocus` so background automation never steals focus or keyboard input from your main screen.
+- **Run While Screen Off / Locked (`OFF` by default)**: When enabled in `Status & Control`, uses `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + headless `ImageReader` surface + `PARTIAL_WAKE_LOCK` (with Doze whitelist). When the screen is off (`Dozing`), UI tool calls briefly wake the display to `STATE_ON` **without unlocking the device** so `a11y_dump` and `a11y_click_node` continue to work.
+- **Floating Bubble Minimize**: Tap `—` on the PiP overlay to collapse into a 52dp bubble; tap again to restore size and position.
+- **Keep Awake on MCP Activity**: Automatically resets the screen timeout whenever MCP requests arrive.
+
+<p align="center">
+  <img src="./docs/screenshots/09_pip_naver.png" width="280" alt="Virtual Display PiP running Chrome" /><br />
+  <sub>Virtual Display PiP Example (Chrome)</sub>
+</p>
+
+---
+
+## 4. Setup Guide (Step by Step)
+
+### Step 1) Install APK & Enable Permissions (`Permissions` Tab)
+
+1. Install [`a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk) *(recommended)* or [`a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk) and open the app.
+2. In the **`Permissions`** tab, enable:
+   - **Accessibility Settings** → Turn ON `A11yMCP Accessibility`
+   - **Notification Access** → Turn ON `A11yMCP Notifications`
+   - *(Full only)* **Display over other apps (PiP)** · **Request Shizuku Permission** · **Grant Extended Permissions**
+     - **Recommended Shizuku version**: [Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi) (recommended for latest Android / wireless debugging)
+3. Open **`MCP Tool ON/OFF Settings`** to enable only the tools you want AI agents to access.
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="./docs/screenshots/04_permissions.png" width="260" alt="Permissions Tab" /><br />
+      <sub>Permissions Tab</sub>
+    </td>
+    <td align="center">
+      <img src="./docs/screenshots/05_tool_toggles.png" width="260" alt="MCP Tool Toggles" /><br />
+      <sub>Per-Tool ON/OFF Settings</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+### Step 2) Start MCP Server (`Status & Control`) & Generate OTP (`Auth` Tab)
+
+1. In **`Status & Control`**, tap **Start MCP Server (127.0.0.1:8765)**.
+2. *(Full only)* Configure display mode, virtual focus isolation (`ON` recommended), and screen-off/locked execution if needed.
+3. In the **`Auth`** tab, choose session expiration (`24h` or `Unlimited`) and tap **Generate One-Time Pairing OTP (valid 5m)** to copy the 6-digit code.
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="./docs/screenshots/01_status_control.png" width="260" alt="Status and Control Tab" /><br />
+      <sub>Status & Control</sub>
+    </td>
+    <td align="center">
+      <img src="./docs/screenshots/02_auth_pairing.png" width="260" alt="Auth TOTP and Pairing" /><br />
+      <sub>Auth (TOTP & One-Time Pairing OTP)</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+### Step 3) Expose Public HTTPS URL (`Tailscale` Tab)
+
+1. In the **`Tailscale`** tab, enter a hostname (e.g. `a11y-mcp`) and tap **Start Built-in Tailscale Funnel**.
+2. Leave Auth Key blank to generate a login URL and approve it in your browser.
+3. Once connected, tap **Copy Funnel URL** (`https://<node>.<tailnet>.ts.net`).
+4. Built-in Funnel automatically reconnects when Wi-Fi↔mobile network switches or VPN connects/disconnects (including IPv6 route changes).
+
+<p align="center">
+  <img src="./docs/screenshots/03_tailscale_funnel.png" width="280" alt="Tailscale Funnel Tab" /><br />
+  <sub>Built-in Tailscale Funnel (tsnet)</sub>
+</p>
+
+> **One-Time Tailscale Admin Console Setup**
+> 1. DNS (`https://login.tailscale.com/admin/dns`) → Enable **HTTPS**
+> 2. ACL (`https://login.tailscale.com/admin/acls/file`) → Paste the Funnel ACL template (use the in-app **Copy Funnel ACL** button or the JSONC below) and save
+>
+> ```jsonc
+> // Example/default ACLs for unrestricted connections.
+> {
+>   "grants": [
+>     {"src": ["*"], "dst": ["*"], "ip": ["*"]},
+>   ],
+>   "ssh": [
+>     {
+>       "action": "check",
+>       "src":    ["autogroup:member"],
+>       "dst":    ["autogroup:self"],
+>       "users":  ["autogroup:nonroot", "root"],
+>     },
+>   ],
+>   "nodeAttrs": [
+>     {
+>       "target": ["autogroup:member"],
+>       "attr":   ["funnel"],
+>     },
+>   ],
+> }
+> ```
+
+---
+
+## 5. Connecting MCP Clients
+
+### Option 1) Direct Remote HTTP MCP URL *(Recommended · No Python needed)*
+
+Clients supporting URL-based Remote MCP (Streamable HTTP / JSON-RPC) such as Cursor, Windsurf, Claude Connectors, and OpenAI can connect directly:
+
+1. Exchange your 6-digit OTP for a Bearer token:
+   ```bash
+   curl -X POST https://<node>.<tailnet>.ts.net/auth/pair \
+     -H "Content-Type: application/json" \
+     -d '{"otp":"123456","client_name":"Cursor"}'
+   # Response: {"token":"<bearer_token>","token_type":"Bearer","expires_in":0,"unlimited":true}
+   ```
+2. Add the URL and header to your MCP client config:
+   ```json
+   {
+     "mcpServers": {
+       "android-a11y": {
+         "url": "https://<node>.<tailnet>.ts.net/mcp",
+         "headers": {
+           "Authorization": "Bearer <bearer_token>"
+         }
+       }
+     }
+   }
+   ```
+
+### Option 2) Python stdio Bridge (`mcp_bridge_client.py`)
+
+For stdio-only MCP clients (Claude Desktop, Cursor stdio, Antigravity CLI, etc.), register [`mcp_bridge_client.py`](./mcp_bridge_client.py):
+
+```json
+{
+  "mcpServers": {
+    "android-a11y": {
+      "command": "python3",
+      "args": ["/path/to/mcp_bridge_client.py"],
+      "env": {
+        "A11Y_MCP_URL": "https://<node>.<tailnet>.ts.net",
+        "A11Y_MCP_OTP": "123456"
+      }
+    }
+  }
+}
+```
+- Automatically pairs via `/auth/pair` at startup and relays requests to `POST /mcp`.
+- To reuse an existing token (e.g. `Unlimited`), set `A11Y_MCP_TOKEN` instead of `A11Y_MCP_OTP`.
+
+### Option 3) Pairing Prompt for AI Agents Without MCP Config
+
+For AI agents that only have HTTP request capabilities (`curl`, `fetch`, Web/API tools), copy and paste the prompt below together with your Funnel URL and 6-digit OTP:
+
+> ```text
+> You are an AI agent connected to the A11yMCP server running on my Android smartphone.
+> First pair (authenticate) using the details below, inspect the available tools, and then follow my instructions.
+>
+> - Server Base URL: https://<node>.<tailnet>.ts.net
+> - Pairing OTP (6 digits): <123456>
+>
+> [Step 1: Pair & Obtain Bearer Token]
+> POST https://<node>.<tailnet>.ts.net/auth/pair
+> Content-Type: application/json
+> Body: {"otp": "<123456>", "client_name": "AI Agent"}
+> -> Save the "token" value from the JSON response. (Skip if you already have a valid token.)
+>
+> [Step 2: List Enabled MCP Tools]
+> POST https://<node>.<tailnet>.ts.net/mcp
+> Headers: Content-Type: application/json, Authorization: Bearer <token>
+> Body: {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+>
+> [Step 3: Call Tools]
+> POST https://<node>.<tailnet>.ts.net/mcp
+> Headers: Content-Type: application/json, Authorization: Bearer <token>
+> Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<tool_name>","arguments":{...}}}
+>
+> [Rules]
+> 1. Never guess app package names — always call `a11y_list_apps` first.
+> 2. Before interacting with the UI, inspect nodes with `a11y_dump` and wait for loading screens with `a11y_wait_for_node`. If `a11y_click_node` fails or has no effect, fall back to `a11y_tap` at the center coordinates of the node's `bounds`.
+> 3. After typing into a search box, submit with `"submit": true` in `a11y_set_text` or `"enter"` in `a11y_global_action`.
+> 4. Always ask for my on-screen approval via `a11y_dialog_confirm` before irreversible actions (payments, placing orders, money transfers, deletions, sending SMS/calls).
+> 5. Only when actions are performed on the **Main Display (`display_id: 0`)**, return to the chat app we were talking in (Meta Muse or Pickle) via `a11y_launch_app` after finishing all tasks. (Not needed in Virtual/Desktop display modes.)
+> 6. Once paired, report current device status (`a11y_device_status`) briefly and wait for my next instruction.
+> ```
+
+### Option 4) Direct REST API / `curl`
+
+Workflow tools like n8n, Make, Shortcuts, or shell scripts can also call `/api/*` directly (`Authorization: Bearer <token>` or `X-OTP: <6-digit>`):
+
+| Action | Method & Path | Example JSON Body |
+| :--- | :--- | :--- |
+| Health Check | `GET /health` | (No auth required) |
+| Pair & Issue Token | `POST /auth/pair` | `{"otp":"123456","client_name":"n8n"}` |
+| Launch App | `POST /api/launch` | `{"package_name":"com.android.chrome"}` |
+| Dump UI Tree | `GET /api/dump` | - |
+| Click Node | `POST /api/click` | `{"text":"Search"}` or `{"resource_id":"search_btn"}` |
+| Tap Coordinates | `POST /api/tap` | `{"x":360,"y":780}` |
+| Swipe | `POST /api/swipe` | `{"x1":360,"y1":1200,"x2":360,"y2":400,"duration_ms":300}` |
+| Set Text (+Enter) | `POST /api/text` | `{"text":"hello","submit":true}` |
+| Global / Key Action | `POST /api/key` | `{"action":"back"}` (`back`/`home`/`enter`/`search`/`lock_screen`) |
+| Screenshot (PNG Base64) | `GET /api/screenshot` | - |
+| Active Notifications | `GET /api/notifications` | (Optional body `{"package_name":"...","limit":20}`) |
+
+---
+
+## 6. Meta Muse & Pickle Integration Guide
+
+Mobile AI agent apps such as **Meta Muse** and **Pickle** require no config files — simply **copy and paste [Option 3 (Pairing Prompt)](#option-3-pairing-prompt-for-ai-agents-without-mcp-config) as-is into the chat along with your Funnel URL and 1-time OTP**, and pairing completes automatically.
+
+### Prerequisites
+1. Start the MCP server in **A11yMCP** → `Status & Control`.
+2. Start **Built-in Tailscale Funnel** in the `Tailscale` tab and copy your `https://<node>.<tailnet>.ts.net` URL.
+3. In the `Auth` tab, set expiration to **`Unlimited`** *(recommended)* and generate a **One-Time Pairing OTP (5m)**.
+
+---
+
+### 6-1. Meta Muse
+1. Copy and send **[Option 3 Prompt](#option-3-pairing-prompt-for-ai-agents-without-mcp-config)** as-is in Meta Muse chat, together with your **Funnel URL and 6-digit OTP**.
+2. Meta Muse automatically pairs via `/auth/pair`, stores the Bearer token, and inspects available tools via `tools/list`.
+3. When running in **Main Display** mode, Rule 5 automatically returns to Meta Muse once tasks finish.
+
+### 6-2. Pickle
+1. Copy and send **[Option 3 Prompt](#option-3-pairing-prompt-for-ai-agents-without-mcp-config)** as-is in Pickle chat, together with your **Funnel URL and 6-digit OTP**.
+2. Pickle automatically saves the Bearer token and can run briefings, notification summaries, and app automations via A11yMCP.
+3. Sensitive actions prompt on-screen approval via `a11y_dialog_confirm`, and **Main Display** tasks automatically return to Pickle when finished.
+
+### 6-3. Examples & Session Management
+
+Monitor active client sessions and request counts in real time from the **A11yMCP `Sessions` tab**, and revoke any session with one tap.
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="./docs/screenshots/06_metamuse_chat.png" width="240" alt="Meta Muse pairing and status" /><br />
+      <sub>Meta Muse Pairing & Device Status</sub>
+    </td>
+    <td align="center">
+      <img src="./docs/screenshots/07_pickle_chat.png" width="240" alt="Pickle pairing and status" /><br />
+      <sub>Pickle Pairing & Device Status</sub>
+    </td>
+    <td align="center">
+      <img src="./docs/screenshots/08_a11ymcp_sessions.png" width="240" alt="A11yMCP Sessions Tab" /><br />
+      <sub>A11yMCP Session Management</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 7. On-Device Build (Termux)
+
+```bash
+cd ~/a11ymcp
+bash build_apk.sh
+# Output:
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 73 tools (with Shizuku)
+#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 45 minimal-permission tools (no Shizuku)
+adb install -r a11ymcp-lite.apk
+```
+- Build `libtsnet.so` from `tsnet_jni/` (`arm64-v8a`, NDK/clang), then run `bash build_apk.sh` to build both signed Full and Lite APKs at once. Package `versionName` and `versionCode` are injected automatically from `VERSION` and git commit count.
