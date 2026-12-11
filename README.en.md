@@ -18,7 +18,8 @@
 </p>
 
 - **A11yMCP Lite (Recommended · 45 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
-- **A11yMCP Full (All 73 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk) · [Recommended Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi)
+- **A11yMCP Full (All 73 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
+  - Recommended Shizuku for Full: [Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi)
 
 Control your Android device safely from external AI agents via a local HTTP/MCP server (`127.0.0.1:8765`) and built-in **Tailscale Funnel (`tsnet`)**.  
 Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)** and **per-tool ON/OFF toggles**.
