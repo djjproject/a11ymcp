@@ -46,6 +46,7 @@ public class McpToolConfig {
             "a11y_sensors",
             "shizuku_exec",
             "a11y_force_stop_app",
+            "a11y_virtual_display_visibility",
             "a11y_inspect_deeplinks",
             "a11y_set_connectivity",
             "a11y_wifi_connect",
@@ -102,6 +103,7 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_scroll_to", "노드까지 자동 스크롤", catUi));
         list.add(new ToolInfo("a11y_global_action", "글로벌 키 (뒤로·홈·엔터·잠금)", catUi));
         list.add(new ToolInfo("a11y_launch_app", "앱 실행", catUi));
+        list.add(new ToolInfo("a11y_virtual_display_visibility", "가상 디스플레이 창 표시/숨김", catUi));
         list.add(new ToolInfo("a11y_force_stop_app", "앱 강제 종료", catUi));
         list.add(new ToolInfo("a11y_list_apps", "설치된 앱 검색", catUi));
         list.add(new ToolInfo("a11y_app_usage", "앱 사용 시간 통계 조회", catUi));

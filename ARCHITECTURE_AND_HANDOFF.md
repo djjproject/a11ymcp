@@ -11,7 +11,7 @@
   - Full: `com.djjproject.a11ymcp` (`A11yMCP`)
   - Lite: `com.djjproject.a11ymcplite` (`A11yMCP Lite`) — `--rename-manifest-package`로 분리되어 동시 설치 가능
 - **APK 빌드 스크립트**: `a11y_mcp_app/build_apk.sh`
-  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 73개 도구, Shizuku 포함)**과 **Lite(`AndroidManifest.lite.xml`, 45개 최소 권한 도구, Shizuku 제외)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
+  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 74개 도구, Shizuku 포함)**과 **Lite(`AndroidManifest.lite.xml`, 45개 최소 권한 도구, Shizuku 제외)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
   - 패키지 버전은 루트의 `VERSION` 파일(또는 `APP_VERSION_NAME`)과 `git rev-list --count HEAD`(또는 `APP_VERSION_CODE`)에서 자동 주입되며, 앱 헤더와 `/health` 응답에 표시됩니다.
 
 ```bash
@@ -32,7 +32,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 | `OtpAuthManager.java` | 신규 인증 요청 ON/OFF 게이트(기본 `OFF`, 1회용 OTP 발급 시 5분간만 자동 허용 후 사용/만료 시 즉시 차단, 기존 Bearer 세션은 유지), TOTP(RFC 6238, 6자리) · 1회용 페어링 OTP(8자리 숫자, 5분 유효) 및 `/auth/pair` 기반 Bearer 세션 토큰(`X-OTP` 또는 `Authorization: Bearer`) 인증 + OTP 5회 연속 실패 시 5분 자동 잠금(`HTTP 429`) 브루트포스 방어 |
 | `McpAccessibilityService.java` | 타겟 디스플레이 기준 UI 트리 덤프(`a11y_dump`), 탭/스와이프(`input -d` 또는 `dispatchGesture`), 노드 클릭, 텍스트 입력(`ACTION_SET_TEXT`), 뒤로가기, 스크린샷(메인 디스플레이 `takeScreenshot` + 가상 디스플레이 `VirtualDisplayOverlay`/`VirtualDisplayActivity` 직접 캡처) |
 | `McpNotificationListenerService.java` | 상태바 알림 조회 (`a11y_get_notifications` / `/api/notifications`) |
-| `VirtualDisplayOverlay.java` | `TextureView` 기반 플로팅 PiP/버블 오버레이 및 화면 꺼짐/잠금 시 헤드리스 `ImageReader` 가상 디스플레이 호스트 (+ `captureScreenshotBase64()` 지원) |
+| `VirtualDisplayOverlay.java` | `TextureView` 기반 플로팅 PiP/버블 오버레이, 실행 중인 앱 유지 상태의 즉시 표시/숨김(`setWindowVisible`), 화면 꺼짐/잠금 시 헤드리스 `ImageReader` 가상 디스플레이 호스트 (+ `captureScreenshotBase64()` 지원) |
 | `VirtualDisplayActivity.java` | `SurfaceView`(`AspectSurfaceView`) 기반 가상 디스플레이 폴백 호스트, PiP(`PictureInPictureParams`) 관리 및 `PixelCopy` 스크린샷 지원 |
 | `ShizukuBridge.java` | 앱 프로세스와 Shizuku UserService 간 Binder 클라이언트 및 디스플레이 실행 모드(`SharedPreferences`) 관리 |
 | `ShizukuControlService.java` | Shizuku(UID 2000 `com.android.shell`) 프로세스 내부에서 실행되는 특권 서비스 (`DisplayManager.createVirtualDisplay`, `IWindowManager` IME/데스크탑 설정, `InputManager` KeyEvent 주입, `am stack list`/`move-stack`) |
@@ -103,10 +103,10 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 
 - **서버 주소**: `http://127.0.0.1:8765`
 - **인증**:
-  - `POST /auth/pair` (`{"otp": "<6자리>"}`) → Bearer 토큰 발급
-  - 또는 매 요청 헤더에 `X-OTP: <6자리 TOTP>` / `Authorization: Bearer <token>` 전달
-- **주요 MCP 툴 (`POST /mcp`, `tools/call` — 총 73개, `McpToolConfig`로 개별 ON/OFF 가능)**:
-  - **UI 제어 · 앱**: `a11y_launch_app`, `a11y_force_stop_app`, `a11y_open_url`, `a11y_inspect_deeplinks`, `a11y_list_apps`, `a11y_app_usage`, `a11y_share_text`, `a11y_dump`, `a11y_wait_for_node`, `a11y_scroll_to`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text` (`submit` 지원), `a11y_global_action` (`enter`/`search`/`tab`/`del`/`lock_screen` 포함), `a11y_screenshot`
+  - `POST /auth/pair` (`{"otp": "<8자리 페어링 OTP 또는 6자리 TOTP>"}`) → Bearer 토큰 발급 (기본 OFF, 1회용 OTP 발급 시 5분간 자동 허용)
+  - 또는 매 요청 헤더에 `X-OTP: <OTP>` / `Authorization: Bearer <token>` 전달
+- **주요 MCP 툴 (`POST /mcp`, `tools/call` — 총 74개, `McpToolConfig`로 개별 ON/OFF 가능)**:
+  - **UI 제어 · 앱**: `a11y_launch_app` (`show_window` 지원), `a11y_virtual_display_visibility`, `a11y_force_stop_app`, `a11y_open_url` (`show_window` 지원), `a11y_inspect_deeplinks`, `a11y_list_apps`, `a11y_app_usage`, `a11y_share_text`, `a11y_dump`, `a11y_wait_for_node`, `a11y_scroll_to`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text` (`submit` 지원), `a11y_global_action` (`enter`/`search`/`tab`/`del`/`lock_screen` 포함), `a11y_screenshot`
   - **알림 · 대화상자 · 클립보드**: `a11y_get_notifications`, `a11y_notification_action`, `a11y_cancel_notification`, `a11y_dialog_confirm`, `a11y_dialog_input`, `a11y_dialog_choice`, `a11y_clipboard_get`, `a11y_clipboard_set`, `a11y_toast`, `a11y_notify`
   - **기기 · 연결 · 미디어 · 카메라 · 센서**: `a11y_device_status`, `a11y_wake_screen`, `a11y_set_volume`, `a11y_set_brightness`, `a11y_set_screen_timeout`, `a11y_power_save`, `a11y_set_rotation`, `a11y_flashlight`, `a11y_set_connectivity` (`wifi`/`bluetooth`/`nfc`/`data`/`dnd`/`airplane`), `a11y_wifi_info`, `a11y_wifi_connect`, `a11y_bluetooth_devices` (`scan` 지원), `a11y_bluetooth_action`, `a11y_media_control`, `a11y_play_sound`, `a11y_record_audio`, `a11y_take_photo`, `a11y_set_alarm`, `a11y_set_timer`, `a11y_vibrate`, `a11y_speak`, `a11y_sensors`
   - **개인정보 · 통신 · 파일 · 고급**: `a11y_get_location`, `a11y_geocode`, `a11y_search_contacts`, `a11y_add_contact`, `a11y_update_contact`, `a11y_delete_contact`, `a11y_calendar_events`, `a11y_calendar_add`, `a11y_calendar_update`, `a11y_calendar_delete`, `a11y_get_sms`, `a11y_get_mms_attachment`, `a11y_send_sms`, `a11y_get_call_log`, `a11y_call`, `a11y_end_call`, `a11y_file_list`, `a11y_file_read`, `a11y_file_write`, `a11y_file_manage`, `a11y_send_broadcast`, `shizuku_exec`

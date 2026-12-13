@@ -23,6 +23,7 @@ public class ShizukuBridge {
     public static final String PREF_VD_DESKTOP_MODE = "vd_desktop_mode";
     public static final String PREF_VD_ISOLATE_FOCUS = "vd_isolate_focus";
     public static final String PREF_VD_SCREEN_OFF_RUN = "vd_screen_off_run";
+    public static final String PREF_VD_SHOW_WINDOW = "vd_show_window";
     public static final String MODE_MAIN = "main";
     public static final String MODE_VIRTUAL = "virtual";
     public static final String MODE_DESKTOP = "desktop";
@@ -91,6 +92,20 @@ public class ShizukuBridge {
         ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(PREF_VD_SCREEN_OFF_RUN, enabled)
+                .apply();
+    }
+
+    public static boolean isVdShowWindow(Context ctx) {
+        if (ctx == null) return true;
+        return ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_VD_SHOW_WINDOW, true);
+    }
+
+    public static void setVdShowWindow(Context ctx, boolean show) {
+        if (ctx == null) return;
+        ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_VD_SHOW_WINDOW, show)
                 .apply();
     }
 
