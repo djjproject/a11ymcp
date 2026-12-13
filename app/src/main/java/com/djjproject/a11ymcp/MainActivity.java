@@ -68,7 +68,6 @@ public class MainActivity extends Activity {
     private int colTextSecondary;
     private int colRipple;
 
-    private HorizontalScrollView tabBarScroll;
     private final List<TextView> tabButtons = new ArrayList<>();
     private SwipePagerView pager;
     private int currentTab = 0;
@@ -115,6 +114,94 @@ public class MainActivity extends Activity {
 
     private interface OnPageChangedListener {
         void onPageChanged(int index);
+    }
+
+    private static class ResponsiveTabBar extends android.view.ViewGroup {
+        private final int hGap;
+        private final int vGap;
+        private final List<List<View>> rows = new ArrayList<>();
+        private final List<Integer> rowHeights = new ArrayList<>();
+
+        ResponsiveTabBar(Context ctx, int hGapPx, int vGapPx) {
+            super(ctx);
+            this.hGap = hGapPx;
+            this.vGap = vGapPx;
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int maxWidth = MeasureSpec.getSize(widthMeasureSpec);
+            int availWidth = Math.max(0, maxWidth - getPaddingLeft() - getPaddingRight());
+            rows.clear();
+            rowHeights.clear();
+
+            int n = getChildCount();
+            int unspec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            List<View> curRow = new ArrayList<>();
+            int curW = 0;
+            int curH = 0;
+
+            for (int i = 0; i < n; i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                child.measure(unspec, unspec);
+                int cw = child.getMeasuredWidth();
+                int ch = child.getMeasuredHeight();
+                int needed = curRow.isEmpty() ? cw : (curW + hGap + cw);
+                if (!curRow.isEmpty() && availWidth > 0 && needed > availWidth) {
+                    rows.add(curRow);
+                    rowHeights.add(curH);
+                    curRow = new ArrayList<>();
+                    curW = 0;
+                    curH = 0;
+                }
+                curRow.add(child);
+                curW += (curRow.size() == 1 ? cw : hGap + cw);
+                if (ch > curH) curH = ch;
+            }
+            if (!curRow.isEmpty()) {
+                rows.add(curRow);
+                rowHeights.add(curH);
+            }
+
+            int totalHeight = getPaddingTop() + getPaddingBottom();
+            for (int r = 0; r < rows.size(); r++) {
+                List<View> row = rows.get(r);
+                int rh = rowHeights.get(r);
+                if (availWidth > 0 && !row.isEmpty()) {
+                    int used = (row.size() - 1) * hGap;
+                    for (View c : row) used += c.getMeasuredWidth();
+                    int extra = Math.max(0, availWidth - used);
+                    int per = extra / row.size();
+                    int rem = extra % row.size();
+                    int hSpec = MeasureSpec.makeMeasureSpec(rh, MeasureSpec.EXACTLY);
+                    for (int j = 0; j < row.size(); j++) {
+                        View c = row.get(j);
+                        int targetW = c.getMeasuredWidth() + per + (j < rem ? 1 : 0);
+                        c.measure(MeasureSpec.makeMeasureSpec(targetW, MeasureSpec.EXACTLY), hSpec);
+                    }
+                }
+                totalHeight += rh;
+                if (r > 0) totalHeight += vGap;
+            }
+            setMeasuredDimension(maxWidth, resolveSize(totalHeight, heightMeasureSpec));
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int y = getPaddingTop();
+            for (int rowIdx = 0; rowIdx < rows.size(); rowIdx++) {
+                List<View> row = rows.get(rowIdx);
+                int rh = rowHeights.get(rowIdx);
+                int x = getPaddingLeft();
+                for (View child : row) {
+                    int cw = child.getMeasuredWidth();
+                    child.layout(x, y, x + cw, y + rh);
+                    x += cw + hGap;
+                }
+                y += rh + vGap;
+            }
+        }
     }
 
     private static class SwipePagerView extends HorizontalScrollView {
@@ -372,35 +459,25 @@ public class MainActivity extends Activity {
         tvTopStatus.setLineSpacing(dp(2), 1f);
         topStatusCard.addView(tvTopStatus);
 
-        // Material 3 Swipeable Pill Tab Bar
-        tabBarScroll = new HorizontalScrollView(this);
-        tabBarScroll.setHorizontalScrollBarEnabled(false);
-        tabBarScroll.setPadding(dp(12), dp(4), dp(12), dp(8));
-        tabBarScroll.setClipToPadding(false);
-
-        LinearLayout tabRow = new LinearLayout(this);
-        tabRow.setOrientation(LinearLayout.HORIZONTAL);
-        tabBarScroll.addView(tabRow);
-        shell.addView(tabBarScroll, new LinearLayout.LayoutParams(
+        // Responsive Wrapping Pill Tab Bar (all tabs visible at a glance, 1-2 rows depending on width)
+        ResponsiveTabBar tabBar = new ResponsiveTabBar(this, dp(6), dp(6));
+        tabBar.setPadding(dp(12), dp(2), dp(12), dp(8));
+        shell.addView(tabBar, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         for (int i = 0; i < TAB_TITLES.length; i++) {
             final int idx = i;
             TextView tb = new TextView(this);
             tb.setText(TAB_TITLES[i]);
-            tb.setTextSize(13.5f);
+            tb.setTextSize(12.5f);
             tb.setGravity(Gravity.CENTER);
-            tb.setPadding(dp(14), dp(8), dp(14), dp(8));
+            tb.setPadding(dp(10), dp(7), dp(10), dp(7));
             tb.setSingleLine(true);
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            tlp.rightMargin = dp(8);
-            tb.setLayoutParams(tlp);
             tb.setOnClickListener(v -> {
                 pager.goToPage(idx, true);
                 updateTabHighlight(idx);
             });
-            tabRow.addView(tb);
+            tabBar.addView(tb);
             tabButtons.add(tb);
         }
 
@@ -409,7 +486,7 @@ public class MainActivity extends Activity {
         divider.setBackgroundColor(isDark ? 0xFF2B303A : 0xFFE3E7EE);
         shell.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
 
-        // Swipeable 6-Page Pager
+        // Swipeable 7-Page Pager
         pager = new SwipePagerView(this);
         pager.setOnPageChangedListener(this::updateTabHighlight);
         shell.addView(pager, new LinearLayout.LayoutParams(
@@ -1012,13 +1089,6 @@ public class MainActivity extends Activity {
                 tb.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
             }
             tb.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), pill, pill));
-        }
-        if (index >= 0 && index < tabButtons.size()) {
-            View activeTab = tabButtons.get(index);
-            tabBarScroll.post(() -> {
-                int scrollX = activeTab.getLeft() - (tabBarScroll.getWidth() - activeTab.getWidth()) / 2;
-                tabBarScroll.smoothScrollTo(Math.max(0, scrollX), 0);
-            });
         }
     }
 
