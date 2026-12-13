@@ -85,6 +85,8 @@ public class MainActivity extends Activity {
     private String lastSessionsSignature = null;
     private TextView tvLogs;
     private TextView tvVersionInfo;
+    private TextView tvReleaseNotes;
+    private String lastRenderedReleaseNotes = null;
     private TextView tvUpdateProgress;
     private Button btnCheckUpdate;
     private Button btnDoUpdate;
@@ -895,6 +897,13 @@ public class MainActivity extends Activity {
 
         LinearLayout cardVer = makeCard(root, "버전 및 업데이트");
         tvVersionInfo = makeBodyText(cardVer, 13.5f, true);
+        tvReleaseNotes = makeBodyText(cardVer, 12.5f, true);
+        LinearLayout.LayoutParams rnLp = (LinearLayout.LayoutParams) tvReleaseNotes.getLayoutParams();
+        if (rnLp != null) {
+            rnLp.topMargin = dp(10);
+            tvReleaseNotes.setLayoutParams(rnLp);
+        }
+        tvReleaseNotes.setVisibility(View.GONE);
         tvUpdateProgress = makeBodyText(cardVer, 12.5f, false);
         tvUpdateProgress.setTextColor(colTextSecondary);
         tvUpdateProgress.setVisibility(View.GONE);
@@ -1001,6 +1010,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         handler.post(refresher);
+        AppUpdateHelper.checkLatestAsync(this, true, this::refreshUi);
     }
 
     @Override
@@ -1197,16 +1207,23 @@ public class MainActivity extends Activity {
             } else if (uinfo.checked) {
                 vb.append("• 최신 릴리즈: ").append(!uinfo.latestTag.isEmpty() ? uinfo.latestTag : "알 수 없음").append('\n');
                 vb.append("• 상태: ").append(uinfo.updateAvailable ? "새 업데이트가 있습니다!" : "최신 버전입니다 ✓");
-                if (!uinfo.releaseNotes.isEmpty()) {
-                    String notes = uinfo.releaseNotes.length() > 600
-                            ? uinfo.releaseNotes.substring(0, 600) + "…"
-                            : uinfo.releaseNotes;
-                    vb.append("\n\n[최신 릴리즈 노트]\n").append(notes);
-                }
             } else {
                 vb.append("• 최신 릴리즈: 미확인");
             }
             setTextIfChanged(tvVersionInfo, vb.toString());
+
+            if (tvReleaseNotes != null) {
+                if (uinfo.checked && uinfo.error.isEmpty() && uinfo.releaseNotes != null && !uinfo.releaseNotes.isEmpty()) {
+                    String notesKey = uinfo.latestTag + "|" + uinfo.releaseNotes;
+                    if (!notesKey.equals(lastRenderedReleaseNotes)) {
+                        lastRenderedReleaseNotes = notesKey;
+                        tvReleaseNotes.setText(AppUpdateHelper.renderMarkdown(uinfo.releaseNotes, isDark));
+                    }
+                    tvReleaseNotes.setVisibility(View.VISIBLE);
+                } else {
+                    tvReleaseNotes.setVisibility(View.GONE);
+                }
+            }
 
             boolean canShizukuUpdate = !isLite && shizukuPerm;
             if (btnDoUpdate != null) {
