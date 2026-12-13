@@ -45,6 +45,7 @@ public class McpToolConfig {
             "a11y_bluetooth_action",
             "a11y_sensors",
             "shizuku_exec",
+            "a11y_shizuku_control",
             "a11y_force_stop_app",
             "a11y_virtual_display_visibility",
             "a11y_inspect_deeplinks",
@@ -174,6 +175,7 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_file_manage", "파일 삭제·이동·복사 / 저장공간", catPriv));
         list.add(new ToolInfo("a11y_send_broadcast", "브로드캐스트 인텐트 전송", catPriv));
         list.add(new ToolInfo("shizuku_exec", "Shizuku 쉘 명령 실행", catPriv));
+        list.add(new ToolInfo("a11y_shizuku_control", "Shizuku 시작 · 중지 · 상태 확인", catPriv));
 
         ALL_TOOLS = Collections.unmodifiableList(list);
     }

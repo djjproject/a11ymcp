@@ -63,6 +63,21 @@ public class ShizukuBridge {
         }
     }
 
+    public static String getEffectiveLaunchMode(Context ctx) {
+        String configured = getLaunchMode(ctx);
+        if (MODE_MAIN.equals(configured)) {
+            return MODE_MAIN;
+        }
+        if (!hasPermission()) {
+            return MODE_MAIN;
+        }
+        return configured;
+    }
+
+    public static boolean isUsingVirtualDisplay(Context ctx) {
+        return !MODE_MAIN.equals(getEffectiveLaunchMode(ctx));
+    }
+
     public static boolean isDesktopVirtualDisplay(Context ctx) {
         return MODE_DESKTOP.equals(getLaunchMode(ctx));
     }
@@ -222,6 +237,70 @@ public class ShizukuBridge {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    public static JSONObject controlShizuku(Context ctx, String action, int waitMs) throws Exception {
+        JSONObject res = new JSONObject();
+        String act = action != null ? action.trim().toLowerCase(java.util.Locale.ROOT) : "status";
+        if (McpToolConfig.isLiteFlavor(ctx)) {
+            res.put("ok", false);
+            res.put("error", "Shizuku control is only supported in Full build");
+            return res;
+        }
+        String pkg = "moe.shizuku.privileged.api";
+        int maxWait = waitMs > 0 ? Math.min(waitMs, 15000) : ("start".equals(act) ? 5000 : 3000);
+        if ("start".equals(act)) {
+            android.content.Intent intent = new android.content.Intent(pkg + ".START");
+            intent.setPackage(pkg);
+            intent.setComponent(new ComponentName(pkg, "moe.shizuku.manager.receiver.ManualStartReceiver"));
+            ctx.sendBroadcast(intent);
+            long deadline = System.currentTimeMillis() + maxWait;
+            while (System.currentTimeMillis() < deadline) {
+                if (isAvailable() && hasPermission()) {
+                    break;
+                }
+                try {
+                    Thread.sleep(250L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            res.put("ok", true);
+            res.put("broadcast_sent", pkg + ".START");
+        } else if ("stop".equals(act)) {
+            VirtualDisplayOverlay.close(ctx);
+            android.content.Intent intent = new android.content.Intent(pkg + ".STOP");
+            intent.setPackage(pkg);
+            intent.setComponent(new ComponentName(pkg, "moe.shizuku.manager.receiver.ManualStopReceiver"));
+            ctx.sendBroadcast(intent);
+            long deadline = System.currentTimeMillis() + maxWait;
+            while (System.currentTimeMillis() < deadline) {
+                if (!isAvailable()) {
+                    break;
+                }
+                try {
+                    Thread.sleep(200L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            res.put("ok", true);
+            res.put("broadcast_sent", pkg + ".STOP");
+        } else if ("status".equals(act)) {
+            res.put("ok", true);
+        } else {
+            res.put("ok", false);
+            res.put("error", "Unsupported action: " + act + " (use start, stop, or status)");
+            return res;
+        }
+        res.put("action", act);
+        res.put("shizuku_available", isAvailable());
+        res.put("shizuku_permission", hasPermission());
+        res.put("effective_display_mode", getEffectiveLaunchMode(ctx));
+        res.put("lite_fallback", !hasPermission());
+        return res;
     }
 
     public static void requestPermission(int requestCode) {

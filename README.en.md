@@ -18,7 +18,7 @@
 </p>
 
 - **A11yMCP Lite (Recommended · 45 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
-- **A11yMCP Full (All 74 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
+- **A11yMCP Full (All 75 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
   - Recommended Shizuku for Full: [Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi)
 
 Control your Android device safely from external AI agents via a local HTTP/MCP server (`127.0.0.1:8765`) and built-in **Tailscale Funnel (`tsnet`)**.  
@@ -28,7 +28,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | :--- | :--- | :--- |
 | APK File | `a11ymcp-lite.apk` | `a11ymcp-full.apk` |
 | Package Name | `com.djjproject.a11ymcplite` | `com.djjproject.a11ymcp` |
-| Tool Count | **45 tools** (Accessibility & Notifications) | **All 74 tools** (Shizuku & Extended Permissions) |
+| Tool Count | **45 tools** (Accessibility & Notifications) | **All 75 tools** (Shizuku & Extended Permissions) |
 | Shizuku / Virtual Display | Not required (Main display only) | Supported (PiP · Bubble · Focus/IME Isolation) |
 | Highlights | Minimal permissions to avoid Play Protect warnings | Full device control + background virtual screen |
 
@@ -39,7 +39,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 ## Table of Contents
 0. [Demo Video](#0-demo-video)
 1. [Authentication & Security](#1-authentication--security)
-2. [All 74 MCP Tools](#2-all-74-mcp-tools)
+2. [All 75 MCP Tools](#2-all-75-mcp-tools)
 3. [Virtual Display PiP & Focus Isolation](#3-virtual-display-pip--focus-isolation)
 4. [Setup Guide (Step by Step)](#4-setup-guide-step-by-step)
 5. [Connecting MCP Clients](#5-connecting-mcp-clients)
@@ -70,7 +70,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 ---
 
-## 2. All 74 MCP Tools
+## 2. All 75 MCP Tools
 
 ### UI Automation & App Launch (20)
 
@@ -139,7 +139,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | `a11y_vibrate` | Vibrate for a specified duration | O |
 | `a11y_speak` | Speak text via TTS | O |
 
-### Personal Data, Messaging, Files & Advanced (22)
+### Personal Data, Messaging, Files & Advanced (23)
 
 | Tool | Description | Lite |
 | :--- | :--- | :---: |
@@ -165,12 +165,13 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | `a11y_file_manage` | Delete, move, copy files and check storage space | O |
 | `a11y_send_broadcast` | Send a custom broadcast Intent | O |
 | `shizuku_exec` | Execute a shell command via Shizuku (UID 2000) | Full |
+| `a11y_shizuku_control` | Start, stop, or check Shizuku status (`v13.7.0-thedjchi` broadcasts, auto-falls back to Lite when stopped) | Full |
 
 ---
 
 ## 3. Virtual Display PiP & Focus Isolation
 
-- **Display Modes (`Full` only)**: Choose between `Main Display`, `Virtual Display (1440x3120 PiP)`, and `Desktop Display (1920x1080 PiP)` in the app UI. All UI MCP tools run strictly on the selected display.
+- **Display Modes (`Full` only)**: Choose between `Main Display`, `Virtual Display (1440x3120 PiP)`, and `Desktop Display (1920x1080 PiP)` in the app UI. All UI MCP tools run strictly on the selected display. **If Shizuku is unavailable or unpermitted, Full automatically falls back to Main Display (Lite fallback mode)** and resumes Virtual/Desktop display once Shizuku reconnects.
 - **Virtual Display Window Visibility (`ON` by default)**: Toggle visibility anytime from the `Status & Control` tab or via MCP (`a11y_virtual_display_visibility`, or `show_window` on `a11y_launch_app`/`a11y_open_url`) without closing running apps.
 - **Virtual Focus Isolation (`ON` by default)**: Uses `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED` + `IWindowManager.setDontMoveToTop`/`setCanStealTopFocus` so background automation never steals focus or keyboard input from your main screen.
 - **Run While Screen Off / Locked (`OFF` by default)**: When enabled in `Status & Control`, uses `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + headless `ImageReader` surface + `PARTIAL_WAKE_LOCK` (with Doze whitelist). When the screen is off (`Dozing`), UI tool calls briefly wake the display to `STATE_ON` **without unlocking the device** so `a11y_dump` and `a11y_click_node` continue to work.
@@ -427,7 +428,7 @@ Monitor active client sessions and request counts in real time from the **A11yMC
 cd ~/a11ymcp
 bash build_apk.sh
 # Output:
-#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 74 tools (with Shizuku)
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 75 tools (with Shizuku)
 #   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 45 minimal-permission tools (no Shizuku)
 adb install -r a11ymcp-lite.apk
 ```

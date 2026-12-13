@@ -151,6 +151,8 @@ public class McpHttpServer {
                 res.put("notification_listener_enabled", McpNotificationListenerService.isRunning());
                 res.put("shizuku_available", ShizukuBridge.isAvailable());
                 res.put("shizuku_permission", ShizukuBridge.hasPermission());
+                res.put("effective_display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
+                res.put("lite_fallback", !McpToolConfig.isLiteFlavor(ctx) && !ShizukuBridge.hasPermission());
                 res.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
                 res.put("vd_show_window", ShizukuBridge.isVdShowWindow(ctx));
                 res.put("vd_window_visible", VirtualDisplayOverlay.isWindowVisible());
@@ -692,6 +694,11 @@ public class McpHttpServer {
         shizukuProps.put("cmd", propDef("string", "Shell command to run via Shizuku (UID 2000)"));
         tools.put(toolDef("shizuku_exec", "Run a privileged shell command via Shizuku.", shizukuProps));
 
+        JSONObject shizukuCtrlProps = new JSONObject();
+        shizukuCtrlProps.put("action", propDef("string", "Control action: start | stop | status (supports Shizuku v13.7.0-thedjchi start/stop broadcasts)"));
+        shizukuCtrlProps.put("wait_ms", propDef("integer", "Optional max wait in ms for Shizuku state transition (default 5000 for start, 3000 for stop)"));
+        tools.put(toolDef("a11y_shizuku_control", "Start, stop, or check Shizuku service status (auto-falls back to Lite/Main display while stopped).", shizukuCtrlProps));
+
         tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) and return PNG base64.", new JSONObject()));
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
@@ -809,7 +816,7 @@ public class McpHttpServer {
         if ("a11y_open_url".equals(name)) {
             String url = args.optString("url", "");
             String pkg = args.optString("package_name", "");
-            String mode = ShizukuBridge.getLaunchMode(ctx);
+            String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
             if (useVd && args.has("show_window") && !args.isNull("show_window")) {
                 VirtualDisplayOverlay.setWindowVisible(ctx, args.optBoolean("show_window", true));
@@ -1350,10 +1357,20 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
+        if ("a11y_shizuku_control".equals(name)) {
+            JSONObject out = ShizukuBridge.controlShizuku(
+                    ctx,
+                    args.optString("action", "status"),
+                    args.optInt("wait_ms", 0));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
         if ("a11y_launch_app".equals(name)) {
             String pkg = args.optString("package_name", "");
             String act = args.optString("activity", "");
-            String mode = ShizukuBridge.getLaunchMode(ctx);
+            String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
             if (useVd && args.has("show_window") && !args.isNull("show_window")) {
                 VirtualDisplayOverlay.setWindowVisible(ctx, args.optBoolean("show_window", true));
@@ -1559,7 +1576,7 @@ public class McpHttpServer {
         }
 
         if ("POST".equals(method) && "/api/launch".equals(path)) {
-            String mode = ShizukuBridge.getLaunchMode(ctx);
+            String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
             res.put("ok", launchOnConfiguredDisplay(req.optString("package_name", ""), req.optString("activity", "")));
             res.put("display_id", useVd ? ShizukuBridge.getVirtualDisplayId() : 0);
@@ -1688,14 +1705,11 @@ public class McpHttpServer {
         if (pkg == null || pkg.trim().isEmpty()) {
             return false;
         }
-        String resolvedMode = ShizukuBridge.getLaunchMode(ctx);
+        String resolvedMode = ShizukuBridge.getEffectiveLaunchMode(ctx);
         if (ShizukuBridge.MODE_MAIN.equals(resolvedMode)) {
             return ShizukuBridge.launchOnMainDisplay(ctx, pkg, activity);
         }
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
-        if (!ShizukuBridge.hasPermission()) {
-            return false;
-        }
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd > 0 && VirtualDisplayOverlay.isOpenForMode(desktopMode)) {
             return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity);
@@ -1708,12 +1722,9 @@ public class McpHttpServer {
         if (url == null || url.trim().isEmpty()) {
             return false;
         }
-        String resolvedMode = ShizukuBridge.getLaunchMode(ctx);
+        String resolvedMode = ShizukuBridge.getEffectiveLaunchMode(ctx);
         if (ShizukuBridge.MODE_MAIN.equals(resolvedMode)) {
             return ShizukuBridge.openUrlOnDisplay(ctx, url, pkg, 0);
-        }
-        if (!ShizukuBridge.hasPermission()) {
-            return false;
         }
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
         int vd = ShizukuBridge.getVirtualDisplayId();
