@@ -15,8 +15,10 @@
   <a href="https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk"><img src="https://img.shields.io/badge/Download-A11yMCP%20Lite%20APK%20(Recommended)-2E7D32?style=for-the-badge&logo=android&logoColor=white" alt="Download A11yMCP Lite APK" /></a>
   <a href="https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk"><img src="https://img.shields.io/badge/Download-A11yMCP%20Full%20APK-1A73E8?style=for-the-badge&logo=android&logoColor=white" alt="Download A11yMCP Full APK" /></a>
   <a href="https://github.com/djjproject/a11ymcp/releases/latest"><img src="https://img.shields.io/badge/GitHub-Latest%20Release-24292F?style=for-the-badge&logo=github&logoColor=white" alt="Latest Release" /></a>
+  <a href="https://djjproject.github.io/a11ymcp"><img src="https://img.shields.io/badge/Docs-Project%20Page-F57C00?style=for-the-badge&logo=githubpages&logoColor=white" alt="Project Page" /></a>
 </p>
 
+- **⭐ Recommended install: [One-click setup via Connect USB Device](https://djjproject.github.io/a11ymcp/#installer)** — connect your phone over USB from desktop Chrome/Edge and it installs **A11yMCP Full + Shizuku together**. (No adb or PC software needed)
 - **A11yMCP Lite (Recommended · 45 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
 - **A11yMCP Full (All 75 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
   - Recommended Shizuku for Full: [Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi)
