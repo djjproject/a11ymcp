@@ -1,0 +1,93 @@
+name: Build A11yMCP APKs
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Version name override (leave empty to use VERSION file)"
+        required: false
+        default: ""
+      create_release:
+        description: "Publish GitHub Release with built APKs"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: tsnet_jni/go.mod
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 34 platform, build-tools & NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.2.12479018"
+          echo "$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_PATH"
+          echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-34/android.jar" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build libtsnet.so (arm64-v8a)
+        working-directory: tsnet_jni
+        run: |
+          mkdir -p ../app/src/main/jniLibs/arm64-v8a
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CGO_ENABLED=1 \
+          GOOS=android \
+          GOARCH=arm64 \
+          CC="$NDK_BIN/aarch64-linux-android26-clang" \
+          CGO_LDFLAGS="-llog" \
+          go build -buildmode=c-shared -trimpath -ldflags="-s -w" \
+            -o ../app/src/main/jniLibs/arm64-v8a/libtsnet.so .
+          ls -lh ../app/src/main/jniLibs/arm64-v8a/libtsnet.so
+
+      - name: Build Full & Lite APKs
+        env:
+          APP_VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          bash build_apk.sh
+          VERSION_OUT="${APP_VERSION_NAME:-$(tr -d '[:space:]' < VERSION)}"
+          echo "VERSION_OUT=$VERSION_OUT" >> "$GITHUB_ENV"
+          ls -lh build/a11y-mcp-full.apk build/a11y-mcp-lite.apk
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: a11ymcp-apks-${{ env.VERSION_OUT }}
+          path: |
+            a11ymcp-full.apk
+            a11ymcp-lite.apk
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.create_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${VERSION_OUT}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" a11ymcp-full.apk a11ymcp-lite.apk --clobber
+          else
+            gh release create "$TAG" a11ymcp-full.apk a11ymcp-lite.apk \
+              --title "$TAG" \
+              --generate-notes
+          fi
