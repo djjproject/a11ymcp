@@ -464,13 +464,13 @@ public class MainActivity extends Activity {
 
         btnVdVisibilityToggle = makeMaterialButton(
                 cardControl,
-                "가상 디스플레이 창 표시: ON (PiP 보임)\n(탭하여 OFF · 숨김 실행으로 변경)",
+                "가상 디스플레이 창 표시: ON (PiP 팝업)\n(탭하여 OFF · 버블만 표시로 변경)",
                 Style.OUTLINED);
         btnVdVisibilityToggle.setOnClickListener(v -> {
             boolean next = !ShizukuBridge.isVdShowWindow(this);
             VirtualDisplayOverlay.setWindowVisible(this, next);
             Toast.makeText(this,
-                    "가상 디스플레이 창: " + (next ? "표시 (ON)" : "숨김 (OFF)"),
+                    "가상 디스플레이 창: " + (next ? "ON (PiP 팝업)" : "OFF (버블만 표시)"),
                     Toast.LENGTH_SHORT).show();
             refreshUi();
         });
@@ -962,7 +962,7 @@ public class MainActivity extends Activity {
             if (!shizukuPerm && !ShizukuBridge.MODE_MAIN.equals(launchMode)) {
                 effectiveDispLine = "자체 디스플레이 (Shizuku 미연결 → Lite 자동 폴백)";
             } else {
-                effectiveDispLine = modeLabel + (ShizukuBridge.MODE_MAIN.equals(launchMode) ? "" : (vdShow ? " [표시]" : " [숨김]"));
+                effectiveDispLine = modeLabel + (ShizukuBridge.MODE_MAIN.equals(launchMode) ? "" : (vdShow ? " [팝업]" : " [버블]"));
             }
             statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
                     + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
@@ -976,8 +976,8 @@ public class MainActivity extends Activity {
         setTextIfChanged(tvTopStatus, statusText);
         setTextIfChanged(tvStatus, statusText);
         btnVdVisibilityToggle.setText(vdShow
-                ? "가상 디스플레이 창 표시: ON (PiP 보임)\n(탭하여 OFF · 백그라운드 숨김으로 변경)"
-                : "가상 디스플레이 창 표시: OFF (숨김 실행)\n(탭하여 ON · PiP 표시로 변경)");
+                ? "가상 디스플레이 창 표시: ON (PiP 팝업)\n(탭하여 OFF · 버블만 표시로 변경)"
+                : "가상 디스플레이 창 표시: OFF (버블만 표시)\n(탭하여 ON · PiP 팝업으로 변경)");
         btnLaunchModeToggle.setText(btnLabel);
         boolean iso = ShizukuBridge.isVdIsolateFocus(this);
         btnFocusIsolateToggle.setText(iso

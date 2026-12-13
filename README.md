@@ -172,7 +172,7 @@
 ## 3. 가상 디스플레이 PiP & 포커스 격리
 
 - **디스플레이 모드 (`Full` 전용)**: 앱 UI에서 `자체 디스플레이` / `가상 디스플레이 (1440x3120 PiP)` / `데스크탑 디스플레이 (1920x1080 PiP)` 중 선택하며, MCP 도구는 항상 앱이 선택한 디스플레이에서만 동작합니다. **Shizuku가 미실행·미승인 상태이면 자동으로 자체 디스플레이(Lite 폴백 모드)로 동작**하며, Shizuku가 다시 연결되면 원래 설정한 가상 디스플레이 모드로 자동 복귀합니다.
-- **가상 디스플레이 창 표시/숨김 (`ON` 기본)**: `상태·제어` 탭 토글이나 MCP 도구(`a11y_virtual_display_visibility`, `a11y_launch_app`/`a11y_open_url`의 `show_window`)로 실행 중인 앱을 종료하지 않고 PiP 창을 즉시 숨기거나 다시 띄울 수 있습니다.
+- **가상 디스플레이 창 표시/숨김 (`ON` 기본)**: `상태·제어` 탭 토글이나 MCP 도구(`a11y_virtual_display_visibility`, `a11y_launch_app`/`a11y_open_url`의 `show_window`)로 실행 중인 앱을 종료하지 않고 PiP 팝업을 켜거나 버블로 최소화할 수 있습니다. (`OFF` 시에도 52dp 버블이 남아 실행 상태를 알 수 있고, 버블을 탭하면 즉시 PiP 창이 열립니다.)
 - **가상 포커스 격리 (`ON` 기본)**: `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED` + `IWindowManager.setDontMoveToTop`/`setCanStealTopFocus`를 적용해 메인 디스플레이의 포커스 및 키보드 입력을 보호합니다. (일부 앱의 딥링크 호환이 필요할 때만 `OFF` 전환)
 - **화면 꺼짐/잠금 시 가상 실행 (`OFF` 기본)**: `상태·제어` 탭에서 `ON`으로 켜면 `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + 헤드리스 `ImageReader` Surface + `PARTIAL_WAKE_LOCK`(Doze 예외 포함)을 적용합니다. 또한 화면이 꺼진(`Dozing`) 상태에서 UI MCP 도구가 호출되면 Shizuku `KEYCODE_WAKEUP(224)` + 5초 `SCREEN_DIM_WAKE_LOCK`으로 **잠금은 풀지 않은 채** 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`까지 정상 수행합니다.
 - **플로팅 버블 최소화**: PiP 상단 `—` 버튼으로 52dp 원형 버블로 접어두고, 탭하면 원래 크기·위치로 복원됩니다.
