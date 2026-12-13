@@ -199,7 +199,7 @@
    - *(Full 전용)* **다른 앱 위에 표시(PiP)** · **Shizuku 권한 요청** · **확장 권한 일괄 승인**
      - **추천 Shizuku 버전**: [Shizuku-Next `v14.0.43-next` (`shizuku-next.apk` 다운로드)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk) (최신 Android / 무선 디버깅 호환 권장)
 3. **`MCP 기능 ON/OFF 설정`** 에서 AI에게 허용할 도구만 켜둡니다.
-4. *(인앱 업데이트)* 앱에 진입할 때마다 GitHub Releases 최신 버전을 자동 확인해 상단 헤더에 `(최신)` 또는 `[!]` 배지로 표시하며, **`버전` 탭**에서 마크다운 릴리즈 노트 확인 및 업데이트(Full: Shizuku 원터치 자동 설치 / Lite: 앱 내 실시간 진행률로 최신 APK 다운로드 후 시스템 설치 화면 자동 실행)가 가능합니다.
+4. *(인앱 업데이트 · 빠른 메뉴 · 링크)* 앱에 진입할 때마다 GitHub Releases 최신 버전을 자동 확인해 상단 헤더에 버전·`(최신)` 또는 `[!]` 배지로 표시하며, 우측 상단 타일 버튼으로 오른쪽 사이드바를 열어 7개 메뉴를 한눈에 이동할 수 있습니다. **`버전` 탭**에서 마크다운 릴리즈 노트 확인 및 업데이트(Full: Shizuku 원터치 자동 설치 / Lite: 앱 내 실시간 진행률로 최신 APK 다운로드 후 시스템 설치 화면 자동 실행)가 가능하며, 상단 상태 카드 및 `Tailscale` 탭의 주소는 터치 시 바로 열리도록 하이퍼링크가 적용되어 있습니다.
 
 <table>
   <tr>

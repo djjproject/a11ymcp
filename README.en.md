@@ -199,7 +199,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
    - *(Full only)* **Display over other apps (PiP)** · **Request Shizuku Permission** · **Grant Extended Permissions**
      - **Recommended Shizuku version**: [Shizuku-Next `v14.0.43-next` (Download `shizuku-next.apk`)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk) (recommended for latest Android / wireless debugging)
 3. Open **`MCP Tool ON/OFF Settings`** to enable only the tools you want AI agents to access.
-4. *(In-App Updates)* The app checks GitHub Releases automatically on every resume, showing `(최신)` or `[!]` in the header. Open the **`Version`** tab to view formatted Markdown release notes and update (Full: one-tap silent install via Shizuku; Lite: in-app APK download with live progress and automatic system package installer launch).
+4. *(In-App Updates · Quick Sidebar · Links)* The app checks GitHub Releases automatically on every resume, showing the version with `(최신)` or `[!]` in the header, and the top-right tile button opens a right-side menu drawer to jump between all 7 tabs at a glance. Open the **`Version`** tab to view formatted Markdown release notes and update (Full: one-tap silent install via Shizuku; Lite: in-app APK download with live progress and automatic system package installer launch). Tailscale URLs in the status card and `Tailscale` tab are clickable hyperlinks.
 
 <table>
   <tr>
