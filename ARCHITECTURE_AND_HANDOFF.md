@@ -37,7 +37,8 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 | `ShizukuBridge.java` | 앱 프로세스와 Shizuku UserService 간 Binder 클라이언트, 디스플레이 실행 모드(`SharedPreferences`), Shizuku 미연결 시 Lite(자체 디스플레이) 자동 폴백(`getEffectiveLaunchMode`), `PackageManager.queryBroadcastReceivers` 기반 설치된 Shizuku 패키지·리시버 자동 감지 및 `auth` 토큰 포함 시작/중지 제어(`controlShizuku`) 관리 |
 | `ShizukuControlService.java` | Shizuku(UID 2000 `com.android.shell`) 프로세스 내부에서 실행되는 특권 서비스 (`DisplayManager.createVirtualDisplay`, `IWindowManager` IME/데스크탑 설정, `InputManager` KeyEvent 주입, `am stack list`/`move-stack`) |
 | `TsnetBridge.java` | Go/JNI 기반 내장 Tailscale Funnel 브리지 |
-| `AppUpdateHelper.java` | 앱 진입(`onResume`)마다 GitHub Releases 최신 버전 자동 조회·비교, 릴리즈 노트 마크다운(`SpannableStringBuilder`) 렌더링, Full(Shizuku `pm install -r -S`) 원터치 자동 업데이트 및 Lite(`DownloadManager`) APK 다운로드 설치 지원 |
+| `AppUpdateHelper.java` | 앱 진입(`onResume`)마다 GitHub Releases 최신 버전 자동 조회·비교, 릴리즈 노트 마크다운(`SpannableStringBuilder`) 렌더링, Full(Shizuku `pm install -r -S`) 원터치 자동 업데이트 및 Lite(앱 내 직접 다운로드 + 실시간 진행률 + `ApkFileProvider` 기반 시스템 설치 화면 자동 실행) 지원 |
+| `ApkFileProvider.java` | 다운로드된 업데이트 APK(`a11ymcp-update.apk`)를 외부 라이브러리 없이 시스템 패키지 설치 프로그램에 읽기 전용 `content://` URI로 제공하는 경량 `ContentProvider` (`REQUEST_INSTALL_PACKAGES` 사용) |
 
 ---
 

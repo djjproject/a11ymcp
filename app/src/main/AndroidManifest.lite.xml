@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
     <application
@@ -24,6 +25,12 @@
         <meta-data
             android:name="a11ymcp.flavor"
             android:value="lite" />
+
+        <provider
+            android:name="com.djjproject.a11ymcp.ApkFileProvider"
+            android:authorities="com.djjproject.a11ymcplite.apkprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <activity
             android:name="com.djjproject.a11ymcp.MainActivity"
