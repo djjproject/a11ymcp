@@ -1,0 +1,366 @@
+package com.djjproject.a11ymcp;
+
+import android.app.DownloadManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Checks GitHub Releases for the latest A11yMCP version and performs self-update
+ * (via Shizuku pm install on Full build, or DownloadManager/browser install on Lite build).
+ */
+public class AppUpdateHelper {
+    public static final String REPO = "djjproject/a11ymcp";
+    public static final String LATEST_API_URL = "https://api.github.com/repos/" + REPO + "/releases/latest";
+    public static final String RELEASE_PAGE_URL = "https://github.com/" + REPO + "/releases/latest";
+
+    public static final class UpdateInfo {
+        public boolean checking = false;
+        public boolean checked = false;
+        public String currentVersion = "";
+        public long currentCode = 0;
+        public String latestTag = "";
+        public String latestVersion = "";
+        public boolean updateAvailable = false;
+        public String downloadUrl = "";
+        public String releaseNotes = "";
+        public String error = "";
+        public long checkedAtMs = 0L;
+    }
+
+    public interface InstallCallback {
+        void onProgress(String message);
+        void onComplete(boolean ok, String message);
+    }
+
+    private static final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private static volatile UpdateInfo cachedInfo = new UpdateInfo();
+    private static volatile boolean installRunning = false;
+
+    public static boolean isInstallRunning() {
+        return installRunning;
+    }
+
+    public static UpdateInfo getCachedInfo(Context ctx) {
+        UpdateInfo cur = cachedInfo;
+        if (cur.currentVersion == null || cur.currentVersion.isEmpty()) {
+            cur.currentVersion = getCurrentVersionName(ctx);
+            cur.currentCode = getCurrentVersionCode(ctx);
+        }
+        return cur;
+    }
+
+    public static String getCurrentVersionName(Context ctx) {
+        try {
+            PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            if (pi != null && pi.versionName != null) {
+                return pi.versionName;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "0.0.0";
+    }
+
+    @SuppressWarnings("deprecation")
+    public static long getCurrentVersionCode(Context ctx) {
+        try {
+            PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            if (pi != null) {
+                return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? pi.getLongVersionCode() : pi.versionCode;
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0L;
+    }
+
+    public static String normalizeVersion(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        if (s.startsWith("v") || s.startsWith("V")) {
+            s = s.substring(1);
+        }
+        if (s.endsWith("-lite")) {
+            s = s.substring(0, s.length() - 5);
+        }
+        return s.trim();
+    }
+
+    /**
+     * Returns > 0 if version a > b, < 0 if a < b, 0 if equal.
+     */
+    public static int compareVersions(String a, String b) {
+        String na = normalizeVersion(a);
+        String nb = normalizeVersion(b);
+        if (na.equals(nb)) return 0;
+        String[] pa = na.split("[.\\-_]+");
+        String[] pb = nb.split("[.\\-_]+");
+        int n = Math.max(pa.length, pb.length);
+        for (int i = 0; i < n; i++) {
+            String sa = i < pa.length ? pa[i] : "0";
+            String sb = i < pb.length ? pb[i] : "0";
+            try {
+                long ia = Long.parseLong(sa);
+                long ib = Long.parseLong(sb);
+                if (ia != ib) return Long.compare(ia, ib);
+            } catch (NumberFormatException e) {
+                int c = sa.compareToIgnoreCase(sb);
+                if (c != 0) return c;
+            }
+        }
+        return 0;
+    }
+
+    public static String getStatusSummary(Context ctx) {
+        UpdateInfo info = getCachedInfo(ctx);
+        String cur = info.currentVersion != null && !info.currentVersion.isEmpty() ? ("v" + info.currentVersion) : "알 수 없음";
+        if (info.checking) {
+            return cur + " (최신 확인 중…)";
+        }
+        if (!info.checked) {
+            return cur;
+        }
+        if (info.error != null && !info.error.isEmpty()) {
+            return cur + " (확인 실패)";
+        }
+        if (info.updateAvailable && info.latestTag != null && !info.latestTag.isEmpty()) {
+            return cur + " (업데이트 가능: " + info.latestTag + ")";
+        }
+        return cur + " (최신)";
+    }
+
+    public static void checkLatestAsync(Context rawCtx, boolean force, Runnable onDone) {
+        final Context appCtx = rawCtx.getApplicationContext();
+        UpdateInfo existing = cachedInfo;
+        long now = System.currentTimeMillis();
+        if (!force && existing.checking) {
+            return;
+        }
+        if (!force && existing.checked && existing.error.isEmpty() && (now - existing.checkedAtMs) < 5 * 60_000L) {
+            if (onDone != null) mainHandler.post(onDone);
+            return;
+        }
+
+        UpdateInfo loading = new UpdateInfo();
+        loading.checking = true;
+        loading.checked = existing.checked;
+        loading.currentVersion = getCurrentVersionName(appCtx);
+        loading.currentCode = getCurrentVersionCode(appCtx);
+        loading.latestTag = existing.latestTag;
+        loading.latestVersion = existing.latestVersion;
+        loading.updateAvailable = existing.updateAvailable;
+        loading.downloadUrl = existing.downloadUrl;
+        loading.releaseNotes = existing.releaseNotes;
+        cachedInfo = loading;
+        if (onDone != null) mainHandler.post(onDone);
+
+        new Thread(() -> {
+            UpdateInfo next = new UpdateInfo();
+            next.currentVersion = getCurrentVersionName(appCtx);
+            next.currentCode = getCurrentVersionCode(appCtx);
+            next.checked = true;
+            next.checkedAtMs = System.currentTimeMillis();
+            boolean isLite = McpToolConfig.isLiteFlavor(appCtx);
+            String targetAsset = isLite ? "a11ymcp-lite.apk" : "a11ymcp-full.apk";
+            next.downloadUrl = "https://github.com/" + REPO + "/releases/latest/download/" + targetAsset;
+            try {
+                HttpURLConnection conn = (HttpURLConnection) new URL(LATEST_API_URL).openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(10000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                conn.setRequestProperty("User-Agent", "A11yMCP/" + next.currentVersion);
+                int code = conn.getResponseCode();
+                InputStream is = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                if (is != null) {
+                    byte[] buf = new byte[4096];
+                    int r;
+                    while ((r = is.read(buf)) > 0) {
+                        baos.write(buf, 0, r);
+                    }
+                    is.close();
+                }
+                conn.disconnect();
+                if (code < 200 || code >= 300) {
+                    next.error = "GitHub API HTTP " + code;
+                } else {
+                    JSONObject obj = new JSONObject(new String(baos.toByteArray(), StandardCharsets.UTF_8));
+                    String tag = obj.optString("tag_name", "").trim();
+                    next.latestTag = tag;
+                    next.latestVersion = normalizeVersion(tag);
+                    next.releaseNotes = obj.optString("body", "").trim();
+                    JSONArray assets = obj.optJSONArray("assets");
+                    if (assets != null) {
+                        for (int i = 0; i < assets.length(); i++) {
+                            JSONObject a = assets.optJSONObject(i);
+                            if (a != null && targetAsset.equalsIgnoreCase(a.optString("name", ""))) {
+                                String dl = a.optString("browser_download_url", "");
+                                if (!dl.isEmpty()) {
+                                    next.downloadUrl = dl;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    next.updateAvailable = !next.latestVersion.isEmpty()
+                            && compareVersions(next.latestVersion, next.currentVersion) > 0;
+                }
+            } catch (Throwable t) {
+                next.error = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+            }
+            cachedInfo = next;
+            if (onDone != null) {
+                mainHandler.post(onDone);
+            }
+        }, "a11ymcp-update-check").start();
+    }
+
+    public static void installViaShizukuAsync(Context rawCtx, String downloadUrl, InstallCallback cb) {
+        final Context appCtx = rawCtx.getApplicationContext();
+        if (installRunning) {
+            if (cb != null) mainHandler.post(() -> cb.onComplete(false, "이미 업데이트가 진행 중입니다."));
+            return;
+        }
+        installRunning = true;
+        new Thread(() -> {
+            File apkFile = null;
+            try {
+                postProgress(cb, "최신 APK 다운로드 중…");
+                File dir = appCtx.getExternalCacheDir();
+                if (dir == null) dir = appCtx.getCacheDir();
+                apkFile = new File(dir, "a11ymcp-update.apk");
+                if (apkFile.exists()) apkFile.delete();
+
+                HttpURLConnection conn = openFollowingRedirects(downloadUrl);
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    conn.disconnect();
+                    postComplete(cb, false, "APK 다운로드 실패 (HTTP " + code + ")");
+                    return;
+                }
+                long total = conn.getContentLengthLong();
+                long downloaded = 0L;
+                long lastNotify = 0L;
+                try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                     FileOutputStream fos = new FileOutputStream(apkFile)) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        fos.write(buf, 0, n);
+                        downloaded += n;
+                        long now = System.currentTimeMillis();
+                        if (now - lastNotify >= 300L) {
+                            lastNotify = now;
+                            if (total > 0) {
+                                int pct = (int) Math.min(100, (downloaded * 100L) / total);
+                                postProgress(cb, "APK 다운로드 중… " + pct + "%");
+                            } else {
+                                postProgress(cb, "APK 다운로드 중… " + (downloaded / 1024) + " KB");
+                            }
+                        }
+                    }
+                }
+                conn.disconnect();
+
+                long size = apkFile.length();
+                if (size < 100_000L) {
+                    postComplete(cb, false, "다운로드된 APK 크기가 비정상입니다 (" + size + " bytes)");
+                    return;
+                }
+
+                postProgress(cb, "Shizuku로 APK 설치 중… (잠시 후 앱이 재시작됩니다)");
+                String escaped = apkFile.getAbsolutePath().replace("'", "'\\''");
+                String cmd = "cat '" + escaped + "' | pm install -r -S " + size;
+                String outJson = ShizukuBridge.execShell(appCtx, cmd);
+                JSONObject res = new JSONObject(outJson);
+                int exit = res.optInt("exit", -1);
+                String stdout = res.optString("stdout", "").trim();
+                String stderr = res.optString("stderr", "").trim();
+                if (exit == 0 && stdout.contains("Success")) {
+                    postComplete(cb, true, "업데이트 설치 완료!");
+                } else {
+                    String err = !stderr.isEmpty() ? stderr : (!stdout.isEmpty() ? stdout : ("exit=" + exit));
+                    postComplete(cb, false, "Shizuku 설치 실패: " + err);
+                }
+            } catch (Throwable t) {
+                postComplete(cb, false, "업데이트 오류: " + (t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()));
+            } finally {
+                installRunning = false;
+            }
+        }, "a11ymcp-shizuku-update").start();
+    }
+
+    public static boolean downloadForUserInstall(Context ctx, String downloadUrl, String fileName) {
+        try {
+            DownloadManager dm = (DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE);
+            if (dm != null) {
+                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(downloadUrl));
+                req.setTitle(fileName);
+                req.setDescription("다운로드 완료 후 알림을 눌러 설치하세요");
+                req.setMimeType("application/vnd.android.package-archive");
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+                dm.enqueue(req);
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static HttpURLConnection openFollowingRedirects(String urlStr) throws Exception {
+        String cur = urlStr;
+        for (int hop = 0; hop < 6; hop++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL(cur).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(30000);
+            conn.setRequestProperty("User-Agent", "A11yMCP-Updater");
+            int code = conn.getResponseCode();
+            if (code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_SEE_OTHER
+                    || code == 307 || code == 308) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.isEmpty()) {
+                    throw new Exception("Redirect missing Location");
+                }
+                cur = loc;
+                continue;
+            }
+            return conn;
+        }
+        throw new Exception("Too many redirects");
+    }
+
+    private static void postProgress(InstallCallback cb, String msg) {
+        if (cb != null) mainHandler.post(() -> cb.onProgress(msg));
+    }
+
+    private static void postComplete(InstallCallback cb, boolean ok, String msg) {
+        if (cb != null) mainHandler.post(() -> cb.onComplete(ok, msg));
+    }
+}

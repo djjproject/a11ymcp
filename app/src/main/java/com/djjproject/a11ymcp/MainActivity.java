@@ -46,7 +46,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private static final String UI_PREFS = "a11y_mcp_ui";
     private static final String[] TAB_TITLES = new String[] {
-            "상태·제어", "인증", "Tailscale", "권한설정", "인증목록", "로그"
+            "상태·제어", "인증", "Tailscale", "권한설정", "인증목록", "로그", "버전"
     };
 
     private OtpAuthManager auth;
@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
     private SwipePagerView pager;
     private int currentTab = 0;
 
+    private TextView tvHeaderSubtitle;
     private TextView tvTopStatus;
     private TextView tvStatus;
     private TextView tvTsnet;
@@ -83,6 +84,10 @@ public class MainActivity extends Activity {
     private LinearLayout sessionsListContainer;
     private String lastSessionsSignature = null;
     private TextView tvLogs;
+    private TextView tvVersionInfo;
+    private TextView tvUpdateProgress;
+    private Button btnCheckUpdate;
+    private Button btnDoUpdate;
     private Button btnVdPip;
     private Button btnVdVisibilityToggle;
     private Button btnLaunchModeToggle;
@@ -335,13 +340,13 @@ public class MainActivity extends Activity {
             }
         } catch (Throwable ignored) {
         }
-        TextView subtitle = new TextView(this);
-        subtitle.setText(verLabel + (McpToolConfig.isLiteFlavor(this)
+        tvHeaderSubtitle = new TextView(this);
+        tvHeaderSubtitle.setText(verLabel + (McpToolConfig.isLiteFlavor(this)
                 ? "Accessibility · Notifications · Tailscale"
                 : "Accessibility · Shizuku · Tailscale"));
-        subtitle.setTextSize(12f);
-        subtitle.setTextColor(colTextSecondary);
-        header.addView(subtitle);
+        tvHeaderSubtitle.setTextSize(12f);
+        tvHeaderSubtitle.setTextColor(colTextSecondary);
+        header.addView(tvHeaderSubtitle);
 
         // Always-visible compact status card above the tab bar
         LinearLayout topStatusCard = new LinearLayout(this);
@@ -413,9 +418,11 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabPermissions());
         pager.addPage(buildTabAuthenticatedList());
         pager.addPage(buildTabLogs());
+        pager.addPage(buildTabVersion());
 
         updateTabHighlight(0);
         setContentView(shell);
+        AppUpdateHelper.checkLatestAsync(this, false, this::refreshUi);
     }
 
     private ScrollView makeTabScrollPage(LinearLayout[] outRoot) {
@@ -880,6 +887,79 @@ public class MainActivity extends Activity {
         return page;
     }
 
+    // Tab 6: 버전 및 업데이트
+    private View buildTabVersion() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder);
+        LinearLayout root = holder[0];
+
+        LinearLayout cardVer = makeCard(root, "버전 및 업데이트");
+        tvVersionInfo = makeBodyText(cardVer, 13.5f, true);
+        tvUpdateProgress = makeBodyText(cardVer, 12.5f, false);
+        tvUpdateProgress.setTextColor(colTextSecondary);
+        tvUpdateProgress.setVisibility(View.GONE);
+
+        btnCheckUpdate = makeMaterialButton(cardVer, "최신 버전 확인", Style.OUTLINED);
+        btnCheckUpdate.setOnClickListener(v -> {
+            tvUpdateProgress.setVisibility(View.GONE);
+            AppUpdateHelper.checkLatestAsync(this, true, this::refreshUi);
+        });
+
+        btnDoUpdate = makeMaterialButton(cardVer, "최신 버전 업데이트", Style.FILLED);
+        btnDoUpdate.setOnClickListener(v -> {
+            AppUpdateHelper.UpdateInfo info = AppUpdateHelper.getCachedInfo(this);
+            boolean isLite = McpToolConfig.isLiteFlavor(this);
+            String assetName = isLite ? "a11ymcp-lite.apk" : "a11ymcp-full.apk";
+            String dlUrl = (info.downloadUrl != null && !info.downloadUrl.isEmpty())
+                    ? info.downloadUrl
+                    : ("https://github.com/" + AppUpdateHelper.REPO + "/releases/latest/download/" + assetName);
+            if (!isLite && ShizukuBridge.hasPermission()) {
+                btnDoUpdate.setEnabled(false);
+                tvUpdateProgress.setVisibility(View.VISIBLE);
+                tvUpdateProgress.setText("업데이트 준비 중…");
+                AppUpdateHelper.installViaShizukuAsync(this, dlUrl, new AppUpdateHelper.InstallCallback() {
+                    @Override
+                    public void onProgress(String message) {
+                        tvUpdateProgress.setVisibility(View.VISIBLE);
+                        tvUpdateProgress.setText(message);
+                    }
+
+                    @Override
+                    public void onComplete(boolean ok, String message) {
+                        btnDoUpdate.setEnabled(true);
+                        tvUpdateProgress.setVisibility(View.VISIBLE);
+                        tvUpdateProgress.setText(message);
+                        Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                        refreshUi();
+                    }
+                });
+            } else {
+                String dlFileName = (info.latestTag != null && !info.latestTag.isEmpty())
+                        ? ("a11ymcp-" + (isLite ? "lite-" : "full-") + info.latestTag + ".apk")
+                        : assetName;
+                boolean started = AppUpdateHelper.downloadForUserInstall(this, dlUrl, dlFileName);
+                tvUpdateProgress.setVisibility(View.VISIBLE);
+                tvUpdateProgress.setText(started
+                        ? "다운로드를 시작했습니다. 완료 후 알림 또는 다운로드 폴더에서 APK를 눌러 설치하세요."
+                        : "다운로드 시작에 실패했습니다.");
+                Toast.makeText(this,
+                        started ? "최신 APK 다운로드 시작 (완료 후 설치하세요)" : "다운로드 실패",
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+
+        Button btnOpenReleases = makeMaterialButton(cardVer, "GitHub 릴리즈 페이지 열기", Style.TONAL);
+        btnOpenReleases.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(AppUpdateHelper.RELEASE_PAGE_URL)));
+            } catch (Exception e) {
+                Toast.makeText(this, "브라우저를 열 수 없습니다", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        return page;
+    }
+
     private void updateTabHighlight(int index) {
         currentTab = index;
         for (int i = 0; i < tabButtons.size(); i++) {
@@ -965,6 +1045,19 @@ public class MainActivity extends Activity {
                 ? "허용 (상시 ON)"
                 : (authWindow ? "1회용 허용 중 (" + authWinRem + "초 남음)" : "차단됨 (OFF)");
         boolean vdShow = ShizukuBridge.isVdShowWindow(this);
+        if (tvHeaderSubtitle != null) {
+            AppUpdateHelper.UpdateInfo hInfo = AppUpdateHelper.getCachedInfo(this);
+            String badge = "";
+            if (hInfo.checked && (hInfo.error == null || hInfo.error.isEmpty())) {
+                badge = hInfo.updateAvailable ? " [!] " : " (최신) ";
+            }
+            String baseVer = (hInfo.currentVersion != null && !hInfo.currentVersion.isEmpty())
+                    ? ("v" + hInfo.currentVersion + " (" + hInfo.currentCode + ")" + badge + "· ")
+                    : "";
+            setTextIfChanged(tvHeaderSubtitle, baseVer + (McpToolConfig.isLiteFlavor(this)
+                    ? "Accessibility · Notifications · Tailscale"
+                    : "Accessibility · Shizuku · Tailscale"));
+        }
         String statusText;
         if (McpToolConfig.isLiteFlavor(this)) {
             statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
@@ -1086,6 +1179,55 @@ public class MainActivity extends Activity {
             }
         }
         setTextIfChanged(tvLogs, sb.toString().trim());
+
+        // Version & Update (Tab 6)
+        if (tvVersionInfo != null) {
+            AppUpdateHelper.UpdateInfo uinfo = AppUpdateHelper.getCachedInfo(this);
+            boolean isLite = McpToolConfig.isLiteFlavor(this);
+            StringBuilder vb = new StringBuilder();
+            vb.append("• 에디션: ").append(isLite ? "A11yMCP Lite" : "A11yMCP Full").append('\n');
+            vb.append("• 현재 버전: v").append(uinfo.currentVersion)
+                    .append(" (code ").append(uinfo.currentCode).append(")\n");
+            if (uinfo.checking) {
+                vb.append("• 최신 릴리즈: 확인 중…\n");
+                vb.append("• 상태: 최신 버전 확인 중…");
+            } else if (!uinfo.error.isEmpty()) {
+                vb.append("• 최신 릴리즈: 확인 실패 (").append(uinfo.error).append(")\n");
+                vb.append("• 상태: 네트워크 확인 후 다시 시도하세요");
+            } else if (uinfo.checked) {
+                vb.append("• 최신 릴리즈: ").append(!uinfo.latestTag.isEmpty() ? uinfo.latestTag : "알 수 없음").append('\n');
+                vb.append("• 상태: ").append(uinfo.updateAvailable ? "새 업데이트가 있습니다!" : "최신 버전입니다 ✓");
+                if (!uinfo.releaseNotes.isEmpty()) {
+                    String notes = uinfo.releaseNotes.length() > 600
+                            ? uinfo.releaseNotes.substring(0, 600) + "…"
+                            : uinfo.releaseNotes;
+                    vb.append("\n\n[최신 릴리즈 노트]\n").append(notes);
+                }
+            } else {
+                vb.append("• 최신 릴리즈: 미확인");
+            }
+            setTextIfChanged(tvVersionInfo, vb.toString());
+
+            boolean canShizukuUpdate = !isLite && shizukuPerm;
+            if (btnDoUpdate != null) {
+                if (AppUpdateHelper.isInstallRunning()) {
+                    btnDoUpdate.setEnabled(false);
+                    btnDoUpdate.setText("업데이트 진행 중…");
+                } else {
+                    btnDoUpdate.setEnabled(true);
+                    if (canShizukuUpdate) {
+                        btnDoUpdate.setText(uinfo.updateAvailable
+                                ? ("Shizuku로 최신 버전 업데이트 (" + uinfo.latestTag + ")")
+                                : "Shizuku로 최신 APK 재설치");
+                    } else {
+                        btnDoUpdate.setText(uinfo.updateAvailable
+                                ? ("최신 APK 다운로드 · 설치 (" + uinfo.latestTag + ")")
+                                : "최신 APK 다운로드");
+                    }
+                    applyButtonStyle(btnDoUpdate, uinfo.updateAvailable ? Style.FILLED : Style.TONAL);
+                }
+            }
+        }
     }
 
     private void renderSessionsList(List<OtpAuthManager.SessionInfo> list) {
