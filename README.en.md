@@ -21,7 +21,7 @@
 - **⭐ Recommended install: [One-click setup via Connect USB Device](https://djjproject.github.io/a11ymcp/#installer)** — connect your phone over USB from desktop Chrome/Edge and it installs **A11yMCP Full + Shizuku together**. (No adb or PC software needed)
 - **A11yMCP Lite (Recommended · 45 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
 - **A11yMCP Full (All 75 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
-  - Recommended Shizuku for Full: [Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi)
+  - Recommended Shizuku for Full: [Shizuku-Next `v14.0.43-next` (Download `shizuku-next.apk`)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk)
 
 Control your Android device safely from external AI agents via a local HTTP/MCP server (`127.0.0.1:8765`) and built-in **Tailscale Funnel (`tsnet`)**.  
 Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)** and **per-tool ON/OFF toggles**.
@@ -196,7 +196,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
    - **Accessibility Settings** → Turn ON `A11yMCP Accessibility`
    - **Notification Access** → Turn ON `A11yMCP Notifications`
    - *(Full only)* **Display over other apps (PiP)** · **Request Shizuku Permission** · **Grant Extended Permissions**
-     - **Recommended Shizuku version**: [Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi) (recommended for latest Android / wireless debugging)
+     - **Recommended Shizuku version**: [Shizuku-Next `v14.0.43-next` (Download `shizuku-next.apk`)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk) (recommended for latest Android / wireless debugging)
 3. Open **`MCP Tool ON/OFF Settings`** to enable only the tools you want AI agents to access.
 4. *(In-App Updates)* The app checks GitHub Releases automatically on every resume, showing `(최신)` or `[!]` in the header. Open the **`Version`** tab to view formatted Markdown release notes and update (Full: one-tap silent install via Shizuku; Lite: in-app APK download with live progress and automatic system package installer launch).
 
