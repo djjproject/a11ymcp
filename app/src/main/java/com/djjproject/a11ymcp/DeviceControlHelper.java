@@ -284,7 +284,9 @@ public class DeviceControlHelper {
         res.put("audio", aud);
 
         // Display & Foreground
-        res.put("display_mode", ShizukuBridge.getLaunchMode(ctx));
+        res.put("display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
+        res.put("configured_display_mode", ShizukuBridge.getLaunchMode(ctx));
+        res.put("lite_fallback", !McpToolConfig.isLiteFlavor(ctx) && !ShizukuBridge.hasPermission());
         res.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
         res.put("active_vd_package", ShizukuBridge.getActiveVdPackage());
         McpAccessibilityService svc = McpAccessibilityService.getInstance();

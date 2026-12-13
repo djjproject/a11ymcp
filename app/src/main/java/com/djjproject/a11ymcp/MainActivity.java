@@ -958,11 +958,17 @@ public class MainActivity extends Activity {
                     + "\n• 신규 인증 요청: " + authGateLine
                     + "\n• Tailscale Funnel: " + tsLine;
         } else {
+            String effectiveDispLine;
+            if (!shizukuPerm && !ShizukuBridge.MODE_MAIN.equals(launchMode)) {
+                effectiveDispLine = "자체 디스플레이 (Shizuku 미연결 → Lite 자동 폴백)";
+            } else {
+                effectiveDispLine = modeLabel + (ShizukuBridge.MODE_MAIN.equals(launchMode) ? "" : (vdShow ? " [표시]" : " [숨김]"));
+            }
             statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
                     + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
-                    + "\n• Shizuku: " + (!shizukuAvail ? "미실행" : (shizukuPerm ? "연결됨 (OK)" : "권한 필요"))
+                    + "\n• Shizuku: " + (!shizukuAvail ? "미실행 (Lite 폴백)" : (shizukuPerm ? "연결됨 (OK)" : "권한 필요 (Lite 폴백)"))
                     + (vdId > 0 ? " / VD=" + vdId : "")
-                    + "\n• 실행 디스플레이: " + modeLabel + (ShizukuBridge.MODE_MAIN.equals(launchMode) ? "" : (vdShow ? " [표시]" : " [숨김]"))
+                    + "\n• 실행 디스플레이: " + effectiveDispLine
                     + "\n• MCP HTTP 서버: " + srvLine
                     + "\n• 신규 인증 요청: " + authGateLine
                     + "\n• Tailscale Funnel: " + tsLine;
