@@ -387,6 +387,8 @@ public class McpHttpServer {
         vdVisProps.put("visible", propDef("boolean", "true to show the Virtual Display PiP window (default), false to hide it while keeping apps running"));
         tools.put(toolDef("a11y_virtual_display_visibility", "Show or hide the Virtual Display PiP window without stopping running apps (Full only).", vdVisProps));
 
+        tools.put(toolDef("a11y_virtual_display_close", "Close and destroy the active Virtual Display (PiP window, floating bubble, and headless display) (Full only).", new JSONObject()));
+
         JSONObject notiProps = new JSONObject();
         notiProps.put("package_name", propDef("string", "Optional package name filter"));
         notiProps.put("limit", propDef("integer", "Max notifications to return (default 50)"));
@@ -841,6 +843,31 @@ public class McpHttpServer {
                 VirtualDisplayOverlay.setWindowVisible(ctx, visible);
                 out.put("ok", true);
                 out.put("visible", visible);
+                out.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
+                out.put("overlay_open", VirtualDisplayOverlay.isOpen());
+            }
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_virtual_display_close".equals(name)) {
+            JSONObject out = new JSONObject();
+            if (McpToolConfig.isLiteFlavor(ctx)) {
+                out.put("ok", false);
+                out.put("error", "Virtual display is only supported in Full build");
+            } else {
+                int prevDisplayId = ShizukuBridge.getVirtualDisplayId();
+                boolean wasOpen = VirtualDisplayOverlay.isOpen() || prevDisplayId > 0;
+                VirtualDisplayOverlay.close(ctx);
+                try {
+                    Thread.sleep(150);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                out.put("ok", true);
+                out.put("was_open", wasOpen);
+                out.put("previous_display_id", prevDisplayId);
                 out.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
                 out.put("overlay_open", VirtualDisplayOverlay.isOpen());
             }

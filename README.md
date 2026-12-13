@@ -20,7 +20,7 @@
 
 - **⭐ 추천 설치: [USB 기기 연결하기로 한 번에 설치](https://djjproject.github.io/a11ymcp/#installer)** — PC 브라우저(Chrome/Edge)에서 USB로 폰을 연결하면 **A11yMCP Full + Shizuku를 함께 설치**합니다. (별도 adb/PC 프로그램 불필요)
 - **A11yMCP Lite (일반 설치 권장 · 45개 도구 · Shizuku 불필요)**: [a11ymcp-lite.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
-- **A11yMCP Full (전체 75개 도구 · Shizuku 가상 디스플레이 PiP 포함)**: [a11ymcp-full.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
+- **A11yMCP Full (전체 76개 도구 · Shizuku 가상 디스플레이 PiP 포함)**: [a11ymcp-full.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
   - Full 버전용 추천 Shizuku: [Shizuku-Next `v14.0.43-next` (`shizuku-next.apk` 다운로드)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk)
 
 로컬 HTTP/MCP 서버(`127.0.0.1:8765`)와 내장 **Tailscale Funnel (`tsnet`)** 을 통해 외부 AI 에이전트가 안드로이드 기기를 안전하게 제어할 수 있습니다.  
@@ -30,7 +30,7 @@
 | :--- | :--- | :--- |
 | APK 파일 | `a11ymcp-lite.apk` | `a11ymcp-full.apk` |
 | 패키지명 | `com.djjproject.a11ymcplite` | `com.djjproject.a11ymcp` |
-| 제공 도구 수 | **45개** (접근성·알림 중심) | **75개 전체** (Shizuku·확장 권한 포함) |
+| 제공 도구 수 | **45개** (접근성·알림 중심) | **76개 전체** (Shizuku·확장 권한 포함) |
 | Shizuku / 가상 디스플레이 | 불필요 (자체 디스플레이 전용) | 지원 (PiP · 버블 · 포커스/키보드 격리) |
 | 특징 | 민감 권한 제거로 Play 프로텍트 오탐 최소화 | 전체 기기 제어 + 백그라운드 가상 화면 |
 
@@ -41,7 +41,7 @@
 ## 목차
 0. [동작 영상](#0-동작-영상)
 1. [인증 및 보안](#1-인증-및-보안)
-2. [75개 MCP 도구 목록](#2-75개-mcp-도구-목록)
+2. [76개 MCP 도구 목록](#2-76개-mcp-도구-목록)
 3. [가상 디스플레이 PiP & 포커스 격리](#3-가상-디스플레이-pip--포커스-격리)
 4. [사전 준비 (단계별 설정 가이드)](#4-사전-준비-단계별-설정-가이드)
 5. [MCP 연결 가이드 (일반 클라이언트)](#5-mcp-연결-가이드-일반-클라이언트)
@@ -72,7 +72,7 @@
 
 ---
 
-## 2. 75개 MCP 도구 목록
+## 2. 76개 MCP 도구 목록
 
 ### UI 조작 · 앱 실행 (20개)
 
@@ -91,6 +91,7 @@
 | `a11y_global_action` | 시스템/키 액션 (`back`·`home`·`recents`·`notifications`·`quick_settings`·`lock_screen`·`enter`·`search`·`tab`·`del`) | O |
 | `a11y_launch_app` | 패키지명으로 앱 실행 (`show_window`로 가상 디스플레이 창 표시/숨김 선택 가능) | O |
 | `a11y_virtual_display_visibility` | 가상 디스플레이 PiP 창 표시/숨김 전환 (실행 중인 앱 유지) | Full |
+| `a11y_virtual_display_close` | 가상 디스플레이 닫기 및 종료 (PiP 창·버블·헤드리스 디스플레이 해제) | Full |
 | `a11y_force_stop_app` | 앱 강제 종료 | Full |
 | `a11y_list_apps` | 설치된 앱 목록 및 패키지명 검색 | O |
 | `a11y_app_usage` | 앱 사용 시간 통계 조회 | Full |
@@ -174,7 +175,7 @@
 ## 3. 가상 디스플레이 PiP & 포커스 격리
 
 - **디스플레이 모드 (`Full` 전용)**: 앱 UI에서 `자체 디스플레이` / `가상 디스플레이 (1440x3120 PiP)` / `데스크탑 디스플레이 (1920x1080 PiP)` 중 선택하며, MCP 도구는 항상 앱이 선택한 디스플레이에서만 동작합니다. **Shizuku가 미실행·미승인 상태이면 자동으로 자체 디스플레이(Lite 폴백 모드)로 동작**하며, Shizuku가 다시 연결되면 원래 설정한 가상 디스플레이 모드로 자동 복귀합니다.
-- **가상 디스플레이 창 표시/숨김 (`ON` 기본)**: `상태·제어` 탭 토글이나 MCP 도구(`a11y_virtual_display_visibility`, `a11y_launch_app`/`a11y_open_url`의 `show_window`)로 실행 중인 앱을 종료하지 않고 PiP 팝업을 켜거나 버블로 최소화할 수 있습니다. (`OFF` 시에도 52dp 버블이 남아 실행 상태를 알 수 있고, 버블을 탭하면 즉시 PiP 창이 열립니다.)
+- **가상 디스플레이 창 표시/숨김 (`ON` 기본) 및 닫기**: `상태·제어` 탭 토글이나 MCP 도구(`a11y_virtual_display_visibility`, `a11y_launch_app`/`a11y_open_url`의 `show_window`)로 실행 중인 앱을 종료하지 않고 PiP 팝업을 켜거나 버블로 최소화할 수 있습니다. (`OFF` 시에도 52dp 버블이 남아 실행 상태를 알 수 있고, 버블을 탭하면 즉시 PiP 창이 열립니다.) 가상 디스플레이를 완전히 종료하려면 `a11y_virtual_display_close`를 호출하세요.
 - **가상 포커스 격리 (`ON` 기본)**: `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED` + `IWindowManager.setDontMoveToTop`/`setCanStealTopFocus`를 적용해 메인 디스플레이의 포커스 및 키보드 입력을 보호합니다. (일부 앱의 딥링크 호환이 필요할 때만 `OFF` 전환)
 - **화면 꺼짐/잠금 시 가상 실행 (`OFF` 기본)**: `상태·제어` 탭에서 `ON`으로 켜면 `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + 헤드리스 `ImageReader` Surface + `PARTIAL_WAKE_LOCK`(Doze 예외 포함)을 적용합니다. 또한 화면이 꺼진(`Dozing`) 상태에서 UI MCP 도구가 호출되면 Shizuku `KEYCODE_WAKEUP(224)` + 5초 `SCREEN_DIM_WAKE_LOCK`으로 **잠금은 풀지 않은 채** 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`까지 정상 수행합니다.
 - **플로팅 버블 최소화**: PiP 상단 `—` 버튼으로 52dp 원형 버블로 접어두고, 탭하면 원래 크기·위치로 복원됩니다.
@@ -436,7 +437,7 @@ n8n, Make, 단축어, 쉘 스크립트 등에서는 `/api/*` REST 엔드포인�
 cd ~/a11ymcp
 bash build_apk.sh
 # 출력:
-#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — 75개 전체 도구 (Shizuku 포함)
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — 76개 전체 도구 (Shizuku 포함)
 #   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 45개 최소 권한 도구 (Shizuku 제외)
 adb install -r a11ymcp-lite.apk
 ```
