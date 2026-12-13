@@ -20,7 +20,7 @@
 
 - **⭐ Recommended install: [One-click setup via Connect USB Device](https://djjproject.github.io/a11ymcp/#installer)** — connect your phone over USB from desktop Chrome/Edge and it installs **A11yMCP Full + Shizuku together**. (No adb or PC software needed)
 - **A11yMCP Lite (Recommended · 45 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
-- **A11yMCP Full (All 75 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
+- **A11yMCP Full (All 76 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
   - Recommended Shizuku for Full: [Shizuku-Next `v14.0.43-next` (Download `shizuku-next.apk`)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk)
 
 Control your Android device safely from external AI agents via a local HTTP/MCP server (`127.0.0.1:8765`) and built-in **Tailscale Funnel (`tsnet`)**.  
@@ -30,7 +30,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | :--- | :--- | :--- |
 | APK File | `a11ymcp-lite.apk` | `a11ymcp-full.apk` |
 | Package Name | `com.djjproject.a11ymcplite` | `com.djjproject.a11ymcp` |
-| Tool Count | **45 tools** (Accessibility & Notifications) | **All 75 tools** (Shizuku & Extended Permissions) |
+| Tool Count | **45 tools** (Accessibility & Notifications) | **All 76 tools** (Shizuku & Extended Permissions) |
 | Shizuku / Virtual Display | Not required (Main display only) | Supported (PiP · Bubble · Focus/IME Isolation) |
 | Highlights | Minimal permissions to avoid Play Protect warnings | Full device control + background virtual screen |
 
@@ -41,7 +41,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 ## Table of Contents
 0. [Demo Video](#0-demo-video)
 1. [Authentication & Security](#1-authentication--security)
-2. [All 75 MCP Tools](#2-all-75-mcp-tools)
+2. [All 76 MCP Tools](#2-all-76-mcp-tools)
 3. [Virtual Display PiP & Focus Isolation](#3-virtual-display-pip--focus-isolation)
 4. [Setup Guide (Step by Step)](#4-setup-guide-step-by-step)
 5. [Connecting MCP Clients](#5-connecting-mcp-clients)
@@ -72,7 +72,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 ---
 
-## 2. All 75 MCP Tools
+## 2. All 76 MCP Tools
 
 ### UI Automation & App Launch (20)
 
@@ -91,6 +91,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | `a11y_global_action` | System/key actions (`back`, `home`, `recents`, `notifications`, `quick_settings`, `lock_screen`, `enter`, `search`, `tab`, `del`) | O |
 | `a11y_launch_app` | Launch an app by package name (optional `show_window` to show/hide Virtual Display) | O |
 | `a11y_virtual_display_visibility` | Show or hide the Virtual Display PiP window without stopping apps | Full |
+| `a11y_virtual_display_close` | Close and destroy the active Virtual Display (PiP window, bubble, headless display) | Full |
 | `a11y_force_stop_app` | Force-stop a running app | Full |
 | `a11y_list_apps` | Search installed apps and package names | O |
 | `a11y_app_usage` | Query app usage time statistics | Full |
@@ -174,7 +175,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 ## 3. Virtual Display PiP & Focus Isolation
 
 - **Display Modes (`Full` only)**: Choose between `Main Display`, `Virtual Display (1440x3120 PiP)`, and `Desktop Display (1920x1080 PiP)` in the app UI. All UI MCP tools run strictly on the selected display. **If Shizuku is unavailable or unpermitted, Full automatically falls back to Main Display (Lite fallback mode)** and resumes Virtual/Desktop display once Shizuku reconnects.
-- **Virtual Display Window Visibility (`ON` by default)**: Toggle between the full PiP popup and minimized bubble mode anytime from `Status & Control` or via MCP (`a11y_virtual_display_visibility`, or `show_window` on `a11y_launch_app`/`a11y_open_url`) without stopping apps. (When `OFF`, a compact 52dp bubble stays visible so you know the Virtual Display is active — tap it anytime to expand the PiP window.)
+- **Virtual Display Window Visibility (`ON` by default) & Close**: Toggle between the full PiP popup and minimized bubble mode anytime from `Status & Control` or via MCP (`a11y_virtual_display_visibility`, or `show_window` on `a11y_launch_app`/`a11y_open_url`) without stopping apps. (When `OFF`, a compact 52dp bubble stays visible so you know the Virtual Display is active — tap it anytime to expand the PiP window.) Call `a11y_virtual_display_close` to close and destroy the Virtual Display.
 - **Virtual Focus Isolation (`ON` by default)**: Uses `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED` + `IWindowManager.setDontMoveToTop`/`setCanStealTopFocus` so background automation never steals focus or keyboard input from your main screen.
 - **Run While Screen Off / Locked (`OFF` by default)**: When enabled in `Status & Control`, uses `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + headless `ImageReader` surface + `PARTIAL_WAKE_LOCK` (with Doze whitelist). When the screen is off (`Dozing`), UI tool calls briefly wake the display to `STATE_ON` **without unlocking the device** so `a11y_dump` and `a11y_click_node` continue to work.
 - **Floating Bubble Minimize**: Tap `—` on the PiP overlay to collapse into a 52dp bubble; tap again to restore size and position.
@@ -432,7 +433,7 @@ Monitor active client sessions and request counts in real time from the **A11yMC
 cd ~/a11ymcp
 bash build_apk.sh
 # Output:
-#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 75 tools (with Shizuku)
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 76 tools (with Shizuku)
 #   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 45 minimal-permission tools (no Shizuku)
 adb install -r a11ymcp-lite.apk
 ```
