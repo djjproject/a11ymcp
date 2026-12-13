@@ -68,7 +68,12 @@ public class MainActivity extends Activity {
     private int colTextSecondary;
     private int colRipple;
 
+    private HorizontalScrollView tabBarScroll;
     private final List<TextView> tabButtons = new ArrayList<>();
+    private final List<TextView> sidebarItems = new ArrayList<>();
+    private View sidebarScrim;
+    private LinearLayout sidebarPanel;
+    private boolean sidebarOpen = false;
     private SwipePagerView pager;
     private int currentTab = 0;
 
@@ -114,94 +119,6 @@ public class MainActivity extends Activity {
 
     private interface OnPageChangedListener {
         void onPageChanged(int index);
-    }
-
-    private static class ResponsiveTabBar extends android.view.ViewGroup {
-        private final int hGap;
-        private final int vGap;
-        private final List<List<View>> rows = new ArrayList<>();
-        private final List<Integer> rowHeights = new ArrayList<>();
-
-        ResponsiveTabBar(Context ctx, int hGapPx, int vGapPx) {
-            super(ctx);
-            this.hGap = hGapPx;
-            this.vGap = vGapPx;
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int maxWidth = MeasureSpec.getSize(widthMeasureSpec);
-            int availWidth = Math.max(0, maxWidth - getPaddingLeft() - getPaddingRight());
-            rows.clear();
-            rowHeights.clear();
-
-            int n = getChildCount();
-            int unspec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
-            List<View> curRow = new ArrayList<>();
-            int curW = 0;
-            int curH = 0;
-
-            for (int i = 0; i < n; i++) {
-                View child = getChildAt(i);
-                if (child.getVisibility() == GONE) continue;
-                child.measure(unspec, unspec);
-                int cw = child.getMeasuredWidth();
-                int ch = child.getMeasuredHeight();
-                int needed = curRow.isEmpty() ? cw : (curW + hGap + cw);
-                if (!curRow.isEmpty() && availWidth > 0 && needed > availWidth) {
-                    rows.add(curRow);
-                    rowHeights.add(curH);
-                    curRow = new ArrayList<>();
-                    curW = 0;
-                    curH = 0;
-                }
-                curRow.add(child);
-                curW += (curRow.size() == 1 ? cw : hGap + cw);
-                if (ch > curH) curH = ch;
-            }
-            if (!curRow.isEmpty()) {
-                rows.add(curRow);
-                rowHeights.add(curH);
-            }
-
-            int totalHeight = getPaddingTop() + getPaddingBottom();
-            for (int r = 0; r < rows.size(); r++) {
-                List<View> row = rows.get(r);
-                int rh = rowHeights.get(r);
-                if (availWidth > 0 && !row.isEmpty()) {
-                    int used = (row.size() - 1) * hGap;
-                    for (View c : row) used += c.getMeasuredWidth();
-                    int extra = Math.max(0, availWidth - used);
-                    int per = extra / row.size();
-                    int rem = extra % row.size();
-                    int hSpec = MeasureSpec.makeMeasureSpec(rh, MeasureSpec.EXACTLY);
-                    for (int j = 0; j < row.size(); j++) {
-                        View c = row.get(j);
-                        int targetW = c.getMeasuredWidth() + per + (j < rem ? 1 : 0);
-                        c.measure(MeasureSpec.makeMeasureSpec(targetW, MeasureSpec.EXACTLY), hSpec);
-                    }
-                }
-                totalHeight += rh;
-                if (r > 0) totalHeight += vGap;
-            }
-            setMeasuredDimension(maxWidth, resolveSize(totalHeight, heightMeasureSpec));
-        }
-
-        @Override
-        protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            int y = getPaddingTop();
-            for (int rowIdx = 0; rowIdx < rows.size(); rowIdx++) {
-                List<View> row = rows.get(rowIdx);
-                int rh = rowHeights.get(rowIdx);
-                int x = getPaddingLeft();
-                for (View child : row) {
-                    int cw = child.getMeasuredWidth();
-                    child.layout(x, y, x + cw, y + rh);
-                    x += cw + hGap;
-                }
-                y += rh + vGap;
-            }
-        }
     }
 
     private static class SwipePagerView extends HorizontalScrollView {
@@ -412,12 +329,23 @@ public class MainActivity extends Activity {
         shell.addView(header, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
+        LinearLayout headerTopRow = new LinearLayout(this);
+        headerTopRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerTopRow.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(headerTopRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout headerTitleCol = new LinearLayout(this);
+        headerTitleCol.setOrientation(LinearLayout.VERTICAL);
+        headerTopRow.addView(headerTitleCol, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
         TextView title = new TextView(this);
         title.setText(McpToolConfig.isLiteFlavor(this) ? "A11yMCP Lite" : "A11yMCP");
         title.setTextSize(22f);
         title.setTextColor(colTextPrimary);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        header.addView(title);
+        headerTitleCol.addView(title);
 
         String verLabel = "";
         try {
@@ -426,17 +354,50 @@ public class MainActivity extends Activity {
                 long vCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                         ? pi.getLongVersionCode()
                         : pi.versionCode;
-                verLabel = "v" + pi.versionName + " (" + vCode + ") · ";
+                verLabel = "v" + pi.versionName + " (" + vCode + ")";
             }
         } catch (Throwable ignored) {
         }
         tvHeaderSubtitle = new TextView(this);
-        tvHeaderSubtitle.setText(verLabel + (McpToolConfig.isLiteFlavor(this)
-                ? "Accessibility · Notifications · Tailscale"
-                : "Accessibility · Shizuku · Tailscale"));
+        tvHeaderSubtitle.setText(verLabel);
         tvHeaderSubtitle.setTextSize(12f);
         tvHeaderSubtitle.setTextColor(colTextSecondary);
-        header.addView(tvHeaderSubtitle);
+        headerTitleCol.addView(tvHeaderSubtitle);
+
+        android.widget.ImageView btnMenuTile = new android.widget.ImageView(this);
+        btnMenuTile.setContentDescription("전체 메뉴 보기");
+        btnMenuTile.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        GradientDrawable tileBg = new GradientDrawable();
+        tileBg.setCornerRadius(dp(12));
+        tileBg.setColor(colSurface);
+        tileBg.setStroke(dp(1), isDark ? 0xFF2B303A : 0xFFE3E7EE);
+        btnMenuTile.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), tileBg, tileBg));
+        btnMenuTile.setImageDrawable(new android.graphics.drawable.Drawable() {
+            private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override
+            public void draw(android.graphics.Canvas canvas) {
+                android.graphics.Rect b = getBounds();
+                float cx = b.exactCenterX();
+                float cy = b.exactCenterY();
+                float sz = dp(6);
+                float gap = dp(3);
+                float r = dp(2);
+                p.setColor(colTextPrimary);
+                p.setStyle(android.graphics.Paint.Style.FILL);
+                canvas.drawRoundRect(cx - gap / 2f - sz, cy - gap / 2f - sz, cx - gap / 2f, cy - gap / 2f, r, r, p);
+                canvas.drawRoundRect(cx + gap / 2f, cy - gap / 2f - sz, cx + gap / 2f + sz, cy - gap / 2f, r, r, p);
+                canvas.drawRoundRect(cx - gap / 2f - sz, cy + gap / 2f, cx - gap / 2f, cy + gap / 2f + sz, r, r, p);
+                canvas.drawRoundRect(cx + gap / 2f, cy + gap / 2f, cx + gap / 2f + sz, cy + gap / 2f + sz, r, r, p);
+            }
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        });
+        LinearLayout.LayoutParams tileLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        tileLp.leftMargin = dp(8);
+        btnMenuTile.setLayoutParams(tileLp);
+        btnMenuTile.setOnClickListener(v -> openTabSidebar());
+        headerTopRow.addView(btnMenuTile);
 
         // Always-visible compact status card above the tab bar
         LinearLayout topStatusCard = new LinearLayout(this);
@@ -457,27 +418,38 @@ public class MainActivity extends Activity {
         tvTopStatus.setTextSize(12f);
         tvTopStatus.setTextColor(colTextPrimary);
         tvTopStatus.setLineSpacing(dp(2), 1f);
+        enableWebLinks(tvTopStatus);
         topStatusCard.addView(tvTopStatus);
 
-        // Responsive Wrapping Pill Tab Bar (all tabs visible at a glance, 1-2 rows depending on width)
-        ResponsiveTabBar tabBar = new ResponsiveTabBar(this, dp(6), dp(6));
-        tabBar.setPadding(dp(12), dp(2), dp(12), dp(8));
-        shell.addView(tabBar, new LinearLayout.LayoutParams(
+        // Material 3 Swipeable Pill Tab Bar
+        tabBarScroll = new HorizontalScrollView(this);
+        tabBarScroll.setHorizontalScrollBarEnabled(false);
+        tabBarScroll.setPadding(dp(12), dp(4), dp(12), dp(8));
+        tabBarScroll.setClipToPadding(false);
+
+        LinearLayout tabRow = new LinearLayout(this);
+        tabRow.setOrientation(LinearLayout.HORIZONTAL);
+        tabBarScroll.addView(tabRow);
+        shell.addView(tabBarScroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         for (int i = 0; i < TAB_TITLES.length; i++) {
             final int idx = i;
             TextView tb = new TextView(this);
             tb.setText(TAB_TITLES[i]);
-            tb.setTextSize(12.5f);
+            tb.setTextSize(13.5f);
             tb.setGravity(Gravity.CENTER);
-            tb.setPadding(dp(10), dp(7), dp(10), dp(7));
+            tb.setPadding(dp(14), dp(8), dp(14), dp(8));
             tb.setSingleLine(true);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            tlp.rightMargin = dp(8);
+            tb.setLayoutParams(tlp);
             tb.setOnClickListener(v -> {
                 pager.goToPage(idx, true);
                 updateTabHighlight(idx);
             });
-            tabBar.addView(tb);
+            tabRow.addView(tb);
             tabButtons.add(tb);
         }
 
@@ -501,7 +473,83 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabVersion());
 
         updateTabHighlight(0);
-        setContentView(shell);
+
+        // Root FrameLayout with Right-side Navigation Drawer Overlay
+        android.widget.FrameLayout rootContainer = new android.widget.FrameLayout(this);
+        rootContainer.addView(shell, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+
+        sidebarScrim = new View(this);
+        sidebarScrim.setBackgroundColor(0x88000000);
+        sidebarScrim.setVisibility(View.GONE);
+        sidebarScrim.setOnClickListener(v -> closeTabSidebar());
+        rootContainer.addView(sidebarScrim, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+
+        sidebarPanel = new LinearLayout(this);
+        sidebarPanel.setOrientation(LinearLayout.VERTICAL);
+        sidebarPanel.setBackgroundColor(colSurface);
+        sidebarPanel.setPadding(dp(16), dp(24), dp(16), dp(20));
+        sidebarPanel.setElevation(dp(12));
+        sidebarPanel.setClickable(true);
+        sidebarPanel.setVisibility(View.GONE);
+
+        LinearLayout sbHeader = new LinearLayout(this);
+        sbHeader.setOrientation(LinearLayout.HORIZONTAL);
+        sbHeader.setGravity(Gravity.CENTER_VERTICAL);
+        sbHeader.setPadding(dp(4), 0, 0, dp(16));
+        TextView sbTitle = new TextView(this);
+        sbTitle.setText("메뉴");
+        sbTitle.setTextSize(18f);
+        sbTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        sbTitle.setTextColor(colTextPrimary);
+        sbHeader.addView(sbTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView sbClose = new TextView(this);
+        sbClose.setText("✕");
+        sbClose.setTextSize(16f);
+        sbClose.setTextColor(colTextSecondary);
+        sbClose.setGravity(Gravity.CENTER);
+        sbClose.setPadding(dp(10), dp(6), dp(10), dp(6));
+        sbClose.setOnClickListener(v -> closeTabSidebar());
+        sbHeader.addView(sbClose);
+        sidebarPanel.addView(sbHeader);
+
+        ScrollView sbScroll = new ScrollView(this);
+        LinearLayout sbList = new LinearLayout(this);
+        sbList.setOrientation(LinearLayout.VERTICAL);
+        sbScroll.addView(sbList);
+        sidebarPanel.addView(sbScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        for (int i = 0; i < TAB_TITLES.length; i++) {
+            final int idx = i;
+            TextView item = new TextView(this);
+            item.setText(TAB_TITLES[i]);
+            item.setTextSize(15f);
+            item.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            item.setPadding(dp(16), dp(13), dp(16), dp(13));
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            ilp.bottomMargin = dp(6);
+            item.setLayoutParams(ilp);
+            item.setOnClickListener(v -> {
+                pager.goToPage(idx, true);
+                updateTabHighlight(idx);
+                closeTabSidebar();
+            });
+            sbList.addView(item);
+            sidebarItems.add(item);
+        }
+
+        android.widget.FrameLayout.LayoutParams sbLp = new android.widget.FrameLayout.LayoutParams(
+                dp(240), android.widget.FrameLayout.LayoutParams.MATCH_PARENT);
+        sbLp.gravity = Gravity.END;
+        rootContainer.addView(sidebarPanel, sbLp);
+
+        setContentView(rootContainer);
         AppUpdateHelper.checkLatestAsync(this, false, this::refreshUi);
         autoStartServerAndFunnel();
     }
@@ -740,6 +788,7 @@ public class MainActivity extends Activity {
 
         LinearLayout cardTsnet = makeCard(root, "내장 Tailscale Funnel (tsnet)");
         tvTsnet = makeBodyText(cardTsnet, 13f, true);
+        enableWebLinks(tvTsnet);
 
         etHostname = makeOutlinedInput(cardTsnet, "Tailscale 노드 이름 (예: a11y-mcp)", false);
         etHostname.setText(uiPrefs.getString("hostname", "a11y-mcp"));
@@ -783,6 +832,7 @@ public class MainActivity extends Activity {
 
         TextView tvFunnelGuide = makeBodyText(cardTsnet, 11.5f, true);
         tvFunnelGuide.setTextColor(colTextSecondary);
+        enableWebLinks(tvFunnelGuide);
         tvFunnelGuide.setText(
                 "\n[Funnel 오류 시 관리자 콘솔 1회 설정]\n"
                         + "1) DNS: https://login.tailscale.com/admin/dns → Enable HTTPS\n"
@@ -1090,6 +1140,68 @@ public class MainActivity extends Activity {
             }
             tb.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), pill, pill));
         }
+        if (index >= 0 && index < tabButtons.size()) {
+            View activeTab = tabButtons.get(index);
+            tabBarScroll.post(() -> {
+                int scrollX = activeTab.getLeft() - (tabBarScroll.getWidth() - activeTab.getWidth()) / 2;
+                tabBarScroll.smoothScrollTo(Math.max(0, scrollX), 0);
+            });
+        }
+    }
+
+    private void openTabSidebar() {
+        if (sidebarPanel == null || sidebarScrim == null) return;
+        for (int i = 0; i < sidebarItems.size(); i++) {
+            TextView item = sidebarItems.get(i);
+            boolean active = (i == currentTab);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(14));
+            if (active) {
+                bg.setColor(colTonalBg);
+                item.setTextColor(colOnTonal);
+                item.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            } else {
+                bg.setColor(Color.TRANSPARENT);
+                item.setTextColor(colTextPrimary);
+                item.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+            }
+            item.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), bg, bg));
+        }
+        sidebarOpen = true;
+        sidebarScrim.setVisibility(View.VISIBLE);
+        sidebarScrim.setAlpha(0f);
+        sidebarScrim.animate().alpha(1f).setDuration(200).start();
+
+        sidebarPanel.setVisibility(View.VISIBLE);
+        sidebarPanel.setTranslationX(dp(240));
+        sidebarPanel.animate()
+                .translationX(0f)
+                .setDuration(220)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                .start();
+    }
+
+    private void closeTabSidebar() {
+        if (!sidebarOpen || sidebarPanel == null || sidebarScrim == null) return;
+        sidebarOpen = false;
+        sidebarScrim.animate().alpha(0f).setDuration(180)
+                .withEndAction(() -> {
+                    if (!sidebarOpen) sidebarScrim.setVisibility(View.GONE);
+                }).start();
+        sidebarPanel.animate().translationX(dp(240)).setDuration(180)
+                .withEndAction(() -> {
+                    if (!sidebarOpen) sidebarPanel.setVisibility(View.GONE);
+                }).start();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (sidebarOpen) {
+            closeTabSidebar();
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override
@@ -1154,14 +1266,12 @@ public class MainActivity extends Activity {
             AppUpdateHelper.UpdateInfo hInfo = AppUpdateHelper.getCachedInfo(this);
             String badge = "";
             if (hInfo.checked && (hInfo.error == null || hInfo.error.isEmpty())) {
-                badge = hInfo.updateAvailable ? " [!] " : " (최신) ";
+                badge = hInfo.updateAvailable ? " [!]" : " (최신)";
             }
             String baseVer = (hInfo.currentVersion != null && !hInfo.currentVersion.isEmpty())
-                    ? ("v" + hInfo.currentVersion + " (" + hInfo.currentCode + ")" + badge + "· ")
+                    ? ("v" + hInfo.currentVersion + " (" + hInfo.currentCode + ")" + badge)
                     : "";
-            setTextIfChanged(tvHeaderSubtitle, baseVer + (McpToolConfig.isLiteFlavor(this)
-                    ? "Accessibility · Notifications · Tailscale"
-                    : "Accessibility · Shizuku · Tailscale"));
+            setTextIfChanged(tvHeaderSubtitle, baseVer);
         }
         String statusText;
         if (McpToolConfig.isLiteFlavor(this)) {
@@ -1711,6 +1821,13 @@ public class MainActivity extends Activity {
         }
         b.setTextColor(textColor);
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), shape, shape));
+    }
+
+    private void enableWebLinks(TextView tv) {
+        tv.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
+        tv.setLinksClickable(true);
+        tv.setLinkTextColor(colPrimary);
+        tv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
     }
 
     private static void setTextIfChanged(TextView tv, String text) {
