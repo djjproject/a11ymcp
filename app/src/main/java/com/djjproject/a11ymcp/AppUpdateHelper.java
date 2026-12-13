@@ -238,6 +238,56 @@ public class AppUpdateHelper {
         }, "a11ymcp-update-check").start();
     }
 
+    public static File getDownloadedApkFile(Context rawCtx) {
+        Context appCtx = rawCtx.getApplicationContext();
+        File dir = appCtx.getExternalCacheDir();
+        if (dir == null) dir = appCtx.getCacheDir();
+        return new File(dir, "a11ymcp-update.apk");
+    }
+
+    private static File downloadApkFile(Context appCtx, String downloadUrl, InstallCallback cb) throws Exception {
+        postProgress(cb, "최신 APK 다운로드 중…");
+        File apkFile = getDownloadedApkFile(appCtx);
+        if (apkFile.exists()) apkFile.delete();
+
+        HttpURLConnection conn = openFollowingRedirects(downloadUrl);
+        int code = conn.getResponseCode();
+        if (code < 200 || code >= 300) {
+            conn.disconnect();
+            throw new IllegalStateException("APK 다운로드 실패 (HTTP " + code + ")");
+        }
+        long total = conn.getContentLengthLong();
+        long downloaded = 0L;
+        long lastNotify = 0L;
+        try (InputStream in = new BufferedInputStream(conn.getInputStream());
+             FileOutputStream fos = new FileOutputStream(apkFile)) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                fos.write(buf, 0, n);
+                downloaded += n;
+                long now = System.currentTimeMillis();
+                if (now - lastNotify >= 250L) {
+                    lastNotify = now;
+                    if (total > 0) {
+                        int pct = (int) Math.min(100, (downloaded * 100L) / total);
+                        postProgress(cb, "APK 다운로드 중… " + pct + "%");
+                    } else {
+                        postProgress(cb, "APK 다운로드 중… " + (downloaded / 1024) + " KB");
+                    }
+                }
+            }
+        } finally {
+            conn.disconnect();
+        }
+
+        long size = apkFile.length();
+        if (size < 100_000L) {
+            throw new IllegalStateException("다운로드된 APK 크기가 비정상입니다 (" + size + " bytes)");
+        }
+        return apkFile;
+    }
+
     public static void installViaShizukuAsync(Context rawCtx, String downloadUrl, InstallCallback cb) {
         final Context appCtx = rawCtx.getApplicationContext();
         if (installRunning) {
@@ -246,51 +296,9 @@ public class AppUpdateHelper {
         }
         installRunning = true;
         new Thread(() -> {
-            File apkFile = null;
             try {
-                postProgress(cb, "최신 APK 다운로드 중…");
-                File dir = appCtx.getExternalCacheDir();
-                if (dir == null) dir = appCtx.getCacheDir();
-                apkFile = new File(dir, "a11ymcp-update.apk");
-                if (apkFile.exists()) apkFile.delete();
-
-                HttpURLConnection conn = openFollowingRedirects(downloadUrl);
-                int code = conn.getResponseCode();
-                if (code < 200 || code >= 300) {
-                    conn.disconnect();
-                    postComplete(cb, false, "APK 다운로드 실패 (HTTP " + code + ")");
-                    return;
-                }
-                long total = conn.getContentLengthLong();
-                long downloaded = 0L;
-                long lastNotify = 0L;
-                try (InputStream in = new BufferedInputStream(conn.getInputStream());
-                     FileOutputStream fos = new FileOutputStream(apkFile)) {
-                    byte[] buf = new byte[16384];
-                    int n;
-                    while ((n = in.read(buf)) > 0) {
-                        fos.write(buf, 0, n);
-                        downloaded += n;
-                        long now = System.currentTimeMillis();
-                        if (now - lastNotify >= 300L) {
-                            lastNotify = now;
-                            if (total > 0) {
-                                int pct = (int) Math.min(100, (downloaded * 100L) / total);
-                                postProgress(cb, "APK 다운로드 중… " + pct + "%");
-                            } else {
-                                postProgress(cb, "APK 다운로드 중… " + (downloaded / 1024) + " KB");
-                            }
-                        }
-                    }
-                }
-                conn.disconnect();
-
+                File apkFile = downloadApkFile(appCtx, downloadUrl, cb);
                 long size = apkFile.length();
-                if (size < 100_000L) {
-                    postComplete(cb, false, "다운로드된 APK 크기가 비정상입니다 (" + size + " bytes)");
-                    return;
-                }
-
                 postProgress(cb, "Shizuku로 APK 설치 중… (잠시 후 앱이 재시작됩니다)");
                 String escaped = apkFile.getAbsolutePath().replace("'", "'\\''");
                 String cmd = "cat '" + escaped + "' | pm install -r -S " + size;
@@ -311,6 +319,51 @@ public class AppUpdateHelper {
                 installRunning = false;
             }
         }, "a11ymcp-shizuku-update").start();
+    }
+
+    public static void downloadAndInstallPromptAsync(Context rawCtx, String downloadUrl, InstallCallback cb) {
+        final Context appCtx = rawCtx.getApplicationContext();
+        if (installRunning) {
+            if (cb != null) mainHandler.post(() -> cb.onComplete(false, "이미 다운로드가 진행 중입니다."));
+            return;
+        }
+        installRunning = true;
+        new Thread(() -> {
+            try {
+                downloadApkFile(appCtx, downloadUrl, cb);
+                postProgress(cb, "다운로드 완료 — 설치 화면 여는 중…");
+                mainHandler.post(() -> {
+                    try {
+                        Uri apkUri = ApkFileProvider.getApkUri(appCtx);
+                        Intent installIntent = new Intent(Intent.ACTION_VIEW);
+                        installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                        installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                        appCtx.startActivity(installIntent);
+                        boolean canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                                || appCtx.getPackageManager().canRequestPackageInstalls();
+                        String doneMsg = canInstall
+                                ? "설치 화면을 열었습니다. 안내에 따라 업데이트를 완료하세요."
+                                : "설치 화면을 열었습니다. 처음 설치 시 '이 출처 허용'을 켜고 진행하세요.";
+                        if (cb != null) cb.onComplete(true, doneMsg);
+                    } catch (Throwable t) {
+                        // Fallback to browser download if PackageInstaller launch fails
+                        try {
+                            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl));
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            appCtx.startActivity(i);
+                            if (cb != null) cb.onComplete(true, "브라우저로 APK 다운로드를 열었습니다.");
+                        } catch (Throwable t2) {
+                            String err = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+                            if (cb != null) cb.onComplete(false, "설치 화면 열기 실패: " + err);
+                        }
+                    }
+                });
+            } catch (Throwable t) {
+                postComplete(cb, false, "다운로드 오류: " + (t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()));
+            } finally {
+                installRunning = false;
+            }
+        }, "a11ymcp-apk-download").start();
     }
 
     public static boolean downloadForUserInstall(Context ctx, String downloadUrl, String fileName) {

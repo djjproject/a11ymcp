@@ -196,7 +196,7 @@
    - *(Full 전용)* **다른 앱 위에 표시(PiP)** · **Shizuku 권한 요청** · **확장 권한 일괄 승인**
      - **추천 Shizuku 버전**: [Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi) (최신 Android / 무선 디버깅 호환 권장)
 3. **`MCP 기능 ON/OFF 설정`** 에서 AI에게 허용할 도구만 켜둡니다.
-4. *(인앱 업데이트)* 앱에 진입할 때마다 GitHub Releases 최신 버전을 자동 확인해 상단 헤더에 `(최신)` 또는 `[!]` 배지로 표시하며, **`버전` 탭**에서 마크다운 릴리즈 노트 확인 및 업데이트(Full: Shizuku 원터치 자동 설치 / Lite: 최신 APK 다운로드 후 설치)가 가능합니다.
+4. *(인앱 업데이트)* 앱에 진입할 때마다 GitHub Releases 최신 버전을 자동 확인해 상단 헤더에 `(최신)` 또는 `[!]` 배지로 표시하며, **`버전` 탭**에서 마크다운 릴리즈 노트 확인 및 업데이트(Full: Shizuku 원터치 자동 설치 / Lite: 앱 내 실시간 진행률로 최신 APK 다운로드 후 시스템 설치 화면 자동 실행)가 가능합니다.
 
 <table>
   <tr>

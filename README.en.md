@@ -196,7 +196,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
    - *(Full only)* **Display over other apps (PiP)** · **Request Shizuku Permission** · **Grant Extended Permissions**
      - **Recommended Shizuku version**: [Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi) (recommended for latest Android / wireless debugging)
 3. Open **`MCP Tool ON/OFF Settings`** to enable only the tools you want AI agents to access.
-4. *(In-App Updates)* The app checks GitHub Releases automatically on every resume, showing `(최신)` or `[!]` in the header. Open the **`Version`** tab to view formatted Markdown release notes and update (Full: one-tap silent install via Shizuku; Lite: download latest APK via DownloadManager).
+4. *(In-App Updates)* The app checks GitHub Releases automatically on every resume, showing `(최신)` or `[!]` in the header. Open the **`Version`** tab to view formatted Markdown release notes and update (Full: one-tap silent install via Shizuku; Lite: in-app APK download with live progress and automatic system package installer launch).
 
 <table>
   <tr>

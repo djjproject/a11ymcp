@@ -90,6 +90,7 @@ public class MainActivity extends Activity {
     private TextView tvUpdateProgress;
     private Button btnCheckUpdate;
     private Button btnDoUpdate;
+    private Style lastUpdateBtnStyle = null;
     private Button btnVdPip;
     private Button btnVdVisibilityToggle;
     private Button btnLaunchModeToggle;
@@ -929,9 +930,6 @@ public class MainActivity extends Activity {
             tvReleaseNotes.setLayoutParams(rnLp);
         }
         tvReleaseNotes.setVisibility(View.GONE);
-        tvUpdateProgress = makeBodyText(cardVer, 12.5f, false);
-        tvUpdateProgress.setTextColor(colTextSecondary);
-        tvUpdateProgress.setVisibility(View.GONE);
 
         btnCheckUpdate = makeMaterialButton(cardVer, "최신 버전 확인", Style.OUTLINED);
         btnCheckUpdate.setOnClickListener(v -> {
@@ -947,40 +945,42 @@ public class MainActivity extends Activity {
             String dlUrl = (info.downloadUrl != null && !info.downloadUrl.isEmpty())
                     ? info.downloadUrl
                     : ("https://github.com/" + AppUpdateHelper.REPO + "/releases/latest/download/" + assetName);
-            if (!isLite && ShizukuBridge.hasPermission()) {
-                btnDoUpdate.setEnabled(false);
-                tvUpdateProgress.setVisibility(View.VISIBLE);
-                tvUpdateProgress.setText("업데이트 준비 중…");
-                AppUpdateHelper.installViaShizukuAsync(this, dlUrl, new AppUpdateHelper.InstallCallback() {
-                    @Override
-                    public void onProgress(String message) {
-                        tvUpdateProgress.setVisibility(View.VISIBLE);
-                        tvUpdateProgress.setText(message);
-                    }
+            btnDoUpdate.setEnabled(false);
+            btnDoUpdate.setText("업데이트 준비 중…");
+            tvUpdateProgress.setVisibility(View.VISIBLE);
+            tvUpdateProgress.setText("업데이트 준비 중…");
+            AppUpdateHelper.InstallCallback installCb = new AppUpdateHelper.InstallCallback() {
+                @Override
+                public void onProgress(String message) {
+                    btnDoUpdate.setText(message);
+                    tvUpdateProgress.setVisibility(View.VISIBLE);
+                    tvUpdateProgress.setText(message);
+                }
 
-                    @Override
-                    public void onComplete(boolean ok, String message) {
-                        btnDoUpdate.setEnabled(true);
-                        tvUpdateProgress.setVisibility(View.VISIBLE);
-                        tvUpdateProgress.setText(message);
-                        Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
-                        refreshUi();
-                    }
-                });
+                @Override
+                public void onComplete(boolean ok, String message) {
+                    btnDoUpdate.setEnabled(true);
+                    tvUpdateProgress.setVisibility(View.VISIBLE);
+                    tvUpdateProgress.setText(message);
+                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                    refreshUi();
+                }
+            };
+            if (!isLite && ShizukuBridge.hasPermission()) {
+                AppUpdateHelper.installViaShizukuAsync(this, dlUrl, installCb);
             } else {
-                String dlFileName = (info.latestTag != null && !info.latestTag.isEmpty())
-                        ? ("a11ymcp-" + (isLite ? "lite-" : "full-") + info.latestTag + ".apk")
-                        : assetName;
-                boolean started = AppUpdateHelper.downloadForUserInstall(this, dlUrl, dlFileName);
-                tvUpdateProgress.setVisibility(View.VISIBLE);
-                tvUpdateProgress.setText(started
-                        ? "다운로드를 시작했습니다. 완료 후 알림 또는 다운로드 폴더에서 APK를 눌러 설치하세요."
-                        : "다운로드 시작에 실패했습니다.");
-                Toast.makeText(this,
-                        started ? "최신 APK 다운로드 시작 (완료 후 설치하세요)" : "다운로드 실패",
-                        Toast.LENGTH_LONG).show();
+                AppUpdateHelper.downloadAndInstallPromptAsync(this, dlUrl, installCb);
             }
         });
+
+        tvUpdateProgress = makeBodyText(cardVer, 12.5f, false);
+        tvUpdateProgress.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams upLp = (LinearLayout.LayoutParams) tvUpdateProgress.getLayoutParams();
+        if (upLp != null) {
+            upLp.topMargin = dp(6);
+            tvUpdateProgress.setLayoutParams(upLp);
+        }
+        tvUpdateProgress.setVisibility(View.GONE);
 
         Button btnOpenReleases = makeMaterialButton(cardVer, "GitHub 릴리즈 페이지 열기", Style.TONAL);
         btnOpenReleases.setOnClickListener(v -> {
@@ -1253,20 +1253,29 @@ public class MainActivity extends Activity {
             boolean canShizukuUpdate = !isLite && shizukuPerm;
             if (btnDoUpdate != null) {
                 if (AppUpdateHelper.isInstallRunning()) {
-                    btnDoUpdate.setEnabled(false);
-                    btnDoUpdate.setText("업데이트 진행 중…");
-                } else {
-                    btnDoUpdate.setEnabled(true);
-                    if (canShizukuUpdate) {
-                        btnDoUpdate.setText(uinfo.updateAvailable
-                                ? ("Shizuku로 최신 버전 업데이트 (" + uinfo.latestTag + ")")
-                                : "Shizuku로 최신 APK 재설치");
-                    } else {
-                        btnDoUpdate.setText(uinfo.updateAvailable
-                                ? ("최신 APK 다운로드 · 설치 (" + uinfo.latestTag + ")")
-                                : "최신 APK 다운로드");
+                    if (btnDoUpdate.isEnabled()) {
+                        btnDoUpdate.setEnabled(false);
                     }
-                    applyButtonStyle(btnDoUpdate, uinfo.updateAvailable ? Style.FILLED : Style.TONAL);
+                } else {
+                    if (!btnDoUpdate.isEnabled()) {
+                        btnDoUpdate.setEnabled(true);
+                    }
+                    String targetText;
+                    if (canShizukuUpdate) {
+                        targetText = uinfo.updateAvailable
+                                ? ("Shizuku로 최신 버전 업데이트 (" + uinfo.latestTag + ")")
+                                : "Shizuku로 최신 APK 재설치";
+                    } else {
+                        targetText = uinfo.updateAvailable
+                                ? ("최신 APK 다운로드 · 설치 (" + uinfo.latestTag + ")")
+                                : "최신 APK 다운로드";
+                    }
+                    setTextIfChanged(btnDoUpdate, targetText);
+                    Style desiredStyle = uinfo.updateAvailable ? Style.FILLED : Style.TONAL;
+                    if (lastUpdateBtnStyle != desiredStyle) {
+                        lastUpdateBtnStyle = desiredStyle;
+                        applyButtonStyle(btnDoUpdate, desiredStyle);
+                    }
                 }
             }
         }
