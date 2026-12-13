@@ -695,9 +695,10 @@ public class McpHttpServer {
         tools.put(toolDef("shizuku_exec", "Run a privileged shell command via Shizuku.", shizukuProps));
 
         JSONObject shizukuCtrlProps = new JSONObject();
-        shizukuCtrlProps.put("action", propDef("string", "Control action: start | stop | status (supports Shizuku v13.7.0-thedjchi start/stop broadcasts)"));
+        shizukuCtrlProps.put("action", propDef("string", "Control action: start | stop | status (auto-detects installed Shizuku package and exported START/STOP receivers)"));
         shizukuCtrlProps.put("wait_ms", propDef("integer", "Optional max wait in ms for Shizuku state transition (default 5000 for start, 3000 for stop)"));
-        tools.put(toolDef("a11y_shizuku_control", "Start, stop, or check Shizuku service status (auto-falls back to Lite/Main display while stopped).", shizukuCtrlProps));
+        shizukuCtrlProps.put("open_app_fallback", propDef("boolean", "Optional: open Shizuku app on Display 0 if installed version lacks START/STOP broadcast receivers (default false)"));
+        tools.put(toolDef("a11y_shizuku_control", "Start, stop, or check Shizuku service status with automatic receiver detection (auto-falls back to Lite/Main display while stopped).", shizukuCtrlProps));
 
         tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) and return PNG base64.", new JSONObject()));
         JSONArray enabled = new JSONArray();
@@ -1361,7 +1362,8 @@ public class McpHttpServer {
             JSONObject out = ShizukuBridge.controlShizuku(
                     ctx,
                     args.optString("action", "status"),
-                    args.optInt("wait_ms", 0));
+                    args.optInt("wait_ms", 0),
+                    args.optBoolean("open_app_fallback", false));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);

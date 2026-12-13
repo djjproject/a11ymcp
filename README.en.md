@@ -165,7 +165,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | `a11y_file_manage` | Delete, move, copy files and check storage space | O |
 | `a11y_send_broadcast` | Send a custom broadcast Intent | O |
 | `shizuku_exec` | Execute a shell command via Shizuku (UID 2000) | Full |
-| `a11y_shizuku_control` | Start, stop, or check Shizuku status (`v13.7.0-thedjchi` broadcasts, auto-falls back to Lite when stopped) | Full |
+| `a11y_shizuku_control` | Start, stop, or check Shizuku status (auto-detects installed START/STOP receivers, Lite fallback when stopped, optional app-open fallback) | Full |
 
 ---
 
