@@ -152,6 +152,8 @@ public class McpHttpServer {
                 res.put("shizuku_available", ShizukuBridge.isAvailable());
                 res.put("shizuku_permission", ShizukuBridge.hasPermission());
                 res.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
+                res.put("vd_show_window", ShizukuBridge.isVdShowWindow(ctx));
+                res.put("vd_window_visible", VirtualDisplayOverlay.isWindowVisible());
                 res.put("auth_accepting", auth.isAuthAcceptingRequests());
                 res.put("auth_mode", auth.getAuthAcceptMode());
                 res.put("auth_window_remaining_sec", auth.getAuthWindowSecondsRemaining());
@@ -364,6 +366,7 @@ public class McpHttpServer {
         JSONObject openUrlProps = new JSONObject();
         openUrlProps.put("url", propDef("string", "URL or deep link URI (e.g. https://..., naverpay://..., tel:...)"));
         openUrlProps.put("package_name", propDef("string", "Optional target package name to handle the URI"));
+        openUrlProps.put("show_window", propDef("boolean", "Optional: show (true, default) or hide (false) the Virtual Display PiP window"));
         tools.put(toolDef("a11y_open_url", "Open a URL or deep link on the display mode configured in the app UI.", openUrlProps));
 
         JSONObject inspectDlProps = new JSONObject();
@@ -375,7 +378,12 @@ public class McpHttpServer {
         JSONObject launchProps = new JSONObject();
         launchProps.put("package_name", propDef("string", "Target Android package name (e.g. com.ehyundai.greenfood)"));
         launchProps.put("activity", propDef("string", "Optional explicit activity class name"));
+        launchProps.put("show_window", propDef("boolean", "Optional: show (true, default) or hide (false) the Virtual Display PiP window"));
         tools.put(toolDef("a11y_launch_app", "Launch an Android app by package name on the display mode configured in the app UI.", launchProps));
+
+        JSONObject vdVisProps = new JSONObject();
+        vdVisProps.put("visible", propDef("boolean", "true to show the Virtual Display PiP window (default), false to hide it while keeping apps running"));
+        tools.put(toolDef("a11y_virtual_display_visibility", "Show or hide the Virtual Display PiP window without stopping running apps (Full only).", vdVisProps));
 
         JSONObject notiProps = new JSONObject();
         notiProps.put("package_name", propDef("string", "Optional package name filter"));
@@ -803,10 +811,32 @@ public class McpHttpServer {
             String pkg = args.optString("package_name", "");
             String mode = ShizukuBridge.getLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
+            if (useVd && args.has("show_window") && !args.isNull("show_window")) {
+                VirtualDisplayOverlay.setWindowVisible(ctx, args.optBoolean("show_window", true));
+            }
             boolean ok = openUrlOnConfiguredDisplay(url, pkg);
             int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
-            content.put(textContent("{\"ok\":" + ok + ",\"display_id\":" + targetDid + ",\"mode\":\"" + mode + "\"}"));
+            content.put(textContent("{\"ok\":" + ok + ",\"display_id\":" + targetDid + ",\"mode\":\"" + mode
+                    + "\",\"show_window\":" + ShizukuBridge.isVdShowWindow(ctx) + "}"));
             res.put("isError", !ok);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_virtual_display_visibility".equals(name)) {
+            JSONObject out = new JSONObject();
+            if (McpToolConfig.isLiteFlavor(ctx)) {
+                out.put("ok", false);
+                out.put("error", "Virtual display is only supported in Full build");
+            } else {
+                boolean visible = args.optBoolean("visible", true);
+                VirtualDisplayOverlay.setWindowVisible(ctx, visible);
+                out.put("ok", true);
+                out.put("visible", visible);
+                out.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
+                out.put("overlay_open", VirtualDisplayOverlay.isOpen());
+            }
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
             return res;
         }
@@ -1325,9 +1355,13 @@ public class McpHttpServer {
             String act = args.optString("activity", "");
             String mode = ShizukuBridge.getLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
+            if (useVd && args.has("show_window") && !args.isNull("show_window")) {
+                VirtualDisplayOverlay.setWindowVisible(ctx, args.optBoolean("show_window", true));
+            }
             boolean ok = launchOnConfiguredDisplay(pkg, act);
             int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
-            content.put(textContent("{\"ok\":" + ok + ",\"display_id\":" + targetDid + ",\"mode\":\"" + mode + "\"}"));
+            content.put(textContent("{\"ok\":" + ok + ",\"display_id\":" + targetDid + ",\"mode\":\"" + mode
+                    + "\",\"show_window\":" + ShizukuBridge.isVdShowWindow(ctx) + "}"));
             res.put("isError", !ok);
             res.put("content", content);
             return res;

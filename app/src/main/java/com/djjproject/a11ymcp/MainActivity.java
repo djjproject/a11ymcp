@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
     private String lastSessionsSignature = null;
     private TextView tvLogs;
     private Button btnVdPip;
+    private Button btnVdVisibilityToggle;
     private Button btnLaunchModeToggle;
     private Button btnFocusIsolateToggle;
     private Button btnScreenOffVdToggle;
@@ -456,7 +457,22 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "먼저 Shizuku 권한을 승인해주세요", Toast.LENGTH_SHORT).show();
                 return;
             }
+            ShizukuBridge.setVdShowWindow(this, true);
             VirtualDisplayOverlay.open(this, "", ShizukuBridge.isDesktopVirtualDisplay(this));
+            refreshUi();
+        });
+
+        btnVdVisibilityToggle = makeMaterialButton(
+                cardControl,
+                "가상 디스플레이 창 표시: ON (PiP 보임)\n(탭하여 OFF · 숨김 실행으로 변경)",
+                Style.OUTLINED);
+        btnVdVisibilityToggle.setOnClickListener(v -> {
+            boolean next = !ShizukuBridge.isVdShowWindow(this);
+            VirtualDisplayOverlay.setWindowVisible(this, next);
+            Toast.makeText(this,
+                    "가상 디스플레이 창: " + (next ? "표시 (ON)" : "숨김 (OFF)"),
+                    Toast.LENGTH_SHORT).show();
+            refreshUi();
         });
 
         btnLaunchModeToggle = makeMaterialButton(
@@ -521,6 +537,7 @@ public class MainActivity extends Activity {
         });
         if (McpToolConfig.isLiteFlavor(this)) {
             btnVdPip.setVisibility(View.GONE);
+            btnVdVisibilityToggle.setVisibility(View.GONE);
             btnLaunchModeToggle.setVisibility(View.GONE);
             btnFocusIsolateToggle.setVisibility(View.GONE);
             btnScreenOffVdToggle.setVisibility(View.GONE);
@@ -931,6 +948,7 @@ public class MainActivity extends Activity {
         String authGateLine = authAlways
                 ? "허용 (상시 ON)"
                 : (authWindow ? "1회용 허용 중 (" + authWinRem + "초 남음)" : "차단됨 (OFF)");
+        boolean vdShow = ShizukuBridge.isVdShowWindow(this);
         String statusText;
         if (McpToolConfig.isLiteFlavor(this)) {
             statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
@@ -944,13 +962,16 @@ public class MainActivity extends Activity {
                     + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
                     + "\n• Shizuku: " + (!shizukuAvail ? "미실행" : (shizukuPerm ? "연결됨 (OK)" : "권한 필요"))
                     + (vdId > 0 ? " / VD=" + vdId : "")
-                    + "\n• 실행 디스플레이: " + modeLabel
+                    + "\n• 실행 디스플레이: " + modeLabel + (ShizukuBridge.MODE_MAIN.equals(launchMode) ? "" : (vdShow ? " [표시]" : " [숨김]"))
                     + "\n• MCP HTTP 서버: " + srvLine
                     + "\n• 신규 인증 요청: " + authGateLine
                     + "\n• Tailscale Funnel: " + tsLine;
         }
         setTextIfChanged(tvTopStatus, statusText);
         setTextIfChanged(tvStatus, statusText);
+        btnVdVisibilityToggle.setText(vdShow
+                ? "가상 디스플레이 창 표시: ON (PiP 보임)\n(탭하여 OFF · 백그라운드 숨김으로 변경)"
+                : "가상 디스플레이 창 표시: OFF (숨김 실행)\n(탭하여 ON · PiP 표시로 변경)");
         btnLaunchModeToggle.setText(btnLabel);
         boolean iso = ShizukuBridge.isVdIsolateFocus(this);
         btnFocusIsolateToggle.setText(iso
