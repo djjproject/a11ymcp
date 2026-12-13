@@ -601,6 +601,22 @@ public class MainActivity extends Activity {
             refreshUi();
         });
 
+        if (!McpToolConfig.isLiteFlavor(this)) {
+            LinearLayout cardShizukuAuth = makeCard(root, "Shizuku 자동화 Auth Token (시작/중지용)");
+            TextView tvShizukuTokenHint = makeBodyText(cardShizukuAuth, 12.5f, false);
+            tvShizukuTokenHint.setText("Shizuku 앱 설정의 자동화 Auth Token을 입력해 두면 a11y_shizuku_control(start/stop)이 자동으로 인증 토큰을 실어 보냅니다.");
+            EditText etShizukuToken = makeOutlinedInput(cardShizukuAuth, "Shizuku Auth Token 입력", true);
+            etShizukuToken.setText(ShizukuBridge.getShizukuAuthToken(this));
+            Button btnSaveShizukuToken = makeMaterialButton(cardShizukuAuth, "Shizuku Auth Token 저장", Style.TONAL);
+            btnSaveShizukuToken.setOnClickListener(v -> {
+                String tok = etShizukuToken.getText() != null ? etShizukuToken.getText().toString().trim() : "";
+                ShizukuBridge.setShizukuAuthToken(this, tok);
+                Toast.makeText(this,
+                        tok.isEmpty() ? "Shizuku Auth Token 삭제됨" : "Shizuku Auth Token 저장됨",
+                        Toast.LENGTH_SHORT).show();
+            });
+        }
+
         return page;
     }
 
