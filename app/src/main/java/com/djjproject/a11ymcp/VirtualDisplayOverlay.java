@@ -104,7 +104,7 @@ public class VirtualDisplayOverlay {
     }
 
     public static boolean isWindowVisible() {
-        return rootView != null && !isHiddenMode;
+        return rootView != null && !isBubbleMode;
     }
 
     public static void setWindowVisible(Context rawCtx, boolean visible) {
@@ -123,87 +123,11 @@ public class VirtualDisplayOverlay {
 
     private static void applyHiddenStateOnMain(Context appCtx, boolean hide) {
         if (rootView == null || lp == null || wm == null) return;
+        isHiddenMode = hide;
         if (hide) {
-            if (isHiddenMode) return;
-            if (!isBubbleMode) {
-                savedPipX = lp.x;
-                savedPipY = lp.y;
-                savedPipW = lp.width;
-                savedPipH = lp.height;
-            }
-            isHiddenMode = true;
-            mainHandler.removeCallbacks(hideControlsRunnable);
-            if (controlsOverlay != null) {
-                controlsOverlay.setVisibility(View.GONE);
-            }
-            if (bubbleView != null) {
-                bubbleView.setVisibility(View.GONE);
-            }
-            if (resizeHandle != null) {
-                resizeHandle.setVisibility(View.GONE);
-            }
-            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            lp.width = 1;
-            lp.height = 1;
-            lp.x = 0;
-            lp.y = 0;
-            lp.alpha = 0f;
-            rootView.setAlpha(0f);
-            try {
-                wm.updateViewLayout(rootView, lp);
-            } catch (Exception ignored) {
-            }
+            enterBubbleMode(appCtx);
         } else {
-            if (!isHiddenMode) return;
-            isHiddenMode = false;
-            lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            lp.alpha = 1f;
-            rootView.setAlpha(1f);
-            if (isBubbleMode) {
-                int size = dp(52);
-                if (bubbleView != null) {
-                    bubbleView.setVisibility(View.VISIBLE);
-                }
-                if (textureView != null) {
-                    textureView.setAlpha(0.02f);
-                }
-                lp.width = size;
-                lp.height = size;
-                if (savedBubbleX >= 0 && savedBubbleY >= 0) {
-                    lp.x = clampX(savedBubbleX, size);
-                    lp.y = clampY(savedBubbleY, size);
-                } else {
-                    lp.x = Math.max(0, screenW - size - dp(10));
-                    lp.y = clampY(savedPipY, size);
-                }
-            } else {
-                if (bubbleView != null) {
-                    bubbleView.setVisibility(View.GONE);
-                }
-                if (textureView != null) {
-                    textureView.setAlpha(1f);
-                }
-                if (resizeHandle != null) {
-                    resizeHandle.setVisibility(View.VISIBLE);
-                }
-                if (rootBg != null) {
-                    rootBg.setColor(0xFF141414);
-                    rootBg.setCornerRadius(dp(16));
-                    rootBg.setStroke(dp(1), 0x88FFFFFF);
-                }
-                int restoreW = savedPipW > 0 ? clampWidth(savedPipW) : clampWidth(Math.round(screenW * 0.44f));
-                int restoreH = savedPipH > 0 ? savedPipH : computeHeightForWidth(restoreW);
-                lp.width = restoreW;
-                lp.height = restoreH;
-                lp.x = clampX(savedPipX, restoreW);
-                lp.y = clampY(savedPipY, restoreH);
-                showControlsTemporarily();
-            }
-            rootView.invalidateOutline();
-            try {
-                wm.updateViewLayout(rootView, lp);
-            } catch (Exception ignored) {
-            }
+            exitBubbleMode(appCtx);
         }
     }
 
@@ -530,24 +454,26 @@ public class VirtualDisplayOverlay {
         lp.y = initY;
 
         final float cornerRadius = dp(16);
-        isBubbleMode = false;
+        isBubbleMode = !wantVisible;
         isHiddenMode = !wantVisible;
         savedPipW = initW;
         savedPipH = initH;
         savedPipX = initX;
         savedPipY = initY;
-        if (isHiddenMode) {
-            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            lp.width = 1;
-            lp.height = 1;
-            lp.x = 0;
-            lp.y = 0;
-            lp.alpha = 0f;
+        if (isBubbleMode) {
+            int size = dp(52);
+            lp.width = size;
+            lp.height = size;
+            if (savedBubbleX >= 0 && savedBubbleY >= 0) {
+                lp.x = clampX(savedBubbleX, size);
+                lp.y = clampY(savedBubbleY, size);
+            } else {
+                boolean snapLeft = (savedPipX + savedPipW / 2) < (screenW / 2);
+                lp.x = snapLeft ? dp(10) : Math.max(0, screenW - size - dp(10));
+                lp.y = clampY(savedPipY, size);
+            }
         }
         rootView = new FrameLayout(appCtx);
-        if (isHiddenMode) {
-            rootView.setAlpha(0f);
-        }
         rootBg = new GradientDrawable();
         rootBg.setColor(0xFF141414);
         rootBg.setCornerRadius(cornerRadius);
@@ -716,11 +642,20 @@ public class VirtualDisplayOverlay {
         });
 
         try {
-            wm.addView(rootView, lp);
-            if (isHiddenMode) {
+            if (isBubbleMode) {
+                int size = dp(52);
+                if (textureView != null) textureView.setAlpha(0.02f);
                 if (controlsOverlay != null) controlsOverlay.setVisibility(View.GONE);
                 if (resizeHandle != null) resizeHandle.setVisibility(View.GONE);
-            } else {
+                if (bubbleView != null) bubbleView.setVisibility(View.VISIBLE);
+                if (rootBg != null) {
+                    rootBg.setCornerRadius(size / 2f);
+                    rootBg.setColor(Color.TRANSPARENT);
+                    rootBg.setStroke(0, Color.TRANSPARENT);
+                }
+            }
+            wm.addView(rootView, lp);
+            if (!isBubbleMode) {
                 showControlsTemporarily();
             }
         } catch (Exception e) {

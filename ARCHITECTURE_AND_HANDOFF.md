@@ -32,7 +32,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 | `OtpAuthManager.java` | 신규 인증 요청 ON/OFF 게이트(기본 `OFF`, 1회용 OTP 발급 시 5분간만 자동 허용 후 사용/만료 시 즉시 차단, 기존 Bearer 세션은 유지), TOTP(RFC 6238, 6자리) · 1회용 페어링 OTP(8자리 숫자, 5분 유효) 및 `/auth/pair` 기반 Bearer 세션 토큰(`X-OTP` 또는 `Authorization: Bearer`) 인증 + OTP 5회 연속 실패 시 5분 자동 잠금(`HTTP 429`) 브루트포스 방어 |
 | `McpAccessibilityService.java` | 타겟 디스플레이 기준 UI 트리 덤프(`a11y_dump`), 탭/스와이프(`input -d` 또는 `dispatchGesture`), 노드 클릭, 텍스트 입력(`ACTION_SET_TEXT`), 뒤로가기, 스크린샷(메인 디스플레이 `takeScreenshot` + 가상 디스플레이 `VirtualDisplayOverlay`/`VirtualDisplayActivity` 직접 캡처) |
 | `McpNotificationListenerService.java` | 상태바 알림 조회 (`a11y_get_notifications` / `/api/notifications`) |
-| `VirtualDisplayOverlay.java` | `TextureView` 기반 플로팅 PiP/버블 오버레이, 실행 중인 앱 유지 상태의 즉시 표시/숨김(`setWindowVisible`), 화면 꺼짐/잠금 시 헤드리스 `ImageReader` 가상 디스플레이 호스트 (+ `captureScreenshotBase64()` 지원) |
+| `VirtualDisplayOverlay.java` | `TextureView` 기반 플로팅 PiP/버블 오버레이, 실행 중인 앱 유지 상태의 PiP 팝업/버블 표시 전환(`setWindowVisible`, OFF 시 52dp 버블 유지·탭으로 복원), 화면 꺼짐/잠금 시 헤드리스 `ImageReader` 가상 디스플레이 호스트 (+ `captureScreenshotBase64()` 지원) |
 | `VirtualDisplayActivity.java` | `SurfaceView`(`AspectSurfaceView`) 기반 가상 디스플레이 폴백 호스트, PiP(`PictureInPictureParams`) 관리 및 `PixelCopy` 스크린샷 지원 |
 | `ShizukuBridge.java` | 앱 프로세스와 Shizuku UserService 간 Binder 클라이언트, 디스플레이 실행 모드(`SharedPreferences`), Shizuku 미연결 시 Lite(자체 디스플레이) 자동 폴백(`getEffectiveLaunchMode`), Shizuku 시작/중지 브로드캐스트 제어(`controlShizuku`) 관리 |
 | `ShizukuControlService.java` | Shizuku(UID 2000 `com.android.shell`) 프로세스 내부에서 실행되는 특권 서비스 (`DisplayManager.createVirtualDisplay`, `IWindowManager` IME/데스크탑 설정, `InputManager` KeyEvent 주입, `am stack list`/`move-stack`) |
