@@ -215,7 +215,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 ### Step 2) Start MCP Server (`Status & Control`) & Generate OTP (`Auth` Tab)
 
-1. In **`Status & Control`**, tap **Start MCP Server (127.0.0.1:8765)**.
+1. Launching the app **automatically starts the MCP Server (`127.0.0.1:8765`) and Built-in Tailscale Funnel**. (If stopped manually, tap **Start MCP Server** in **`Status & Control`**.)
 2. *(Full only)* Configure display mode, virtual focus isolation (`ON` recommended), and screen-off/locked execution if needed.
 3. In the **`Auth`** tab, choose session expiration (`24h` or `Unlimited`) and tap **Generate One-Time Pairing OTP (valid 5m)** to copy the 8-digit numeric code.
 
