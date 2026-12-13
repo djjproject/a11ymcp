@@ -21,7 +21,7 @@
 - **⭐ 추천 설치: [USB 기기 연결하기로 한 번에 설치](https://djjproject.github.io/a11ymcp/#installer)** — PC 브라우저(Chrome/Edge)에서 USB로 폰을 연결하면 **A11yMCP Full + Shizuku를 함께 설치**합니다. (별도 adb/PC 프로그램 불필요)
 - **A11yMCP Lite (일반 설치 권장 · 45개 도구 · Shizuku 불필요)**: [a11ymcp-lite.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
 - **A11yMCP Full (전체 75개 도구 · Shizuku 가상 디스플레이 PiP 포함)**: [a11ymcp-full.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
-  - Full 버전용 추천 Shizuku: [Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi)
+  - Full 버전용 추천 Shizuku: [Shizuku-Next `v14.0.43-next` (`shizuku-next.apk` 다운로드)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk)
 
 로컬 HTTP/MCP 서버(`127.0.0.1:8765`)와 내장 **Tailscale Funnel (`tsnet`)** 을 통해 외부 AI 에이전트가 안드로이드 기기를 안전하게 제어할 수 있습니다.  
 **TOTP + 1회용 페어링 OTP + Bearer 세션(24시간/무제한)** 과 **도구별 ON/OFF 제어**로 보안을 보호합니다.
@@ -196,7 +196,7 @@
    - **접근성 설정 열기** → `A11yMCP Accessibility` ON
    - **알림 접근 설정 열기** → `A11yMCP Notifications` ON
    - *(Full 전용)* **다른 앱 위에 표시(PiP)** · **Shizuku 권한 요청** · **확장 권한 일괄 승인**
-     - **추천 Shizuku 버전**: [Shizuku `v13.7.0-thedjchi`](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi) (최신 Android / 무선 디버깅 호환 권장)
+     - **추천 Shizuku 버전**: [Shizuku-Next `v14.0.43-next` (`shizuku-next.apk` 다운로드)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk) (최신 Android / 무선 디버깅 호환 권장)
 3. **`MCP 기능 ON/OFF 설정`** 에서 AI에게 허용할 도구만 켜둡니다.
 4. *(인앱 업데이트)* 앱에 진입할 때마다 GitHub Releases 최신 버전을 자동 확인해 상단 헤더에 `(최신)` 또는 `[!]` 배지로 표시하며, **`버전` 탭**에서 마크다운 릴리즈 노트 확인 및 업데이트(Full: Shizuku 원터치 자동 설치 / Lite: 앱 내 실시간 진행률로 최신 APK 다운로드 후 시스템 설치 화면 자동 실행)가 가능합니다.
 

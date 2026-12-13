@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>A11yMCP — 설치 및 설명서 (WebUSB · Shizuku · MCP)</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/gh/webadb/webadb.js@master/webadb.js"></script>
   <script>
@@ -31,6 +32,19 @@
     .code-block {
       background: #05080f;
       border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .grid > * {
+      min-width: 0;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      max-width: 100%;
+    }
+    code, a {
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
     ::-webkit-scrollbar {
       width: 8px;
@@ -65,7 +79,7 @@
   <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-[#090d16]/85 backdrop-blur-md">
     <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
       <a href="#overview" class="flex items-center gap-2.5 text-white font-bold tracking-tight text-lg">
-        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-cyan-500 text-slate-950 font-mono text-sm font-extrabold">A11y</span>
+        <img src="logo.svg" alt="A11yMCP" class="h-8 w-8 rounded-lg shadow-sm" />
         <span>A11yMCP</span>
       </a>
 
@@ -202,7 +216,7 @@
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800 pb-4">
         <div>
           <h3 class="text-lg sm:text-xl font-bold text-white">1단계: 브라우저 USB 권한으로 최신 릴리즈 FULL 버전 설치</h3>
-          <p class="text-xs sm:text-sm text-slate-400 mt-1">Chrome / Edge 등 Chromium 기반 브라우저에서 케이블로 연결된 안드로이드 기기에 <code class="font-mono text-emerald-300">a11ymcp-full.apk</code>와 <strong>Shizuku</strong>를 함께 직접 설치합니다.</p>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1">Chrome / Edge 등 Chromium 기반 브라우저에서 케이블로 연결된 안드로이드 기기에 <code class="font-mono text-emerald-300">a11ymcp-full.apk</code>와 <strong>Shizuku-Next</strong> (<a href="https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk" target="_blank" rel="noopener noreferrer" class="text-cyan-400 underline hover:text-cyan-300">v14.0.43-next</a>)를 함께 직접 설치합니다.</p>
         </div>
         <div id="usb-status-badge" class="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300 shrink-0">
           <span id="usb-status-dot" class="h-2 w-2 rounded-full bg-slate-500"></span>
@@ -1352,23 +1366,27 @@ adb install -r a11ymcp-full.apk</pre>
       return { blob, name: 'a11ymcp-full.apk' };
     }
 
-    // 같은 도메인(docs/)에 둔 Shizuku APK — 최신 릴리즈 다운로드가 브라우저 CORS 로 막힐 때의 대체본입니다.
-    const SHIZUKU_APK_URL = 'shizuku-v13.7.0-thedjchi.apk';
+    // 같은 도메인(docs/)에 둔 Shizuku-Next APK (v14.0.43-next) — 최신 릴리즈 다운로드가 브라우저 CORS 로 막힐 때의 대체본입니다.
+    const SHIZUKU_APK_URL = 'shizuku-next.apk';
 
     async function fetchLatestShizukuResponse() {
       try {
-        logUsb('Shizuku 최신 릴리즈 확인 중 (thedjchi/Shizuku)...');
-        const relRes = await fetch('https://api.github.com/repos/thedjchi/Shizuku/releases/latest');
+        logUsb('Shizuku-Next 최신 릴리즈 확인 중 (rushiranpise/Shizuku-Next)...');
+        const relRes = await fetch('https://api.github.com/repos/rushiranpise/Shizuku-Next/releases/latest');
         if (!relRes.ok) {
           logUsb(`[진단] 릴리즈 조회 실패: HTTP ${relRes.status}${relRes.status === 403 ? ' (GitHub API 요청 한도 초과일 수 있습니다)' : ''}`);
         } else {
           const rel = await relRes.json();
-          const asset = (rel.assets || []).find(a => /\.apk$/i.test(a.name));
+          const assets = rel.assets || [];
+          const asset =
+            assets.find(a => /^shizuku-next\.apk$/i.test(a.name)) ||
+            assets.find(a => /\.apk$/i.test(a.name) && !/debug/i.test(a.name)) ||
+            assets.find(a => /\.apk$/i.test(a.name));
           if (asset) {
             // API 의 asset 엔드포인트는 CORS 를 허용하므로 브라우저에서 바로 받을 수 있습니다.
             const res = await fetch(asset.url, { headers: { Accept: 'application/octet-stream' } });
             if (res.ok) {
-              logUsb(`Shizuku ${rel.tag_name} (${asset.name}) 다운로드 중...`);
+              logUsb(`Shizuku-Next ${rel.tag_name} (${asset.name}) 다운로드 중...`);
               return res;
             }
             logUsb(`[진단] asset 다운로드 실패: HTTP ${res.status}`);
@@ -1380,7 +1398,7 @@ adb install -r a11ymcp-full.apk</pre>
 
       const fallbacks = [
         SHIZUKU_APK_URL,
-        'https://raw.githubusercontent.com/djjproject/a11ymcp/master/docs/shizuku-v13.7.0-thedjchi.apk'
+        'https://raw.githubusercontent.com/djjproject/a11ymcp/master/docs/shizuku-next.apk'
       ];
       for (const url of fallbacks) {
         try {
@@ -1413,6 +1431,8 @@ adb install -r a11ymcp-full.apk</pre>
       await state.adb.shell(`rm -f ${remotePath}`);
       if (out.includes('INSTALL_FAILED_VERSION_DOWNGRADE')) {
         logUsb('[안내] 기기에 더 최신 Shizuku가 이미 설치되어 있어 건너뜁니다.');
+      } else if (out.includes('INSTALL_FAILED_UPDATE_INCOMPATIBLE')) {
+        throw new Error('기존에 다른 서명의 Shizuku가 설치되어 있습니다. 기기에서 기존 Shizuku 앱을 삭제한 뒤 다시 설치하세요.');
       } else if (!out.includes('Success')) {
         throw new Error(`Shizuku 설치 실패: ${out || '응답 없음'}`);
       } else {
