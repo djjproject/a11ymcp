@@ -425,6 +425,31 @@ public class MainActivity extends Activity {
         updateTabHighlight(0);
         setContentView(shell);
         AppUpdateHelper.checkLatestAsync(this, false, this::refreshUi);
+        autoStartServerAndFunnel();
+    }
+
+    private void autoStartServerAndFunnel() {
+        try {
+            boolean srvRunning = McpBridgeService.isServerRunning();
+            boolean tsRunning = TsnetBridge.getStatus().running;
+            if (srvRunning && tsRunning) {
+                return;
+            }
+            Intent svc = new Intent(this, McpBridgeService.class);
+            if (!tsRunning) {
+                String host = uiPrefs != null ? uiPrefs.getString("hostname", "a11y-mcp") : "a11y-mcp";
+                String key = uiPrefs != null ? uiPrefs.getString("auth_key", "") : "";
+                svc.setAction(McpBridgeService.ACTION_START_TSNET);
+                svc.putExtra(McpBridgeService.EXTRA_HOSTNAME, (host != null && !host.trim().isEmpty()) ? host.trim() : "a11y-mcp");
+                svc.putExtra(McpBridgeService.EXTRA_AUTH_KEY, key != null ? key.trim() : "");
+                svc.putExtra(McpBridgeService.EXTRA_USE_FUNNEL, true);
+            } else {
+                svc.setAction(McpBridgeService.ACTION_START);
+            }
+            startForegroundService(svc);
+            handler.postDelayed(this::refreshUi, 300L);
+        } catch (Throwable ignored) {
+        }
     }
 
     private ScrollView makeTabScrollPage(LinearLayout[] outRoot) {
