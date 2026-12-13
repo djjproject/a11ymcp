@@ -4,11 +4,19 @@ import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
+import android.text.style.TypefaceSpan;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -147,7 +155,7 @@ public class AppUpdateHelper {
         final Context appCtx = rawCtx.getApplicationContext();
         UpdateInfo existing = cachedInfo;
         long now = System.currentTimeMillis();
-        if (!force && existing.checking) {
+        if (existing.checking) {
             return;
         }
         if (!force && existing.checked && existing.error.isEmpty() && (now - existing.checkedAtMs) < 5 * 60_000L) {
@@ -354,6 +362,128 @@ public class AppUpdateHelper {
             return conn;
         }
         throw new Exception("Too many redirects");
+    }
+
+    public static CharSequence renderMarkdown(String md, boolean isDark) {
+        SpannableStringBuilder out = new SpannableStringBuilder();
+        if (md == null || md.trim().isEmpty()) {
+            return out;
+        }
+        int codeBg = isDark ? 0xFF2B313C : 0xFFE8EEF7;
+        int codeFg = isDark ? 0xFFD3E3FD : 0xFF1A56B0;
+        int quoteFg = isDark ? 0xFFAAB0BC : 0xFF5E6368;
+        int headingFg = isDark ? 0xFFA8C7FA : 0xFF1A73E8;
+
+        String[] lines = md.replace("\r\n", "\n").split("\n");
+        boolean prevBlank = true;
+        for (int i = 0; i < lines.length; i++) {
+            String raw = lines[i];
+            String trimmed = raw.trim();
+            if (trimmed.isEmpty()) {
+                if (!prevBlank && out.length() > 0) {
+                    out.append('\n');
+                }
+                prevBlank = true;
+                continue;
+            }
+            if (out.length() > 0 && !prevBlank) {
+                out.append('\n');
+            }
+            prevBlank = false;
+
+            if (trimmed.equals("---") || trimmed.equals("***")) {
+                continue;
+            }
+
+            if (trimmed.startsWith("### ")) {
+                int start = out.length();
+                appendInlineMarkdown(out, trimmed.substring(4).trim(), codeBg, codeFg);
+                int end = out.length();
+                out.setSpan(new StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new RelativeSizeSpan(1.08f), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new ForegroundColorSpan(headingFg), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (trimmed.startsWith("## ")) {
+                int start = out.length();
+                appendInlineMarkdown(out, trimmed.substring(3).trim(), codeBg, codeFg);
+                int end = out.length();
+                out.setSpan(new StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new RelativeSizeSpan(1.16f), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new ForegroundColorSpan(headingFg), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (trimmed.startsWith("# ")) {
+                int start = out.length();
+                appendInlineMarkdown(out, trimmed.substring(2).trim(), codeBg, codeFg);
+                int end = out.length();
+                out.setSpan(new StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new RelativeSizeSpan(1.24f), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new ForegroundColorSpan(headingFg), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (trimmed.startsWith("> ")) {
+                int start = out.length();
+                out.append("│ ");
+                appendInlineMarkdown(out, trimmed.substring(2).trim(), codeBg, codeFg);
+                int end = out.length();
+                out.setSpan(new ForegroundColorSpan(quoteFg), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new StyleSpan(Typeface.ITALIC), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+                int indent = 0;
+                while (indent < raw.length() && raw.charAt(indent) == ' ') indent++;
+                out.append(indent >= 2 ? "  ◦ " : "• ");
+                appendInlineMarkdown(out, trimmed.substring(2).trim(), codeBg, codeFg);
+            } else {
+                appendInlineMarkdown(out, trimmed, codeBg, codeFg);
+            }
+        }
+        return out;
+    }
+
+    private static void appendInlineMarkdown(SpannableStringBuilder out, String text, int codeBg, int codeFg) {
+        int len = text.length();
+        int i = 0;
+        while (i < len) {
+            // Inline code: `...`
+            if (text.charAt(i) == '`') {
+                int end = text.indexOf('`', i + 1);
+                if (end > i + 1) {
+                    int s = out.length();
+                    out.append(text.substring(i + 1, end));
+                    int e = out.length();
+                    out.setSpan(new TypefaceSpan("monospace"), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    out.setSpan(new BackgroundColorSpan(codeBg), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    out.setSpan(new ForegroundColorSpan(codeFg), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    out.setSpan(new RelativeSizeSpan(0.92f), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    i = end + 1;
+                    continue;
+                }
+            }
+            // Bold: **...**
+            if (i + 1 < len && text.charAt(i) == '*' && text.charAt(i + 1) == '*') {
+                int end = text.indexOf("**", i + 2);
+                if (end > i + 2) {
+                    int s = out.length();
+                    appendInlineMarkdown(out, text.substring(i + 2, end), codeBg, codeFg);
+                    int e = out.length();
+                    out.setSpan(new StyleSpan(Typeface.BOLD), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    i = end + 2;
+                    continue;
+                }
+            }
+            // Markdown link: [label](url)
+            if (text.charAt(i) == '[') {
+                int closeBracket = text.indexOf(']', i + 1);
+                if (closeBracket > i + 1 && closeBracket + 1 < len && text.charAt(closeBracket + 1) == '(') {
+                    int closeParen = text.indexOf(')', closeBracket + 2);
+                    if (closeParen > closeBracket + 2) {
+                        int s = out.length();
+                        out.append(text.substring(i + 1, closeBracket));
+                        int e = out.length();
+                        out.setSpan(new ForegroundColorSpan(codeFg), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        i = closeParen + 1;
+                        continue;
+                    }
+                }
+            }
+            out.append(text.charAt(i));
+            i++;
+        }
     }
 
     private static void postProgress(InstallCallback cb, String msg) {
