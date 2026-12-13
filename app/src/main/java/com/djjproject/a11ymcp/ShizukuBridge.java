@@ -24,6 +24,7 @@ public class ShizukuBridge {
     public static final String PREF_VD_ISOLATE_FOCUS = "vd_isolate_focus";
     public static final String PREF_VD_SCREEN_OFF_RUN = "vd_screen_off_run";
     public static final String PREF_VD_SHOW_WINDOW = "vd_show_window";
+    public static final String PREF_SHIZUKU_AUTH_TOKEN = "shizuku_auth_token";
     public static final String MODE_MAIN = "main";
     public static final String MODE_VIRTUAL = "virtual";
     public static final String MODE_DESKTOP = "desktop";
@@ -121,6 +122,21 @@ public class ShizukuBridge {
         ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(PREF_VD_SHOW_WINDOW, show)
+                .apply();
+    }
+
+    public static String getShizukuAuthToken(Context ctx) {
+        if (ctx == null) return "";
+        String t = ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .getString(PREF_SHIZUKU_AUTH_TOKEN, "");
+        return t != null ? t.trim() : "";
+    }
+
+    public static void setShizukuAuthToken(Context ctx, String token) {
+        if (ctx == null) return;
+        ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(PREF_SHIZUKU_AUTH_TOKEN, token != null ? token.trim() : "")
                 .apply();
     }
 
@@ -287,6 +303,11 @@ public class ShizukuBridge {
     }
 
     public static JSONObject controlShizuku(Context ctx, String action, int waitMs, boolean openAppFallback) throws Exception {
+        return controlShizuku(ctx, action, waitMs, openAppFallback, "");
+    }
+
+    public static JSONObject controlShizuku(
+            Context ctx, String action, int waitMs, boolean openAppFallback, String authTokenOverride) throws Exception {
         JSONObject res = new JSONObject();
         String act = action != null ? action.trim().toLowerCase(java.util.Locale.ROOT) : "status";
         if (McpToolConfig.isLiteFlavor(ctx)) {
@@ -313,11 +334,16 @@ public class ShizukuBridge {
                 ? findExportedReceiver(pm, pkg, pkg + ".STOP", "moe.shizuku.privileged.api.STOP")
                 : null;
 
+        String effectiveToken = (authTokenOverride != null && !authTokenOverride.trim().isEmpty())
+                ? authTokenOverride.trim()
+                : getShizukuAuthToken(ctx);
+
         res.put("shizuku_installed", installed);
         res.put("shizuku_package", pkg);
         res.put("shizuku_version", verName);
         res.put("supports_start_broadcast", startRecv != null);
         res.put("supports_stop_broadcast", stopRecv != null);
+        res.put("auth_token_configured", !effectiveToken.isEmpty());
 
         int maxWait = waitMs > 0 ? Math.min(waitMs, 15000) : ("start".equals(act) ? 5000 : 3000);
         if ("start".equals(act)) {
@@ -331,11 +357,18 @@ public class ShizukuBridge {
                 if (openAppFallback) {
                     res.put("opened_shizuku_app", launchOnMainDisplay(ctx, pkg, ""));
                 }
+            } else if (effectiveToken.isEmpty()) {
+                res.put("ok", false);
+                res.put("error", "Shizuku auth token is not set. Copy the auth token from Shizuku app and save it in A11yMCP Auth tab (or pass auth_token).");
+                if (openAppFallback) {
+                    res.put("opened_shizuku_app", launchOnMainDisplay(ctx, pkg, ""));
+                }
             } else {
                 String sendAction = pkg + ".START";
                 android.content.Intent intent = new android.content.Intent(sendAction);
                 intent.setPackage(startRecv.activityInfo.packageName);
                 intent.setComponent(new ComponentName(startRecv.activityInfo.packageName, startRecv.activityInfo.name));
+                intent.putExtra("auth", effectiveToken);
                 ctx.sendBroadcast(intent);
                 long deadline = System.currentTimeMillis() + maxWait;
                 while (System.currentTimeMillis() < deadline) {
@@ -364,12 +397,19 @@ public class ShizukuBridge {
                 if (openAppFallback) {
                     res.put("opened_shizuku_app", launchOnMainDisplay(ctx, pkg, ""));
                 }
+            } else if (effectiveToken.isEmpty()) {
+                res.put("ok", false);
+                res.put("error", "Shizuku auth token is not set. Copy the auth token from Shizuku app and save it in A11yMCP Auth tab (or pass auth_token).");
+                if (openAppFallback) {
+                    res.put("opened_shizuku_app", launchOnMainDisplay(ctx, pkg, ""));
+                }
             } else {
                 VirtualDisplayOverlay.close(ctx);
                 String sendAction = pkg + ".STOP";
                 android.content.Intent intent = new android.content.Intent(sendAction);
                 intent.setPackage(stopRecv.activityInfo.packageName);
                 intent.setComponent(new ComponentName(stopRecv.activityInfo.packageName, stopRecv.activityInfo.name));
+                intent.putExtra("auth", effectiveToken);
                 ctx.sendBroadcast(intent);
                 long deadline = System.currentTimeMillis() + maxWait;
                 while (System.currentTimeMillis() < deadline) {
