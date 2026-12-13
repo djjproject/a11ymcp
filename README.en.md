@@ -355,7 +355,8 @@ For AI agents that only have HTTP request capabilities (`curl`, `fetch`, Web/API
 > 3. After typing into a search box, submit with `"submit": true` in `a11y_set_text` or `"enter"` in `a11y_global_action`.
 > 4. Always ask for my on-screen approval via `a11y_dialog_confirm` before irreversible actions (payments, placing orders, money transfers, deletions, sending SMS/calls).
 > 5. Only when actions are performed on the **Main Display (`display_id: 0`)**, return to the chat app we were talking in (Meta Muse or Pickle) via `a11y_launch_app` after finishing all tasks. (Not needed in Virtual/Desktop display modes.)
-> 6. Once paired, report current device status (`a11y_device_status`) briefly and wait for my next instruction.
+> 6. On the Full build, if `a11y_device_status` or a response shows `lite_fallback: true` or Shizuku is `OFF`, try starting Shizuku first via `a11y_shizuku_control` (`{"action": "start"}`).
+> 7. Once paired, report current device status (`a11y_device_status`) briefly and wait for my next instruction.
 > ```
 
 ### Option 4) Direct REST API / `curl`

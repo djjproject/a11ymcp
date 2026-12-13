@@ -26,7 +26,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 
 | 파일 | 역할 |
 |---|---|
-| `MainActivity.java` | 6개 탭 UI(`상태·제어` · `인증` · `Tailscale` · `권한설정` · `인증목록` · `로그`), 3단 실행 디스플레이 토글(`자체`/`가상`/`데스크탑`), 포커스 격리 및 화면OFF/잠금 실행 토글, MCP 서버 및 tsnet 제어, TOTP/페어링 OTP 관리 |
+| `MainActivity.java` | 7개 탭 UI(`상태·제어` · `인증` · `Tailscale` · `권한설정` · `인증목록` · `로그` · `버전`), 상단 헤더 최신/업데이트(`[!]`) 배지, 3단 실행 디스플레이 토글(`자체`/`가상`/`데스크탑`), 포커스 격리 및 화면OFF/잠금 실행 토글, MCP 서버 및 tsnet 제어, TOTP/페어링 OTP·Shizuku Auth Token 관리 |
 | `McpBridgeService.java` | 포그라운드 서비스로 `McpHttpServer` 및 `TsnetBridge` 수명주기 관리 (`BindException` 등 포트 `8765` 충돌 감지 시 토스트 알림 + `lastServerError` 저장 후 서비스 자동 정리, `ConnectivityManager.NetworkCallback`으로 VPN 연결/해제 및 네트워크 전환 시 `TsnetBridge` 자동 재연결) |
 | `McpHttpServer.java` | `127.0.0.1:8765` HTTP/JSON-RPC MCP 서버 (`/health`, `/auth/pair`, `/mcp`, `/api/*`) |
 | `OtpAuthManager.java` | 신규 인증 요청 ON/OFF 게이트(기본 `OFF`, 1회용 OTP 발급 시 5분간만 자동 허용 후 사용/만료 시 즉시 차단, 기존 Bearer 세션은 유지), TOTP(RFC 6238, 6자리) · 1회용 페어링 OTP(8자리 숫자, 5분 유효) 및 `/auth/pair` 기반 Bearer 세션 토큰(`X-OTP` 또는 `Authorization: Bearer`) 인증 + OTP 5회 연속 실패 시 5분 자동 잠금(`HTTP 429`) 브루트포스 방어 |
@@ -37,6 +37,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 | `ShizukuBridge.java` | 앱 프로세스와 Shizuku UserService 간 Binder 클라이언트, 디스플레이 실행 모드(`SharedPreferences`), Shizuku 미연결 시 Lite(자체 디스플레이) 자동 폴백(`getEffectiveLaunchMode`), `PackageManager.queryBroadcastReceivers` 기반 설치된 Shizuku 패키지·리시버 자동 감지 및 `auth` 토큰 포함 시작/중지 제어(`controlShizuku`) 관리 |
 | `ShizukuControlService.java` | Shizuku(UID 2000 `com.android.shell`) 프로세스 내부에서 실행되는 특권 서비스 (`DisplayManager.createVirtualDisplay`, `IWindowManager` IME/데스크탑 설정, `InputManager` KeyEvent 주입, `am stack list`/`move-stack`) |
 | `TsnetBridge.java` | Go/JNI 기반 내장 Tailscale Funnel 브리지 |
+| `AppUpdateHelper.java` | GitHub Releases 최신 버전 조회·비교, Full(Shizuku `pm install -r -S`) 원터치 자동 업데이트 및 Lite(`DownloadManager`) APK 다운로드 설치 지원 |
 
 ---
 

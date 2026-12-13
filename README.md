@@ -355,7 +355,8 @@ HTTP 요청 도구(`curl`, `fetch`, Web/API 호출 등)만 사용할 수 있는 
 > 3. 검색창 입력 후 검색 실행은 `a11y_set_text`에 `"submit": true`를 주거나 `a11y_global_action`의 `"enter"`를 사용해.
 > 4. 결제·주문 확정·송금·삭제·문자/전화 발신 등 되돌릴 수 없는 작업 전에는 반드시 `a11y_dialog_confirm`으로 내 승인을 받아.
 > 5. 작업이 **자체 디스플레이(메인 화면, `display_id: 0`)**에서 수행된 경우에만, 지시된 작업을 모두 마친 뒤 `a11y_launch_app`으로 원래 대화하던 앱(메타뮤즈 또는 피클)으로 다시 돌아와. (가상/데스크탑 디스플레이 모드에서는 메인 화면을 건드리지 않으므로 복귀할 필요 없음)
-> 6. 페어링이 성공하면 현재 기기 상태(`a11y_device_status`)를 간단히 보고하고 다음 지시를 기다려.
+> 6. Full 버전에서 `a11y_device_status`나 응답에 `lite_fallback: true` 또는 Shizuku가 꺼져(`OFF`) 있는 경우, 먼저 `a11y_shizuku_control` (`{"action": "start"}`)로 Shizuku를 켜기를 시도해 봐.
+> 7. 페어링이 성공하면 현재 기기 상태(`a11y_device_status`)를 간단히 보고하고 다음 지시를 기다려.
 > ```
 
 ### 방법 4) REST API / `curl` 직접 호출
