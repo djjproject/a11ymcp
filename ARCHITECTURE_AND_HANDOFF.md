@@ -34,7 +34,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 | `McpNotificationListenerService.java` | 상태바 알림 조회 (`a11y_get_notifications` / `/api/notifications`) |
 | `VirtualDisplayOverlay.java` | `TextureView` 기반 플로팅 PiP/버블 오버레이, 실행 중인 앱 유지 상태의 PiP 팝업/버블 표시 전환(`setWindowVisible`, OFF 시 52dp 버블 유지·탭으로 복원), 화면 꺼짐/잠금 시 헤드리스 `ImageReader` 가상 디스플레이 호스트 (+ `captureScreenshotBase64()` 지원) |
 | `VirtualDisplayActivity.java` | `SurfaceView`(`AspectSurfaceView`) 기반 가상 디스플레이 폴백 호스트, PiP(`PictureInPictureParams`) 관리 및 `PixelCopy` 스크린샷 지원 |
-| `ShizukuBridge.java` | 앱 프로세스와 Shizuku UserService 간 Binder 클라이언트, 디스플레이 실행 모드(`SharedPreferences`), Shizuku 미연결 시 Lite(자체 디스플레이) 자동 폴백(`getEffectiveLaunchMode`), Shizuku 시작/중지 브로드캐스트 제어(`controlShizuku`) 관리 |
+| `ShizukuBridge.java` | 앱 프로세스와 Shizuku UserService 간 Binder 클라이언트, 디스플레이 실행 모드(`SharedPreferences`), Shizuku 미연결 시 Lite(자체 디스플레이) 자동 폴백(`getEffectiveLaunchMode`), `PackageManager.queryBroadcastReceivers` 기반 설치된 Shizuku 패키지·리시버 자동 감지 및 시작/중지 제어(`controlShizuku`) 관리 |
 | `ShizukuControlService.java` | Shizuku(UID 2000 `com.android.shell`) 프로세스 내부에서 실행되는 특권 서비스 (`DisplayManager.createVirtualDisplay`, `IWindowManager` IME/데스크탑 설정, `InputManager` KeyEvent 주입, `am stack list`/`move-stack`) |
 | `TsnetBridge.java` | Go/JNI 기반 내장 Tailscale Funnel 브리지 |
 

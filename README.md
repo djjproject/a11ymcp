@@ -165,7 +165,7 @@
 | `a11y_file_manage` | 파일 삭제·이동·복사 및 저장공간 조회 | O |
 | `a11y_send_broadcast` | 커스텀 브로드캐스트 인텐트 전송 | O |
 | `shizuku_exec` | Shizuku(UID 2000) 쉘 명령 실행 | Full |
-| `a11y_shizuku_control` | Shizuku 시작 · 중지 · 상태 확인 (`v13.7.0-thedjchi` 브로드캐스트 지원, 중지 시 Lite 자동 폴백) | Full |
+| `a11y_shizuku_control` | Shizuku 시작 · 중지 · 상태 확인 (설치된 Shizuku 리시버 자동 감지, 중지 시 Lite 자동 폴백, 미지원 시 앱 열기 폴백) | Full |
 
 ---
 

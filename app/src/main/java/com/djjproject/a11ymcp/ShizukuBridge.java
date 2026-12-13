@@ -240,6 +240,53 @@ public class ShizukuBridge {
     }
 
     public static JSONObject controlShizuku(Context ctx, String action, int waitMs) throws Exception {
+        return controlShizuku(ctx, action, waitMs, false);
+    }
+
+    private static android.content.pm.ResolveInfo findExportedReceiver(
+            PackageManager pm, String pkg, String... actions) {
+        if (pm == null || pkg == null || pkg.isEmpty()) return null;
+        for (String act : actions) {
+            if (act == null || act.isEmpty()) continue;
+            android.content.Intent probe = new android.content.Intent(act).setPackage(pkg);
+            java.util.List<android.content.pm.ResolveInfo> list = pm.queryBroadcastReceivers(probe, 0);
+            if (list != null) {
+                for (android.content.pm.ResolveInfo ri : list) {
+                    if (ri != null && ri.activityInfo != null && ri.activityInfo.exported) {
+                        return ri;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String findInstalledShizukuPackage(PackageManager pm) {
+        if (pm == null) return "";
+        String[] known = new String[] { "moe.shizuku.privileged.api" };
+        for (String k : known) {
+            try {
+                pm.getPackageInfo(k, 0);
+                return k;
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            java.util.List<android.content.pm.PackageInfo> pkgs = pm.getInstalledPackages(0);
+            if (pkgs != null) {
+                for (android.content.pm.PackageInfo pi : pkgs) {
+                    if (pi != null && pi.packageName != null
+                            && pi.packageName.toLowerCase(java.util.Locale.ROOT).contains("shizuku")) {
+                        return pi.packageName;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    public static JSONObject controlShizuku(Context ctx, String action, int waitMs, boolean openAppFallback) throws Exception {
         JSONObject res = new JSONObject();
         String act = action != null ? action.trim().toLowerCase(java.util.Locale.ROOT) : "status";
         if (McpToolConfig.isLiteFlavor(ctx)) {
@@ -247,47 +294,99 @@ public class ShizukuBridge {
             res.put("error", "Shizuku control is only supported in Full build");
             return res;
         }
-        String pkg = "moe.shizuku.privileged.api";
+        PackageManager pm = ctx.getPackageManager();
+        String pkg = findInstalledShizukuPackage(pm);
+        boolean installed = !pkg.isEmpty();
+        String verName = "";
+        if (installed) {
+            try {
+                android.content.pm.PackageInfo pi = pm.getPackageInfo(pkg, 0);
+                if (pi != null && pi.versionName != null) verName = pi.versionName;
+            } catch (Throwable ignored) {
+            }
+        }
+
+        android.content.pm.ResolveInfo startRecv = installed
+                ? findExportedReceiver(pm, pkg, pkg + ".START", "moe.shizuku.privileged.api.START")
+                : null;
+        android.content.pm.ResolveInfo stopRecv = installed
+                ? findExportedReceiver(pm, pkg, pkg + ".STOP", "moe.shizuku.privileged.api.STOP")
+                : null;
+
+        res.put("shizuku_installed", installed);
+        res.put("shizuku_package", pkg);
+        res.put("shizuku_version", verName);
+        res.put("supports_start_broadcast", startRecv != null);
+        res.put("supports_stop_broadcast", stopRecv != null);
+
         int maxWait = waitMs > 0 ? Math.min(waitMs, 15000) : ("start".equals(act) ? 5000 : 3000);
         if ("start".equals(act)) {
-            android.content.Intent intent = new android.content.Intent(pkg + ".START");
-            intent.setPackage(pkg);
-            intent.setComponent(new ComponentName(pkg, "moe.shizuku.manager.receiver.ManualStartReceiver"));
-            ctx.sendBroadcast(intent);
-            long deadline = System.currentTimeMillis() + maxWait;
-            while (System.currentTimeMillis() < deadline) {
-                if (isAvailable() && hasPermission()) {
-                    break;
+            if (!installed) {
+                res.put("ok", false);
+                res.put("error", "Shizuku app is not installed");
+            } else if (startRecv == null) {
+                res.put("ok", false);
+                res.put("supports_broadcast_control", false);
+                res.put("error", "Installed Shizuku (" + verName + ") does not export a START broadcast receiver. Recommend Shizuku v13.7.0-thedjchi.");
+                if (openAppFallback) {
+                    res.put("opened_shizuku_app", launchOnMainDisplay(ctx, pkg, ""));
                 }
-                try {
-                    Thread.sleep(250L);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                    break;
+            } else {
+                String sendAction = pkg + ".START";
+                android.content.Intent intent = new android.content.Intent(sendAction);
+                intent.setPackage(startRecv.activityInfo.packageName);
+                intent.setComponent(new ComponentName(startRecv.activityInfo.packageName, startRecv.activityInfo.name));
+                ctx.sendBroadcast(intent);
+                long deadline = System.currentTimeMillis() + maxWait;
+                while (System.currentTimeMillis() < deadline) {
+                    if (isAvailable() && hasPermission()) {
+                        break;
+                    }
+                    try {
+                        Thread.sleep(250L);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
                 }
+                res.put("ok", true);
+                res.put("broadcast_sent", sendAction);
+                res.put("receiver_component", startRecv.activityInfo.packageName + "/" + startRecv.activityInfo.name);
             }
-            res.put("ok", true);
-            res.put("broadcast_sent", pkg + ".START");
         } else if ("stop".equals(act)) {
-            VirtualDisplayOverlay.close(ctx);
-            android.content.Intent intent = new android.content.Intent(pkg + ".STOP");
-            intent.setPackage(pkg);
-            intent.setComponent(new ComponentName(pkg, "moe.shizuku.manager.receiver.ManualStopReceiver"));
-            ctx.sendBroadcast(intent);
-            long deadline = System.currentTimeMillis() + maxWait;
-            while (System.currentTimeMillis() < deadline) {
-                if (!isAvailable()) {
-                    break;
+            if (!installed) {
+                res.put("ok", false);
+                res.put("error", "Shizuku app is not installed");
+            } else if (stopRecv == null) {
+                res.put("ok", false);
+                res.put("supports_broadcast_control", false);
+                res.put("error", "Installed Shizuku (" + verName + ") does not export a STOP broadcast receiver. Recommend Shizuku v13.7.0-thedjchi.");
+                if (openAppFallback) {
+                    res.put("opened_shizuku_app", launchOnMainDisplay(ctx, pkg, ""));
                 }
-                try {
-                    Thread.sleep(200L);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                    break;
+            } else {
+                VirtualDisplayOverlay.close(ctx);
+                String sendAction = pkg + ".STOP";
+                android.content.Intent intent = new android.content.Intent(sendAction);
+                intent.setPackage(stopRecv.activityInfo.packageName);
+                intent.setComponent(new ComponentName(stopRecv.activityInfo.packageName, stopRecv.activityInfo.name));
+                ctx.sendBroadcast(intent);
+                long deadline = System.currentTimeMillis() + maxWait;
+                while (System.currentTimeMillis() < deadline) {
+                    if (!isAvailable()) {
+                        break;
+                    }
+                    try {
+                        Thread.sleep(200L);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
                 }
+                res.put("ok", true);
+                res.put("broadcast_sent", sendAction);
+                res.put("receiver_component", stopRecv.activityInfo.packageName + "/" + stopRecv.activityInfo.name);
             }
-            res.put("ok", true);
-            res.put("broadcast_sent", pkg + ".STOP");
         } else if ("status".equals(act)) {
             res.put("ok", true);
         } else {
