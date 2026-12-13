@@ -297,133 +297,118 @@
     <!-- STEP 2 PANEL: Shizuku Setup -->
     <div id="step-panel-2" class="step-panel hidden glass-card rounded-2xl p-5 sm:p-7 space-y-6">
       <div class="border-b border-slate-800 pb-4">
-        <h3 class="text-lg sm:text-xl font-bold text-white">2단계: 시즈쿠(Shizuku) 세팅하기</h3>
-        <p class="text-xs sm:text-sm text-slate-400 mt-1">A11yMCP Full의 가상 디스플레이(PiP), 포커스 격리, <code class="font-mono text-cyan-300">shizuku_exec</code> 등 전체 기능을 쓰려면 Shizuku 실행이 필요합니다. PC 없이 폰만으로 <strong>무선 디버깅(Android 11+)</strong>으로 시작하는 방법입니다.</p>
+        <h3 class="text-lg sm:text-xl font-bold text-white">2단계: 시즈쿠(Shizuku-Next) 세팅하기</h3>
+        <p class="text-xs sm:text-sm text-slate-400 mt-1">A11yMCP Full의 가상 디스플레이(PiP), 포커스 격리, <code class="font-mono text-cyan-300">shizuku_exec</code> 등 전체 기능을 쓰려면 Shizuku-Next 실행이 필요합니다. 처음 앱을 열면 초기 안내에서 <strong>무선 디버깅</strong>과 알림·배터리 최적화·근처 기기 권한을 허용한 뒤, 아래 순서대로 <strong>무선 디버깅 페어링 및 추천 설정</strong>을 진행하세요.</p>
       </div>
 
       <ol class="space-y-3">
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/10_shizuku_home.png" alt="Shizuku 무선 디버깅 시작 1단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/10_shizuku_next_start_error.png" alt="Shizuku-Next 무선 디버깅 이동 1단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-cyan-400">1단계</div>
-              <p>Shizuku 앱을 열고 <strong>무선 디버깅으로 시작 → 페어링</strong>을 누릅니다.</p>
-              <p class="text-xs text-slate-400">처음 열면 "Shizuku가 실행 중이 아닙니다"라고 표시됩니다.</p>
+              <p>Shizuku-Next에서 <strong>▶ 시작</strong>을 눌렀을 때 무선 디버깅이 꺼져 있으면 상단에 빨간 안내 카드가 뜹니다. 카드 안의 <strong>무선 디버깅</strong>(또는 하단 <strong>개발자 옵션</strong>) 버튼을 누릅니다.</p>
+              <p class="text-xs text-slate-400">최초 1회만 직접 무선 디버깅을 켜주면, 실행 이후에는 Shizuku-Next가 권한을 유지합니다.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/11_shizuku_pairing_notice.png" alt="Shizuku 무선 디버깅 시작 2단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/11_shizuku_next_dev_options.png" alt="개발자 옵션 무선 디버깅 켜기 2단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-cyan-400">2단계</div>
-              <p>페어링 화면에서 <strong>알림 옵션</strong>을 눌러 Shizuku 알림을 허용합니다.</p>
-              <p class="text-xs text-slate-400">페어링 코드는 알림창에 입력하므로 알림 허용이 필요합니다.</p>
+              <p><strong>개발자 옵션 → 디버깅</strong>에서 <strong>USB 디버깅</strong>이 켜져 있는지 확인하고 <strong>무선 디버깅</strong> 스위치를 켭니다.</p>
+              <p class="text-xs text-slate-400">스마트폰이 Wi-Fi에 연결된 상태여야 무선 디버깅을 켤 수 있습니다.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/12_shizuku_notification_off.png" alt="Shizuku 무선 디버깅 시작 3단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/12_shizuku_next_allow_wifi.png" alt="Wi-Fi 무선 디버깅 허용 3단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-cyan-400">3단계</div>
-              <p><strong>모든 Shizuku 알림</strong> 스위치를 켭니다.</p>
-              <p class="text-xs text-slate-400">처음에는 꺼져 있습니다.</p>
+              <p>"이 네트워크에서 무선 디버깅을 허용하시겠습니까?" 팝업에서 <strong>이 네트워크에서 항상 허용</strong>을 체크하고 <strong>허용</strong>을 누릅니다.</p>
+              <p class="text-xs text-slate-400">자주 쓰는 Wi-Fi라면 항상 허용을 체크해 두면 다음부터 팝업이 뜨지 않습니다.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/14_shizuku_nearby_permission.png" alt="Shizuku 무선 디버깅 시작 4단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/13_shizuku_next_home_ready.png" alt="Shizuku-Next 홈 시작 4단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-cyan-400">4단계</div>
-              <p>"근처 기기" 권한 요청이 뜨면 <strong>허용</strong>을 누릅니다.</p>
-              <p class="text-xs text-slate-400">Shizuku가 같은 Wi-Fi의 무선 디버깅 서비스를 찾는 데 필요합니다.</p>
+              <p>Shizuku-Next 홈으로 돌아오면 <strong>USB 디버깅</strong>과 <strong>무선 디버깅</strong> 버튼이 모두 켜져 있습니다. <strong>▶ 시작</strong>(또는 <strong>무선 디버깅으로 시작</strong>)을 누릅니다.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/15_shizuku_pairing_tutorial.png" alt="Shizuku 무선 디버깅 시작 5단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/14_shizuku_next_pair_dialog.png" alt="기기와 페어링 대화 상자 5단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-cyan-400">5단계</div>
-              <p>안내 화면의 <strong>개발자 옵션</strong> 버튼을 눌러 무선 디버깅 설정으로 이동합니다.</p>
-              <p class="text-xs text-slate-400">USB 디버깅과 무선 디버깅이 모두 켜져 있어야 합니다.</p>
+              <p><strong>"기기와 페어링"</strong> 대화 상자가 뜨면 알림창으로 코드를 직접 입력하는 <strong>수동</strong>을 누릅니다.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/16_wireless_debugging_off.png" alt="Shizuku 무선 디버깅 시작 6단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/15_shizuku_next_pair_tutorial.png" alt="페어링 서비스 검색 중 안내 6단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-cyan-400">6단계</div>
-              <p><strong>무선 디버깅 사용</strong> 스위치를 켭니다.</p>
-              <p class="text-xs text-slate-400">Wi-Fi에 연결된 상태여야 합니다.</p>
+              <p>상단에 <strong>"페어링 서비스 검색 중"</strong> 알림이 뜬 것을 확인하고, 안내 화면의 <strong>개발자 옵션</strong> 버튼을 누릅니다.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/17_wireless_debugging_allow_network.png" alt="Shizuku 무선 디버깅 시작 7단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/16_shizuku_next_wireless_debug.png" alt="무선 디버깅 페어링 코드로 기기 페어링 7단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-cyan-400">7단계</div>
-              <p>"이 네트워크에서 무선 디버깅을 허용하시겠습니까?"에서 <strong>허용</strong>을 누릅니다.</p>
-              <p class="text-xs text-slate-400">자주 쓰는 Wi-Fi라면 "이 네트워크에서 항상 허용"을 체크하세요. (SSID/BSSID는 가렸습니다)</p>
+              <p><strong>개발자 옵션 → 무선 디버깅</strong> 항목 왼쪽을 눌러 들어간 뒤, <strong>페어링 코드로 기기 페어링</strong>을 누릅니다.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/18_wireless_debugging_on.png" alt="Shizuku 무선 디버깅 시작 8단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/17_shizuku_next_pairing_code.png" alt="Wi-Fi 페어링 코드 및 Shizuku-Next 알림 8단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-cyan-400">8단계</div>
-              <p><strong>페어링 코드로 기기 페어링</strong>을 누릅니다.</p>
-              <p class="text-xs text-slate-400">켜지면 기기 이름, IP 주소 및 포트가 표시됩니다. (IP·페어링된 기기 이름은 가렸습니다)</p>
+              <p>화면에 6자리 <strong>Wi-Fi 페어링 코드</strong>가 표시되고, 상단에 Shizuku-Next의 <strong>"페어링 서비스를 찾았습니다 → 페어링 코드 입력"</strong> 알림이 뜹니다.</p>
+              <p class="text-xs text-slate-400">페어링 코드 창을 닫지 않은 상태에서 상단 알림의 <strong>페어링 코드 입력</strong>을 누르세요.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/19_wireless_debugging_pairing_code.png" alt="Shizuku 무선 디버깅 시작 9단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/18_shizuku_next_enter_code.png" alt="알림에 페어링 코드 입력 9단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-cyan-400">9단계</div>
-              <p>화면에 6자리 <strong>Wi-Fi 페어링 코드</strong>가 표시됩니다. 이 창을 닫지 마세요.</p>
-              <p class="text-xs text-slate-400">코드는 잠시 후 바뀌므로 바로 다음 단계로 진행합니다. (코드·IP는 가렸습니다)</p>
+              <p>알림 입력창에 화면의 6자리 페어링 코드를 그대로 입력하고 오른쪽 <strong>보내기(▶)</strong> 버튼을 누릅니다.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/20_shizuku_pairing_notification.png" alt="Shizuku 무선 디버깅 시작 10단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/19_shizuku_next_pair_success.png" alt="페어링 성공 알림에서 시작 클릭 10단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-cyan-400">10단계</div>
-              <p>알림창을 내려 Shizuku의 <strong>"페어링 서비스를 찾았습니다"</strong> 알림에서 <strong>페어링 코드 입력</strong>을 누릅니다.</p>
+              <p>알림창에 Shizuku-Next의 <strong>"페어링 성공"</strong> 알림이 뜨면 <strong>시작</strong>을 누릅니다.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/21_shizuku_enter_pairing_code.png" alt="Shizuku 무선 디버깅 시작 11단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/20_shizuku_next_running.png" alt="Shizuku-Next 실행 중 상태 확인 11단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-cyan-400">11단계</div>
-              <p>입력창에 6자리 코드를 입력하고 보내기(▶)를 누릅니다.</p>
-              <p class="text-xs text-slate-400">분할 화면/팝업이 아닌 알림창에서 입력해야 합니다.</p>
+              <p>Shizuku-Next 홈 상단에 <strong>"실행 중 (Shizuku 서비스가 활성화되었습니다 · Current: 무선 · Transport: adb · UID: 2000)"</strong>이 표시되면 실행 완료입니다.</p>
+              <p class="text-xs text-slate-400">이제 1회 실행으로 권한이 확보되었으므로 아래 추천 설정을 적용해 주세요.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/22_shizuku_pairing_success.png" alt="Shizuku 무선 디버깅 시작 12단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/21_shizuku_next_settings.png" alt="Shizuku-Next 설정 탭 이동 12단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-cyan-400">12단계</div>
-              <p><strong>"페어링 성공"</strong> 알림이 뜨면 <strong>시작</strong>을 누릅니다.</p>
+              <p>하단 우측 <strong>설정(⚙)</strong> 탭으로 이동해 <strong>Startup</strong> 메뉴를 누릅니다.</p>
+              <p class="text-xs text-slate-400">참고: 바로 아래 <strong>무선 디버깅</strong> 메뉴에서는 Wi-Fi 없이 재시작할 수 있는 <strong>TCP 모드</strong>(기본 포트 5555)도 확인할 수 있습니다.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/23_shizuku_running.png" alt="Shizuku 무선 디버깅 시작 13단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
+            <img src="screenshots/22_shizuku_next_startup.png" alt="Shizuku-Next Startup 추천 설정 13단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
-              <div class="font-bold text-cyan-400">13단계</div>
-              <p>Shizuku 앱 상단에 <strong>"Shizuku가 실행 중입니다 (adb)"</strong>가 보이면 완료입니다.</p>
-              <p class="text-xs text-slate-400">재부팅하면 Shizuku가 꺼지므로, 다시 "시작"을 눌러 주세요(페어링은 유지됩니다).</p>
-            </div>
-          </li>
-          <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/24_shizuku_settings_battery_notice.png" alt="Shizuku 설정 및 배터리 최적화 비활성화 14단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
-            <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
-              <div class="font-bold text-cyan-400">14단계</div>
-              <p>Shizuku 우측 상단 <strong>설정(⚙)</strong>으로 들어가 하단의 <strong>"이 기능을 사용하려면 배터리 최적화를 비활성화하세요 → 고치다"</strong>를 눌러 배터리 최적화를 끕니다.</p>
-              <p class="text-xs text-slate-400">백그라운드에서 Shizuku 서비스가 종료되지 않도록 보호합니다.</p>
-            </div>
-          </li>
-          <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
-            <img src="screenshots/25_shizuku_settings_all_on.png" alt="Shizuku 부팅 시 시작 · 지키는 개 · TCP 모드 · Auto-disable USB debugging 활성화 15단계" loading="lazy" class="zoomable-shot w-full sm:w-64 md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-800 object-contain cursor-zoom-in hover:border-emerald-500/50 transition" />
-            <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
-              <div class="font-bold text-cyan-400">15단계</div>
-              <p><strong>부팅 시 시작</strong>, <strong>지키는 개</strong>, <strong>TCP 모드</strong>, <strong>Auto-disable USB debugging</strong> 스위치를 모두 켭니다.</p>
-              <p class="text-xs text-slate-400">충돌 시 자동 재시작, Wi-Fi 없이 재시작(TCP 5555), Shizuku 중지 시 USB 디버깅 자동 해제가 적용됩니다.</p>
+              <div class="font-bold text-cyan-400">13단계 · 추천 설정</div>
+              <p><strong>Startup</strong> 화면에서 아래 4개 스위치를 켜고, <strong>Default start method</strong>가 <strong>무선</strong>인지 확인합니다.</p>
+              <ul class="list-disc pl-5 text-xs text-slate-300 space-y-0.5">
+                <li><strong>부팅 시 시작</strong>: ON</li>
+                <li><strong>지키는 개</strong>: ON (Shizuku 충돌 시 자동 재시작)</li>
+                <li><strong>Disable USB debugging</strong>: ON (Shizuku 중지 시 USB 디버깅 자동 해제, 하위 <em>After Shizuku starts</em>는 OFF)</li>
+                <li><strong>Disable wireless debugging</strong>: ON (TCP 시작 후 또는 Shizuku 중지 시 무선 디버깅 자동 해제, 하위 <em>After Shizuku starts</em>는 OFF)</li>
+              </ul>
             </div>
           </li>
       </ol>
 
       <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
-        <strong>필수 마무리:</strong> Shizuku 실행 후 <strong>권한이 부여된 앱</strong>에서 <strong>A11yMCP</strong>를 허용하고, A11yMCP 앱의 <strong>권한설정 탭</strong>에서 접근성·알림·PiP·Shizuku 권한을 켜주세요.
+        <strong>필수 마무리:</strong> Shizuku-Next 실행 및 추천 설정 완료 후, 다음 단계에서 A11yMCP 앱의 <strong>권한설정 탭</strong>으로 이동해 접근성·알림·오버레이(PiP)·Shizuku 권한을 허용하세요.
       </div>
 
       <div class="flex justify-between pt-2">
@@ -948,34 +933,21 @@
     </div>
   </section>
 
-  <!-- Termux On-Device Build & GitHub Pages Guide -->
+  <!-- Termux On-Device Build Guide -->
   <section id="build" class="border-t border-slate-800/70">
     <div class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-      <div class="grid gap-6 lg:grid-cols-2">
-        <div class="glass-card rounded-2xl p-6 space-y-4">
-          <div class="flex items-center justify-between">
-            <h3 class="text-lg font-bold text-white">온디바이스 빌드 (Termux)</h3>
-            <button type="button" id="copy-build-btn" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-200 hover:text-emerald-300 transition">복사</button>
-          </div>
-          <p class="text-sm text-slate-400"><code class="font-mono text-xs text-slate-200">tsnet_jni/</code>를 NDK/clang(<code class="font-mono text-xs text-slate-200">arm64-v8a</code>)으로 <code class="font-mono text-xs text-emerald-300">libtsnet.so</code>로 빌드한 뒤 실행하면 Full/Lite 2종의 서명 APK가 한 번에 생성됩니다.</p>
-          <pre id="build-code" class="code-block overflow-x-auto rounded-xl p-4 font-mono text-xs text-emerald-300 leading-relaxed">cd ~/a11ymcp
+      <div class="glass-card rounded-2xl p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-bold text-white">온디바이스 빌드 (Termux)</h3>
+          <button type="button" id="copy-build-btn" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-200 hover:text-emerald-300 transition">복사</button>
+        </div>
+        <p class="text-sm text-slate-400"><code class="font-mono text-xs text-slate-200">tsnet_jni/</code>를 NDK/clang(<code class="font-mono text-xs text-slate-200">arm64-v8a</code>)으로 <code class="font-mono text-xs text-emerald-300">libtsnet.so</code>로 빌드한 뒤 실행하면 Full/Lite 2종의 서명 APK가 한 번에 생성됩니다.</p>
+        <pre id="build-code" class="code-block overflow-x-auto rounded-xl p-4 font-mono text-xs text-emerald-300 leading-relaxed">cd ~/a11ymcp
 bash build_apk.sh
 # 출력:
 # a11ymcp-full.apk (72개 전체 도구)
 # a11ymcp-lite.apk (45개 최소 권한 도구)
 adb install -r a11ymcp-full.apk</pre>
-        </div>
-
-        <div class="glass-card rounded-2xl p-6 space-y-4">
-          <h3 class="text-lg font-bold text-white">GitHub Pages 배포 방법</h3>
-          <p class="text-sm text-slate-400">이 페이지를 <code class="font-mono text-xs text-cyan-300">https://djjproject.github.io/a11ymcp/</code>로 바로 배포할 수 있습니다.</p>
-          <ol class="space-y-2.5 text-sm text-slate-300">
-            <li>1. 이 HTML 파일을 저장소의 <code class="font-mono text-xs text-emerald-300">docs/index.html</code>로 저장하고 푸시합니다.</li>
-            <li>2. GitHub 저장소의 <strong>Settings → Pages</strong>로 이동합니다.</li>
-            <li>3. <strong>Build and deployment → Source</strong>를 <code class="font-mono text-xs text-slate-200">Deploy from a branch</code>로 선택합니다.</li>
-            <li>4. Branch를 <code class="font-mono text-xs text-slate-200">master</code>, 폴더를 <code class="font-mono text-xs text-emerald-300">/docs</code>로 지정하고 <strong>Save</strong>를 누릅니다.</li>
-          </ol>
-        </div>
       </div>
     </div>
   </section>
