@@ -1404,7 +1404,7 @@ public class MainActivity extends Activity {
             AppUpdateHelper.UpdateInfo hInfo = AppUpdateHelper.getCachedInfo(this);
             String badge = "";
             if (hInfo.checked && (hInfo.error == null || hInfo.error.isEmpty())) {
-                badge = hInfo.updateAvailable ? " [!]" : " (최신)";
+                badge = hInfo.updateAvailable ? " (! 업데이트 있음)" : " (최신버전)";
             }
             String baseVer = (hInfo.currentVersion != null && !hInfo.currentVersion.isEmpty())
                     ? ("v" + hInfo.currentVersion + " (" + hInfo.currentCode + ")" + badge)
