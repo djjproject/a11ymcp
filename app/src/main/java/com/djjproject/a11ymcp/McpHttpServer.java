@@ -835,6 +835,13 @@ public class McpHttpServer {
                 VirtualDisplayOverlay.setWindowVisible(ctx, args.optBoolean("show_window", true));
             }
             boolean ok = openUrlOnConfiguredDisplay(url, pkg);
+            if (ok) {
+                McpBridgeService.pulseControlling(ctx);
+                McpAccessibilityService a11y = McpAccessibilityService.getInstance();
+                if (a11y != null && !useVd) {
+                    EdgeLightingOverlay.pulse(a11y, true);
+                }
+            }
             int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
             content.put(textContent("{\"ok\":" + ok + ",\"display_id\":" + targetDid + ",\"mode\":\"" + mode
                     + "\",\"show_window\":" + ShizukuBridge.isVdShowWindow(ctx) + "}"));
@@ -1448,6 +1455,13 @@ public class McpHttpServer {
                 VirtualDisplayOverlay.setWindowVisible(ctx, args.optBoolean("show_window", true));
             }
             boolean ok = launchOnConfiguredDisplay(pkg, act);
+            if (ok) {
+                McpBridgeService.pulseControlling(ctx);
+                McpAccessibilityService a11y = McpAccessibilityService.getInstance();
+                if (a11y != null && !useVd) {
+                    EdgeLightingOverlay.pulse(a11y, true);
+                }
+            }
             int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
             content.put(textContent("{\"ok\":" + ok + ",\"display_id\":" + targetDid + ",\"mode\":\"" + mode
                     + "\",\"show_window\":" + ShizukuBridge.isVdShowWindow(ctx) + "}"));
@@ -1481,6 +1495,22 @@ public class McpHttpServer {
                 res.put("content", content);
                 return res;
             }
+        }
+
+        if (isLockScreen) {
+            EdgeLightingOverlay.hide();
+            McpBridgeService.clearControlling();
+        } else {
+            McpBridgeService.pulseControlling(ctx);
+            boolean isActionCall = "a11y_tap".equals(name)
+                    || "a11y_double_tap".equals(name)
+                    || "a11y_long_press".equals(name)
+                    || "a11y_swipe".equals(name)
+                    || "a11y_pinch_zoom".equals(name)
+                    || "a11y_click_node".equals(name)
+                    || "a11y_set_text".equals(name)
+                    || "a11y_global_action".equals(name);
+            EdgeLightingOverlay.pulse(svc, isActionCall);
         }
 
         switch (name) {
@@ -1666,7 +1696,15 @@ public class McpHttpServer {
             }
             String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
-            res.put("ok", launchOnConfiguredDisplay(launchPkg, req.optString("activity", "")));
+            boolean ok = launchOnConfiguredDisplay(launchPkg, req.optString("activity", ""));
+            if (ok) {
+                McpBridgeService.pulseControlling(ctx);
+                McpAccessibilityService a11y = McpAccessibilityService.getInstance();
+                if (a11y != null && !useVd) {
+                    EdgeLightingOverlay.pulse(a11y, true);
+                }
+            }
+            res.put("ok", ok);
             res.put("display_id", useVd ? ShizukuBridge.getVirtualDisplayId() : 0);
             res.put("mode", mode);
             sendJson(out, 200, res.toString());
@@ -1690,6 +1728,15 @@ public class McpHttpServer {
                 sendError(out, 403, AppAccessConfig.buildBlockedMessage(ctx, blockedPkg, true));
                 return;
             }
+        }
+        boolean isApiLock = "POST".equals(method) && "/api/key".equals(path)
+                && "lock_screen".equalsIgnoreCase(req.optString("action", "").trim());
+        if (isApiLock) {
+            EdgeLightingOverlay.hide();
+            McpBridgeService.clearControlling();
+        } else {
+            McpBridgeService.pulseControlling(ctx);
+            EdgeLightingOverlay.pulse(svc, "POST".equals(method));
         }
         if ("GET".equals(method) && "/api/dump".equals(path)) {
             ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);

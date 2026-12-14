@@ -101,6 +101,7 @@ public class MainActivity extends Activity {
     private Button btnLaunchModeToggle;
     private Button btnFocusIsolateToggle;
     private Button btnScreenOffVdToggle;
+    private Button btnEdgeGlowToggle;
     private Button btnToolSettings;
     private Button btnAppAccessSettings;
     private Button btnServerToggle;
@@ -792,6 +793,25 @@ public class MainActivity extends Activity {
             btnScreenOffVdToggle.setVisibility(View.GONE);
         }
 
+        btnEdgeGlowToggle = makeMaterialButton(
+                cardControl,
+                "제어 중 엣지라이팅 (풀화면): ON\n(탭하여 OFF로 변경)",
+                Style.OUTLINED);
+        btnEdgeGlowToggle.setOnClickListener(v -> {
+            boolean next = !EdgeLightingOverlay.isEnabled(this);
+            EdgeLightingOverlay.setEnabled(this, next);
+            if (next) {
+                McpAccessibilityService svc = McpAccessibilityService.getInstance();
+                if (svc != null && McpAccessibilityService.getTargetDisplayId() == 0) {
+                    EdgeLightingOverlay.pulse(svc, true);
+                }
+            }
+            Toast.makeText(this,
+                    "제어 중 엣지라이팅 (풀화면): " + (next ? "ON" : "OFF"),
+                    Toast.LENGTH_SHORT).show();
+            refreshUi();
+        });
+
         return page;
     }
 
@@ -1451,6 +1471,12 @@ public class MainActivity extends Activity {
         setTextIfChanged(btnScreenOffVdToggle, screenOffRun
                 ? "화면 꺼짐/잠금 시 가상 실행: ON (ALWAYS_UNLOCKED · WakeLock)\n(탭하여 OFF로 변경)"
                 : "화면 꺼짐/잠금 시 가상 실행: OFF\n(탭하여 ON · 잠금/화면OFF 실행 허용으로 변경)");
+        if (btnEdgeGlowToggle != null) {
+            boolean edgeOn = EdgeLightingOverlay.isEnabled(this);
+            setTextIfChanged(btnEdgeGlowToggle, edgeOn
+                    ? "제어 중 엣지라이팅 (풀화면): ON\n(자체 디스플레이 제어 시 테두리·라벨 표시 · 탭하여 OFF)"
+                    : "제어 중 엣지라이팅 (풀화면): OFF\n(탭하여 ON · 자체 디스플레이 제어 시 테두리·라벨 표시)");
+        }
         setTextIfChanged(btnToolSettings, "MCP 기능 ON/OFF 설정 ("
                 + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + " 활성)");
         if (btnAppAccessSettings != null) {
