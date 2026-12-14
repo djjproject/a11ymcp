@@ -20,7 +20,7 @@ public class AppAccessConfig {
     public static final String KEY_MODE = "access_mode";
     public static final String KEY_BLOCKED = "blocked_packages";
     public static final String KEY_ALLOWED = "allowed_packages";
-    private static final String KEY_DEFAULTS_SEEDED = "defaults_seeded_v1";
+    private static final String KEY_DEFAULTS_SEEDED = "defaults_seeded_v2";
 
     public static final String[] DEFAULT_BLOCKED_PACKAGES = new String[]{
             "com.djjproject.a11ymcp",
@@ -34,6 +34,17 @@ public class AppAccessConfig {
         return ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
+    private static boolean isPackageInstalled(Context ctx, String pkg) {
+        if (ctx == null || pkg == null || pkg.isEmpty()) return false;
+        if (pkg.equals(ctx.getPackageName())) return true;
+        try {
+            ctx.getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static void ensureDefaultsSeeded(Context ctx) {
         if (ctx == null) return;
         SharedPreferences sp = prefs(ctx);
@@ -41,7 +52,11 @@ public class AppAccessConfig {
         Set<String> stored = sp.getStringSet(KEY_BLOCKED, null);
         Set<String> merged = stored != null ? new HashSet<>(stored) : new HashSet<>();
         for (String pkg : DEFAULT_BLOCKED_PACKAGES) {
-            merged.add(pkg);
+            if (isPackageInstalled(ctx, pkg)) {
+                merged.add(pkg);
+            } else {
+                merged.remove(pkg);
+            }
         }
         sp.edit()
                 .putStringSet(KEY_BLOCKED, merged)

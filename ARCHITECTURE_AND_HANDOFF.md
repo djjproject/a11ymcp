@@ -39,7 +39,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 | `TsnetBridge.java` | Go/JNI 기반 내장 Tailscale Funnel 브리지 |
 | `AppUpdateHelper.java` | 앱 진입(`onResume`)마다 GitHub Releases 최신 버전 자동 조회·비교, 릴리즈 노트 마크다운(`SpannableStringBuilder`) 렌더링, Full(Shizuku `pm install -r -S`) 원터치 자동 업데이트 및 Lite(앱 내 직접 다운로드 + 실시간 진행률 + `ApkFileProvider` 기반 시스템 설치 화면 자동 실행) 지원 |
 | `ApkFileProvider.java` | 다운로드된 업데이트 APK(`a11ymcp-update.apk`)를 외부 라이브러리 없이 시스템 패키지 설치 프로그램에 읽기 전용 `content://` URI로 제공하는 경량 `ContentProvider` (`REQUEST_INSTALL_PACKAGES` 사용) |
-| `AppAccessConfig.java` | 앱별 A11y 제어 허용/차단 정책(`blocklist`/`allowlist`, `SharedPreferences: "a11y_mcp_app_access"`, 기본 차단 목록에 `com.djjproject.a11ymcp`·`com.djjproject.a11ymcplite` 자동 포함). 앱 실행·URL/딥링크·강제종료뿐만 아니라 `McpAccessibilityService.getActivePackagesOnTargetDisplay()`로 대상 디스플레이에 떠 있는 모든 앱 윈도우를 검사해 다른 런처·알림으로 실행된 차단 앱의 UI 읽기·터치·스크린샷까지 차단 |
+| `AppAccessConfig.java` | 앱별 A11y 제어 허용/차단 정책(`blocklist`/`allowlist`, `SharedPreferences: "a11y_mcp_app_access"`, 기기에 실제 설치된 `com.djjproject.a11ymcp`/`com.djjproject.a11ymcplite` 패키지만 기본 차단 목록에 자동 포함). 앱 실행·URL/딥링크·강제종료뿐만 아니라 `McpAccessibilityService.getActivePackagesOnTargetDisplay()`로 대상 디스플레이에 떠 있는 모든 앱 윈도우를 검사해 다른 런처·알림으로 실행된 차단 앱의 UI 읽기·터치·스크린샷까지 차단 |
 
 ---
 
