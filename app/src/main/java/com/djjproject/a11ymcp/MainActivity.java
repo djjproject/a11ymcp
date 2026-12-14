@@ -109,6 +109,7 @@ public class MainActivity extends Activity {
     private Style lastAuthBtnStyle = null;
     private Button btnTsnetToggle;
     private Style lastTsnetBtnStyle = null;
+    private Button btnTsnetModeToggle;
     private Button btnSessionTtlToggle;
     private Button btnOpenAuthUrl;
     private EditText etHostname;
@@ -652,10 +653,11 @@ public class MainActivity extends Activity {
             if (!tsRunning) {
                 String host = uiPrefs != null ? uiPrefs.getString("hostname", "a11y-mcp") : "a11y-mcp";
                 String key = uiPrefs != null ? uiPrefs.getString("auth_key", "") : "";
+                boolean useFunnel = uiPrefs == null || uiPrefs.getBoolean("use_funnel", true);
                 svc.setAction(McpBridgeService.ACTION_START_TSNET);
                 svc.putExtra(McpBridgeService.EXTRA_HOSTNAME, (host != null && !host.trim().isEmpty()) ? host.trim() : "a11y-mcp");
                 svc.putExtra(McpBridgeService.EXTRA_AUTH_KEY, key != null ? key.trim() : "");
-                svc.putExtra(McpBridgeService.EXTRA_USE_FUNNEL, true);
+                svc.putExtra(McpBridgeService.EXTRA_USE_FUNNEL, useFunnel);
             } else {
                 svc.setAction(McpBridgeService.ACTION_START);
             }
@@ -883,6 +885,29 @@ public class MainActivity extends Activity {
         etAuthKey = makeOutlinedInput(cardTsnet, "Tailscale Auth Key (비우면 로그인 URL 생성)", true);
         etAuthKey.setText(uiPrefs.getString("auth_key", ""));
 
+        btnTsnetModeToggle = makeMaterialButton(cardTsnet, "연결 모드: Funnel (외부 인터넷 공개)", Style.OUTLINED);
+        btnTsnetModeToggle.setOnClickListener(v -> {
+            boolean curFunnel = uiPrefs.getBoolean("use_funnel", true);
+            boolean nextFunnel = !curFunnel;
+            uiPrefs.edit().putBoolean("use_funnel", nextFunnel).apply();
+            Toast.makeText(this,
+                    nextFunnel ? "연결 모드: Funnel (외부 공개)" : "연결 모드: Tailnet 전용 (내부망만)",
+                    Toast.LENGTH_SHORT).show();
+            if (TsnetBridge.getStatus().running) {
+                String host = etHostname.getText().toString().trim();
+                if (host.isEmpty()) host = "a11y-mcp";
+                String key = etAuthKey.getText().toString().trim();
+                uiPrefs.edit().putString("hostname", host).putString("auth_key", key).apply();
+                Intent svc = new Intent(this, McpBridgeService.class);
+                svc.setAction(McpBridgeService.ACTION_START_TSNET);
+                svc.putExtra(McpBridgeService.EXTRA_HOSTNAME, host);
+                svc.putExtra(McpBridgeService.EXTRA_AUTH_KEY, key);
+                svc.putExtra(McpBridgeService.EXTRA_USE_FUNNEL, nextFunnel);
+                startForegroundService(svc);
+            }
+            handler.postDelayed(this::refreshUi, 200L);
+        });
+
         btnTsnetToggle = makeMaterialButton(cardTsnet, "내장 Tailscale Funnel 시작", Style.FILLED);
         btnTsnetToggle.setOnClickListener(v -> {
             TsnetBridge.Status st = TsnetBridge.getStatus();
@@ -894,11 +919,12 @@ public class MainActivity extends Activity {
                 String host = etHostname.getText().toString().trim();
                 if (host.isEmpty()) host = "a11y-mcp";
                 String key = etAuthKey.getText().toString().trim();
+                boolean useFunnel = uiPrefs.getBoolean("use_funnel", true);
                 uiPrefs.edit().putString("hostname", host).putString("auth_key", key).apply();
                 svc.setAction(McpBridgeService.ACTION_START_TSNET);
                 svc.putExtra(McpBridgeService.EXTRA_HOSTNAME, host);
                 svc.putExtra(McpBridgeService.EXTRA_AUTH_KEY, key);
-                svc.putExtra(McpBridgeService.EXTRA_USE_FUNNEL, true);
+                svc.putExtra(McpBridgeService.EXTRA_USE_FUNNEL, useFunnel);
                 startForegroundService(svc);
             }
             handler.postDelayed(this::refreshUi, 300L);
@@ -1385,6 +1411,8 @@ public class MainActivity extends Activity {
                     : "";
             setTextIfChanged(tvHeaderSubtitle, baseVer);
         }
+        boolean useFunnel = uiPrefs == null || uiPrefs.getBoolean("use_funnel", true);
+        String tsLabel = useFunnel ? "Tailscale Funnel" : "Tailscale (Tailnet)";
         String statusText;
         if (McpToolConfig.isLiteFlavor(this)) {
             statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
@@ -1392,7 +1420,7 @@ public class MainActivity extends Activity {
                     + "\n• 실행 디스플레이: 자체 디스플레이 (Display 0)"
                     + "\n• MCP HTTP 서버: " + srvLine
                     + "\n• 신규 인증 요청: " + authGateLine
-                    + "\n• Tailscale Funnel: " + tsLine;
+                    + "\n• " + tsLabel + ": " + tsLine;
         } else {
             String effectiveDispLine;
             if (!shizukuPerm && !ShizukuBridge.MODE_MAIN.equals(launchMode)) {
@@ -1407,7 +1435,7 @@ public class MainActivity extends Activity {
                     + "\n• 실행 디스플레이: " + effectiveDispLine
                     + "\n• MCP HTTP 서버: " + srvLine
                     + "\n• 신규 인증 요청: " + authGateLine
-                    + "\n• Tailscale Funnel: " + tsLine;
+                    + "\n• " + tsLabel + ": " + tsLine;
         }
         setTextIfChanged(tvTopStatus, statusText);
         setTextIfChanged(tvStatus, statusText);
@@ -1468,18 +1496,28 @@ public class MainActivity extends Activity {
                 : "토큰 만료시간: 24시간\n(탭하여 무제한으로 변경)");
 
         // Tailscale (Tab 2)
-        StringBuilder tsb = new StringBuilder("• 상태: ").append(ts.state);
-        if (!ts.funnelUrl.isEmpty()) tsb.append("\n• Funnel URL: ").append(ts.funnelUrl);
+        if (btnTsnetModeToggle != null) {
+            setTextIfChanged(btnTsnetModeToggle, useFunnel
+                    ? "연결 모드: Funnel (외부 인터넷 공개)\n(탭하여 Tailnet 전용으로 변경)"
+                    : "연결 모드: Tailnet 전용 (내부망만 연결)\n(탭하여 Funnel로 변경)");
+        }
+        StringBuilder tsb = new StringBuilder("• 상태: ").append(ts.state)
+                .append(" (").append(useFunnel ? "Funnel" : "Tailnet 전용").append(")");
+        if (!ts.funnelUrl.isEmpty()) tsb.append(useFunnel ? "\n• Funnel URL: " : "\n• Tailnet URL: ").append(ts.funnelUrl);
         if (!ts.authUrl.isEmpty()) tsb.append("\n• 로그인 URL: ").append(ts.authUrl);
         if (!ts.error.isEmpty()) tsb.append("\n• 오류: ").append(ts.error);
         setTextIfChanged(tvTsnet, tsb.toString());
-        setTextIfChanged(btnTsnetToggle, ts.running ? "내장 Tailscale Funnel 중지" : "내장 Tailscale Funnel 시작");
+        setTextIfChanged(btnTsnetToggle, ts.running
+                ? (useFunnel ? "내장 Tailscale Funnel 중지" : "내장 Tailscale (Tailnet) 중지")
+                : (useFunnel ? "내장 Tailscale Funnel 시작" : "내장 Tailscale (Tailnet) 시작"));
         Style desiredTsStyle = ts.running ? Style.DANGER : Style.FILLED;
         if (lastTsnetBtnStyle != desiredTsStyle) {
             lastTsnetBtnStyle = desiredTsStyle;
             applyButtonStyle(btnTsnetToggle, desiredTsStyle);
         }
-        setTextIfChanged(btnOpenAuthUrl, !ts.authUrl.isEmpty() ? "Tailscale 로그인 URL 열기 / 복사" : "Funnel URL 복사");
+        setTextIfChanged(btnOpenAuthUrl, !ts.authUrl.isEmpty()
+                ? "Tailscale 로그인 URL 열기 / 복사"
+                : (useFunnel ? "Funnel URL 복사" : "Tailnet URL 복사"));
 
         // Permissions summary (Tab 3)
         boolean locOk = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
