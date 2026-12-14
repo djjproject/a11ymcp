@@ -820,6 +820,13 @@ public class McpHttpServer {
         if ("a11y_open_url".equals(name)) {
             String url = args.optString("url", "");
             String pkg = args.optString("package_name", "");
+            String resolvedPkg = AppAccessConfig.resolveUrlTargetPackage(ctx, url, pkg);
+            if (!resolvedPkg.isEmpty() && !AppAccessConfig.isAppAllowed(ctx, resolvedPkg)) {
+                content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, resolvedPkg, false)));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
             String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
             if (useVd && args.has("show_window") && !args.isNull("show_window")) {
@@ -877,6 +884,25 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_inspect_deeplinks".equals(name)) {
+            String inspectPkg = args.optString("package_name", "").trim();
+            if (!inspectPkg.isEmpty() && !AppAccessConfig.isAppAllowed(ctx, inspectPkg)) {
+                content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, inspectPkg, false)));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
+            if (inspectPkg.isEmpty()) {
+                McpAccessibilityService a11ySvc = McpAccessibilityService.getInstance();
+                if (a11ySvc != null) {
+                    String blocked = AppAccessConfig.findBlockedPackage(ctx, a11ySvc.getActivePackagesOnTargetDisplay());
+                    if (blocked != null) {
+                        content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, blocked, true)));
+                        res.put("isError", true);
+                        res.put("content", content);
+                        return res;
+                    }
+                }
+            }
             JSONObject out = ExtraAutomateHelper.inspectDeeplinks(
                     ctx,
                     args.optString("package_name", ""),
@@ -1067,7 +1093,14 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_force_stop_app".equals(name)) {
-            JSONObject out = AutomateToolsHelper.forceStopApp(ctx, args.optString("package_name", ""));
+            String stopPkg = args.optString("package_name", "").trim();
+            if (!stopPkg.isEmpty() && !AppAccessConfig.isAppAllowed(ctx, stopPkg)) {
+                content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, stopPkg, false)));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
+            JSONObject out = AutomateToolsHelper.forceStopApp(ctx, stopPkg);
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
@@ -1401,6 +1434,12 @@ public class McpHttpServer {
         if ("a11y_launch_app".equals(name)) {
             String pkg = args.optString("package_name", "");
             String act = args.optString("activity", "");
+            if (!pkg.trim().isEmpty() && !AppAccessConfig.isAppAllowed(ctx, pkg)) {
+                content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, pkg.trim(), false)));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
             String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
             if (useVd && args.has("show_window") && !args.isNull("show_window")) {
@@ -1429,6 +1468,17 @@ public class McpHttpServer {
             content.put(textContent("Virtual display is not active. Call a11y_launch_app first."));
             res.put("content", content);
             return res;
+        }
+        boolean isEscapeGlobal = "a11y_global_action".equals(name)
+                && isEscapeGlobalAction(args.optString("action", ""));
+        if (!isEscapeGlobal) {
+            String blockedPkg = AppAccessConfig.findBlockedPackage(ctx, svc.getActivePackagesOnTargetDisplay());
+            if (blockedPkg != null) {
+                res.put("isError", true);
+                content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, blockedPkg, true)));
+                res.put("content", content);
+                return res;
+            }
         }
 
         switch (name) {
@@ -1607,9 +1657,14 @@ public class McpHttpServer {
         }
 
         if ("POST".equals(method) && "/api/launch".equals(path)) {
+            String launchPkg = req.optString("package_name", "");
+            if (!launchPkg.trim().isEmpty() && !AppAccessConfig.isAppAllowed(ctx, launchPkg)) {
+                sendError(out, 403, AppAccessConfig.buildBlockedMessage(ctx, launchPkg.trim(), false));
+                return;
+            }
             String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
-            res.put("ok", launchOnConfiguredDisplay(req.optString("package_name", ""), req.optString("activity", "")));
+            res.put("ok", launchOnConfiguredDisplay(launchPkg, req.optString("activity", "")));
             res.put("display_id", useVd ? ShizukuBridge.getVirtualDisplayId() : 0);
             res.put("mode", mode);
             sendJson(out, 200, res.toString());
@@ -1624,6 +1679,15 @@ public class McpHttpServer {
         if (McpAccessibilityService.getTargetDisplayId() < 0) {
             sendError(out, 503, "Virtual display is not active. Call /api/launch first.");
             return;
+        }
+        boolean isApiEscapeKey = "POST".equals(method) && "/api/key".equals(path)
+                && isEscapeGlobalAction(req.optString("action", ""));
+        if (!isApiEscapeKey) {
+            String blockedPkg = AppAccessConfig.findBlockedPackage(ctx, svc.getActivePackagesOnTargetDisplay());
+            if (blockedPkg != null) {
+                sendError(out, 403, AppAccessConfig.buildBlockedMessage(ctx, blockedPkg, true));
+                return;
+            }
         }
         if ("GET".equals(method) && "/api/dump".equals(path)) {
             ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
@@ -1804,6 +1868,12 @@ public class McpHttpServer {
         JSONObject err = new JSONObject();
         err.put("error", message);
         sendJson(out, code, err.toString());
+    }
+
+    private static boolean isEscapeGlobalAction(String action) {
+        if (action == null) return false;
+        String a = action.trim().toLowerCase();
+        return "home".equals(a) || "back".equals(a) || "recents".equals(a) || "lock_screen".equals(a);
     }
 
     private static String mapRestPathToTool(String path) {

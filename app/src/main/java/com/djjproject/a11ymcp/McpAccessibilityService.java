@@ -628,6 +628,28 @@ public class McpAccessibilityService extends AccessibilityService {
         return res;
     }
 
+    public java.util.Set<String> getActivePackagesOnTargetDisplay() {
+        java.util.Set<String> pkgs = new java.util.LinkedHashSet<>();
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return pkgs;
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        try {
+            for (AccessibilityNodeInfo r : roots) {
+                if (r != null && r.getPackageName() != null) {
+                    String p = r.getPackageName().toString().trim();
+                    if (!p.isEmpty() && !"com.android.systemui".equals(p)) {
+                        pkgs.add(p);
+                    }
+                }
+            }
+        } finally {
+            for (AccessibilityNodeInfo r : roots) {
+                r.recycle();
+            }
+        }
+        return pkgs;
+    }
+
     public String getForegroundPackage() {
         int displayId = getTargetDisplayId();
         if (displayId < 0) return "";

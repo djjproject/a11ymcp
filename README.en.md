@@ -205,7 +205,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
    - **Notification Access** → Turn ON `A11yMCP Notifications`
    - *(Full only)* **Display over other apps (PiP)** · **Request Shizuku Permission** · **Grant Extended Permissions**
      - **Recommended Shizuku version**: [Shizuku-Next `v14.0.43-next` (Download `shizuku-next.apk`)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk) (recommended for latest Android / wireless debugging)
-3. Open **`MCP Tool ON/OFF Settings`** to enable only the tools you want AI agents to access.
+3. Open **`MCP Tool ON/OFF Settings`** to enable only the tools you want AI agents to access, and use **`Per-App A11y Access Control`** to block specific apps (**Blocklist mode**) or restrict automation to chosen apps (**Allowlist mode**). Blocked apps remain protected from UI reads (`a11y_dump`), taps, and screenshots even if opened via another launcher, notification, or deep link.
 4. *(In-App Updates · Quick Sidebar · Links)* The app checks GitHub Releases automatically on every resume, showing the version with `(최신)` or `[!]` in the header. Use the top-right GitHub button to open the repository directly and the tile button next to it to open a right-side menu drawer for all 7 tabs. Open the **`Version`** tab to view formatted Markdown release notes and update (Full: one-tap silent install via Shizuku; Lite: in-app APK download with live progress and automatic system package installer launch). Tailscale URLs in the status card and `Tailscale` tab are clickable hyperlinks.
 
 <table>
