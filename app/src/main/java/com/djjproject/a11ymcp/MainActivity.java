@@ -1132,7 +1132,19 @@ public class MainActivity extends Activity {
         btnCheckUpdate = makeMaterialButton(cardVer, "최신 버전 확인", Style.OUTLINED);
         btnCheckUpdate.setOnClickListener(v -> {
             tvUpdateProgress.setVisibility(View.GONE);
-            AppUpdateHelper.checkLatestAsync(this, true, this::refreshUi);
+            Toast.makeText(this, "최신 버전 확인 중…", Toast.LENGTH_SHORT).show();
+            AppUpdateHelper.checkLatestAsync(this, true, () -> {
+                refreshUi();
+                AppUpdateHelper.UpdateInfo info = AppUpdateHelper.getCachedInfo(this);
+                if (info.checking) return;
+                if (info.error != null && !info.error.isEmpty()) {
+                    Toast.makeText(this, "최신 버전 확인 실패: " + info.error, Toast.LENGTH_SHORT).show();
+                } else if (info.updateAvailable && info.latestTag != null && !info.latestTag.isEmpty()) {
+                    Toast.makeText(this, "새 버전이 있습니다: " + info.latestTag, Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, "이미 최신 버전입니다 (v" + info.currentVersion + ")", Toast.LENGTH_SHORT).show();
+                }
+            });
         });
 
         btnDoUpdate = makeMaterialButton(cardVer, "최신 버전 업데이트", Style.FILLED);
