@@ -1735,21 +1735,11 @@ public class MainActivity extends Activity {
                 LinearLayout row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(4), dp(6), dp(4), dp(6));
-
-                android.widget.CheckBox cb = new android.widget.CheckBox(this);
-                cb.setChecked(selected.contains(pkg));
-                cb.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                    AppAccessConfig.setPackageSelected(this, modeRef[0], pkg, isChecked);
-                    int cnt = AppAccessConfig.getSelectedPackages(this, modeRef[0]).size();
-                    tvCount.setText((AppAccessConfig.MODE_ALLOWLIST.equals(modeRef[0]) ? "허용된 앱: " : "차단된 앱: ")
-                            + cnt + "개 (전체 " + allApps.size() + "개)");
-                    refreshUi();
-                });
+                row.setPadding(dp(4), dp(8), dp(4), dp(8));
 
                 LinearLayout txtCol = new LinearLayout(this);
                 txtCol.setOrientation(LinearLayout.VERTICAL);
-                txtCol.setPadding(dp(6), 0, 0, 0);
+                txtCol.setPadding(0, 0, dp(8), 0);
                 TextView tvName = new TextView(this);
                 tvName.setText(label);
                 tvName.setTextSize(13.5f);
@@ -1757,13 +1747,28 @@ public class MainActivity extends Activity {
                 TextView tvPkg = new TextView(this);
                 tvPkg.setText(pkg);
                 tvPkg.setTextSize(11f);
+                tvPkg.setTypeface(Typeface.MONOSPACE);
                 tvPkg.setTextColor(colTextSecondary);
                 txtCol.addView(tvName);
                 txtCol.addView(tvPkg);
 
-                row.addView(cb);
+                Switch sw = new Switch(this);
+                styleMaterialSwitch(sw);
+                boolean isSel = selected.contains(pkg);
+                sw.setChecked(isSel);
+                tvName.setTypeface(Typeface.create("sans-serif-medium", isSel ? Typeface.BOLD : Typeface.NORMAL));
+                sw.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                    AppAccessConfig.setPackageSelected(this, modeRef[0], pkg, isChecked);
+                    tvName.setTypeface(Typeface.create("sans-serif-medium", isChecked ? Typeface.BOLD : Typeface.NORMAL));
+                    int cnt = AppAccessConfig.getSelectedPackages(this, modeRef[0]).size();
+                    tvCount.setText((AppAccessConfig.MODE_ALLOWLIST.equals(modeRef[0]) ? "허용된 앱: " : "차단된 앱: ")
+                            + cnt + "개 (전체 " + allApps.size() + "개)");
+                    refreshUi();
+                });
+
                 row.addView(txtCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-                row.setOnClickListener(v -> cb.setChecked(!cb.isChecked()));
+                row.addView(sw);
+                row.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
                 listContainer.addView(row);
             }
         };
@@ -1798,7 +1803,9 @@ public class MainActivity extends Activity {
             }
         });
 
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle("앱별 A11y 제어 설정")
                 .setView(root)
                 .setPositiveButton("닫기", (d, w) -> refreshUi())
