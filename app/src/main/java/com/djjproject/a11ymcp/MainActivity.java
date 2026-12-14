@@ -1266,6 +1266,143 @@ public class MainActivity extends Activity {
             }
         });
 
+        LinearLayout cardHistory = makeCard(root, "이전 릴리즈 이력");
+        TextView tvHistoryHint = makeBodyText(cardHistory, 12.5f, false);
+        tvHistoryHint.setTextColor(colTextSecondary);
+        tvHistoryHint.setText("최근 릴리즈 목록과 변경사항을 확인할 수 있습니다. 항목을 탭하면 상세 노트가 펼쳐집니다.");
+
+        LinearLayout releasesListContainer = new LinearLayout(this);
+        releasesListContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams rlcLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlcLp.topMargin = dp(8);
+        releasesListContainer.setLayoutParams(rlcLp);
+
+        final List<AppUpdateHelper.ReleaseEntry> loadedReleases = new ArrayList<>();
+        final int[] shownReleaseCount = new int[]{0};
+        final Runnable[] appendNextBatchRef = new Runnable[1];
+
+        appendNextBatchRef[0] = () -> {
+            int start = shownReleaseCount[0];
+            if (start >= loadedReleases.size()) return;
+            // Remove existing "more" footer if present
+            int childCnt = releasesListContainer.getChildCount();
+            if (childCnt > 0) {
+                View last = releasesListContainer.getChildAt(childCnt - 1);
+                if ("more_footer".equals(last.getTag())) {
+                    releasesListContainer.removeViewAt(childCnt - 1);
+                }
+            }
+            int end = Math.min(loadedReleases.size(), start + 5);
+            String curVer = AppUpdateHelper.normalizeVersion(AppUpdateHelper.getCurrentVersionName(this));
+            for (int i = start; i < end; i++) {
+                AppUpdateHelper.ReleaseEntry entry = loadedReleases.get(i);
+                LinearLayout item = new LinearLayout(this);
+                item.setOrientation(LinearLayout.VERTICAL);
+                item.setPadding(dp(12), dp(10), dp(12), dp(10));
+                GradientDrawable itemBg = new GradientDrawable();
+                itemBg.setColor(colSurfaceAlt);
+                itemBg.setCornerRadius(dp(12));
+                itemBg.setStroke(dp(1), isDark ? 0xFF2B303A : 0xFFE3E7EE);
+                item.setBackground(itemBg);
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                ilp.bottomMargin = dp(8);
+                item.setLayoutParams(ilp);
+
+                String normTag = AppUpdateHelper.normalizeVersion(entry.tagName);
+                StringBuilder badge = new StringBuilder();
+                if (i == 0) badge.append(" [최신]");
+                if (!curVer.isEmpty() && curVer.equals(normTag)) badge.append(" [현재]");
+
+                TextView tvTitle = new TextView(this);
+                tvTitle.setText(entry.tagName + badge
+                        + (entry.publishedAt.isEmpty() ? "" : "  ·  " + entry.publishedAt));
+                tvTitle.setTextSize(13.5f);
+                tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                tvTitle.setTextColor(i == 0 ? colPrimary : colTextPrimary);
+                item.addView(tvTitle);
+
+                LinearLayout detailBox = new LinearLayout(this);
+                detailBox.setOrientation(LinearLayout.VERTICAL);
+                detailBox.setVisibility(View.GONE);
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                dlp.topMargin = dp(8);
+                detailBox.setLayoutParams(dlp);
+
+                TextView tvBody = new TextView(this);
+                tvBody.setTextSize(12f);
+                tvBody.setTextColor(colTextPrimary);
+                tvBody.setLineSpacing(dp(2), 1f);
+                tvBody.setText(entry.body != null && !entry.body.isEmpty()
+                        ? AppUpdateHelper.renderMarkdown(entry.body, isDark)
+                        : "(릴리즈 노트 없음)");
+                detailBox.addView(tvBody);
+
+                LinearLayout btnRow = new LinearLayout(this);
+                btnRow.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                brLp.topMargin = dp(8);
+                btnRow.setLayoutParams(brLp);
+
+                Button btnWeb = makeCompactPillButton("GitHub에서 보기", Style.OUTLINED);
+                btnWeb.setOnClickListener(bv -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(entry.htmlUrl)));
+                    } catch (Exception ignored) {
+                        Toast.makeText(this, "브라우저를 열 수 없습니다", Toast.LENGTH_SHORT).show();
+                    }
+                });
+                btnRow.addView(btnWeb);
+                detailBox.addView(btnRow);
+
+                item.addView(detailBox);
+                item.setOnClickListener(iv -> {
+                    boolean show = detailBox.getVisibility() != View.VISIBLE;
+                    detailBox.setVisibility(show ? View.VISIBLE : View.GONE);
+                });
+                releasesListContainer.addView(item);
+            }
+            shownReleaseCount[0] = end;
+            int remaining = loadedReleases.size() - end;
+            if (remaining > 0) {
+                Button btnMore = makeCompactPillButton("5개 더 보기 (" + remaining + "개 남음)", Style.OUTLINED);
+                btnMore.setTag("more_footer");
+                btnMore.setOnClickListener(mv -> appendNextBatchRef[0].run());
+                releasesListContainer.addView(btnMore);
+            }
+        };
+
+        Button btnLoadReleases = makeMaterialButton(cardHistory, "이전 릴리즈 목록 불러오기", Style.OUTLINED);
+        btnLoadReleases.setOnClickListener(v -> {
+            btnLoadReleases.setEnabled(false);
+            btnLoadReleases.setText("불러오는 중…");
+            AppUpdateHelper.fetchRecentReleasesAsync(this, (ok, releases, err) -> {
+                btnLoadReleases.setEnabled(true);
+                btnLoadReleases.setText("이전 릴리즈 목록 새로고침");
+                releasesListContainer.removeAllViews();
+                loadedReleases.clear();
+                shownReleaseCount[0] = 0;
+                if (!ok) {
+                    TextView tvErr = makeBodyText(releasesListContainer, 12.5f, false);
+                    tvErr.setTextColor(colTextSecondary);
+                    tvErr.setText("릴리즈 목록 조회 실패: " + err);
+                    return;
+                }
+                if (releases.isEmpty()) {
+                    TextView tvEmpty = makeBodyText(releasesListContainer, 12.5f, false);
+                    tvEmpty.setTextColor(colTextSecondary);
+                    tvEmpty.setText("표시할 릴리즈가 없습니다.");
+                    return;
+                }
+                loadedReleases.addAll(releases);
+                appendNextBatchRef[0].run();
+            });
+        });
+        cardHistory.addView(releasesListContainer);
+
         return page;
     }
 

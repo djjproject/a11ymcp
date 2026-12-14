@@ -35,7 +35,21 @@ import org.json.JSONObject;
 public class AppUpdateHelper {
     public static final String REPO = "djjproject/a11ymcp";
     public static final String LATEST_API_URL = "https://api.github.com/repos/" + REPO + "/releases/latest";
+    public static final String RELEASES_LIST_API_URL = "https://api.github.com/repos/" + REPO + "/releases?per_page=100";
     public static final String RELEASE_PAGE_URL = "https://github.com/" + REPO + "/releases/latest";
+
+    public static final class ReleaseEntry {
+        public String tagName = "";
+        public String name = "";
+        public String publishedAt = "";
+        public String body = "";
+        public String downloadUrl = "";
+        public String htmlUrl = "";
+    }
+
+    public interface ReleaseListCallback {
+        void onComplete(boolean ok, java.util.List<ReleaseEntry> releases, String error);
+    }
 
     public static final class UpdateInfo {
         public boolean checking = false;
@@ -236,6 +250,66 @@ public class AppUpdateHelper {
                 mainHandler.post(onDone);
             }
         }, "a11ymcp-update-check").start();
+    }
+
+    public static void fetchRecentReleasesAsync(Context rawCtx, ReleaseListCallback cb) {
+        final Context appCtx = rawCtx.getApplicationContext();
+        final boolean isLite = McpToolConfig.isLiteFlavor(appCtx);
+        final String targetAsset = isLite ? "a11ymcp-lite.apk" : "a11ymcp-full.apk";
+        new Thread(() -> {
+            java.util.List<ReleaseEntry> list = new java.util.ArrayList<>();
+            try {
+                HttpURLConnection conn = (HttpURLConnection) new URL(RELEASES_LIST_API_URL).openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(10000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                conn.setRequestProperty("User-Agent", "A11yMCP/" + getCurrentVersionName(appCtx));
+                int code = conn.getResponseCode();
+                InputStream is = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                if (is != null) {
+                    byte[] buf = new byte[4096];
+                    int r;
+                    while ((r = is.read(buf)) > 0) {
+                        baos.write(buf, 0, r);
+                    }
+                    is.close();
+                }
+                conn.disconnect();
+                if (code < 200 || code >= 300) {
+                    if (cb != null) mainHandler.post(() -> cb.onComplete(false, list, "GitHub API HTTP " + code));
+                    return;
+                }
+                JSONArray arr = new JSONArray(new String(baos.toByteArray(), StandardCharsets.UTF_8));
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject obj = arr.optJSONObject(i);
+                    if (obj == null || obj.optBoolean("draft", false)) continue;
+                    ReleaseEntry entry = new ReleaseEntry();
+                    entry.tagName = obj.optString("tag_name", "").trim();
+                    entry.name = obj.optString("name", entry.tagName).trim();
+                    String pub = obj.optString("published_at", "").trim();
+                    entry.publishedAt = pub.length() >= 10 ? pub.substring(0, 10) : pub;
+                    entry.body = obj.optString("body", "").trim();
+                    entry.htmlUrl = obj.optString("html_url", RELEASE_PAGE_URL).trim();
+                    JSONArray assets = obj.optJSONArray("assets");
+                    if (assets != null) {
+                        for (int j = 0; j < assets.length(); j++) {
+                            JSONObject a = assets.optJSONObject(j);
+                            if (a != null && targetAsset.equalsIgnoreCase(a.optString("name", ""))) {
+                                entry.downloadUrl = a.optString("browser_download_url", "");
+                                break;
+                            }
+                        }
+                    }
+                    list.add(entry);
+                }
+                if (cb != null) mainHandler.post(() -> cb.onComplete(true, list, ""));
+            } catch (Throwable t) {
+                String err = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+                if (cb != null) mainHandler.post(() -> cb.onComplete(false, list, err));
+            }
+        }, "a11ymcp-releases-list").start();
     }
 
     public static File getDownloadedApkFile(Context rawCtx) {
