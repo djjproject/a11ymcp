@@ -6,11 +6,14 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.RouteInfo;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -38,16 +41,24 @@ public class McpBridgeService extends Service {
     private static final String CHANNEL_ID = "a11y_mcp_bridge";
     private static final int NOTIF_ID = 1001;
     private static final long TSNET_RECONNECT_DEBOUNCE_MS = 2000L;
+    private static final long TSNET_WATCHDOG_INTERVAL_MS = 60_000L;
+    private static final String SVC_PREFS = "a11y_mcp_service";
+    private static final String PREF_TSNET_DESIRED = "tsnet_desired";
+    private static final String PREF_TSNET_HOST = "tsnet_host";
+    private static final String PREF_TSNET_FUNNEL = "tsnet_funnel";
 
     private static volatile McpHttpServer server;
     private static volatile String lastServerError = "";
     private PowerManager.WakeLock screenOffWakeLock;
+    private WifiManager.WifiLock wifiLock;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private volatile boolean tsnetDesired = false;
     private volatile String tsnetHost = "a11y-mcp";
     private volatile String tsnetKey = "";
     private volatile boolean tsnetFunnel = true;
+    private volatile long tsnetLastStartMs = 0L;
+    private volatile int tsnetUnhealthyCount = 0;
     private volatile String lastNetworkFingerprint = null;
     private ConnectivityManager.NetworkCallback networkCallback;
     private final Runnable tsnetReconnectTask = () -> {
@@ -55,11 +66,51 @@ public class McpBridgeService extends Service {
         final String host = tsnetHost;
         final String key = tsnetKey;
         final boolean funnel = tsnetFunnel;
+        tsnetLastStartMs = System.currentTimeMillis();
+        tsnetUnhealthyCount = 0;
         new Thread(() -> {
             if (!tsnetDesired) return;
             Log.i(TAG, "Network/VPN change detected; restarting tsnet (host=" + host + ", funnel=" + funnel + ")");
             TsnetBridge.start(getApplicationContext(), host, key, funnel);
         }, "tsnet-net-reconnect").start();
+    };
+    private final Runnable tsnetWatchdogTask = new Runnable() {
+        @Override
+        public void run() {
+            if (!tsnetDesired) return;
+            try {
+                long elapsed = System.currentTimeMillis() - tsnetLastStartMs;
+                if (elapsed >= 30_000L) {
+                    TsnetBridge.Status st = TsnetBridge.getStatus();
+                    boolean healthy = st.running && "Running".equalsIgnoreCase(st.state);
+                    boolean needsLogin = st.running && "NeedsLogin".equalsIgnoreCase(st.state);
+                    if (healthy || needsLogin) {
+                        tsnetUnhealthyCount = 0;
+                    } else {
+                        tsnetUnhealthyCount++;
+                        ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+                        boolean hasNet = cm != null && cm.getActiveNetwork() != null;
+                        if (hasNet && tsnetUnhealthyCount >= 2) {
+                            tsnetUnhealthyCount = 0;
+                            tsnetLastStartMs = System.currentTimeMillis();
+                            final String host = tsnetHost;
+                            final String key = tsnetKey;
+                            final boolean funnel = tsnetFunnel;
+                            new Thread(() -> {
+                                if (!tsnetDesired) return;
+                                Log.w(TAG, "Watchdog: tsnet unhealthy (running=" + st.running
+                                        + ", state=" + st.state + ", err=" + st.error + "); restarting");
+                                TsnetBridge.start(getApplicationContext(), host, key, funnel);
+                            }, "tsnet-watchdog-restart").start();
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            if (tsnetDesired) {
+                mainHandler.postDelayed(this, TSNET_WATCHDOG_INTERVAL_MS);
+            }
+        }
     };
 
     public static boolean isServerRunning() {
@@ -81,9 +132,12 @@ public class McpBridgeService extends Service {
         if (ACTION_STOP.equals(action)) {
             lastServerError = "";
             tsnetDesired = false;
+            saveTsnetPrefs(false, tsnetHost, tsnetFunnel);
             mainHandler.removeCallbacks(tsnetReconnectTask);
+            mainHandler.removeCallbacks(tsnetWatchdogTask);
             unregisterNetworkCallback();
             releaseScreenOffWakeLock();
+            releaseWifiLock();
             TsnetBridge.stop();
             if (server != null) server.stop();
             stopForeground(true);
@@ -96,14 +150,17 @@ public class McpBridgeService extends Service {
         }
         if (ACTION_STOP_TSNET.equals(action)) {
             tsnetDesired = false;
+            saveTsnetPrefs(false, tsnetHost, tsnetFunnel);
             mainHandler.removeCallbacks(tsnetReconnectTask);
+            mainHandler.removeCallbacks(tsnetWatchdogTask);
             unregisterNetworkCallback();
+            releaseWifiLock();
+            syncScreenOffWakeLock();
             TsnetBridge.stop();
             return START_STICKY;
         }
 
         ensureForeground();
-        syncScreenOffWakeLock();
         if (!ensureHttpServer()) {
             if (!TsnetBridge.getStatus().running) {
                 stopForeground(true);
@@ -120,10 +177,33 @@ public class McpBridgeService extends Service {
             tsnetKey = key != null ? key : "";
             tsnetFunnel = funnel;
             tsnetDesired = true;
+            tsnetLastStartMs = System.currentTimeMillis();
+            tsnetUnhealthyCount = 0;
+            saveTsnetPrefs(true, tsnetHost, tsnetFunnel);
             lastNetworkFingerprint = computeCurrentNetworkFingerprint();
             registerNetworkCallback();
+            startWatchdog();
             TsnetBridge.start(this, tsnetHost, tsnetKey, tsnetFunnel);
+        } else if (intent == null) {
+            // System restarted the service via START_STICKY after process death; restore Tailscale Funnel if it was running.
+            SharedPreferences sp = getSharedPreferences(SVC_PREFS, MODE_PRIVATE);
+            if (sp.getBoolean(PREF_TSNET_DESIRED, false)) {
+                tsnetHost = sp.getString(PREF_TSNET_HOST, "a11y-mcp");
+                tsnetKey = "";
+                tsnetFunnel = sp.getBoolean(PREF_TSNET_FUNNEL, true);
+                tsnetDesired = true;
+                tsnetLastStartMs = System.currentTimeMillis();
+                tsnetUnhealthyCount = 0;
+                lastNetworkFingerprint = computeCurrentNetworkFingerprint();
+                registerNetworkCallback();
+                startWatchdog();
+                if (!TsnetBridge.getStatus().running) {
+                    Log.i(TAG, "START_STICKY restore: restarting tsnet (host=" + tsnetHost + ", funnel=" + tsnetFunnel + ")");
+                    TsnetBridge.start(this, tsnetHost, tsnetKey, tsnetFunnel);
+                }
+            }
         }
+        syncScreenOffWakeLock();
         return START_STICKY;
     }
 
@@ -140,7 +220,11 @@ public class McpBridgeService extends Service {
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .build();
-        startForeground(NOTIF_ID, notif);
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(NOTIF_ID, notif);
+        }
     }
 
     private boolean ensureHttpServer() {
@@ -174,11 +258,32 @@ public class McpBridgeService extends Service {
                 Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_LONG).show());
     }
 
+    private void saveTsnetPrefs(boolean desired, String host, boolean funnel) {
+        try {
+            getSharedPreferences(SVC_PREFS, MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(PREF_TSNET_DESIRED, desired)
+                    .putString(PREF_TSNET_HOST, host != null && !host.isEmpty() ? host : "a11y-mcp")
+                    .putBoolean(PREF_TSNET_FUNNEL, funnel)
+                    .apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void startWatchdog() {
+        mainHandler.removeCallbacks(tsnetWatchdogTask);
+        mainHandler.postDelayed(tsnetWatchdogTask, TSNET_WATCHDOG_INTERVAL_MS);
+    }
+
     private void syncScreenOffWakeLock() {
-        boolean want = !McpToolConfig.isLiteFlavor(this) && ShizukuBridge.isVdScreenOffRun(this);
-        if (want) {
+        boolean vdScreenOff = !McpToolConfig.isLiteFlavor(this) && ShizukuBridge.isVdScreenOffRun(this);
+        boolean wantCpu = vdScreenOff || tsnetDesired;
+        if (wantCpu) {
             acquireScreenOffWakeLock();
-            if (ShizukuBridge.hasPermission()) {
+            if (tsnetDesired) {
+                acquireWifiLock();
+            }
+            if (!McpToolConfig.isLiteFlavor(this) && ShizukuBridge.hasPermission()) {
                 new Thread(() -> ShizukuBridge.execShell(
                         getApplicationContext(),
                         "dumpsys deviceidle whitelist +" + getPackageName() + " >/dev/null 2>&1 || true"),
@@ -186,6 +291,36 @@ public class McpBridgeService extends Service {
             }
         } else {
             releaseScreenOffWakeLock();
+            releaseWifiLock();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void acquireWifiLock() {
+        try {
+            if (wifiLock == null) {
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+                if (wm != null) {
+                    int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                            ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                            : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                    wifiLock = wm.createWifiLock(mode, "a11ymcp:wifi_keepalive");
+                    wifiLock.setReferenceCounted(false);
+                }
+            }
+            if (wifiLock != null && !wifiLock.isHeld()) {
+                wifiLock.acquire();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void releaseWifiLock() {
+        try {
+            if (wifiLock != null && wifiLock.isHeld()) {
+                wifiLock.release();
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -318,8 +453,10 @@ public class McpBridgeService extends Service {
     public void onDestroy() {
         tsnetDesired = false;
         mainHandler.removeCallbacks(tsnetReconnectTask);
+        mainHandler.removeCallbacks(tsnetWatchdogTask);
         unregisterNetworkCallback();
         releaseScreenOffWakeLock();
+        releaseWifiLock();
         TsnetBridge.stop();
         if (server != null) {
             server.stop();

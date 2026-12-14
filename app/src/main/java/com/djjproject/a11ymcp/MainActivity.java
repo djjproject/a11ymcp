@@ -409,6 +409,28 @@ public class MainActivity extends Activity {
         tvHeaderSubtitle.setTextColor(colTextSecondary);
         headerTitleCol.addView(tvHeaderSubtitle);
 
+        android.widget.ImageView btnGithub = new android.widget.ImageView(this);
+        btnGithub.setContentDescription("GitHub 저장소 열기");
+        btnGithub.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        GradientDrawable ghBg = new GradientDrawable();
+        ghBg.setCornerRadius(dp(12));
+        ghBg.setColor(colSurface);
+        ghBg.setStroke(dp(1), isDark ? 0xFF2B303A : 0xFFE3E7EE);
+        btnGithub.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), ghBg, ghBg));
+        btnGithub.setImageResource(R.drawable.ic_github);
+        btnGithub.setColorFilter(colTextPrimary);
+        LinearLayout.LayoutParams ghLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        ghLp.leftMargin = dp(8);
+        btnGithub.setLayoutParams(ghLp);
+        btnGithub.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + AppUpdateHelper.REPO)));
+            } catch (Exception e) {
+                Toast.makeText(this, "브라우저를 열 수 없습니다", Toast.LENGTH_SHORT).show();
+            }
+        });
+        headerTopRow.addView(btnGithub);
+
         android.widget.ImageView btnMenuTile = new android.widget.ImageView(this);
         btnMenuTile.setContentDescription("전체 메뉴 보기");
         btnMenuTile.setScaleType(android.widget.ImageView.ScaleType.CENTER);
