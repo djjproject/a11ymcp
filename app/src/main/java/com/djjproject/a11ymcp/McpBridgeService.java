@@ -82,7 +82,8 @@ public class McpBridgeService extends Service {
                 long elapsed = System.currentTimeMillis() - tsnetLastStartMs;
                 if (elapsed >= 30_000L) {
                     TsnetBridge.Status st = TsnetBridge.getStatus();
-                    boolean healthy = st.running && "Running".equalsIgnoreCase(st.state);
+                    boolean hasErr = st.error != null && !st.error.trim().isEmpty();
+                    boolean healthy = st.running && "Running".equalsIgnoreCase(st.state) && !hasErr;
                     boolean needsLogin = st.running && "NeedsLogin".equalsIgnoreCase(st.state);
                     if (healthy || needsLogin) {
                         tsnetUnhealthyCount = 0;

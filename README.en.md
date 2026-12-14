@@ -180,7 +180,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 - **Running While Screen Off / Locked (Main Display vs Virtual Display)**:
   - **Main Display (Display 0, Lite / Full)**:
     - If screen lock is set to **None**, calling `a11y_wake_screen` wakes the screen for immediate automation. (On Full + Shizuku, `KEYCODE_WAKEUP(224)` is used first so Samsung One UI wakes reliably even from Deep Doze.)
-    - If screen lock is **Swipe**, call `a11y_wake_screen` followed by an upward `a11y_swipe` (or `shizuku_exec("wm dismiss-keyguard")`), and optionally lock again via `a11y_global_action(action="lock_screen")`.
+    - If screen lock is **Swipe**, call `a11y_wake_screen(dismiss_keyguard: true)` to wake the screen and dismiss the non-secure keyguard (`wm dismiss-keyguard` / upward swipe) in one step, and optionally lock again via `a11y_global_action(action="lock_screen")`.
     - When **PIN / Pattern / Password / Biometrics** is enabled, Android security prevents apps or Shizuku from bypassing the keyguard on Display 0. For unattended Main Display devices, set screen lock to **None** or **Swipe**.
   - **Virtual Display (Full only, `Run While Screen Off / Locked` ON)**:
     - If you must keep PIN/password lock enabled, turn ON **Run While Screen Off / Locked** in `Status & Control`. It uses `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + headless `ImageReader` surface + `PARTIAL_WAKE_LOCK` (with Doze whitelist) to wake only the virtual display to `STATE_ON` **without unlocking the main screen**, allowing `a11y_dump` and `a11y_click_node` to run normally.
