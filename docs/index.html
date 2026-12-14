@@ -1402,8 +1402,8 @@ adb install -r a11ymcp-full.apk</pre>
       });
       await sync.quit();
       setProgress(32);
-      logUsb('Shizuku 설치 중 (pm install -r)...');
-      const out = await readShell(await state.adb.shell(`pm install -r ${remotePath}`));
+      logUsb('Shizuku 설치 중 (pm install --user 0 -r)...');
+      const out = await readShell(await state.adb.shell(`pm install --user 0 -r ${remotePath}`));
       await state.adb.shell(`rm -f ${remotePath}`);
       if (out.includes('INSTALL_FAILED_VERSION_DOWNGRADE')) {
         logUsb('[안내] 기기에 더 최신 Shizuku가 이미 설치되어 있어 건너뜁니다.');
@@ -1438,8 +1438,8 @@ adb install -r a11ymcp-full.apk</pre>
         await sync.quit();
 
         setProgress(92);
-        logUsb('패키지 설치 중 (pm install -r)...');
-        const installShell = await state.adb.shell(`pm install -r ${remotePath}`);
+        logUsb('패키지 설치 중 (pm install --user 0 -r)...');
+        const installShell = await state.adb.shell(`pm install --user 0 -r ${remotePath}`);
         const out = await readShell(installShell);
         await state.adb.shell(`rm -f ${remotePath}`);
 

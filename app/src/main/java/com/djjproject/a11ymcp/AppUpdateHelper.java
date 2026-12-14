@@ -301,7 +301,8 @@ public class AppUpdateHelper {
                 long size = apkFile.length();
                 postProgress(cb, "Shizuku로 APK 설치 중… (잠시 후 앱이 재시작됩니다)");
                 String escaped = apkFile.getAbsolutePath().replace("'", "'\\''");
-                String cmd = "cat '" + escaped + "' | pm install -r -S " + size;
+                int userId = android.os.Process.myUid() / 100000;
+                String cmd = "cat '" + escaped + "' | pm install --user " + userId + " -r -S " + size;
                 String outJson = ShizukuBridge.execShell(appCtx, cmd);
                 JSONObject res = new JSONObject(outJson);
                 int exit = res.optInt("exit", -1);
