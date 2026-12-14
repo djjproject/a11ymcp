@@ -218,7 +218,12 @@ public class AppUpdateHelper {
                     is.close();
                 }
                 conn.disconnect();
-                if (code < 200 || code >= 300) {
+                if (code == 403 || code == 429) {
+                    // Unauthenticated api.github.com is rate-limited (60/hr/IP); fallback to web redirect (no rate limit).
+                    if (!fallbackCheckViaWebRedirect(next, targetAsset)) {
+                        next.error = "GitHub API 요청 한도 초과 (HTTP " + code + ")";
+                    }
+                } else if (code < 200 || code >= 300) {
                     next.error = "GitHub API HTTP " + code;
                 } else {
                     JSONObject obj = new JSONObject(new String(baos.toByteArray(), StandardCharsets.UTF_8));
@@ -278,7 +283,14 @@ public class AppUpdateHelper {
                 }
                 conn.disconnect();
                 if (code < 200 || code >= 300) {
-                    if (cb != null) mainHandler.post(() -> cb.onComplete(false, list, "GitHub API HTTP " + code));
+                    if ((code == 403 || code == 429) && fallbackFetchReleasesViaWeb(list, targetAsset)) {
+                        if (cb != null) mainHandler.post(() -> cb.onComplete(true, list, ""));
+                        return;
+                    }
+                    final String errMsg = (code == 403 || code == 429)
+                            ? "GitHub API 요청 한도 초과 (HTTP " + code + ")"
+                            : ("GitHub API HTTP " + code);
+                    if (cb != null) mainHandler.post(() -> cb.onComplete(false, list, errMsg));
                     return;
                 }
                 JSONArray arr = new JSONArray(new String(baos.toByteArray(), StandardCharsets.UTF_8));
@@ -310,6 +322,82 @@ public class AppUpdateHelper {
                 if (cb != null) mainHandler.post(() -> cb.onComplete(false, list, err));
             }
         }, "a11ymcp-releases-list").start();
+    }
+
+    private static boolean fallbackCheckViaWebRedirect(UpdateInfo next, String targetAsset) {
+        try {
+            HttpURLConnection conn = (HttpURLConnection) new URL(RELEASE_PAGE_URL).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestMethod("HEAD");
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setRequestProperty("User-Agent", "A11yMCP/" + next.currentVersion);
+            int code = conn.getResponseCode();
+            String loc = conn.getHeaderField("Location");
+            conn.disconnect();
+            if (loc != null && loc.contains("/releases/tag/")) {
+                String tag = loc.substring(loc.lastIndexOf("/releases/tag/") + "/releases/tag/".length()).trim();
+                int q = tag.indexOf('?');
+                if (q >= 0) tag = tag.substring(0, q);
+                int h = tag.indexOf('#');
+                if (h >= 0) tag = tag.substring(0, h);
+                if (!tag.isEmpty()) {
+                    next.latestTag = tag;
+                    next.latestVersion = normalizeVersion(tag);
+                    next.downloadUrl = "https://github.com/" + REPO + "/releases/download/" + tag + "/" + targetAsset;
+                    next.updateAvailable = !next.latestVersion.isEmpty()
+                            && compareVersions(next.latestVersion, next.currentVersion) > 0;
+                    next.error = "";
+                    return true;
+                }
+            }
+            return false;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean fallbackFetchReleasesViaWeb(java.util.List<ReleaseEntry> out, String targetAsset) {
+        try {
+            HttpURLConnection conn = (HttpURLConnection) new URL("https://github.com/" + REPO + "/releases").openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(10000);
+            conn.setRequestProperty("User-Agent", "A11yMCP-Updater");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                conn.disconnect();
+                return false;
+            }
+            InputStream is = conn.getInputStream();
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int r;
+            while ((r = is.read(buf)) > 0) {
+                baos.write(buf, 0, r);
+            }
+            is.close();
+            conn.disconnect();
+            String html = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("/" + REPO + "/releases/tag/([^\"'?#\\s<>]+)")
+                    .matcher(html);
+            java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+            while (m.find() && seen.size() < 30) {
+                String tag = m.group(1);
+                if (tag != null && !tag.isEmpty() && seen.add(tag)) {
+                    ReleaseEntry e = new ReleaseEntry();
+                    e.tagName = tag;
+                    e.name = "A11yMCP " + tag;
+                    e.htmlUrl = "https://github.com/" + REPO + "/releases/tag/" + tag;
+                    e.downloadUrl = "https://github.com/" + REPO + "/releases/download/" + tag + "/" + targetAsset;
+                    e.body = "(GitHub API 한도 초과로 웹 목록에서 불러왔습니다. 상세 노트는 'GitHub에서 보기'를 눌러 확인하세요.)";
+                    out.add(e);
+                }
+            }
+            return !out.isEmpty();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     public static File getDownloadedApkFile(Context rawCtx) {

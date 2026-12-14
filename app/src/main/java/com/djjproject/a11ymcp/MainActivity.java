@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
 
     private TextView tvHeaderSubtitle;
     private android.widget.ProgressBar pbStartup;
+    private android.widget.ImageView btnHeaderUpdate;
     private TextView tvTopStatus;
     private TextView tvStatus;
     private TextView tvTsnet;
@@ -424,6 +425,26 @@ public class MainActivity extends Activity {
         pbStartup.setLayoutParams(pbHeadLp);
         pbStartup.setVisibility(View.VISIBLE);
         headerTopRow.addView(pbStartup);
+
+        btnHeaderUpdate = new android.widget.ImageView(this);
+        btnHeaderUpdate.setContentDescription("새 업데이트 있음 — 버전 탭으로 이동");
+        btnHeaderUpdate.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        GradientDrawable updBg = new GradientDrawable();
+        updBg.setCornerRadius(dp(12));
+        updBg.setColor(colTonalBg);
+        updBg.setStroke(dp(1), colPrimary);
+        btnHeaderUpdate.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), updBg, updBg));
+        btnHeaderUpdate.setImageResource(R.drawable.ic_update);
+        btnHeaderUpdate.setColorFilter(colPrimary);
+        LinearLayout.LayoutParams updLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        updLp.leftMargin = dp(8);
+        btnHeaderUpdate.setLayoutParams(updLp);
+        btnHeaderUpdate.setVisibility(View.GONE);
+        btnHeaderUpdate.setOnClickListener(v -> {
+            pager.goToPage(TAB_TITLES.length - 1, true);
+            updateTabHighlight(TAB_TITLES.length - 1);
+        });
+        headerTopRow.addView(btnHeaderUpdate);
 
         android.widget.ImageView btnGithub = new android.widget.ImageView(this);
         btnGithub.setContentDescription("GitHub 저장소 열기");
@@ -1502,7 +1523,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         handler.post(refresher);
-        AppUpdateHelper.checkLatestAsync(this, true, this::refreshUi);
+        AppUpdateHelper.checkLatestAsync(this, false, this::refreshUi);
     }
 
     @Override
@@ -1561,7 +1582,22 @@ public class MainActivity extends Activity {
             AppUpdateHelper.UpdateInfo hInfo = AppUpdateHelper.getCachedInfo(this);
             String badge = "";
             if (hInfo.checked && (hInfo.error == null || hInfo.error.isEmpty())) {
-                badge = hInfo.updateAvailable ? " (! 업데이트 있음)" : " (최신버전)";
+                badge = hInfo.updateAvailable ? " (업데이트 있음)" : " (최신버전)";
+            }
+            if (btnHeaderUpdate != null) {
+                int wantUpdVis = hInfo.updateAvailable ? View.VISIBLE : View.GONE;
+                if (btnHeaderUpdate.getVisibility() != wantUpdVis) {
+                    btnHeaderUpdate.setVisibility(wantUpdVis);
+                }
+            }
+            int verTabIdx = TAB_TITLES.length - 1;
+            if (verTabIdx >= 0 && verTabIdx < tabButtons.size()) {
+                setTextIfChanged(tabButtons.get(verTabIdx),
+                        hInfo.updateAvailable ? "버전 ●" : TAB_TITLES[verTabIdx]);
+            }
+            if (verTabIdx >= 0 && verTabIdx < sidebarItems.size()) {
+                setTextIfChanged(sidebarItems.get(verTabIdx),
+                        hInfo.updateAvailable ? "버전 (업데이트 ●)" : TAB_TITLES[verTabIdx]);
             }
             String baseVer = (hInfo.currentVersion != null && !hInfo.currentVersion.isEmpty())
                     ? ("v" + hInfo.currentVersion + " (" + hInfo.currentCode + ")" + badge)
