@@ -5,20 +5,45 @@ import java.io.File;
 import org.json.JSONObject;
 
 public class TsnetBridge {
+    private static volatile boolean loadAttempted = false;
     private static volatile boolean loaded = false;
     private static volatile String loadError = null;
+    private static final Object loadLock = new Object();
 
-    static {
-        try {
-            System.loadLibrary("tsnet");
-            loaded = true;
-        } catch (Throwable t) {
-            loadError = t.getMessage();
+    public static boolean ensureLoaded() {
+        if (loadAttempted) return loaded;
+        synchronized (loadLock) {
+            if (loadAttempted) return loaded;
+            try {
+                System.loadLibrary("tsnet");
+                loaded = true;
+            } catch (Throwable t) {
+                loadError = t.getMessage();
+                loaded = false;
+            } finally {
+                loadAttempted = true;
+            }
+            return loaded;
         }
+    }
+
+    public static void preloadAsync(Runnable onLoaded) {
+        if (loadAttempted) {
+            if (onLoaded != null) onLoaded.run();
+            return;
+        }
+        new Thread(() -> {
+            ensureLoaded();
+            if (onLoaded != null) onLoaded.run();
+        }, "tsnet-preload").start();
     }
 
     public static boolean isNativeLoaded() {
         return loaded;
+    }
+
+    public static boolean isLoadAttempted() {
+        return loadAttempted;
     }
 
     public static String getLoadError() {
@@ -33,7 +58,7 @@ public class TsnetBridge {
     public static native String nativeGetStatus();
 
     public static String start(Context ctx, String hostname, String authKey, boolean useFunnel) {
-        if (!loaded) {
+        if (!ensureLoaded()) {
             return "libtsnet.so load failed: " + loadError;
         }
         File dir = new File(ctx.getFilesDir(), "tsnet_state");
@@ -52,6 +77,10 @@ public class TsnetBridge {
 
     public static Status getStatus() {
         Status st = new Status();
+        if (!loadAttempted) {
+            st.state = "Loading…";
+            return st;
+        }
         if (!loaded) {
             st.state = "Unavailable";
             st.error = loadError != null ? loadError : "libtsnet.so not loaded";
