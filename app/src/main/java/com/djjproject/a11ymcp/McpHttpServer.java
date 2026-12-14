@@ -500,7 +500,9 @@ public class McpHttpServer {
         forceStopProps.put("package_name", propDef("string", "Target Android package name to force-stop"));
         tools.put(toolDef("a11y_force_stop_app", "Force-stop a running Android app via Shizuku.", forceStopProps));
 
-        tools.put(toolDef("a11y_wake_screen", "Wake the device screen if it is turned off.", new JSONObject()));
+        JSONObject wakeProps = new JSONObject();
+        wakeProps.put("dismiss_keyguard", propDef("boolean", "Optional: also dismiss a non-secure swipe lock screen after waking (default false)"));
+        tools.put(toolDef("a11y_wake_screen", "Wake the device screen if it is turned off, optionally dismissing a non-secure swipe keyguard.", wakeProps));
 
         JSONObject dlgConfirmProps = new JSONObject();
         dlgConfirmProps.put("title", propDef("string", "Dialog title"));
@@ -1107,7 +1109,7 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_wake_screen".equals(name)) {
-            JSONObject out = AutomateToolsHelper.wakeScreen(ctx);
+            JSONObject out = AutomateToolsHelper.wakeScreen(ctx, args.optBoolean("dismiss_keyguard", false));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);

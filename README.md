@@ -180,7 +180,7 @@
 - **화면 꺼짐/잠금 시 실행 가이드 (자체 디스플레이 vs 가상 디스플레이)**:
   - **자체 디스플레이 (Display 0, Lite / Full)**:
     - 잠금 방식이 **'없음'**이면 `a11y_wake_screen` 호출만으로 화면을 깨워 바로 작업할 수 있습니다. (Full + Shizuku 환경에서는 `KEYCODE_WAKEUP(224)`를 우선 사용하여 삼성 One UI Deep Doze 상태에서도 안정적으로 깨웁니다.)
-    - 잠금 방식이 **'드래그(스와이프)'**이면 `a11y_wake_screen` 후 위로 스와이프(`a11y_swipe`) 또는 `shizuku_exec("wm dismiss-keyguard")`로 잠금을 해제한 뒤 작업하고, 완료 후 `a11y_global_action(action="lock_screen")`으로 화면을 끌 수 있습니다.
+    - 잠금 방식이 **'드래그(스와이프)'**이면 `a11y_wake_screen(dismiss_keyguard: true)` 호출 한 번으로 화면을 깨우고 잠금 해제(`wm dismiss-keyguard` 또는 위로 스와이프)까지 수행한 뒤 작업하고, 완료 후 `a11y_global_action(action="lock_screen")`으로 화면을 끌 수 있습니다.
     - **PIN / 패턴 / 비밀번호 / 생체인증**이 걸려 있는 경우 Android 보안 정책상 일반 앱이나 Shizuku 권한만으로 잠금을 우회 해제할 수 없으므로, 무인 서브폰을 자체 디스플레이로 운영할 때는 잠금 방식을 **'없음'** 또는 **'드래그'**로 설정하는 것을 권장합니다.
   - **가상 디스플레이 (Full 전용, `화면 꺼짐/잠금 시 가상 실행` ON)**:
     - PIN/비밀번호 잠금을 유지해야 하는 기기라면 `상태·제어` 탭에서 **화면 꺼짐/잠금 시 가상 실행**을 `ON`으로 켜세요. `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + 헤드리스 `ImageReader` Surface + `PARTIAL_WAKE_LOCK`(Doze 예외 포함)을 적용해, **메인 화면의 잠금은 풀지 않은 채** 가상 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`까지 정상 수행합니다.

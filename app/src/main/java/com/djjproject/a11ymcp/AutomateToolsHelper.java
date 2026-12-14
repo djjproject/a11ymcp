@@ -77,8 +77,12 @@ public class AutomateToolsHelper {
         return res;
     }
 
-    @SuppressWarnings("deprecation")
     public static JSONObject wakeScreen(Context ctx) throws Exception {
+        return wakeScreen(ctx, false);
+    }
+
+    @SuppressWarnings("deprecation")
+    public static JSONObject wakeScreen(Context ctx, boolean dismissKeyguard) throws Exception {
         JSONObject res = new JSONObject();
         PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
         if (pm == null) {
@@ -86,51 +90,96 @@ public class AutomateToolsHelper {
             res.put("error", "PowerManager unavailable");
             return res;
         }
-        if (pm.isInteractive()) {
-            res.put("ok", true);
-            res.put("interactive", true);
-            res.put("method", "already_awake");
-            return res;
-        }
-
-        String method = "wakelock";
+        String method = "already_awake";
         boolean shizukuOk = !McpToolConfig.isLiteFlavor(ctx) && ShizukuBridge.hasPermission();
-        if (shizukuOk) {
-            // Samsung One UI intercepts background ACQUIRE_CAUSES_WAKEUP as Edge Lighting or ignores it in Deep Doze;
-            // KEYCODE_WAKEUP (224) via Shizuku reliably wakes the display.
-            ShizukuBridge.execShell(ctx, "input keyevent 224");
-            method = "shizuku_keycode_wakeup";
-            for (int i = 0; i < 12; i++) {
-                if (pm.isInteractive()) break;
-                try { Thread.sleep(50L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
-            }
-        }
-
         if (!pm.isInteractive()) {
-            PowerManager.WakeLock wl = pm.newWakeLock(
-                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK
-                            | PowerManager.ACQUIRE_CAUSES_WAKEUP
-                            | PowerManager.ON_AFTER_RELEASE,
-                    "a11ymcp:wake_screen");
-            wl.setReferenceCounted(false);
-            // Hold briefly via timeout instead of immediate release() so PowerManager completes display wake in Doze.
-            wl.acquire(1500L);
-            method = shizukuOk ? "shizuku_and_wakelock" : "wakelock";
-            for (int i = 0; i < 16; i++) {
-                if (pm.isInteractive()) break;
-                try { Thread.sleep(50L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
+            method = "wakelock";
+            if (shizukuOk) {
+                // Samsung One UI intercepts background ACQUIRE_CAUSES_WAKEUP as Edge Lighting or ignores it in Deep Doze;
+                // KEYCODE_WAKEUP (224) via Shizuku reliably wakes the display.
+                ShizukuBridge.execShell(ctx, "input keyevent 224");
+                method = "shizuku_keycode_wakeup";
+                for (int i = 0; i < 12; i++) {
+                    if (pm.isInteractive()) break;
+                    try { Thread.sleep(50L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
+                }
             }
-        }
 
-        if (!pm.isInteractive() && shizukuOk) {
-            ShizukuBridge.execShell(ctx, "input keyevent 224");
-            try { Thread.sleep(250L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            if (!pm.isInteractive()) {
+                PowerManager.WakeLock wl = pm.newWakeLock(
+                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                                | PowerManager.ACQUIRE_CAUSES_WAKEUP
+                                | PowerManager.ON_AFTER_RELEASE,
+                        "a11ymcp:wake_screen");
+                wl.setReferenceCounted(false);
+                // Hold briefly via timeout instead of immediate release() so PowerManager completes display wake in Doze.
+                wl.acquire(1500L);
+                method = shizukuOk ? "shizuku_and_wakelock" : "wakelock";
+                for (int i = 0; i < 16; i++) {
+                    if (pm.isInteractive()) break;
+                    try { Thread.sleep(50L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
+                }
+            }
+
+            if (!pm.isInteractive() && shizukuOk) {
+                ShizukuBridge.execShell(ctx, "input keyevent 224");
+                try { Thread.sleep(250L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            }
         }
 
         boolean awake = pm.isInteractive();
+        android.app.KeyguardManager km = (android.app.KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
+        boolean keyguardLocked = km != null && km.isKeyguardLocked();
+        boolean keyguardSecure = km != null && km.isKeyguardSecure();
+        boolean dismissAttempted = false;
+        String dismissMethod = "";
+
+        if (awake && dismissKeyguard && keyguardLocked) {
+            if (keyguardSecure) {
+                res.put("dismiss_skipped", "secure_keyguard");
+            } else {
+                dismissAttempted = true;
+                if (shizukuOk) {
+                    ShizukuBridge.execShell(ctx, "wm dismiss-keyguard");
+                    dismissMethod = "wm_dismiss_keyguard";
+                    for (int i = 0; i < 10; i++) {
+                        if (!km.isKeyguardLocked()) break;
+                        try { Thread.sleep(50L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
+                    }
+                }
+                if (km.isKeyguardLocked()) {
+                    android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+                    int cx = Math.max(100, dm.widthPixels / 2);
+                    int yStart = Math.max(200, (int) (dm.heightPixels * 0.82f));
+                    int yEnd = Math.max(50, (int) (dm.heightPixels * 0.22f));
+                    McpAccessibilityService svc = McpAccessibilityService.getInstance();
+                    if (shizukuOk) {
+                        ShizukuBridge.execShell(ctx, "input swipe " + cx + " " + yStart + " " + cx + " " + yEnd + " 300");
+                        dismissMethod = dismissMethod.isEmpty() ? "shizuku_swipe" : (dismissMethod + "+shizuku_swipe");
+                    } else if (svc != null) {
+                        svc.swipe(cx, yStart, cx, yEnd, 300L);
+                        dismissMethod = "a11y_swipe";
+                    }
+                    for (int i = 0; i < 12; i++) {
+                        if (!km.isKeyguardLocked()) break;
+                        try { Thread.sleep(50L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
+                    }
+                }
+                keyguardLocked = km.isKeyguardLocked();
+            }
+        }
+
         res.put("ok", awake);
         res.put("interactive", awake);
         res.put("method", method);
+        res.put("keyguard_locked", keyguardLocked);
+        res.put("keyguard_secure", keyguardSecure);
+        if (dismissKeyguard) {
+            res.put("dismiss_attempted", dismissAttempted);
+            if (!dismissMethod.isEmpty()) {
+                res.put("dismiss_method", dismissMethod);
+            }
+        }
         if (!awake) {
             res.put("error", "Screen did not become interactive");
         }
