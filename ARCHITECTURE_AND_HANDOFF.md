@@ -26,7 +26,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 
 | 파일 | 역할 |
 |---|---|
-| `MainActivity.java` | 7개 탭 UI(`상태·제어` · `인증` · `Tailscale` · `권한설정` · `인증목록` · `로그` · `버전`), 우측 상단 타일 버튼 → 오른쪽 슬라이드 메뉴 사이드바(`sidebarPanel`), Tailscale URL 하이퍼링크(`Linkify`), 앱 실행 시 MCP 서버 + 내장 Tailscale Funnel 자동 기동(`autoStartServerAndFunnel`), 상단 헤더 버전·최신/`[!]` 배지, 3단 실행 디스플레이 토글(`자체`/`가상`/`데스크탑`), 포커스 격리 및 화면OFF/잠금 실행 토글, TOTP/페어링 OTP·Shizuku Auth Token 관리 |
+| `MainActivity.java` | 7개 탭 UI(`상태·제어` · `인증` · `Tailscale` · `권한설정` · `인증목록` · `로그` · `버전`), `SwipePagerView`(레이아웃/갱신 간섭 시 자동 스냅 복구 포함), 우측 상단 타일 버튼 → 오른쪽 슬라이드 메뉴 사이드바(`sidebarPanel`), Tailscale URL 하이퍼링크(`Linkify`), 앱 실행 시 MCP 서버 + 내장 Tailscale Funnel 자동 기동(`autoStartServerAndFunnel`), 상단 헤더 버전·최신/`[!]` 배지, 3단 실행 디스플레이 토글(`자체`/`가상`/`데스크탑`), 포커스 격리 및 화면OFF/잠금 실행 토글, TOTP/페어링 OTP·Shizuku Auth Token 관리 |
 | `McpBridgeService.java` | 포그라운드 서비스로 `McpHttpServer` 및 `TsnetBridge` 수명주기 관리 (`BindException` 등 포트 `8765` 충돌 감지 시 토스트 알림 + `lastServerError` 저장 후 서비스 자동 정리, `ConnectivityManager.NetworkCallback`으로 VPN 연결/해제 및 네트워크 전환 시 `TsnetBridge` 자동 재연결) |
 | `McpHttpServer.java` | `127.0.0.1:8765` HTTP/JSON-RPC MCP 서버 (`/health`, `/auth/pair`, `/mcp`, `/api/*`) |
 | `OtpAuthManager.java` | 신규 인증 요청 ON/OFF 게이트(기본 `OFF`, 1회용 OTP 발급 시 5분간만 자동 허용 후 사용/만료 시 즉시 차단, 기존 Bearer 세션은 유지), TOTP(RFC 6238, 6자리) · 1회용 페어링 OTP(8자리 숫자, 5분 유효) 및 `/auth/pair` 기반 Bearer 세션 토큰(`X-OTP` 또는 `Authorization: Bearer`) 인증 + OTP 5회 연속 실패 시 5분 자동 잠금(`HTTP 429`) 브루트포스 방어 |

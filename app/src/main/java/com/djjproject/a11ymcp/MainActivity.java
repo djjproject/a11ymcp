@@ -130,6 +130,19 @@ public class MainActivity extends Activity {
         private int currentPage = 0;
         private int pageWidth = 0;
         private OnPageChangedListener listener;
+        private final Runnable snapVerifyRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (horizontalDrag) return;
+                int w = pageWidth > 0 ? pageWidth : getWidth();
+                if (w > 0) {
+                    int expectedX = currentPage * w;
+                    if (getScrollX() != expectedX) {
+                        scrollTo(expectedX, 0);
+                    }
+                }
+            }
+        };
 
         SwipePagerView(Context ctx) {
             super(ctx);
@@ -164,8 +177,10 @@ public class MainActivity extends Activity {
             int w = pageWidth > 0 ? pageWidth : getWidth();
             if (w > 0) {
                 int targetX = clamped * w;
+                removeCallbacks(snapVerifyRunnable);
                 if (smooth) {
                     smoothScrollTo(targetX, 0);
+                    postDelayed(snapVerifyRunnable, 350L);
                 } else {
                     scrollTo(targetX, 0);
                 }
@@ -193,9 +208,25 @@ public class MainActivity extends Activity {
         }
 
         @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            if (!horizontalDrag && pageWidth > 0) {
+                int expectedX = currentPage * pageWidth;
+                if (getScrollX() != expectedX) {
+                    post(() -> {
+                        if (!horizontalDrag && pageWidth > 0 && getScrollX() != currentPage * pageWidth) {
+                            smoothScrollTo(currentPage * pageWidth, 0);
+                        }
+                    });
+                }
+            }
+        }
+
+        @Override
         public boolean onInterceptTouchEvent(MotionEvent ev) {
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    removeCallbacks(snapVerifyRunnable);
                     downX = ev.getX();
                     downY = ev.getY();
                     horizontalDrag = false;
@@ -205,10 +236,17 @@ public class MainActivity extends Activity {
                     super.onInterceptTouchEvent(ev);
                     return false;
                 case MotionEvent.ACTION_MOVE:
+                    if (velocityTracker != null) {
+                        velocityTracker.addMovement(ev);
+                    }
                     float dx = Math.abs(ev.getX() - downX);
                     float dy = Math.abs(ev.getY() - downY);
-                    if (dx > touchSlop && dx > dy * 1.2f) {
+                    if (dx > touchSlop && dx > dy * 1.15f) {
                         horizontalDrag = true;
+                        if (getParent() != null) {
+                            getParent().requestDisallowInterceptTouchEvent(true);
+                        }
+                        super.onInterceptTouchEvent(ev);
                         return true;
                     }
                     return false;
@@ -227,26 +265,33 @@ public class MainActivity extends Activity {
             }
             velocityTracker.addMovement(ev);
             switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    removeCallbacks(snapVerifyRunnable);
+                    downX = ev.getX();
+                    downY = ev.getY();
+                    super.onTouchEvent(ev);
+                    return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL: {
                     velocityTracker.computeCurrentVelocity(1000);
                     float vx = velocityTracker.getXVelocity();
                     velocityTracker.recycle();
                     velocityTracker = null;
+                    horizontalDrag = false;
+                    super.onTouchEvent(ev);
                     int w = pageWidth > 0 ? pageWidth : getWidth();
                     if (w > 0) {
                         int sx = getScrollX();
                         int target = currentPage;
-                        if (Math.abs(vx) > 450f) {
+                        if (Math.abs(vx) > 350f) {
                             target = vx < 0 ? currentPage + 1 : currentPage - 1;
                         } else {
                             float pageOffset = (sx - currentPage * w) / (float) w;
-                            if (pageOffset > 0.25f) target = currentPage + 1;
-                            else if (pageOffset < -0.25f) target = currentPage - 1;
+                            if (pageOffset > 0.22f) target = currentPage + 1;
+                            else if (pageOffset < -0.22f) target = currentPage - 1;
                         }
                         goToPage(target, true);
                     }
-                    horizontalDrag = false;
                     return true;
                 }
                 default:
