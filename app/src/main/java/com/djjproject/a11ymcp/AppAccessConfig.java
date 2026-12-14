@@ -20,12 +20,33 @@ public class AppAccessConfig {
     public static final String KEY_MODE = "access_mode";
     public static final String KEY_BLOCKED = "blocked_packages";
     public static final String KEY_ALLOWED = "allowed_packages";
+    private static final String KEY_DEFAULTS_SEEDED = "defaults_seeded_v1";
+
+    public static final String[] DEFAULT_BLOCKED_PACKAGES = new String[]{
+            "com.djjproject.a11ymcp",
+            "com.djjproject.a11ymcplite"
+    };
 
     public static final String MODE_BLOCKLIST = "blocklist";
     public static final String MODE_ALLOWLIST = "allowlist";
 
     private static SharedPreferences prefs(Context ctx) {
         return ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    private static void ensureDefaultsSeeded(Context ctx) {
+        if (ctx == null) return;
+        SharedPreferences sp = prefs(ctx);
+        if (sp.getBoolean(KEY_DEFAULTS_SEEDED, false)) return;
+        Set<String> stored = sp.getStringSet(KEY_BLOCKED, null);
+        Set<String> merged = stored != null ? new HashSet<>(stored) : new HashSet<>();
+        for (String pkg : DEFAULT_BLOCKED_PACKAGES) {
+            merged.add(pkg);
+        }
+        sp.edit()
+                .putStringSet(KEY_BLOCKED, merged)
+                .putBoolean(KEY_DEFAULTS_SEEDED, true)
+                .apply();
     }
 
     public static String getMode(Context ctx) {
@@ -46,6 +67,7 @@ public class AppAccessConfig {
 
     public static Set<String> getSelectedPackages(Context ctx, String mode) {
         if (ctx == null) return new HashSet<>();
+        ensureDefaultsSeeded(ctx);
         String key = MODE_ALLOWLIST.equals(mode) ? KEY_ALLOWED : KEY_BLOCKED;
         Set<String> stored = prefs(ctx).getStringSet(key, null);
         return stored != null ? new HashSet<>(stored) : new HashSet<>();
