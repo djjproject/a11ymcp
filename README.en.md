@@ -246,7 +246,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 ### Step 3) Expose Public HTTPS URL (`Tailscale` Tab)
 
-1. In the **`Tailscale`** tab, enter a hostname (e.g. `a11y-mcp`) and tap **Start Built-in Tailscale Funnel**.
+1. In the **`Tailscale`** tab, enter a hostname (e.g. `a11y-mcp`), choose the connection mode (**`Funnel (Public Internet)`** or **`Tailnet Only (Private)`**), and start it. (Tailnet-only mode restricts access to devices on your Tailnet and does not require Funnel ACLs.)
 2. Leave Auth Key blank to generate a login URL and approve it in your browser.
 3. Once connected, tap **Copy Funnel URL** (`https://<node>.<tailnet>.ts.net`).
 4. Built-in Funnel automatically reconnects when Wi-Fi↔mobile network switches or VPN connects/disconnects (including IPv6 route changes).
