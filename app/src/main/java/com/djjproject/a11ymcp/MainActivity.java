@@ -78,6 +78,7 @@ public class MainActivity extends Activity {
     private int currentTab = 0;
 
     private TextView tvHeaderSubtitle;
+    private android.widget.ProgressBar pbStartup;
     private TextView tvTopStatus;
     private TextView tvStatus;
     private TextView tvTsnet;
@@ -102,10 +103,13 @@ public class MainActivity extends Activity {
     private Button btnScreenOffVdToggle;
     private Button btnToolSettings;
     private Button btnAppAccessSettings;
-    private Button btnAuthAcceptToggle;
-    private Button btnSessionTtlToggle;
     private Button btnServerToggle;
+    private Style lastServerBtnStyle = null;
+    private Button btnAuthAcceptToggle;
+    private Style lastAuthBtnStyle = null;
     private Button btnTsnetToggle;
+    private Style lastTsnetBtnStyle = null;
+    private Button btnSessionTtlToggle;
     private Button btnOpenAuthUrl;
     private EditText etHostname;
     private EditText etAuthKey;
@@ -410,6 +414,15 @@ public class MainActivity extends Activity {
         tvHeaderSubtitle.setTextColor(colTextSecondary);
         headerTitleCol.addView(tvHeaderSubtitle);
 
+        pbStartup = new android.widget.ProgressBar(this);
+        pbStartup.setIndeterminate(true);
+        pbStartup.setIndeterminateTintList(ColorStateList.valueOf(colPrimary));
+        LinearLayout.LayoutParams pbHeadLp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        pbHeadLp.leftMargin = dp(8);
+        pbStartup.setLayoutParams(pbHeadLp);
+        pbStartup.setVisibility(View.VISIBLE);
+        headerTopRow.addView(pbStartup);
+
         android.widget.ImageView btnGithub = new android.widget.ImageView(this);
         btnGithub.setContentDescription("GitHub 저장소 열기");
         btnGithub.setScaleType(android.widget.ImageView.ScaleType.CENTER);
@@ -618,8 +631,14 @@ public class MainActivity extends Activity {
         rootContainer.addView(sidebarPanel, sbLp);
 
         setContentView(rootContainer);
-        AppUpdateHelper.checkLatestAsync(this, false, this::refreshUi);
-        autoStartServerAndFunnel();
+
+        // Run native tsnet load + auto-start off the UI thread so main UI is immediately interactive
+        TsnetBridge.preloadAsync(() -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            AppUpdateHelper.checkLatestAsync(this, false, this::refreshUi);
+            autoStartServerAndFunnel();
+            refreshUi();
+        }));
     }
 
     private void autoStartServerAndFunnel() {
@@ -1331,9 +1350,19 @@ public class MainActivity extends Activity {
             btnLabel = "가상 디스플레이 (1440x3120 PiP)\n(탭하여 데스크탑 디스플레이로 변경)";
         }
         TsnetBridge.Status ts = TsnetBridge.getStatus();
+        if (pbStartup != null) {
+            boolean tsStarting = !TsnetBridge.isLoadAttempted()
+                    || (ts.running && !"Running".equalsIgnoreCase(ts.state)
+                    && !"NeedsLogin".equalsIgnoreCase(ts.state)
+                    && (ts.error == null || ts.error.isEmpty()));
+            int wantVis = tsStarting ? View.VISIBLE : View.GONE;
+            if (pbStartup.getVisibility() != wantVis) {
+                pbStartup.setVisibility(wantVis);
+            }
+        }
         String tsLine = ts.running
                 ? (!ts.funnelUrl.isEmpty() ? ts.state + " (" + ts.funnelUrl + ")" : ts.state)
-                : "중지됨";
+                : (!TsnetBridge.isLoadAttempted() ? "초기화 중…" : "중지됨");
         String srvErr = McpBridgeService.getLastServerError();
         String srvLine = srvOk
                 ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")"
@@ -1382,36 +1411,45 @@ public class MainActivity extends Activity {
         }
         setTextIfChanged(tvTopStatus, statusText);
         setTextIfChanged(tvStatus, statusText);
-        btnVdVisibilityToggle.setText(vdShow
+        setTextIfChanged(btnVdVisibilityToggle, vdShow
                 ? "가상 디스플레이 창 표시: ON (PiP 팝업)\n(탭하여 OFF · 버블만 표시로 변경)"
                 : "가상 디스플레이 창 표시: OFF (버블만 표시)\n(탭하여 ON · PiP 팝업으로 변경)");
-        btnLaunchModeToggle.setText(btnLabel);
+        setTextIfChanged(btnLaunchModeToggle, btnLabel);
         boolean iso = ShizukuBridge.isVdIsolateFocus(this);
-        btnFocusIsolateToggle.setText(iso
+        setTextIfChanged(btnFocusIsolateToggle, iso
                 ? "가상 포커스 격리: ON (메인 포커스·키보드 보호)\n(탭하여 OFF · 딥링크 호환으로 변경)"
                 : "가상 포커스 격리: OFF (딥링크 호환 · 키보드 간섭 가능)\n(탭하여 ON · 메인 포커스·키보드 보호로 변경)");
         boolean screenOffRun = ShizukuBridge.isVdScreenOffRun(this);
-        btnScreenOffVdToggle.setText(screenOffRun
+        setTextIfChanged(btnScreenOffVdToggle, screenOffRun
                 ? "화면 꺼짐/잠금 시 가상 실행: ON (ALWAYS_UNLOCKED · WakeLock)\n(탭하여 OFF로 변경)"
                 : "화면 꺼짐/잠금 시 가상 실행: OFF\n(탭하여 ON · 잠금/화면OFF 실행 허용으로 변경)");
-        btnToolSettings.setText("MCP 기능 ON/OFF 설정 ("
+        setTextIfChanged(btnToolSettings, "MCP 기능 ON/OFF 설정 ("
                 + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + " 활성)");
         if (btnAppAccessSettings != null) {
-            btnAppAccessSettings.setText("앱별 A11y 제어 설정 (" + AppAccessConfig.getSummaryLabel(this) + ")");
+            setTextIfChanged(btnAppAccessSettings, "앱별 A11y 제어 설정 (" + AppAccessConfig.getSummaryLabel(this) + ")");
         }
-        btnServerToggle.setText(srvOk ? "MCP 서버 중지" : "MCP 서버 시작 (127.0.0.1:8765)");
-        applyButtonStyle(btnServerToggle, srvOk ? Style.DANGER : Style.FILLED);
+        setTextIfChanged(btnServerToggle, srvOk ? "MCP 서버 중지" : "MCP 서버 시작 (127.0.0.1:8765)");
+        Style desiredSrvStyle = srvOk ? Style.DANGER : Style.FILLED;
+        if (lastServerBtnStyle != desiredSrvStyle) {
+            lastServerBtnStyle = desiredSrvStyle;
+            applyButtonStyle(btnServerToggle, desiredSrvStyle);
+        }
 
         // Auth (Tab 1)
+        Style desiredAuthStyle;
         if (authAlways) {
-            btnAuthAcceptToggle.setText("신규 인증 요청: ON (상시 허용)\n(탭하여 OFF · 차단으로 변경)");
-            applyButtonStyle(btnAuthAcceptToggle, Style.FILLED);
+            setTextIfChanged(btnAuthAcceptToggle, "신규 인증 요청: ON (상시 허용)\n(탭하여 OFF · 차단으로 변경)");
+            desiredAuthStyle = Style.FILLED;
         } else if (authWindow) {
-            btnAuthAcceptToggle.setText("신규 인증 요청: 1회용 허용 중 (" + authWinRem + "초 남음)\n(탭하여 즉시 차단 · OFF)");
-            applyButtonStyle(btnAuthAcceptToggle, Style.TONAL);
+            setTextIfChanged(btnAuthAcceptToggle, "신규 인증 요청: 1회용 허용 중 (" + authWinRem + "초 남음)\n(탭하여 즉시 차단 · OFF)");
+            desiredAuthStyle = Style.TONAL;
         } else {
-            btnAuthAcceptToggle.setText("신규 인증 요청: OFF (차단 중)\n(탭하여 ON · 상시 허용 / 아래 버튼으로 5분 1회용 허용)");
-            applyButtonStyle(btnAuthAcceptToggle, Style.OUTLINED);
+            setTextIfChanged(btnAuthAcceptToggle, "신규 인증 요청: OFF (차단 중)\n(탭하여 ON · 상시 허용 / 아래 버튼으로 5분 1회용 허용)");
+            desiredAuthStyle = Style.OUTLINED;
+        }
+        if (lastAuthBtnStyle != desiredAuthStyle) {
+            lastAuthBtnStyle = desiredAuthStyle;
+            applyButtonStyle(btnAuthAcceptToggle, desiredAuthStyle);
         }
         setTextIfChanged(tvTotp,
                 "• 현재 TOTP: " + auth.getCurrentTotpCode() + " (" + auth.getTotpSecondsRemaining() + "초 남음)\n"
@@ -1425,7 +1463,7 @@ public class MainActivity extends Activity {
                         : "없음 (버튼을 눌러 생성)")
         );
         boolean unlimited = auth.isSessionUnlimited();
-        btnSessionTtlToggle.setText(unlimited
+        setTextIfChanged(btnSessionTtlToggle, unlimited
                 ? "토큰 만료시간: 무제한\n(탭하여 24시간으로 변경)"
                 : "토큰 만료시간: 24시간\n(탭하여 무제한으로 변경)");
 
@@ -1435,9 +1473,13 @@ public class MainActivity extends Activity {
         if (!ts.authUrl.isEmpty()) tsb.append("\n• 로그인 URL: ").append(ts.authUrl);
         if (!ts.error.isEmpty()) tsb.append("\n• 오류: ").append(ts.error);
         setTextIfChanged(tvTsnet, tsb.toString());
-        btnTsnetToggle.setText(ts.running ? "내장 Tailscale Funnel 중지" : "내장 Tailscale Funnel 시작");
-        applyButtonStyle(btnTsnetToggle, ts.running ? Style.DANGER : Style.FILLED);
-        btnOpenAuthUrl.setText(!ts.authUrl.isEmpty() ? "Tailscale 로그인 URL 열기 / 복사" : "Funnel URL 복사");
+        setTextIfChanged(btnTsnetToggle, ts.running ? "내장 Tailscale Funnel 중지" : "내장 Tailscale Funnel 시작");
+        Style desiredTsStyle = ts.running ? Style.DANGER : Style.FILLED;
+        if (lastTsnetBtnStyle != desiredTsStyle) {
+            lastTsnetBtnStyle = desiredTsStyle;
+            applyButtonStyle(btnTsnetToggle, desiredTsStyle);
+        }
+        setTextIfChanged(btnOpenAuthUrl, !ts.authUrl.isEmpty() ? "Tailscale 로그인 URL 열기 / 복사" : "Funnel URL 복사");
 
         // Permissions summary (Tab 3)
         boolean locOk = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED

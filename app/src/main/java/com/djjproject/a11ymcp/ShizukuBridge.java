@@ -29,6 +29,8 @@ public class ShizukuBridge {
     public static final String MODE_VIRTUAL = "virtual";
     public static final String MODE_DESKTOP = "desktop";
     private static volatile boolean initialized = false;
+    private static final Object INIT_LOCK = new Object();
+    private static final Object BIND_LOCK = new Object();
     private static volatile IBinder remoteBinder = null;
     private static volatile CountDownLatch bindLatch = null;
     private static volatile String activeVdPackage = "";
@@ -224,10 +226,13 @@ public class ShizukuBridge {
         }
     };
 
-    public static synchronized void init() {
+    public static void init() {
         if (initialized) return;
-        initialized = true;
-        Shizuku.addBinderDeadListener(() -> remoteBinder = null);
+        synchronized (INIT_LOCK) {
+            if (initialized) return;
+            initialized = true;
+            Shizuku.addBinderDeadListener(() -> remoteBinder = null);
+        }
     }
 
     private static volatile boolean liteDisabled = false;
@@ -456,23 +461,27 @@ public class ShizukuBridge {
         return remoteBinder != null && remoteBinder.pingBinder();
     }
 
-    public static synchronized IBinder ensureService(Context ctx) {
+    public static IBinder ensureService(Context ctx) {
         if (liteDisabled || McpToolConfig.isLiteFlavor(ctx)) return null;
         if (isUserServiceBound()) return remoteBinder;
         if (!hasPermission()) return null;
-        bindLatch = new CountDownLatch(1);
-        try {
-            Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
-                    new ComponentName(ctx.getPackageName(), ShizukuControlService.class.getName()))
-                    .daemon(false)
-                    .processNameSuffix("shizuku")
-                    .debuggable(false)
-                    .version(1);
-            Shizuku.bindUserService(args, conn);
-            bindLatch.await(5, TimeUnit.SECONDS);
-        } catch (Throwable ignored) {
+        synchronized (BIND_LOCK) {
+            if (isUserServiceBound()) return remoteBinder;
+            if (!hasPermission()) return null;
+            bindLatch = new CountDownLatch(1);
+            try {
+                Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
+                        new ComponentName(ctx.getPackageName(), ShizukuControlService.class.getName()))
+                        .daemon(false)
+                        .processNameSuffix("shizuku")
+                        .debuggable(false)
+                        .version(1);
+                Shizuku.bindUserService(args, conn);
+                bindLatch.await(5, TimeUnit.SECONDS);
+            } catch (Throwable ignored) {
+            }
+            return remoteBinder;
         }
-        return remoteBinder;
     }
 
     public static String execShell(Context ctx, String cmd) {

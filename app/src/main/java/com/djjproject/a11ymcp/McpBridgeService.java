@@ -53,6 +53,8 @@ public class McpBridgeService extends Service {
     private WifiManager.WifiLock wifiLock;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final java.util.concurrent.ExecutorService tsnetExec =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "tsnet-worker"));
     private volatile boolean tsnetDesired = false;
     private volatile String tsnetHost = "a11y-mcp";
     private volatile String tsnetKey = "";
@@ -139,7 +141,7 @@ public class McpBridgeService extends Service {
             unregisterNetworkCallback();
             releaseScreenOffWakeLock();
             releaseWifiLock();
-            TsnetBridge.stop();
+            tsnetExec.execute(TsnetBridge::stop);
             if (server != null) server.stop();
             stopForeground(true);
             stopSelf();
@@ -157,7 +159,7 @@ public class McpBridgeService extends Service {
             unregisterNetworkCallback();
             releaseWifiLock();
             syncScreenOffWakeLock();
-            TsnetBridge.stop();
+            tsnetExec.execute(TsnetBridge::stop);
             return START_STICKY;
         }
 
@@ -184,7 +186,13 @@ public class McpBridgeService extends Service {
             lastNetworkFingerprint = computeCurrentNetworkFingerprint();
             registerNetworkCallback();
             startWatchdog();
-            TsnetBridge.start(this, tsnetHost, tsnetKey, tsnetFunnel);
+            final String h = tsnetHost;
+            final String k = tsnetKey;
+            final boolean f = tsnetFunnel;
+            tsnetExec.execute(() -> {
+                if (!tsnetDesired) return;
+                TsnetBridge.start(getApplicationContext(), h, k, f);
+            });
         } else if (intent == null) {
             // System restarted the service via START_STICKY after process death; restore Tailscale Funnel if it was running.
             SharedPreferences sp = getSharedPreferences(SVC_PREFS, MODE_PRIVATE);
@@ -198,10 +206,15 @@ public class McpBridgeService extends Service {
                 lastNetworkFingerprint = computeCurrentNetworkFingerprint();
                 registerNetworkCallback();
                 startWatchdog();
-                if (!TsnetBridge.getStatus().running) {
-                    Log.i(TAG, "START_STICKY restore: restarting tsnet (host=" + tsnetHost + ", funnel=" + tsnetFunnel + ")");
-                    TsnetBridge.start(this, tsnetHost, tsnetKey, tsnetFunnel);
-                }
+                final String h = tsnetHost;
+                final boolean f = tsnetFunnel;
+                tsnetExec.execute(() -> {
+                    if (!tsnetDesired) return;
+                    if (!TsnetBridge.getStatus().running) {
+                        Log.i(TAG, "START_STICKY restore: restarting tsnet (host=" + h + ", funnel=" + f + ")");
+                        TsnetBridge.start(getApplicationContext(), h, "", f);
+                    }
+                });
             }
         }
         syncScreenOffWakeLock();
