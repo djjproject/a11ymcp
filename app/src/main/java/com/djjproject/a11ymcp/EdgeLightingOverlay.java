@@ -1,0 +1,391 @@
+package com.djjproject.a11ymcp;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.RectF;
+import android.graphics.SweepGradient;
+import android.graphics.Typeface;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.text.TextPaint;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.RoundedCorner;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+
+/**
+ * Full-screen (Display 0) Google AI / Gemini-style rotating multi-color edge glow
+ * and solid "A11yMCP 제어 중" pill overlay.
+ * Uses TYPE_ACCESSIBILITY_OVERLAY with FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE
+ * so it never intercepts touches, focus, or IME, and never runs on Virtual Display.
+ */
+public final class EdgeLightingOverlay {
+    public static final String WINDOW_TITLE = "A11yMcpEdgeOverlay";
+    public static final String PREF_EDGE_GLOW = "edge_glow_enabled";
+
+    private static final long IDLE_TTL_MS = 3_000L;
+    private static final long FADE_IN_MS = 150L;
+    private static final long FADE_OUT_MS = 220L;
+    private static final long ROTATE_PERIOD_MS = 2600L;
+
+    // Vivid Gemini / Google AI spectrum visible on both light and dark apps
+    private static final int[] GEMINI_COLORS = {
+            0xFF00E5FF,
+            0xFF2979FF,
+            0xFF9333EA,
+            0xFFF43F5E,
+            0xFF38BDF8,
+            0xFF00E5FF
+    };
+    private static final float[] GEMINI_POS = {0f, 0.22f, 0.48f, 0.72f, 0.88f, 1f};
+
+    // Sleek 2-layer edge glow: 1 soft outer halo + 1 crisp core line
+    private static final float[] BAND_PAD_DP = {4.5f};
+    private static final float[] BAND_WIDTH_DP = {9f};
+    private static final float[] BAND_ALPHA = {0.38f};
+    private static final float CORE_DP = 3.0f;
+
+    private static final int LABEL_FILL = 0xFF090E1A;
+    private static final int LABEL_STROKE = 0xFF38BDF8;
+    private static final int LABEL_TEXT = 0xFFFFFFFF;
+    private static final int LABEL_DOT = 0xFF00E5FF;
+
+    private static final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private static EdgeView activeView;
+    private static WindowManager wm;
+    private static long leaseExpiresAtMs = 0L;
+    private static long actionBoostUntilMs = 0L;
+    private static boolean fadingOut = false;
+    private static long fadeOutStartMs = 0L;
+    private static boolean tempHidden = false;
+
+    private static final Runnable idleExpiryRunnable = EdgeLightingOverlay::beginFadeOut;
+    private static final Runnable hardRemoveRunnable = EdgeLightingOverlay::removeViewImmediate;
+
+    private EdgeLightingOverlay() {
+    }
+
+    public static boolean isEnabled(Context ctx) {
+        if (ctx == null) return true;
+        return ctx.getApplicationContext()
+                .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_EDGE_GLOW, true);
+    }
+
+    public static void setEnabled(Context ctx, boolean enabled) {
+        if (ctx == null) return;
+        ctx.getApplicationContext()
+                .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_EDGE_GLOW, enabled)
+                .apply();
+        if (!enabled) {
+            hide();
+        }
+    }
+
+    public static void pulse(AccessibilityService svc, boolean isAction) {
+        if (svc == null) return;
+        final Context ctx = svc.getApplicationContext();
+        if (!isEnabled(ctx) || McpAccessibilityService.getTargetDisplayId() != 0) {
+            hide();
+            return;
+        }
+        mainHandler.post(() -> {
+            if (!isEnabled(ctx) || McpAccessibilityService.getTargetDisplayId() != 0) {
+                removeViewImmediate();
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            leaseExpiresAtMs = now + IDLE_TTL_MS;
+            if (isAction) {
+                actionBoostUntilMs = now + 500L;
+            }
+            fadingOut = false;
+            mainHandler.removeCallbacks(idleExpiryRunnable);
+            mainHandler.removeCallbacks(hardRemoveRunnable);
+            mainHandler.postDelayed(idleExpiryRunnable, IDLE_TTL_MS);
+
+            if (activeView == null) {
+                showViewOnMain(svc);
+            } else {
+                activeView.postInvalidateOnAnimation();
+            }
+        });
+    }
+
+    public static void hide() {
+        mainHandler.post(EdgeLightingOverlay::removeViewImmediate);
+    }
+
+    public static void setTemporarilyHidden(boolean hidden) {
+        tempHidden = hidden;
+        EdgeView v = activeView;
+        if (v != null) {
+            mainHandler.post(() -> {
+                if (activeView != null) {
+                    activeView.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
+                }
+            });
+        }
+    }
+
+    private static void beginFadeOut() {
+        if (activeView == null) return;
+        fadingOut = true;
+        fadeOutStartMs = SystemClock.uptimeMillis();
+        mainHandler.removeCallbacks(hardRemoveRunnable);
+        mainHandler.postDelayed(hardRemoveRunnable, FADE_OUT_MS + 120L);
+        activeView.postInvalidateOnAnimation();
+    }
+
+    private static void showViewOnMain(AccessibilityService svc) {
+        try {
+            WindowManager windowManager = (WindowManager) svc.getSystemService(Context.WINDOW_SERVICE);
+            if (windowManager == null) return;
+            wm = windowManager;
+
+            EdgeView view = new EdgeView(svc);
+            view.setVisibility(tempHidden ? View.INVISIBLE : View.VISIBLE);
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.START;
+            lp.setTitle(WINDOW_TITLE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                lp.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            }
+            windowManager.addView(view, lp);
+            activeView = view;
+        } catch (Throwable ignored) {
+            activeView = null;
+        }
+    }
+
+    private static void removeViewImmediate() {
+        mainHandler.removeCallbacks(idleExpiryRunnable);
+        mainHandler.removeCallbacks(hardRemoveRunnable);
+        fadingOut = false;
+        EdgeView v = activeView;
+        activeView = null;
+        if (v != null && wm != null) {
+            try {
+                wm.removeViewImmediate(v);
+            } catch (Throwable ignored) {
+                try {
+                    wm.removeView(v);
+                } catch (Throwable ignored2) {
+                }
+            }
+        }
+    }
+
+    private static final class EdgeView extends View {
+        private final float density;
+        private final long createdAtMs;
+        private final Path outlinePath = new Path();
+        private final Path[] bandPaths = new Path[]{new Path()};
+        private final Matrix sweepMatrix = new Matrix();
+        private SweepGradient sweepShader;
+        private int lastW = -1;
+        private int lastH = -1;
+        private int navBottomInset = 0;
+
+        private final Paint haloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint corePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint pillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint pillStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint labelPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF pillRect = new RectF();
+        private final String labelText = "A11yMCP 제어 중";
+
+        EdgeView(Context ctx) {
+            super(ctx);
+            DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+            this.density = dm.density;
+            this.createdAtMs = SystemClock.uptimeMillis();
+
+            haloPaint.setStyle(Paint.Style.STROKE);
+            haloPaint.setStrokeCap(Paint.Cap.ROUND);
+            haloPaint.setStrokeJoin(Paint.Join.ROUND);
+
+            corePaint.setStyle(Paint.Style.STROKE);
+            corePaint.setStrokeWidth(CORE_DP * density);
+            corePaint.setStrokeCap(Paint.Cap.ROUND);
+            corePaint.setStrokeJoin(Paint.Join.ROUND);
+
+            pillPaint.setStyle(Paint.Style.FILL);
+            pillPaint.setColor(LABEL_FILL);
+
+            pillStrokePaint.setStyle(Paint.Style.STROKE);
+            pillStrokePaint.setStrokeWidth(2.2f * density);
+            pillStrokePaint.setColor(LABEL_STROKE);
+
+            dotPaint.setStyle(Paint.Style.FILL);
+            dotPaint.setColor(LABEL_DOT);
+
+            labelPaint.setColor(LABEL_TEXT);
+            labelPaint.setTextSize(15f * dm.scaledDensity);
+            labelPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            rebuildOutline(w, h);
+        }
+
+        @Override
+        public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+            if (insets != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    navBottomInset = insets.getInsetsIgnoringVisibility(
+                            WindowInsets.Type.navigationBars()).bottom;
+                } else {
+                    navBottomInset = insets.getStableInsetBottom();
+                }
+                rebuildOutline(getWidth(), getHeight());
+            }
+            return super.onApplyWindowInsets(insets);
+        }
+
+        private void rebuildOutline(int w, int h) {
+            if (w <= 0 || h <= 0) return;
+            if (w == lastW && h == lastH && sweepShader != null) return;
+            lastW = w;
+            lastH = h;
+
+            float defaultRadius = 32f * density;
+            float tl = defaultRadius;
+            float tr = defaultRadius;
+            float br = defaultRadius;
+            float bl = defaultRadius;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                WindowInsets wi = getRootWindowInsets();
+                if (wi != null) {
+                    RoundedCorner c0 = wi.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT);
+                    RoundedCorner c1 = wi.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT);
+                    RoundedCorner c2 = wi.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT);
+                    RoundedCorner c3 = wi.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT);
+                    if (c0 != null && c0.getRadius() > 0) tl = c0.getRadius();
+                    if (c1 != null && c1.getRadius() > 0) tr = c1.getRadius();
+                    if (c2 != null && c2.getRadius() > 0) br = c2.getRadius();
+                    if (c3 != null && c3.getRadius() > 0) bl = c3.getRadius();
+                }
+            }
+            float pad = 2.5f * density;
+            RectF rect = new RectF(pad, pad, w - pad, h - pad);
+            float[] radii = {tl, tl, tr, tr, br, br, bl, bl};
+            outlinePath.reset();
+            outlinePath.addRoundRect(rect, radii, Path.Direction.CW);
+
+            for (int i = 0; i < bandPaths.length; i++) {
+                float bp = BAND_PAD_DP[i] * density;
+                RectF brRect = new RectF(bp, bp, w - bp, h - bp);
+                float rTl = Math.max(0f, tl - bp);
+                float rTr = Math.max(0f, tr - bp);
+                float rBr = Math.max(0f, br - bp);
+                float rBl = Math.max(0f, bl - bp);
+                float[] bRadii = {rTl, rTl, rTr, rTr, rBr, rBr, rBl, rBl};
+                bandPaths[i].reset();
+                bandPaths[i].addRoundRect(brRect, bRadii, Path.Direction.CW);
+            }
+
+            sweepShader = new SweepGradient(w * 0.5f, h * 0.5f, GEMINI_COLORS, GEMINI_POS);
+            haloPaint.setShader(sweepShader);
+            corePaint.setShader(sweepShader);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (tempHidden || sweepShader == null) return;
+
+            long now = SystemClock.uptimeMillis();
+            if (now > leaseExpiresAtMs && !fadingOut) {
+                fadingOut = true;
+                fadeOutStartMs = now;
+            }
+
+            float masterAlpha;
+            if (fadingOut) {
+                float t = (now - fadeOutStartMs) / (float) FADE_OUT_MS;
+                if (t >= 1f) {
+                    post(EdgeLightingOverlay::removeViewImmediate);
+                    return;
+                }
+                masterAlpha = 1f - t;
+            } else {
+                float t = Math.min(1f, (now - createdAtMs) / (float) FADE_IN_MS);
+                masterAlpha = t;
+            }
+
+            // Rotate Gemini-style SweepGradient smoothly around screen center
+            float angle = ((now % ROTATE_PERIOD_MS) / (float) ROTATE_PERIOD_MS) * 360f;
+            sweepMatrix.setRotate(angle, getWidth() * 0.5f, getHeight() * 0.5f);
+            sweepShader.setLocalMatrix(sweepMatrix);
+
+            boolean boosted = now < actionBoostUntilMs;
+            float boostMul = boosted ? 1.25f : 1.0f;
+
+            // 1. Soft inward-radiating Google AI edge glow bands
+            for (int i = 0; i < bandPaths.length; i++) {
+                haloPaint.setStrokeWidth(BAND_WIDTH_DP[i] * density);
+                haloPaint.setAlpha(Math.min(255, Math.round(255 * BAND_ALPHA[i] * masterAlpha * boostMul)));
+                canvas.drawPath(bandPaths[i], haloPaint);
+            }
+
+            // 2. Crisp bright inner core rim
+            corePaint.setAlpha(Math.min(255, Math.round(255 * masterAlpha)));
+            canvas.drawPath(outlinePath, corePaint);
+
+            // 3. Solid, high-contrast bottom status pill ("A11yMCP 제어 중")
+            float textW = labelPaint.measureText(labelText);
+            Paint.FontMetrics fm = labelPaint.getFontMetrics();
+            float textH = fm.descent - fm.ascent;
+            float dotR = 5f * density;
+            float padX = 16f * density;
+            float padY = 9f * density;
+            float gap = 9f * density;
+            float pillW = padX * 2 + dotR * 2 + gap + textW;
+            float pillH = Math.max(36f * density, textH + padY * 2);
+
+            float cx = getWidth() * 0.5f;
+            float bottomBase = getHeight() - Math.max(navBottomInset, (int) (18f * density)) - 18f * density;
+            pillRect.set(cx - pillW * 0.5f, bottomBase - pillH, cx + pillW * 0.5f, bottomBase);
+            float pillRadius = pillH * 0.5f;
+
+            pillPaint.setAlpha(Math.round(255 * masterAlpha));
+            canvas.drawRoundRect(pillRect, pillRadius, pillRadius, pillPaint);
+
+            pillStrokePaint.setAlpha(Math.round(255 * masterAlpha));
+            canvas.drawRoundRect(pillRect, pillRadius, pillRadius, pillStrokePaint);
+
+            dotPaint.setAlpha(Math.round(255 * masterAlpha));
+            canvas.drawCircle(pillRect.left + padX + dotR, pillRect.centerY(), dotR, dotPaint);
+
+            labelPaint.setAlpha(Math.round(255 * masterAlpha));
+            float textY = pillRect.centerY() - (fm.ascent + fm.descent) * 0.5f;
+            canvas.drawText(labelText, pillRect.left + padX + dotR * 2 + gap, textY, labelPaint);
+
+            postInvalidateOnAnimation();
+        }
+    }
+}

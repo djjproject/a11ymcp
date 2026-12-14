@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
@@ -48,11 +49,18 @@ public class McpBridgeService extends Service {
     private static final String PREF_TSNET_FUNNEL = "tsnet_funnel";
 
     private static volatile McpHttpServer server;
+    private static volatile McpBridgeService activeService;
+    private static volatile boolean isControlling = false;
     private static volatile String lastServerError = "";
     private PowerManager.WakeLock screenOffWakeLock;
     private WifiManager.WifiLock wifiLock;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private static final long CONTROL_NOTIF_TTL_MS = 3_000L;
+    private final Runnable controlExpiryTask = () -> {
+        isControlling = false;
+        updateNotification();
+    };
     private final java.util.concurrent.ExecutorService tsnetExec =
             java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "tsnet-worker"));
     private volatile boolean tsnetDesired = false;
@@ -135,6 +143,8 @@ public class McpBridgeService extends Service {
         if (ACTION_STOP.equals(action)) {
             lastServerError = "";
             tsnetDesired = false;
+            isControlling = false;
+            mainHandler.removeCallbacks(controlExpiryTask);
             saveTsnetPrefs(false, tsnetHost, tsnetFunnel);
             mainHandler.removeCallbacks(tsnetReconnectTask);
             mainHandler.removeCallbacks(tsnetWatchdogTask);
@@ -163,6 +173,7 @@ public class McpBridgeService extends Service {
             return START_STICKY;
         }
 
+        activeService = this;
         ensureForeground();
         if (!ensureHttpServer()) {
             if (!TsnetBridge.getStatus().running) {
@@ -221,19 +232,67 @@ public class McpBridgeService extends Service {
         return START_STICKY;
     }
 
-    private void ensureForeground() {
-        createChannel();
+    public static void pulseControlling(Context ctx) {
+        McpBridgeService svc = activeService;
+        if (svc == null) return;
+        svc.mainHandler.post(() -> {
+            boolean wasControlling = isControlling;
+            isControlling = true;
+            svc.mainHandler.removeCallbacks(svc.controlExpiryTask);
+            svc.mainHandler.postDelayed(svc.controlExpiryTask, CONTROL_NOTIF_TTL_MS);
+            if (!wasControlling) {
+                svc.updateNotification();
+            }
+        });
+    }
+
+    public static void clearControlling() {
+        McpBridgeService svc = activeService;
+        if (svc == null) {
+            isControlling = false;
+            return;
+        }
+        svc.mainHandler.post(() -> {
+            svc.mainHandler.removeCallbacks(svc.controlExpiryTask);
+            if (isControlling) {
+                isControlling = false;
+                svc.updateNotification();
+            }
+        });
+    }
+
+    private Notification buildBridgeNotification() {
         Intent openIntent = new Intent(this, MainActivity.class);
         PendingIntent pi = PendingIntent.getActivity(
                 this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE);
 
-        Notification notif = new Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("A11y MCP + Tailscale Bridge 실행 중")
-                .setContentText("127.0.0.1:" + McpHttpServer.DEFAULT_PORT + " (OTP 인증 보호)")
+        String title = isControlling ? "A11yMCP 제어 중" : "A11y MCP + Tailscale Bridge 실행 중";
+        String body = isControlling
+                ? "AI 에이전트가 기기를 조작하고 있습니다"
+                : ("127.0.0.1:" + McpHttpServer.DEFAULT_PORT + " (OTP 인증 보호)");
+
+        return new Notification.Builder(this, CHANNEL_ID)
+                .setContentTitle(title)
+                .setContentText(body)
                 .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .build();
+    }
+
+    private void updateNotification() {
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) {
+                nm.notify(NOTIF_ID, buildBridgeNotification());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void ensureForeground() {
+        createChannel();
+        Notification notif = buildBridgeNotification();
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
@@ -465,7 +524,10 @@ public class McpBridgeService extends Service {
 
     @Override
     public void onDestroy() {
+        activeService = null;
+        isControlling = false;
         tsnetDesired = false;
+        mainHandler.removeCallbacks(controlExpiryTask);
         mainHandler.removeCallbacks(tsnetReconnectTask);
         mainHandler.removeCallbacks(tsnetWatchdogTask);
         unregisterNetworkCallback();

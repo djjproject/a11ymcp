@@ -153,6 +153,10 @@ public class McpAccessibilityService extends AccessibilityService {
                 if (wins != null) {
                     for (AccessibilityWindowInfo w : wins) {
                         if (w != null) {
+                            CharSequence title = w.getTitle();
+                            if (title != null && EdgeLightingOverlay.WINDOW_TITLE.contentEquals(title)) {
+                                continue;
+                            }
                             AccessibilityNodeInfo r = w.getRoot();
                             if (r != null) {
                                 roots.add(r);
@@ -825,37 +829,52 @@ public class McpAccessibilityService extends AccessibilityService {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             return null;
         }
+        boolean hidEdge = (displayId == Display.DEFAULT_DISPLAY);
+        if (hidEdge) {
+            EdgeLightingOverlay.setTemporarilyHidden(true);
+            try {
+                Thread.sleep(35L);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<String> result = new AtomicReference<>(null);
-        takeScreenshot(displayId, getMainExecutor(), new TakeScreenshotCallback() {
-            @Override
-            public void onSuccess(ScreenshotResult screenshot) {
-                try {
-                    Bitmap hw = Bitmap.wrapHardwareBuffer(screenshot.getHardwareBuffer(), screenshot.getColorSpace());
-                    if (hw != null) {
-                        Bitmap copy = hw.copy(Bitmap.Config.ARGB_8888, false);
-                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                        copy.compress(Bitmap.CompressFormat.PNG, 90, baos);
-                        result.set(Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP));
-                        copy.recycle();
-                        hw.recycle();
+        try {
+            takeScreenshot(displayId, getMainExecutor(), new TakeScreenshotCallback() {
+                @Override
+                public void onSuccess(ScreenshotResult screenshot) {
+                    try {
+                        Bitmap hw = Bitmap.wrapHardwareBuffer(screenshot.getHardwareBuffer(), screenshot.getColorSpace());
+                        if (hw != null) {
+                            Bitmap copy = hw.copy(Bitmap.Config.ARGB_8888, false);
+                            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                            copy.compress(Bitmap.CompressFormat.PNG, 90, baos);
+                            result.set(Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP));
+                            copy.recycle();
+                            hw.recycle();
+                        }
+                        screenshot.getHardwareBuffer().close();
+                    } catch (Exception ignored) {
+                    } finally {
+                        latch.countDown();
                     }
-                    screenshot.getHardwareBuffer().close();
-                } catch (Exception ignored) {
-                } finally {
+                }
+
+                @Override
+                public void onFailure(int errorCode) {
                     latch.countDown();
                 }
+            });
+            try {
+                latch.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
             }
-
-            @Override
-            public void onFailure(int errorCode) {
-                latch.countDown();
+        } finally {
+            if (hidEdge) {
+                EdgeLightingOverlay.setTemporarilyHidden(false);
             }
-        });
-        try {
-            latch.await(5, TimeUnit.SECONDS);
-        } catch (InterruptedException ignored) {
-            Thread.currentThread().interrupt();
         }
         if (result.get() == null && displayId > 0) {
             try {
