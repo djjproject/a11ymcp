@@ -177,7 +177,14 @@
 - **디스플레이 모드 (`Full` 전용)**: 앱 UI에서 `자체 디스플레이` / `가상 디스플레이 (1440x3120 PiP)` / `데스크탑 디스플레이 (1920x1080 PiP)` 중 선택하며, MCP 도구는 항상 앱이 선택한 디스플레이에서만 동작합니다. **Shizuku가 미실행·미승인 상태이면 자동으로 자체 디스플레이(Lite 폴백 모드)로 동작**하며, Shizuku가 다시 연결되면 원래 설정한 가상 디스플레이 모드로 자동 복귀합니다.
 - **가상 디스플레이 창 표시/숨김 (`ON` 기본) 및 닫기**: `상태·제어` 탭 토글이나 MCP 도구(`a11y_virtual_display_visibility`, `a11y_launch_app`/`a11y_open_url`의 `show_window`)로 실행 중인 앱을 종료하지 않고 PiP 팝업을 켜거나 버블로 최소화할 수 있습니다. (`OFF` 시에도 52dp 버블이 남아 실행 상태를 알 수 있고, 버블을 탭하면 즉시 PiP 창이 열립니다.) 가상 디스플레이를 완전히 종료하려면 `a11y_virtual_display_close`를 호출하세요.
 - **가상 포커스 격리 (`ON` 기본)**: `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED` + `IWindowManager.setDontMoveToTop`/`setCanStealTopFocus`를 적용해 메인 디스플레이의 포커스 및 키보드 입력을 보호합니다. (일부 앱의 딥링크 호환이 필요할 때만 `OFF` 전환)
-- **화면 꺼짐/잠금 시 가상 실행 (`OFF` 기본)**: `상태·제어` 탭에서 `ON`으로 켜면 `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + 헤드리스 `ImageReader` Surface + `PARTIAL_WAKE_LOCK`(Doze 예외 포함)을 적용합니다. 또한 화면이 꺼진(`Dozing`) 상태에서 UI MCP 도구가 호출되면 Shizuku `KEYCODE_WAKEUP(224)` + 5초 `SCREEN_DIM_WAKE_LOCK`으로 **잠금은 풀지 않은 채** 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`까지 정상 수행합니다.
+- **화면 꺼짐/잠금 시 실행 가이드 (자체 디스플레이 vs 가상 디스플레이)**:
+  - **자체 디스플레이 (Display 0, Lite / Full)**:
+    - 잠금 방식이 **'없음'**이면 `a11y_wake_screen` 호출만으로 화면을 깨워 바로 작업할 수 있습니다. (Full + Shizuku 환경에서는 `KEYCODE_WAKEUP(224)`를 우선 사용하여 삼성 One UI Deep Doze 상태에서도 안정적으로 깨웁니다.)
+    - 잠금 방식이 **'드래그(스와이프)'**이면 `a11y_wake_screen` 후 위로 스와이프(`a11y_swipe`) 또는 `shizuku_exec("wm dismiss-keyguard")`로 잠금을 해제한 뒤 작업하고, 완료 후 `a11y_global_action(action="lock_screen")`으로 화면을 끌 수 있습니다.
+    - **PIN / 패턴 / 비밀번호 / 생체인증**이 걸려 있는 경우 Android 보안 정책상 일반 앱이나 Shizuku 권한만으로 잠금을 우회 해제할 수 없으므로, 무인 서브폰을 자체 디스플레이로 운영할 때는 잠금 방식을 **'없음'** 또는 **'드래그'**로 설정하는 것을 권장합니다.
+  - **가상 디스플레이 (Full 전용, `화면 꺼짐/잠금 시 가상 실행` ON)**:
+    - PIN/비밀번호 잠금을 유지해야 하는 기기라면 `상태·제어` 탭에서 **화면 꺼짐/잠금 시 가상 실행**을 `ON`으로 켜세요. `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + 헤드리스 `ImageReader` Surface + `PARTIAL_WAKE_LOCK`(Doze 예외 포함)을 적용해, **메인 화면의 잠금은 풀지 않은 채** 가상 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`까지 정상 수행합니다.
+- **장시간 백그라운드 연결 유지**: `McpBridgeService`는 `specialUse` 포그라운드 서비스(Android 15+ `dataSync` 6시간 제한 없음)로 동작하며, Funnel 실행 중 `PARTIAL_WAKE_LOCK` + `WifiLock` 유지, 시스템 재시작(`START_STICKY`) 시 Funnel 자동 복구, 60초 주기 Watchdog 자동 재연결을 지원합니다. (장시간 무인 운영 시 기기 설정에서 `A11yMCP` 배터리 **제한 없음** 및 Wi-Fi 절전 모드 해제를 함께 권장합니다.)
 - **플로팅 버블 최소화**: PiP 상단 `—` 버튼으로 52dp 원형 버블로 접어두고, 탭하면 원래 크기·위치로 복원됩니다.
 - **화면 꺼짐 방지**: MCP 요청 수신 시 화면 꺼짐 타이머를 자동 초기화합니다.
 
@@ -199,7 +206,7 @@
    - *(Full 전용)* **다른 앱 위에 표시(PiP)** · **Shizuku 권한 요청** · **확장 권한 일괄 승인**
      - **추천 Shizuku 버전**: [Shizuku-Next `v14.0.43-next` (`shizuku-next.apk` 다운로드)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk) (최신 Android / 무선 디버깅 호환 권장)
 3. **`MCP 기능 ON/OFF 설정`** 에서 AI에게 허용할 도구만 켜둡니다.
-4. *(인앱 업데이트 · 빠른 메뉴 · 링크)* 앱에 진입할 때마다 GitHub Releases 최신 버전을 자동 확인해 상단 헤더에 버전·`(최신)` 또는 `[!]` 배지로 표시하며, 우측 상단 타일 버튼으로 오른쪽 사이드바를 열어 7개 메뉴를 한눈에 이동할 수 있습니다. **`버전` 탭**에서 마크다운 릴리즈 노트 확인 및 업데이트(Full: Shizuku 원터치 자동 설치 / Lite: 앱 내 실시간 진행률로 최신 APK 다운로드 후 시스템 설치 화면 자동 실행)가 가능하며, 상단 상태 카드 및 `Tailscale` 탭의 주소는 터치 시 바로 열리도록 하이퍼링크가 적용되어 있습니다.
+4. *(인앱 업데이트 · 빠른 메뉴 · 링크)* 앱에 진입할 때마다 GitHub Releases 최신 버전을 자동 확인해 상단 헤더에 버전·`(최신)` 또는 `[!]` 배지로 표시하며, 우측 상단의 GitHub 아이콘 버튼으로 저장소를 바로 열고 타일 버튼으로 오른쪽 사이드바를 열어 7개 메뉴를 한눈에 이동할 수 있습니다. **`버전` 탭**에서 마크다운 릴리즈 노트 확인 및 업데이트(Full: Shizuku 원터치 자동 설치 / Lite: 앱 내 실시간 진행률로 최신 APK 다운로드 후 시스템 설치 화면 자동 실행)가 가능하며, 상단 상태 카드 및 `Tailscale` 탭의 주소는 터치 시 바로 열리도록 하이퍼링크가 적용되어 있습니다.
 
 <table>
   <tr>

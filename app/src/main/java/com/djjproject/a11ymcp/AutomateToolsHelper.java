@@ -86,16 +86,54 @@ public class AutomateToolsHelper {
             res.put("error", "PowerManager unavailable");
             return res;
         }
-        PowerManager.WakeLock wl = pm.newWakeLock(
-                PowerManager.SCREEN_BRIGHT_WAKE_LOCK
-                        | PowerManager.ACQUIRE_CAUSES_WAKEUP
-                        | PowerManager.ON_AFTER_RELEASE,
-                "a11ymcp:wake_screen");
-        wl.setReferenceCounted(false);
-        wl.acquire(500L);
-        wl.release();
-        res.put("ok", true);
-        res.put("interactive", pm.isInteractive());
+        if (pm.isInteractive()) {
+            res.put("ok", true);
+            res.put("interactive", true);
+            res.put("method", "already_awake");
+            return res;
+        }
+
+        String method = "wakelock";
+        boolean shizukuOk = !McpToolConfig.isLiteFlavor(ctx) && ShizukuBridge.hasPermission();
+        if (shizukuOk) {
+            // Samsung One UI intercepts background ACQUIRE_CAUSES_WAKEUP as Edge Lighting or ignores it in Deep Doze;
+            // KEYCODE_WAKEUP (224) via Shizuku reliably wakes the display.
+            ShizukuBridge.execShell(ctx, "input keyevent 224");
+            method = "shizuku_keycode_wakeup";
+            for (int i = 0; i < 12; i++) {
+                if (pm.isInteractive()) break;
+                try { Thread.sleep(50L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
+            }
+        }
+
+        if (!pm.isInteractive()) {
+            PowerManager.WakeLock wl = pm.newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                            | PowerManager.ACQUIRE_CAUSES_WAKEUP
+                            | PowerManager.ON_AFTER_RELEASE,
+                    "a11ymcp:wake_screen");
+            wl.setReferenceCounted(false);
+            // Hold briefly via timeout instead of immediate release() so PowerManager completes display wake in Doze.
+            wl.acquire(1500L);
+            method = shizukuOk ? "shizuku_and_wakelock" : "wakelock";
+            for (int i = 0; i < 16; i++) {
+                if (pm.isInteractive()) break;
+                try { Thread.sleep(50L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
+            }
+        }
+
+        if (!pm.isInteractive() && shizukuOk) {
+            ShizukuBridge.execShell(ctx, "input keyevent 224");
+            try { Thread.sleep(250L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        }
+
+        boolean awake = pm.isInteractive();
+        res.put("ok", awake);
+        res.put("interactive", awake);
+        res.put("method", method);
+        if (!awake) {
+            res.put("error", "Screen did not become interactive");
+        }
         return res;
     }
 
