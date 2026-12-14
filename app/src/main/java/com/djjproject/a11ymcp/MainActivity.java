@@ -101,6 +101,7 @@ public class MainActivity extends Activity {
     private Button btnFocusIsolateToggle;
     private Button btnScreenOffVdToggle;
     private Button btnToolSettings;
+    private Button btnAppAccessSettings;
     private Button btnAuthAcceptToggle;
     private Button btnSessionTtlToggle;
     private Button btnServerToggle;
@@ -955,6 +956,9 @@ public class MainActivity extends Activity {
         btnToolSettings = makeMaterialButton(cardPerms, "MCP 기능 ON/OFF 설정", Style.TONAL);
         btnToolSettings.setOnClickListener(v -> showToolSettingsDialog());
 
+        btnAppAccessSettings = makeMaterialButton(cardPerms, "앱별 A11y 제어 설정", Style.TONAL);
+        btnAppAccessSettings.setOnClickListener(v -> showAppAccessDialog());
+
         Button btnA11y = makeMaterialButton(cardPerms, "접근성 설정 열기", Style.OUTLINED);
         btnA11y.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
 
@@ -1380,6 +1384,9 @@ public class MainActivity extends Activity {
                 : "화면 꺼짐/잠금 시 가상 실행: OFF\n(탭하여 ON · 잠금/화면OFF 실행 허용으로 변경)");
         btnToolSettings.setText("MCP 기능 ON/OFF 설정 ("
                 + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + " 활성)");
+        if (btnAppAccessSettings != null) {
+            btnAppAccessSettings.setText("앱별 A11y 제어 설정 (" + AppAccessConfig.getSummaryLabel(this) + ")");
+        }
         btnServerToggle.setText(srvOk ? "MCP 서버 중지" : "MCP 서버 시작 (127.0.0.1:8765)");
         applyButtonStyle(btnServerToggle, srvOk ? Style.DANGER : Style.FILLED);
 
@@ -1596,6 +1603,231 @@ public class MainActivity extends Activity {
             item.addView(btnRevokeOne);
             sessionsListContainer.addView(item);
         }
+    }
+
+    private void showAppAccessDialog() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(colSurface);
+        root.setPadding(dp(16), dp(14), dp(16), dp(12));
+
+        TextView tvHint = new TextView(this);
+        tvHint.setText("차단된 앱은 다른 런처·알림·딥링크로 실행되어도 UI 읽기·터치·스크린샷이 모두 차단됩니다.");
+        tvHint.setTextSize(12f);
+        tvHint.setTextColor(colTextSecondary);
+        tvHint.setPadding(0, 0, 0, dp(10));
+        root.addView(tvHint);
+
+        final String[] modeRef = new String[]{AppAccessConfig.getMode(this)};
+        final boolean[] onlySelectedRef = new boolean[]{false};
+        final List<String[]> allApps = new ArrayList<>(); // [label, pkg]
+
+        Button btnMode = makeMaterialButton(root, "", Style.TONAL);
+        LinearLayout.LayoutParams modeLp = (LinearLayout.LayoutParams) btnMode.getLayoutParams();
+        if (modeLp != null) {
+            modeLp.topMargin = 0;
+            modeLp.bottomMargin = dp(8);
+            btnMode.setLayoutParams(modeLp);
+        }
+
+        EditText etSearch = new EditText(this);
+        etSearch.setHint("앱 이름 또는 패키지명 검색…");
+        etSearch.setSingleLine(true);
+        etSearch.setTextSize(13.5f);
+        etSearch.setTextColor(colTextPrimary);
+        etSearch.setHintTextColor(colTextSecondary);
+        etSearch.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable searchBg = new GradientDrawable();
+        searchBg.setCornerRadius(dp(12));
+        searchBg.setColor(colSurfaceAlt);
+        searchBg.setStroke(dp(1), colOutline);
+        etSearch.setBackground(searchBg);
+        LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        searchLp.bottomMargin = dp(8);
+        root.addView(etSearch, searchLp);
+
+        LinearLayout filterRow = new LinearLayout(this);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        filterRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams frLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        frLp.bottomMargin = dp(8);
+        root.addView(filterRow, frLp);
+
+        Button btnOnlyChecked = makeCompactPillButton("선택된 앱만 보기: OFF", Style.OUTLINED);
+        LinearLayout.LayoutParams ocLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        ocLp.rightMargin = dp(6);
+        filterRow.addView(btnOnlyChecked, ocLp);
+
+        Button btnClearAll = makeCompactPillButton("전체 해제", Style.DANGER);
+        filterRow.addView(btnClearAll);
+
+        TextView tvCount = new TextView(this);
+        tvCount.setTextSize(12f);
+        tvCount.setTextColor(colTextSecondary);
+        tvCount.setPadding(dp(2), 0, dp(2), dp(6));
+        root.addView(tvCount);
+
+        ScrollView sv = new ScrollView(this);
+        LinearLayout listContainer = new LinearLayout(this);
+        listContainer.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(listContainer);
+        root.addView(sv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(340)));
+
+        TextView tvLoading = new TextView(this);
+        tvLoading.setText("설치된 앱 목록 불러오는 중…");
+        tvLoading.setTextSize(13f);
+        tvLoading.setTextColor(colTextSecondary);
+        tvLoading.setPadding(dp(4), dp(12), dp(4), dp(12));
+        listContainer.addView(tvLoading);
+
+        final Runnable[] renderListRef = new Runnable[1];
+        Runnable updateModeBtn = () -> {
+            boolean allowMode = AppAccessConfig.MODE_ALLOWLIST.equals(modeRef[0]);
+            btnMode.setText(allowMode
+                    ? "모드: 허용 목록 (기본 차단 · 체크한 앱만 허용)\n(탭하여 차단 목록 모드로 변경)"
+                    : "모드: 차단 목록 (기본 허용 · 체크한 앱만 차단)\n(탭하여 허용 목록 모드로 변경)");
+        };
+        updateModeBtn.run();
+
+        renderListRef[0] = () -> {
+            String curMode = modeRef[0];
+            boolean allowMode = AppAccessConfig.MODE_ALLOWLIST.equals(curMode);
+            java.util.Set<String> selected = AppAccessConfig.getSelectedPackages(this, curMode);
+            String q = etSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
+            tvCount.setText((allowMode ? "허용된 앱: " : "차단된 앱: ") + selected.size() + "개 (전체 " + allApps.size() + "개)");
+
+            listContainer.removeAllViews();
+            List<String[]> filtered = new ArrayList<>();
+            for (String[] item : allApps) {
+                boolean isSel = selected.contains(item[1]);
+                if (onlySelectedRef[0] && !isSel) continue;
+                if (!q.isEmpty()
+                        && !item[0].toLowerCase(Locale.ROOT).contains(q)
+                        && !item[1].toLowerCase(Locale.ROOT).contains(q)) {
+                    continue;
+                }
+                filtered.add(item);
+            }
+            // Checked items first, then alphabetical
+            filtered.sort((a, b) -> {
+                boolean sa = selected.contains(a[1]);
+                boolean sb = selected.contains(b[1]);
+                if (sa != sb) return sa ? -1 : 1;
+                return a[0].compareToIgnoreCase(b[0]);
+            });
+
+            if (filtered.isEmpty()) {
+                TextView empty = new TextView(this);
+                empty.setText("표시할 앱이 없습니다.");
+                empty.setTextSize(13f);
+                empty.setTextColor(colTextSecondary);
+                empty.setPadding(dp(4), dp(12), dp(4), dp(12));
+                listContainer.addView(empty);
+                return;
+            }
+
+            for (String[] item : filtered) {
+                final String label = item[0];
+                final String pkg = item[1];
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(4), dp(6), dp(4), dp(6));
+
+                android.widget.CheckBox cb = new android.widget.CheckBox(this);
+                cb.setChecked(selected.contains(pkg));
+                cb.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                    AppAccessConfig.setPackageSelected(this, modeRef[0], pkg, isChecked);
+                    int cnt = AppAccessConfig.getSelectedPackages(this, modeRef[0]).size();
+                    tvCount.setText((AppAccessConfig.MODE_ALLOWLIST.equals(modeRef[0]) ? "허용된 앱: " : "차단된 앱: ")
+                            + cnt + "개 (전체 " + allApps.size() + "개)");
+                    refreshUi();
+                });
+
+                LinearLayout txtCol = new LinearLayout(this);
+                txtCol.setOrientation(LinearLayout.VERTICAL);
+                txtCol.setPadding(dp(6), 0, 0, 0);
+                TextView tvName = new TextView(this);
+                tvName.setText(label);
+                tvName.setTextSize(13.5f);
+                tvName.setTextColor(colTextPrimary);
+                TextView tvPkg = new TextView(this);
+                tvPkg.setText(pkg);
+                tvPkg.setTextSize(11f);
+                tvPkg.setTextColor(colTextSecondary);
+                txtCol.addView(tvName);
+                txtCol.addView(tvPkg);
+
+                row.addView(cb);
+                row.addView(txtCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                row.setOnClickListener(v -> cb.setChecked(!cb.isChecked()));
+                listContainer.addView(row);
+            }
+        };
+
+        btnMode.setOnClickListener(v -> {
+            modeRef[0] = AppAccessConfig.MODE_ALLOWLIST.equals(modeRef[0])
+                    ? AppAccessConfig.MODE_BLOCKLIST
+                    : AppAccessConfig.MODE_ALLOWLIST;
+            AppAccessConfig.setMode(this, modeRef[0]);
+            updateModeBtn.run();
+            renderListRef[0].run();
+            refreshUi();
+        });
+
+        btnOnlyChecked.setOnClickListener(v -> {
+            onlySelectedRef[0] = !onlySelectedRef[0];
+            btnOnlyChecked.setText(onlySelectedRef[0] ? "선택된 앱만 보기: ON" : "선택된 앱만 보기: OFF");
+            renderListRef[0].run();
+        });
+
+        btnClearAll.setOnClickListener(v -> {
+            AppAccessConfig.clearSelectedPackages(this, modeRef[0]);
+            renderListRef[0].run();
+            refreshUi();
+        });
+
+        etSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                renderListRef[0].run();
+            }
+        });
+
+        new AlertDialog.Builder(this)
+                .setTitle("앱별 A11y 제어 설정")
+                .setView(root)
+                .setPositiveButton("닫기", (d, w) -> refreshUi())
+                .show();
+
+        new Thread(() -> {
+            List<String[]> loaded = new ArrayList<>();
+            try {
+                PackageManager pm = getPackageManager();
+                Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
+                mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+                List<android.content.pm.ResolveInfo> infos = pm.queryIntentActivities(mainIntent, 0);
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for (android.content.pm.ResolveInfo ri : infos) {
+                    if (ri.activityInfo == null || ri.activityInfo.packageName == null) continue;
+                    String pkg = ri.activityInfo.packageName;
+                    if (!seen.add(pkg)) continue;
+                    CharSequence cs = ri.loadLabel(pm);
+                    String label = (cs != null && cs.length() > 0) ? cs.toString() : pkg;
+                    loaded.add(new String[]{label, pkg});
+                }
+            } catch (Throwable ignored) {
+            }
+            runOnUiThread(() -> {
+                allApps.clear();
+                allApps.addAll(loaded);
+                renderListRef[0].run();
+            });
+        }, "a11ymcp-load-apps").start();
     }
 
     private void showToolSettingsDialog() {
