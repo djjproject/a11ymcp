@@ -747,11 +747,12 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
+        final String phoneResLabel = getPhoneResolutionLabel();
         segLaunchMode = makeSegmentedSection(
                 cardControl,
                 "앱 실행 디스플레이",
                 new String[]{
-                        "가상\n(1440×3120)",
+                        "가상\n(" + phoneResLabel + ")",
                         "데스크탑\n(1920×1080)",
                         "자체\n(Display 0)"
                 },
@@ -765,7 +766,7 @@ public class MainActivity extends Activity {
                             ? "자체 디스플레이 (Display 0)"
                             : (ShizukuBridge.MODE_DESKTOP.equals(next)
                             ? "데스크탑 디스플레이 (1920x1080 PiP)"
-                            : "가상 디스플레이 (1440x3120 PiP)");
+                            : "가상 디스플레이 (" + phoneResLabel + " PiP)");
                     Toast.makeText(this, "앱 실행 디스플레이: " + msg, Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
@@ -1582,8 +1583,8 @@ public class MainActivity extends Activity {
             modeLabel = "데스크탑 디스플레이 (1920x1080 PiP)";
             btnLabel = "데스크탑 디스플레이 (1920x1080 PiP)\n(탭하여 자체 디스플레이로 변경)";
         } else {
-            modeLabel = "가상 디스플레이 (1440x3120 PiP)";
-            btnLabel = "가상 디스플레이 (1440x3120 PiP)\n(탭하여 데스크탑 디스플레이로 변경)";
+            String phoneRes = getPhoneResolutionLabel();
+            modeLabel = "가상 디스플레이 (" + phoneRes + " PiP)";
         }
         TsnetBridge.Status ts = TsnetBridge.getStatus();
         if (pbStartup != null) {
@@ -2543,6 +2544,20 @@ public class MainActivity extends Activity {
                 tv.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
             }
         }
+    }
+
+    private String getPhoneResolutionLabel() {
+        try {
+            android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+            getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+            int w = Math.min(dm.widthPixels, dm.heightPixels);
+            int h = Math.max(dm.widthPixels, dm.heightPixels);
+            if (w > 0 && h > 0) {
+                return w + "×" + h;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "1440×3120";
     }
 
     private int dp(int v) {
