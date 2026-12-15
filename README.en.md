@@ -183,7 +183,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
     - If screen lock is **Swipe**, call `a11y_wake_screen(dismiss_keyguard: true)` to wake the screen and dismiss the non-secure keyguard (`wm dismiss-keyguard` / upward swipe) in one step, and optionally lock again via `a11y_global_action(action="lock_screen")`.
     - When **PIN / Pattern / Password / Biometrics** is enabled, Android security prevents apps or Shizuku from bypassing the keyguard on Display 0. For unattended Main Display devices, set screen lock to **None** or **Swipe**.
   - **Virtual Display (Full only, `Run While Screen Off / Locked` ON)**:
-    - If you must keep PIN/password lock enabled, turn ON **Run While Screen Off / Locked** in `Status & Control`. It uses `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + headless `ImageReader` surface + `PARTIAL_WAKE_LOCK` (with Doze whitelist) to wake only the virtual display to `STATE_ON` **without unlocking the main screen**, allowing `a11y_dump` and `a11y_click_node` to run normally.
+    - Even with PIN/password lock enabled, **Run While Screen Off / Locked** is `ON` by default in Full builds (toggleable in `Status & Control`). It uses `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + headless `ImageReader` surface + `PARTIAL_WAKE_LOCK` (with Doze whitelist) to wake only the virtual display to `STATE_ON` **without unlocking the main screen**, allowing `a11y_dump` and `a11y_click_node` to run normally.
 - **24/7 Background Stability**: `McpBridgeService` runs as a `specialUse` foreground service (avoiding Android 15+ `dataSync` 6-hour timeouts), holds `PARTIAL_WAKE_LOCK` + `WifiLock` while Funnel is active, automatically restores Tailscale Funnel on `START_STICKY` restarts, and runs a 60-second watchdog for silent disconnects. (For unattended phones, also set `A11yMCP` battery to **Unrestricted** and disable Wi-Fi power saving.)
 - **Floating Bubble Minimize**: Tap `—` on the PiP overlay to collapse into a 52dp bubble; tap again to restore size and position.
 - **Control Edge Lighting & Ongoing Notification (`Full` / `Lite`)**: When controlling the full-screen `Main Display (Display 0)`, a Google AI-style rotating multi-color edge glow and a bottom **`A11yMCP 제어 중`** pill appear around the screen outline (automatically excluded on Virtual Display, fades out after 3s idle or on `lock_screen`, toggleable in `Status & Control`). During active automation, the ongoing foreground notification also updates to show **`A11yMCP 제어 중`**.
@@ -227,7 +227,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 ### Step 2) Start MCP Server (`Status & Control`) & Generate OTP (`Auth` Tab)
 
 1. Launching the app **automatically starts the MCP Server (`127.0.0.1:8765`) and Built-in Tailscale Funnel**. (If stopped manually, tap **Start MCP Server** in **`Status & Control`**.)
-2. *(Full only)* Configure display mode, virtual focus isolation (`ON` recommended), and screen-off/locked execution if needed.
+2. *(Full only)* Configure display mode (default `1440x3120 PiP`, window visible `ON`), virtual focus isolation (default `ON`), screen-off/locked execution (default `ON`), and edge lighting (default `ON`) if needed.
 3. In the **`Auth`** tab, choose session expiration (`24h` or `Unlimited`) and tap **Generate One-Time Pairing OTP (valid 5m)** to copy the 8-digit numeric code.
 
 <table>

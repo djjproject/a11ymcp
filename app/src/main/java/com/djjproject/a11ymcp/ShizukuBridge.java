@@ -100,9 +100,9 @@ public class ShizukuBridge {
     }
 
     public static boolean isVdScreenOffRun(Context ctx) {
-        if (ctx == null) return false;
+        if (ctx == null || McpToolConfig.isLiteFlavor(ctx)) return false;
         return ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
-                .getBoolean(PREF_VD_SCREEN_OFF_RUN, false);
+                .getBoolean(PREF_VD_SCREEN_OFF_RUN, true);
     }
 
     public static void setVdScreenOffRun(Context ctx, boolean enabled) {
