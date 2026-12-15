@@ -98,21 +98,21 @@ public class MainActivity extends Activity {
     private Button btnDoUpdate;
     private Style lastUpdateBtnStyle = null;
     private Button btnVdPip;
-    private Button btnVdVisibilityToggle;
-    private Button btnLaunchModeToggle;
-    private Button btnFocusIsolateToggle;
-    private Button btnScreenOffVdToggle;
-    private Button btnEdgeGlowToggle;
+    private LinearLayout segVdVisibility;
+    private LinearLayout segLaunchMode;
+    private LinearLayout segFocusIsolate;
+    private LinearLayout segScreenOffVd;
+    private LinearLayout segEdgeGlow;
     private Button btnToolSettings;
     private Button btnAppAccessSettings;
     private Button btnServerToggle;
     private Style lastServerBtnStyle = null;
-    private Button btnAuthAcceptToggle;
-    private Style lastAuthBtnStyle = null;
+    private LinearLayout segAuthAccept;
+    private TextView tvAuthAcceptNote;
     private Button btnTsnetToggle;
     private Style lastTsnetBtnStyle = null;
-    private Button btnTsnetModeToggle;
-    private Button btnSessionTtlToggle;
+    private LinearLayout segTsnetMode;
+    private LinearLayout segSessionTtl;
     private Button btnOpenAuthUrl;
     private EditText etHostname;
     private EditText etAuthKey;
@@ -733,105 +733,106 @@ public class MainActivity extends Activity {
             refreshUi();
         });
 
-        btnVdVisibilityToggle = makeMaterialButton(
+        segVdVisibility = makeSegmentedSection(
                 cardControl,
-                "가상 디스플레이 창 표시: ON (PiP 팝업)\n(탭하여 OFF · 버블만 표시로 변경)",
-                Style.OUTLINED);
-        btnVdVisibilityToggle.setOnClickListener(v -> {
-            boolean next = !ShizukuBridge.isVdShowWindow(this);
-            VirtualDisplayOverlay.setWindowVisible(this, next);
-            Toast.makeText(this,
-                    "가상 디스플레이 창: " + (next ? "ON (PiP 팝업)" : "OFF (버블만 표시)"),
-                    Toast.LENGTH_SHORT).show();
-            refreshUi();
-        });
+                "가상 디스플레이 창 표시",
+                new String[]{"ON (PiP 팝업)", "OFF (버블만)"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    VirtualDisplayOverlay.setWindowVisible(this, next);
+                    Toast.makeText(this,
+                            "가상 디스플레이 창: " + (next ? "ON (PiP 팝업)" : "OFF (버블만 표시)"),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
 
-        btnLaunchModeToggle = makeMaterialButton(
+        segLaunchMode = makeSegmentedSection(
                 cardControl,
-                "가상 디스플레이 (1440x3120 PiP)\n(탭하여 데스크탑 디스플레이로 변경)",
-                Style.OUTLINED);
-        btnLaunchModeToggle.setOnClickListener(v -> {
-            String cur = ShizukuBridge.getLaunchMode(this);
-            String next;
-            String msg;
-            if (ShizukuBridge.MODE_VIRTUAL.equals(cur)) {
-                next = ShizukuBridge.MODE_DESKTOP;
-                msg = "데스크탑 디스플레이 (1920x1080 PiP)";
-            } else if (ShizukuBridge.MODE_DESKTOP.equals(cur)) {
-                next = ShizukuBridge.MODE_MAIN;
-                msg = "자체 디스플레이 (Display 0)";
-            } else {
-                next = ShizukuBridge.MODE_VIRTUAL;
-                msg = "가상 디스플레이 (1440x3120 PiP)";
-            }
-            ShizukuBridge.setLaunchMode(this, next);
-            if (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0) {
-                VirtualDisplayOverlay.close(this);
-            }
-            Toast.makeText(this, "앱 실행 디스플레이: " + msg, Toast.LENGTH_SHORT).show();
-            refreshUi();
-        });
+                "앱 실행 디스플레이",
+                new String[]{
+                        "가상\n(1440×3120)",
+                        "데스크탑\n(1920×1080)",
+                        "자체\n(Display 0)"
+                },
+                new String[]{ShizukuBridge.MODE_VIRTUAL, ShizukuBridge.MODE_DESKTOP, ShizukuBridge.MODE_MAIN},
+                next -> {
+                    ShizukuBridge.setLaunchMode(this, next);
+                    if (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0) {
+                        VirtualDisplayOverlay.close(this);
+                    }
+                    String msg = ShizukuBridge.MODE_MAIN.equals(next)
+                            ? "자체 디스플레이 (Display 0)"
+                            : (ShizukuBridge.MODE_DESKTOP.equals(next)
+                            ? "데스크탑 디스플레이 (1920x1080 PiP)"
+                            : "가상 디스플레이 (1440x3120 PiP)");
+                    Toast.makeText(this, "앱 실행 디스플레이: " + msg, Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
 
-        btnFocusIsolateToggle = makeMaterialButton(
+        segFocusIsolate = makeSegmentedSection(
                 cardControl,
-                "가상 포커스 격리: ON (메인 포커스·키보드 보호)",
-                Style.OUTLINED);
-        btnFocusIsolateToggle.setOnClickListener(v -> {
-            boolean next = !ShizukuBridge.isVdIsolateFocus(this);
-            ShizukuBridge.setVdIsolateFocus(this, next);
-            if (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0) {
-                VirtualDisplayOverlay.close(this);
-            }
-            Toast.makeText(this, "가상 포커스 격리: " + (next ? "ON (메인 포커스·키보드 보호)" : "OFF (딥링크 호환 · 키보드 간섭 가능)"), Toast.LENGTH_SHORT).show();
-            refreshUi();
-        });
+                "가상 포커스 격리",
+                new String[]{"ON (포커스 보호)", "OFF (딥링크 호환)"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    ShizukuBridge.setVdIsolateFocus(this, next);
+                    if (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0) {
+                        VirtualDisplayOverlay.close(this);
+                    }
+                    Toast.makeText(this, "가상 포커스 격리: " + (next ? "ON (메인 포커스·키보드 보호)" : "OFF (딥링크 호환 · 키보드 간섭 가능)"), Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
 
-        btnScreenOffVdToggle = makeMaterialButton(
+        segScreenOffVd = makeSegmentedSection(
                 cardControl,
-                "화면 꺼짐/잠금 시 가상 실행: OFF\n(탭하여 ON · 잠금/화면OFF 실행 허용)",
-                Style.OUTLINED);
-        btnScreenOffVdToggle.setOnClickListener(v -> {
-            boolean next = !ShizukuBridge.isVdScreenOffRun(this);
-            ShizukuBridge.setVdScreenOffRun(this, next);
-            if (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0) {
-                VirtualDisplayOverlay.close(this);
-            }
-            if (McpBridgeService.isServerRunning()) {
-                Intent svc = new Intent(this, McpBridgeService.class);
-                svc.setAction(McpBridgeService.ACTION_SYNC_WAKELOCK);
-                startService(svc);
-            }
-            Toast.makeText(this,
-                    "화면 꺼짐/잠금 시 가상 실행: " + (next ? "ON (ALWAYS_UNLOCKED · WakeLock)" : "OFF"),
-                    Toast.LENGTH_SHORT).show();
-            refreshUi();
-        });
+                "화면 꺼짐/잠금 시 가상 실행",
+                new String[]{"ON (가상 깨우기)", "OFF"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    ShizukuBridge.setVdScreenOffRun(this, next);
+                    if (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0) {
+                        VirtualDisplayOverlay.close(this);
+                    }
+                    if (McpBridgeService.isServerRunning()) {
+                        Intent svc = new Intent(this, McpBridgeService.class);
+                        svc.setAction(McpBridgeService.ACTION_SYNC_WAKELOCK);
+                        startService(svc);
+                    }
+                    Toast.makeText(this,
+                            "화면 꺼짐/잠금 시 가상 실행: " + (next ? "ON (ALWAYS_UNLOCKED · WakeLock)" : "OFF"),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
         if (McpToolConfig.isLiteFlavor(this)) {
             btnVdPip.setVisibility(View.GONE);
-            btnVdVisibilityToggle.setVisibility(View.GONE);
-            btnLaunchModeToggle.setVisibility(View.GONE);
-            btnFocusIsolateToggle.setVisibility(View.GONE);
-            btnScreenOffVdToggle.setVisibility(View.GONE);
+            ((View) segVdVisibility.getParent()).setVisibility(View.GONE);
+            ((View) segLaunchMode.getParent()).setVisibility(View.GONE);
+            ((View) segFocusIsolate.getParent()).setVisibility(View.GONE);
+            ((View) segScreenOffVd.getParent()).setVisibility(View.GONE);
         }
 
-        btnEdgeGlowToggle = makeMaterialButton(
+        segEdgeGlow = makeSegmentedSection(
                 cardControl,
-                "제어 중 엣지라이팅 (풀화면): ON\n(탭하여 OFF로 변경)",
-                Style.OUTLINED);
-        btnEdgeGlowToggle.setOnClickListener(v -> {
-            boolean next = !EdgeLightingOverlay.isEnabled(this);
-            EdgeLightingOverlay.setEnabled(this, next);
-            if (next) {
-                McpAccessibilityService svc = McpAccessibilityService.getInstance();
-                if (svc != null && McpAccessibilityService.getTargetDisplayId() == 0) {
-                    EdgeLightingOverlay.pulse(svc, true);
-                }
-            }
-            Toast.makeText(this,
-                    "제어 중 엣지라이팅 (풀화면): " + (next ? "ON" : "OFF"),
-                    Toast.LENGTH_SHORT).show();
-            refreshUi();
-        });
+                "제어 중 엣지라이팅 (풀화면)",
+                new String[]{"ON (테두리 표시)", "OFF"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    EdgeLightingOverlay.setEnabled(this, next);
+                    if (next) {
+                        McpAccessibilityService svc = McpAccessibilityService.getInstance();
+                        if (svc != null && McpAccessibilityService.getTargetDisplayId() == 0) {
+                            EdgeLightingOverlay.pulse(svc, true);
+                        }
+                    }
+                    Toast.makeText(this,
+                            "제어 중 엣지라이팅 (풀화면): " + (next ? "ON" : "OFF"),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
 
         return page;
     }
@@ -843,20 +844,21 @@ public class MainActivity extends Activity {
         LinearLayout root = holder[0];
 
         LinearLayout cardAuth = makeCard(root, "인증 (TOTP · 페어링)");
-        btnAuthAcceptToggle = makeMaterialButton(cardAuth, "신규 인증 요청: OFF (차단 중)", Style.OUTLINED);
-        btnAuthAcceptToggle.setOnClickListener(v -> {
-            if (auth.isAuthAlwaysEnabled()) {
-                auth.setAuthAlwaysEnabled(false);
-                Toast.makeText(this, "신규 인증 요청: OFF (차단됨)", Toast.LENGTH_SHORT).show();
-            } else if (auth.isAuthWindowActive()) {
-                auth.setAuthAlwaysEnabled(false);
-                Toast.makeText(this, "1회용 인증 허용을 즉시 종료했습니다 (OFF)", Toast.LENGTH_SHORT).show();
-            } else {
-                auth.setAuthAlwaysEnabled(true);
-                Toast.makeText(this, "신규 인증 요청: ON (상시 허용)", Toast.LENGTH_SHORT).show();
-            }
-            refreshUi();
-        });
+        segAuthAccept = makeSegmentedSection(
+                cardAuth,
+                "신규 인증 요청",
+                new String[]{"ON (상시 허용)", "OFF (차단 중)"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    auth.setAuthAlwaysEnabled(next);
+                    Toast.makeText(this,
+                            next ? "신규 인증 요청: ON (상시 허용)" : "신규 인증 요청: OFF (차단됨)",
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+        tvAuthAcceptNote = makeBodyText(cardAuth, 12.5f, false);
+        tvAuthAcceptNote.setVisibility(View.GONE);
         tvTotp = makeBodyText(cardAuth, 13.5f, true);
         LinearLayout.LayoutParams totpLp = (LinearLayout.LayoutParams) tvTotp.getLayoutParams();
         if (totpLp != null) {
@@ -897,13 +899,17 @@ public class MainActivity extends Activity {
             refreshUi();
         });
 
-        btnSessionTtlToggle = makeMaterialButton(cardAuth, "토큰 만료시간: 24시간", Style.OUTLINED);
-        btnSessionTtlToggle.setOnClickListener(v -> {
-            boolean next = !auth.isSessionUnlimited();
-            auth.setSessionUnlimited(next);
-            Toast.makeText(this, "새 토큰 만료시간: " + (next ? "무제한" : "24시간"), Toast.LENGTH_SHORT).show();
-            refreshUi();
-        });
+        segSessionTtl = makeSegmentedSection(
+                cardAuth,
+                "토큰 만료시간",
+                new String[]{"24시간", "무제한"},
+                new String[]{"24h", "unlimited"},
+                tag -> {
+                    boolean next = "unlimited".equals(tag);
+                    auth.setSessionUnlimited(next);
+                    Toast.makeText(this, "새 토큰 만료시간: " + (next ? "무제한" : "24시간"), Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
 
         if (!McpToolConfig.isLiteFlavor(this)) {
             LinearLayout cardShizukuAuth = makeCard(root, "Shizuku 자동화 Auth Token (시작/중지용)");
@@ -940,28 +946,33 @@ public class MainActivity extends Activity {
         etAuthKey = makeOutlinedInput(cardTsnet, "Tailscale Auth Key (비우면 로그인 URL 생성)", true);
         etAuthKey.setText(uiPrefs.getString("auth_key", ""));
 
-        btnTsnetModeToggle = makeMaterialButton(cardTsnet, "연결 모드: Funnel (외부 인터넷 공개)", Style.OUTLINED);
-        btnTsnetModeToggle.setOnClickListener(v -> {
-            boolean curFunnel = uiPrefs.getBoolean("use_funnel", true);
-            boolean nextFunnel = !curFunnel;
-            uiPrefs.edit().putBoolean("use_funnel", nextFunnel).apply();
-            Toast.makeText(this,
-                    nextFunnel ? "연결 모드: Funnel (외부 공개)" : "연결 모드: Tailnet 전용 (내부망만)",
-                    Toast.LENGTH_SHORT).show();
-            if (TsnetBridge.getStatus().running) {
-                String host = etHostname.getText().toString().trim();
-                if (host.isEmpty()) host = "a11y-mcp";
-                String key = etAuthKey.getText().toString().trim();
-                uiPrefs.edit().putString("hostname", host).putString("auth_key", key).apply();
-                Intent svc = new Intent(this, McpBridgeService.class);
-                svc.setAction(McpBridgeService.ACTION_START_TSNET);
-                svc.putExtra(McpBridgeService.EXTRA_HOSTNAME, host);
-                svc.putExtra(McpBridgeService.EXTRA_AUTH_KEY, key);
-                svc.putExtra(McpBridgeService.EXTRA_USE_FUNNEL, nextFunnel);
-                startForegroundService(svc);
-            }
-            handler.postDelayed(this::refreshUi, 200L);
-        });
+        segTsnetMode = makeSegmentedSection(
+                cardTsnet,
+                "연결 모드",
+                new String[]{"Funnel (외부 공개)", "Tailnet (내부망)"},
+                new String[]{"funnel", "tailnet"},
+                tag -> {
+                    boolean nextFunnel = "funnel".equals(tag);
+                    boolean curFunnel = uiPrefs.getBoolean("use_funnel", true);
+                    if (nextFunnel == curFunnel) return;
+                    uiPrefs.edit().putBoolean("use_funnel", nextFunnel).apply();
+                    Toast.makeText(this,
+                            nextFunnel ? "연결 모드: Funnel (외부 공개)" : "연결 모드: Tailnet 전용 (내부망만)",
+                            Toast.LENGTH_SHORT).show();
+                    if (TsnetBridge.getStatus().running) {
+                        String host = etHostname.getText().toString().trim();
+                        if (host.isEmpty()) host = "a11y-mcp";
+                        String key = etAuthKey.getText().toString().trim();
+                        uiPrefs.edit().putString("hostname", host).putString("auth_key", key).apply();
+                        Intent svc = new Intent(this, McpBridgeService.class);
+                        svc.setAction(McpBridgeService.ACTION_START_TSNET);
+                        svc.putExtra(McpBridgeService.EXTRA_HOSTNAME, host);
+                        svc.putExtra(McpBridgeService.EXTRA_AUTH_KEY, key);
+                        svc.putExtra(McpBridgeService.EXTRA_USE_FUNNEL, nextFunnel);
+                        startForegroundService(svc);
+                    }
+                    handler.postDelayed(this::refreshUi, 200L);
+                });
 
         btnTsnetToggle = makeMaterialButton(cardTsnet, "내장 Tailscale Funnel 시작", Style.FILLED);
         btnTsnetToggle.setOnClickListener(v -> {
@@ -1653,23 +1664,15 @@ public class MainActivity extends Activity {
         }
         setTextIfChanged(tvTopStatus, statusText);
         setTextIfChanged(tvStatus, statusText);
-        setTextIfChanged(btnVdVisibilityToggle, vdShow
-                ? "가상 디스플레이 창 표시: ON (PiP 팝업)\n(탭하여 OFF · 버블만 표시로 변경)"
-                : "가상 디스플레이 창 표시: OFF (버블만 표시)\n(탭하여 ON · PiP 팝업으로 변경)");
-        setTextIfChanged(btnLaunchModeToggle, btnLabel);
+        setSelectedSegmentByTag(segVdVisibility, vdShow ? "on" : "off");
+        setSelectedSegmentByTag(segLaunchMode, launchMode);
         boolean iso = ShizukuBridge.isVdIsolateFocus(this);
-        setTextIfChanged(btnFocusIsolateToggle, iso
-                ? "가상 포커스 격리: ON (메인 포커스·키보드 보호)\n(탭하여 OFF · 딥링크 호환으로 변경)"
-                : "가상 포커스 격리: OFF (딥링크 호환 · 키보드 간섭 가능)\n(탭하여 ON · 메인 포커스·키보드 보호로 변경)");
+        setSelectedSegmentByTag(segFocusIsolate, iso ? "on" : "off");
         boolean screenOffRun = ShizukuBridge.isVdScreenOffRun(this);
-        setTextIfChanged(btnScreenOffVdToggle, screenOffRun
-                ? "화면 꺼짐/잠금 시 가상 실행: ON (ALWAYS_UNLOCKED · WakeLock)\n(탭하여 OFF로 변경)"
-                : "화면 꺼짐/잠금 시 가상 실행: OFF\n(탭하여 ON · 잠금/화면OFF 실행 허용으로 변경)");
-        if (btnEdgeGlowToggle != null) {
+        setSelectedSegmentByTag(segScreenOffVd, screenOffRun ? "on" : "off");
+        if (segEdgeGlow != null) {
             boolean edgeOn = EdgeLightingOverlay.isEnabled(this);
-            setTextIfChanged(btnEdgeGlowToggle, edgeOn
-                    ? "제어 중 엣지라이팅 (풀화면): ON\n(자체 디스플레이 제어 시 테두리·라벨 표시 · 탭하여 OFF)"
-                    : "제어 중 엣지라이팅 (풀화면): OFF\n(탭하여 ON · 자체 디스플레이 제어 시 테두리·라벨 표시)");
+            setSelectedSegmentByTag(segEdgeGlow, edgeOn ? "on" : "off");
         }
         setTextIfChanged(btnToolSettings, "MCP 기능 ON/OFF 설정 ("
                 + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + " 활성)");
@@ -1684,20 +1687,14 @@ public class MainActivity extends Activity {
         }
 
         // Auth (Tab 1)
-        Style desiredAuthStyle;
-        if (authAlways) {
-            setTextIfChanged(btnAuthAcceptToggle, "신규 인증 요청: ON (상시 허용)\n(탭하여 OFF · 차단으로 변경)");
-            desiredAuthStyle = Style.FILLED;
-        } else if (authWindow) {
-            setTextIfChanged(btnAuthAcceptToggle, "신규 인증 요청: 1회용 허용 중 (" + authWinRem + "초 남음)\n(탭하여 즉시 차단 · OFF)");
-            desiredAuthStyle = Style.TONAL;
-        } else {
-            setTextIfChanged(btnAuthAcceptToggle, "신규 인증 요청: OFF (차단 중)\n(탭하여 ON · 상시 허용 / 아래 버튼으로 5분 1회용 허용)");
-            desiredAuthStyle = Style.OUTLINED;
-        }
-        if (lastAuthBtnStyle != desiredAuthStyle) {
-            lastAuthBtnStyle = desiredAuthStyle;
-            applyButtonStyle(btnAuthAcceptToggle, desiredAuthStyle);
+        setSelectedSegmentByTag(segAuthAccept, authAlways ? "on" : "off");
+        if (tvAuthAcceptNote != null) {
+            if (!authAlways && authWindow) {
+                tvAuthAcceptNote.setVisibility(View.VISIBLE);
+                setTextIfChanged(tvAuthAcceptNote, "• 1회용 인증 허용 중 (" + authWinRem + "초 남음)");
+            } else {
+                tvAuthAcceptNote.setVisibility(View.GONE);
+            }
         }
         setTextIfChanged(tvTotp,
                 "• 현재 TOTP: " + auth.getCurrentTotpCode() + " (" + auth.getTotpSecondsRemaining() + "초 남음)\n"
@@ -1711,15 +1708,11 @@ public class MainActivity extends Activity {
                         : "없음 (버튼을 눌러 생성)")
         );
         boolean unlimited = auth.isSessionUnlimited();
-        setTextIfChanged(btnSessionTtlToggle, unlimited
-                ? "토큰 만료시간: 무제한\n(탭하여 24시간으로 변경)"
-                : "토큰 만료시간: 24시간\n(탭하여 무제한으로 변경)");
+        setSelectedSegmentByTag(segSessionTtl, unlimited ? "unlimited" : "24h");
 
         // Tailscale (Tab 2)
-        if (btnTsnetModeToggle != null) {
-            setTextIfChanged(btnTsnetModeToggle, useFunnel
-                    ? "연결 모드: Funnel (외부 인터넷 공개)\n(탭하여 Tailnet 전용으로 변경)"
-                    : "연결 모드: Tailnet 전용 (내부망만 연결)\n(탭하여 Funnel로 변경)");
+        if (segTsnetMode != null) {
+            setSelectedSegmentByTag(segTsnetMode, useFunnel ? "funnel" : "tailnet");
         }
         StringBuilder tsb = new StringBuilder("• 상태: ").append(ts.state)
                 .append(" (").append(useFunnel ? "Funnel" : "Tailnet 전용").append(")");
@@ -1934,13 +1927,24 @@ public class MainActivity extends Activity {
         final boolean[] onlySelectedRef = new boolean[]{false};
         final List<String[]> allApps = new ArrayList<>(); // [label, pkg]
 
-        Button btnMode = makeMaterialButton(root, "", Style.TONAL);
-        LinearLayout.LayoutParams modeLp = (LinearLayout.LayoutParams) btnMode.getLayoutParams();
-        if (modeLp != null) {
-            modeLp.topMargin = 0;
-            modeLp.bottomMargin = dp(8);
-            btnMode.setLayoutParams(modeLp);
-        }
+        final Runnable[] renderListRef = new Runnable[1];
+        LinearLayout segMode = makeSegmentedSection(
+                root,
+                "제어 모드",
+                new String[]{
+                        "차단 목록 (기본 허용)",
+                        "허용 목록 (기본 차단)"
+                },
+                new String[]{AppAccessConfig.MODE_BLOCKLIST, AppAccessConfig.MODE_ALLOWLIST},
+                newMode -> {
+                    modeRef[0] = newMode;
+                    AppAccessConfig.setMode(this, newMode);
+                    if (renderListRef[0] != null) renderListRef[0].run();
+                    refreshUi();
+                });
+        ((LinearLayout.LayoutParams) ((View) segMode.getParent()).getLayoutParams()).topMargin = 0;
+        ((LinearLayout.LayoutParams) ((View) segMode.getParent()).getLayoutParams()).bottomMargin = dp(8);
+        setSelectedSegmentByTag(segMode, modeRef[0]);
 
         EditText etSearch = new EditText(this);
         etSearch.setHint("앱 이름 또는 패키지명 검색…");
@@ -1994,15 +1998,6 @@ public class MainActivity extends Activity {
         tvLoading.setTextColor(colTextSecondary);
         tvLoading.setPadding(dp(4), dp(12), dp(4), dp(12));
         listContainer.addView(tvLoading);
-
-        final Runnable[] renderListRef = new Runnable[1];
-        Runnable updateModeBtn = () -> {
-            boolean allowMode = AppAccessConfig.MODE_ALLOWLIST.equals(modeRef[0]);
-            btnMode.setText(allowMode
-                    ? "모드: 허용 목록 (기본 차단 · 체크한 앱만 허용)\n(탭하여 차단 목록 모드로 변경)"
-                    : "모드: 차단 목록 (기본 허용 · 체크한 앱만 차단)\n(탭하여 허용 목록 모드로 변경)");
-        };
-        updateModeBtn.run();
 
         renderListRef[0] = () -> {
             String curMode = modeRef[0];
@@ -2084,16 +2079,6 @@ public class MainActivity extends Activity {
                 listContainer.addView(row);
             }
         };
-
-        btnMode.setOnClickListener(v -> {
-            modeRef[0] = AppAccessConfig.MODE_ALLOWLIST.equals(modeRef[0])
-                    ? AppAccessConfig.MODE_BLOCKLIST
-                    : AppAccessConfig.MODE_ALLOWLIST;
-            AppAccessConfig.setMode(this, modeRef[0]);
-            updateModeBtn.run();
-            renderListRef[0].run();
-            refreshUi();
-        });
 
         btnOnlyChecked.setOnClickListener(v -> {
             onlySelectedRef[0] = !onlySelectedRef[0];
@@ -2467,6 +2452,97 @@ public class MainActivity extends Activity {
                 + "이거 읽어보고 내 폰이랑 페어링하자\n\n"
                 + "- 서버 Base URL: " + baseUrl + "\n"
                 + "- 페어링 OTP (8자리 숫자): " + otp;
+    }
+
+    private interface SegmentSelectListener {
+        void onSelected(String tag);
+    }
+
+    private LinearLayout makeSegmentedSection(
+            LinearLayout parent,
+            String title,
+            String[] labels,
+            String[] tags,
+            SegmentSelectListener onSelect) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams boxLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        boxLp.topMargin = dp(10);
+        parent.addView(box, boxLp);
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(title);
+        tvTitle.setTextSize(12.5f);
+        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tvTitle.setTextColor(colTextSecondary);
+        tvTitle.setPadding(dp(2), 0, dp(2), dp(5));
+        box.addView(tvTitle);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(dp(3), dp(3), dp(3), dp(3));
+        GradientDrawable barBg = new GradientDrawable();
+        barBg.setCornerRadius(dp(12));
+        barBg.setColor(colSurfaceAlt);
+        barBg.setStroke(dp(1), colOutline);
+        bar.setBackground(barBg);
+
+        for (int i = 0; i < labels.length; i++) {
+            final String tag = tags[i];
+            TextView seg = new TextView(this);
+            seg.setTag(tag);
+            seg.setText(labels[i]);
+            seg.setGravity(Gravity.CENTER);
+            seg.setTextSize(12f);
+            seg.setTextColor(colTextPrimary);
+            seg.setPadding(dp(6), dp(9), dp(6), dp(9));
+            seg.setMaxLines(2);
+            seg.setClickable(true);
+            seg.setFocusable(true);
+            seg.setOnClickListener(v -> {
+                setSelectedSegmentByTag(bar, tag);
+                if (onSelect != null) {
+                    onSelect.onSelected(tag);
+                }
+            });
+            LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+            if (i > 0) {
+                sLp.leftMargin = dp(2);
+            }
+            bar.addView(seg, sLp);
+        }
+        box.addView(bar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return bar;
+    }
+
+    private void setSelectedSegmentByTag(LinearLayout bar, String tag) {
+        if (bar == null || tag == null) return;
+        if (tag.equals(bar.getTag())) return;
+        bar.setTag(tag);
+        boolean dark = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int selectedTextColor = dark ? 0xFF062E6F : 0xFFFFFFFF;
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            View child = bar.getChildAt(i);
+            if (!(child instanceof TextView)) continue;
+            TextView tv = (TextView) child;
+            boolean sel = tag.equals(tv.getTag());
+            if (sel) {
+                GradientDrawable selBg = new GradientDrawable();
+                selBg.setCornerRadius(dp(9));
+                selBg.setColor(colPrimary);
+                tv.setBackground(selBg);
+                tv.setTextColor(selectedTextColor);
+                tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            } else {
+                tv.setBackground(null);
+                tv.setTextColor(colTextPrimary);
+                tv.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+            }
+        }
     }
 
     private int dp(int v) {
