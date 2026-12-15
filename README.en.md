@@ -47,6 +47,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 5. [Connecting MCP Clients](#5-connecting-mcp-clients)
 6. [Meta Muse & Pickle Integration Guide](#6-meta-muse--pickle-integration-guide)
 7. [On-Device Build (Termux)](#7-on-device-build-termux)
+8. [License & Third-Party Notices](#8-license--third-party-notices)
 
 ---
 
@@ -446,3 +447,22 @@ bash build_apk.sh
 adb install -r a11ymcp-lite.apk
 ```
 - Build `libtsnet.so` from `tsnet_jni/` (`arm64-v8a`, NDK/clang), then run `bash build_apk.sh` to build both signed Full and Lite APKs at once. Package `versionName` and `versionCode` are injected automatically from `VERSION` and git commit count.
+
+---
+
+## 8. License & Third-Party Notices
+
+### Project License
+- **A11yMCP**: **MIT License**
+
+### Third-Party Open Source Libraries
+This project bundles or depends on the following open-source components:
+
+| Component | Version / Path | License | Purpose |
+| :--- | :--- | :--- | :--- |
+| **[Tailscale (`tailscale.com`)](https://github.com/tailscale/tailscale)** | `v1.106.6` ([`tsnet_jni/go.mod`](./tsnet_jni/go.mod)) | BSD-3-Clause | Embedded `tsnet` JNI (`libtsnet.so`), Tailscale / Funnel, automatic ACME HTTPS certificates |
+| **[Shizuku API (`RikkaApps/Shizuku-API`)](https://github.com/RikkaApps/Shizuku-API)** | [`libs/`](./libs) (`shizuku-api`, `shizuku-provider`, `shizuku-aidl`, `rikka-refine-annotation`) | Apache-2.0 | Full build only: Virtual Display, extended permissions, and Accessibility auto-restore |
+| **Go / `golang.org/x/*` / `wireguard-go` / `gvisor`** | [`tsnet_jni/go.mod`](./tsnet_jni/go.mod) | BSD-3-Clause / MIT / Apache-2.0 | Networking, cryptography, and userspace WireGuard stack inside `libtsnet.so` |
+| **Android SDK (API 34)** | Standard framework APIs | Apache-2.0 | UI, `AccessibilityService`, and `specialUse` `ForegroundService` |
+
+> Note: External apps/services linked from the UI or docs (such as [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) and [Tailscale](https://tailscale.com)) are governed by their respective licenses and terms.

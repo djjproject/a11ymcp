@@ -47,6 +47,7 @@
 5. [MCP 연결 가이드 (일반 클라이언트)](#5-mcp-연결-가이드-일반-클라이언트)
 6. [메타뮤즈(Meta Muse) · 피클(Pickle) 연동 가이드](#6-메타뮤즈meta-muse--피클pickle-연동-가이드)
 7. [온디바이스 빌드 (Termux)](#7-온디바이스-빌드-termux)
+8. [라이선스 및 서드파티 고지](#8-라이선스-및-서드파티-고지)
 
 ---
 
@@ -450,3 +451,22 @@ bash build_apk.sh
 adb install -r a11ymcp-lite.apk
 ```
 - `tsnet_jni/`를 NDK/clang(`arm64-v8a`)으로 `libtsnet.so`로 빌드한 뒤 `bash build_apk.sh`를 실행하면 Full/Lite 2종의 서명 APK가 한 번에 생성됩니다.
+
+---
+
+## 8. 라이선스 및 서드파티 고지
+
+### 프로젝트 라이선스
+- **A11yMCP**: **MIT License**
+
+### 서드파티 오픈소스 라이브러리 (Third-Party Licenses)
+본 프로젝트는 아래 오픈소스 라이브러리를 포함하거나 사용합니다.
+
+| 구성 요소 | 버전 / 경로 | 라이선스 | 용도 |
+| :--- | :--- | :--- | :--- |
+| **[Tailscale (`tailscale.com`)](https://github.com/tailscale/tailscale)** | `v1.106.6` ([`tsnet_jni/go.mod`](./tsnet_jni/go.mod)) | BSD-3-Clause | 내장 `tsnet` JNI(`libtsnet.so`), Tailscale / Funnel, ACME HTTPS 인증서 자동 발급 |
+| **[Shizuku API (`RikkaApps/Shizuku-API`)](https://github.com/RikkaApps/Shizuku-API)** | [`libs/`](./libs) (`shizuku-api`, `shizuku-provider`, `shizuku-aidl`, `rikka-refine-annotation`) | Apache-2.0 | Full 빌드 전용 가상 디스플레이·권한 확장·접근성 자동 복구 연동 |
+| **Go / `golang.org/x/*` / `wireguard-go` / `gvisor`** | [`tsnet_jni/go.mod`](./tsnet_jni/go.mod) | BSD-3-Clause / MIT / Apache-2.0 | `libtsnet.so` 네트워킹·암호화·유저스페이스 WireGuard 스택 |
+| **Android SDK (API 34)** | 표준 프레임워크 API | Apache-2.0 | UI · AccessibilityService · ForegroundService (`specialUse`) |
+
+> 참고: 앱 UI/안내에서 링크하는 [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) 및 [Tailscale](https://tailscale.com) 서비스·앱은 각 저작권자의 라이선스 및 이용약관을 따릅니다.
