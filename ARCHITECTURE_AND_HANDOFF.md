@@ -85,7 +85,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
   1. `ShizukuControlService.createVirtualDisplay()`가 `PUBLIC (1)`을 제외한 `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP (2048) | FLAG_ALWAYS_UNLOCKED (4096) | FLAG_OWN_FOCUS` 조합을 우선 적용하고 `setShouldShowWithInsecureKeyguard(true)`를 설정합니다.
   2. `VirtualDisplayOverlay.open()`이 메인 화면 OFF(`!PowerManager.isInteractive()`) 또는 잠금(`KeyguardManager.isKeyguardLocked()`)을 감지하면 자동으로 `ImageReader` 헤드리스 Surface(`openHeadless`)를 연결해 버퍼를 소비하며 계속 렌더링합니다.
   3. `McpBridgeService`가 `PowerManager.PARTIAL_WAKE_LOCK` (`a11ymcp:screen_off_vd`)을 유지하고 `dumpsys deviceidle whitelist +<pkg>`로 Doze 예외를 등록합니다.
-  4. `ShizukuBridge.ensureDisplayAwakeForVd(ctx)`: UI/가상 디스플레이 MCP 도구 호출 시 화면이 `Dozing`이면 One UI의 `EDGELIGHTING` 차단을 우회해 Shizuku `input keyevent 224` (`KEYCODE_WAKEUP`) + 5초 `SCREEN_DIM_WAKE_LOCK`으로 **잠금(`deviceLocked=1`)은 풀지 않은 채** 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`가 정상 동작하도록 합니다.
+  4. `ShizukuBridge.ensureDisplayAwakeForVd(ctx)`: 실제 가상 디스플레이 사용 중(`isUsingVirtualDisplay`)이고 UI/가상 디스플레이 MCP 도구 호출 시 화면이 `Dozing`이면 One UI의 `EDGELIGHTING` 차단을 우회해 Shizuku `input keyevent 224` (`KEYCODE_WAKEUP`) + 5초 `SCREEN_DIM_WAKE_LOCK`으로 **잠금(`deviceLocked=1`)은 풀지 않은 채** 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`가 정상 동작하도록 합니다. (Shizuku 중단으로 Lite 폴백 시에는 실행하지 않음)
 
 ### C. 가상 디스플레이 뒤로가기 (`sendBackToVirtualDisplay`)
 - `InputManagerGlobal.injectInputEvent()`에 `KeyEvent.setDisplayId(virtualDisplayId)`를 지정해 `KEYCODE_BACK`을 직접 주입합니다.
