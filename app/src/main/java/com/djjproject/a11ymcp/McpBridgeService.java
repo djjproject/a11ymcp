@@ -56,7 +56,7 @@ public class McpBridgeService extends Service {
     private WifiManager.WifiLock wifiLock;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private static final long CONTROL_NOTIF_TTL_MS = 3_000L;
+    private static final long CONTROL_NOTIF_TTL_MS = 5_000L;
     private final Runnable controlExpiryTask = () -> {
         isControlling = false;
         updateNotification();

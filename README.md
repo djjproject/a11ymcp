@@ -186,7 +186,7 @@
     - PIN/비밀번호 잠금을 유지해야 하는 기기에서도 Full 빌드 기본값(`ON`)으로 동작하며 `상태·제어` 탭의 **화면 꺼짐/잠금 시 가상 실행**에서 ON/OFF할 수 있습니다. `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + 헤드리스 `ImageReader` Surface + `PARTIAL_WAKE_LOCK`(Doze 예외 포함)을 적용해, **메인 화면의 잠금은 풀지 않은 채** 가상 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`까지 정상 수행합니다.
 - **장시간 백그라운드 연결 유지**: `McpBridgeService`는 `specialUse` 포그라운드 서비스(Android 15+ `dataSync` 6시간 제한 없음)로 동작하며, Funnel 실행 중 `PARTIAL_WAKE_LOCK` + `WifiLock` 유지, 시스템 재시작(`START_STICKY`) 시 Funnel 자동 복구, 60초 주기 Watchdog 자동 재연결을 지원합니다. (장시간 무인 운영 시 기기 설정에서 `A11yMCP` 배터리 **제한 없음** 및 Wi-Fi 절전 모드 해제를 함께 권장합니다.)
 - **플로팅 버블 최소화**: PiP 상단 `—` 버튼으로 52dp 원형 버블로 접어두고, 탭하면 원래 크기·위치로 복원됩니다.
-- **제어 중 엣지라이팅 & 진행 중 알림 (`Full` / `Lite` 공통)**: `자체 디스플레이(Display 0)` 풀화면 제어 중일 때 화면 테두리에 Google AI 스타일의 회전 멀티컬러 엣지 글로우와 하단 **`A11yMCP 제어 중`** 라벨을 표시합니다(가상 디스플레이 모드에서는 자동 제외, 마지막 제어 후 3초 유휴 또는 `lock_screen` 시 자동 종료, `상태·제어` 탭에서 ON/OFF 가능). 또한 모든 제어 요청 중에는 상단 진행 중 알림에도 **`A11yMCP 제어 중`** 상태가 실시간으로 표시됩니다.
+- **제어 중 엣지라이팅 & 진행 중 알림 (`Full` / `Lite` 공통)**: `자체 디스플레이(Display 0)` 풀화면 제어 중일 때 화면 테두리에 Google AI 스타일의 회전 멀티컬러 엣지 글로우와 하단 **`A11yMCP 제어 중`** 라벨을 표시합니다(가상 디스플레이 모드에서는 자동 제외, 마지막 제어 후 5초 유휴 또는 `lock_screen` 시 자동 종료, `상태·제어` 탭에서 ON/OFF 가능). 또한 모든 제어 요청 중에는 상단 진행 중 알림에도 **`A11yMCP 제어 중`** 상태가 실시간으로 표시됩니다.
 - **화면 꺼짐 방지**: MCP 요청 수신 시 화면 꺼짐 타이머를 자동 초기화합니다.
 
 <p align="center">

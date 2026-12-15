@@ -1,6 +1,7 @@
 package com.djjproject.a11ymcp;
 
 import android.accessibilityservice.AccessibilityService;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
@@ -21,6 +22,7 @@ import android.view.RoundedCorner;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.animation.LinearInterpolator;
 
 /**
  * Full-screen (Display 0) Google AI / Gemini-style rotating multi-color edge glow
@@ -32,8 +34,7 @@ public final class EdgeLightingOverlay {
     public static final String WINDOW_TITLE = "A11yMcpEdgeOverlay";
     public static final String PREF_EDGE_GLOW = "edge_glow_enabled";
 
-    private static final long IDLE_TTL_MS = 3_000L;
-    private static final long FADE_IN_MS = 150L;
+    private static final long IDLE_TTL_MS = 5_000L;
     private static final long FADE_OUT_MS = 220L;
     private static final long ROTATE_PERIOD_MS = 2600L;
 
@@ -61,6 +62,7 @@ public final class EdgeLightingOverlay {
 
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static EdgeView activeView;
+    private static ValueAnimator glowAnimator;
     private static WindowManager wm;
     private static long leaseExpiresAtMs = 0L;
     private static long actionBoostUntilMs = 0L;
@@ -118,7 +120,7 @@ public final class EdgeLightingOverlay {
             if (activeView == null) {
                 showViewOnMain(svc);
             } else {
-                activeView.postInvalidateOnAnimation();
+                activeView.invalidate();
             }
         });
     }
@@ -145,7 +147,7 @@ public final class EdgeLightingOverlay {
         fadeOutStartMs = SystemClock.uptimeMillis();
         mainHandler.removeCallbacks(hardRemoveRunnable);
         mainHandler.postDelayed(hardRemoveRunnable, FADE_OUT_MS + 120L);
-        activeView.postInvalidateOnAnimation();
+        activeView.invalidate();
     }
 
     private static void showViewOnMain(AccessibilityService svc) {
@@ -173,14 +175,42 @@ public final class EdgeLightingOverlay {
             }
             windowManager.addView(view, lp);
             activeView = view;
+            startAnimator(view);
         } catch (Throwable ignored) {
             activeView = null;
+        }
+    }
+
+    private static void startAnimator(EdgeView view) {
+        stopAnimator();
+        ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
+        anim.setDuration(ROTATE_PERIOD_MS);
+        anim.setRepeatCount(ValueAnimator.INFINITE);
+        anim.setInterpolator(new LinearInterpolator());
+        anim.addUpdateListener(a -> {
+            if (activeView == view && !tempHidden) {
+                view.invalidate();
+            }
+        });
+        anim.start();
+        glowAnimator = anim;
+    }
+
+    private static void stopAnimator() {
+        ValueAnimator anim = glowAnimator;
+        glowAnimator = null;
+        if (anim != null) {
+            try {
+                anim.cancel();
+            } catch (Throwable ignored) {
+            }
         }
     }
 
     private static void removeViewImmediate() {
         mainHandler.removeCallbacks(idleExpiryRunnable);
         mainHandler.removeCallbacks(hardRemoveRunnable);
+        stopAnimator();
         fadingOut = false;
         EdgeView v = activeView;
         activeView = null;
@@ -333,8 +363,7 @@ public final class EdgeLightingOverlay {
                 }
                 masterAlpha = 1f - t;
             } else {
-                float t = Math.min(1f, (now - createdAtMs) / (float) FADE_IN_MS);
-                masterAlpha = t;
+                masterAlpha = 1f;
             }
 
             // Rotate Gemini-style SweepGradient smoothly around screen center
@@ -384,8 +413,6 @@ public final class EdgeLightingOverlay {
             labelPaint.setAlpha(Math.round(255 * masterAlpha));
             float textY = pillRect.centerY() - (fm.ascent + fm.descent) * 0.5f;
             canvas.drawText(labelText, pillRect.left + padX + dotR * 2 + gap, textY, labelPaint);
-
-            postInvalidateOnAnimation();
         }
     }
 }
