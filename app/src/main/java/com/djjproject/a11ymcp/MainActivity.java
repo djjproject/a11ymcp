@@ -892,10 +892,7 @@ public class MainActivity extends Activity {
             while (baseUrl.endsWith("/")) {
                 baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
             }
-            String otp = auth.getActivePairingOtp();
-            if (otp == null || otp.isEmpty()) {
-                otp = auth.generatePairingOtp();
-            }
+            String otp = auth.generatePairingOtp();
             copyText("mcp_prompt", buildMcpConnectionPrompt(baseUrl, otp));
             refreshUi();
         });

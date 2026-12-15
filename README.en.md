@@ -228,7 +228,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 1. Launching the app **automatically starts the MCP Server (`127.0.0.1:8765`) and Built-in Tailscale Funnel**. (If stopped manually, tap **Start MCP Server** in **`Status & Control`**.)
 2. *(Full only)* Configure display mode (default `1440x3120 PiP`, window visible `ON`), virtual focus isolation (default `ON`), screen-off/locked execution (default `ON`), and edge lighting (default `ON`) if needed.
-3. In the **`Auth`** tab, choose session expiration (`24h` or `Unlimited`) and tap **Generate One-Time Pairing OTP (valid 5m)** to copy the 8-digit code, or tap **AI용 MCP 연결 프롬프트 복사** right below to copy the concise connection prompt (`README.md` link + current Tailscale URL + 8-digit OTP).
+3. In the **`Auth`** tab, choose session expiration (`24h` or `Unlimited`) and tap **Generate One-Time Pairing OTP (valid 5m)** to copy the 8-digit code, or tap **AI용 MCP 연결 프롬프트 복사** right below to generate a fresh 1-time 8-digit OTP and copy the concise connection prompt (`README.md` link + current Tailscale URL + OTP).
 
 <table>
   <tr>
