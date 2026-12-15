@@ -183,7 +183,7 @@
     - 잠금 방식이 **'드래그(스와이프)'**이면 `a11y_wake_screen(dismiss_keyguard: true)` 호출 한 번으로 화면을 깨우고 잠금 해제(`wm dismiss-keyguard` 또는 위로 스와이프)까지 수행한 뒤 작업하고, 완료 후 `a11y_global_action(action="lock_screen")`으로 화면을 끌 수 있습니다.
     - **PIN / 패턴 / 비밀번호 / 생체인증**이 걸려 있는 경우 Android 보안 정책상 일반 앱이나 Shizuku 권한만으로 잠금을 우회 해제할 수 없으므로, 무인 서브폰을 자체 디스플레이로 운영할 때는 잠금 방식을 **'없음'** 또는 **'드래그'**로 설정하는 것을 권장합니다.
   - **가상 디스플레이 (Full 전용, `화면 꺼짐/잠금 시 가상 실행` ON)**:
-    - PIN/비밀번호 잠금을 유지해야 하는 기기라면 `상태·제어` 탭에서 **화면 꺼짐/잠금 시 가상 실행**을 `ON`으로 켜세요. `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + 헤드리스 `ImageReader` Surface + `PARTIAL_WAKE_LOCK`(Doze 예외 포함)을 적용해, **메인 화면의 잠금은 풀지 않은 채** 가상 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`까지 정상 수행합니다.
+    - PIN/비밀번호 잠금을 유지해야 하는 기기에서도 Full 빌드 기본값(`ON`)으로 동작하며 `상태·제어` 탭의 **화면 꺼짐/잠금 시 가상 실행**에서 ON/OFF할 수 있습니다. `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + 헤드리스 `ImageReader` Surface + `PARTIAL_WAKE_LOCK`(Doze 예외 포함)을 적용해, **메인 화면의 잠금은 풀지 않은 채** 가상 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`까지 정상 수행합니다.
 - **장시간 백그라운드 연결 유지**: `McpBridgeService`는 `specialUse` 포그라운드 서비스(Android 15+ `dataSync` 6시간 제한 없음)로 동작하며, Funnel 실행 중 `PARTIAL_WAKE_LOCK` + `WifiLock` 유지, 시스템 재시작(`START_STICKY`) 시 Funnel 자동 복구, 60초 주기 Watchdog 자동 재연결을 지원합니다. (장시간 무인 운영 시 기기 설정에서 `A11yMCP` 배터리 **제한 없음** 및 Wi-Fi 절전 모드 해제를 함께 권장합니다.)
 - **플로팅 버블 최소화**: PiP 상단 `—` 버튼으로 52dp 원형 버블로 접어두고, 탭하면 원래 크기·위치로 복원됩니다.
 - **제어 중 엣지라이팅 & 진행 중 알림 (`Full` / `Lite` 공통)**: `자체 디스플레이(Display 0)` 풀화면 제어 중일 때 화면 테두리에 Google AI 스타일의 회전 멀티컬러 엣지 글로우와 하단 **`A11yMCP 제어 중`** 라벨을 표시합니다(가상 디스플레이 모드에서는 자동 제외, 마지막 제어 후 3초 유휴 또는 `lock_screen` 시 자동 종료, `상태·제어` 탭에서 ON/OFF 가능). 또한 모든 제어 요청 중에는 상단 진행 중 알림에도 **`A11yMCP 제어 중`** 상태가 실시간으로 표시됩니다.
@@ -227,7 +227,7 @@
 ### 2단계) MCP 서버 시작 (`상태·제어` 탭) 및 페어링 OTP 발급 (`인증` 탭)
 
 1. 앱을 실행하면 **MCP 서버(`127.0.0.1:8765`)와 내장 Tailscale Funnel이 자동으로 시작**됩니다. (중지되어 있다면 **`상태·제어` 탭**에서 **MCP 서버 시작**을 누릅니다.)
-2. *(Full 전용)* 필요 시 실행 디스플레이 모드, 가상 포커스 격리(`ON` 권장), 화면 꺼짐/잠금 시 가상 실행 옵션을 설정합니다.
+2. *(Full 전용)* 필요 시 실행 디스플레이 모드(기본 `1440x3120 PiP` · 창 표시 `ON`), 가상 포커스 격리(기본 `ON`), 화면 꺼짐/잠금 시 가상 실행(기본 `ON`), 엣지라이팅(기본 `ON`) 옵션을 설정합니다.
 3. **`인증` 탭**에서 토큰 만료시간(`24시간` 또는 `무제한`)을 선택한 뒤 **1회용 페어링 OTP 생성 (5분 유효)** 을 눌러 8자리 숫자 코드를 복사합니다.
 
 <table>

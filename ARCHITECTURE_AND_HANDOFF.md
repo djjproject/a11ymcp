@@ -80,7 +80,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 - 구형 Android에서 `STEAL_TOP_FOCUS_DISABLED` 필드가 없으면 안전하게 `TRUSTED` 없는 기본 플래그(`1 | 8 | 64 | 128`)로 폴백합니다.
 
 ### D. 화면 꺼짐 / 잠금 시 가상 디스플레이 실행 (`vd_screen_off_run`)
-- `MainActivity`의 `상태·제어` 탭 토글(`ShizukuBridge.PREF_VD_SCREEN_OFF_RUN`, 기본값 `false`, Lite에서는 숨김)로 ON/OFF 가능합니다.
+- `MainActivity`의 `상태·제어` 탭 토글(`ShizukuBridge.PREF_VD_SCREEN_OFF_RUN`, Full 기본값 `true`, Lite에서는 `false` 반환 및 숨김)로 ON/OFF 가능합니다.
 - ON 시 동작:
   1. `ShizukuControlService.createVirtualDisplay()`가 `PUBLIC (1)`을 제외한 `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP (2048) | FLAG_ALWAYS_UNLOCKED (4096) | FLAG_OWN_FOCUS` 조합을 우선 적용하고 `setShouldShowWithInsecureKeyguard(true)`를 설정합니다.
   2. `VirtualDisplayOverlay.open()`이 메인 화면 OFF(`!PowerManager.isInteractive()`) 또는 잠금(`KeyguardManager.isKeyguardLocked()`)을 감지하면 자동으로 `ImageReader` 헤드리스 Surface(`openHeadless`)를 연결해 버퍼를 소비하며 계속 렌더링합니다.
