@@ -89,6 +89,10 @@ public class McpBridgeService extends Service {
         public void run() {
             if (!tsnetDesired) return;
             try {
+                if (!McpAccessibilityService.isRunning() && ShizukuBridge.hasPermission()) {
+                    new Thread(() -> ShizukuBridge.ensureAccessibilityEnabled(getApplicationContext()),
+                            "a11y-watchdog-restore").start();
+                }
                 long elapsed = System.currentTimeMillis() - tsnetLastStartMs;
                 if (elapsed >= 30_000L) {
                     TsnetBridge.Status st = TsnetBridge.getStatus();
@@ -139,6 +143,10 @@ public class McpBridgeService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         ShizukuBridge.setLiteDisabled(McpToolConfig.isLiteFlavor(this));
+        if (!McpAccessibilityService.isRunning() && ShizukuBridge.hasPermission()) {
+            new Thread(() -> ShizukuBridge.ensureAccessibilityEnabled(getApplicationContext()),
+                    "a11y-start-restore").start();
+        }
         String action = intent != null ? intent.getAction() : ACTION_START;
         if (ACTION_STOP.equals(action)) {
             lastServerError = "";

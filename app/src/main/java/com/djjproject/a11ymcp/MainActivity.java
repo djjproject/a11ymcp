@@ -1524,6 +1524,13 @@ public class MainActivity extends Activity {
         super.onResume();
         handler.post(refresher);
         AppUpdateHelper.checkLatestAsync(this, false, this::refreshUi);
+        if (!McpAccessibilityService.isRunning() && ShizukuBridge.hasPermission()) {
+            new Thread(() -> {
+                if (ShizukuBridge.ensureAccessibilityEnabled(getApplicationContext())) {
+                    runOnUiThread(this::refreshUi);
+                }
+            }, "a11y-resume-restore").start();
+        }
     }
 
     @Override

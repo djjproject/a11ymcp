@@ -35,6 +35,9 @@ public class ShizukuBridge {
     private static volatile CountDownLatch bindLatch = null;
     private static volatile String activeVdPackage = "";
 
+    private static volatile long lastA11yRestoreAttemptMs = 0L;
+    private static final Object A11Y_RESTORE_LOCK = new Object();
+
     public static String getLaunchMode(Context ctx) {
         if (ctx == null) return MODE_VIRTUAL;
         if (McpToolConfig.isLiteFlavor(ctx)) {
@@ -859,6 +862,79 @@ public class ShizukuBridge {
             return movedAny || alreadyOnTarget;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    /**
+     * Auto-restores McpAccessibilityService via Shizuku when Android/OEM OS drops or unbinds it.
+     * Preserves all other enabled accessibility services in Settings.Secure.
+     */
+    public static boolean ensureAccessibilityEnabled(Context ctx) {
+        if (ctx == null || McpToolConfig.isLiteFlavor(ctx)) {
+            return false;
+        }
+        if (McpAccessibilityService.isRunning()) {
+            return true;
+        }
+        if (!hasPermission()) {
+            return false;
+        }
+        synchronized (A11Y_RESTORE_LOCK) {
+            if (McpAccessibilityService.isRunning()) {
+                return true;
+            }
+            long now = System.currentTimeMillis();
+            if (now - lastA11yRestoreAttemptMs < 15_000L) {
+                return false;
+            }
+            lastA11yRestoreAttemptMs = now;
+            try {
+                ComponentName cn = new ComponentName(ctx.getPackageName(), McpAccessibilityService.class.getName());
+                String fullComp = cn.flattenToString();
+                String shortComp = cn.flattenToShortString();
+                String raw = android.provider.Settings.Secure.getString(
+                        ctx.getContentResolver(),
+                        android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                java.util.List<String> others = new java.util.ArrayList<>();
+                boolean alreadyListed = false;
+                if (raw != null && !raw.trim().isEmpty()) {
+                    for (String part : raw.split(":")) {
+                        String trimmed = part != null ? part.trim() : "";
+                        if (trimmed.isEmpty()) continue;
+                        if (fullComp.equals(trimmed) || shortComp.equals(trimmed)) {
+                            alreadyListed = true;
+                        } else {
+                            others.add(trimmed);
+                        }
+                    }
+                }
+                String withoutMe = String.join(":", others);
+                String withMe = withoutMe.isEmpty() ? fullComp : (withoutMe + ":" + fullComp);
+                String safeWithout = withoutMe.replace("'", "'\\''");
+                String safeWith = withMe.replace("'", "'\\''");
+                // If already listed but unbound by OS, toggling off then on forces AccessibilityManagerService to rebind.
+                String cmd = alreadyListed
+                        ? ("settings put secure enabled_accessibility_services '" + safeWithout
+                                + "' && sleep 0.15 && settings put secure enabled_accessibility_services '" + safeWith
+                                + "' && settings put secure accessibility_enabled 1")
+                        : ("settings put secure enabled_accessibility_services '" + safeWith
+                                + "' && settings put secure accessibility_enabled 1");
+                execShell(ctx, cmd);
+                for (int i = 0; i < 8; i++) {
+                    if (McpAccessibilityService.isRunning()) {
+                        return true;
+                    }
+                    try {
+                        Thread.sleep(100L);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+                return McpAccessibilityService.isRunning();
+            } catch (Throwable t) {
+                return false;
+            }
         }
     }
 }
