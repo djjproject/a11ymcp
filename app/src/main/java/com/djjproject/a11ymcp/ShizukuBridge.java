@@ -150,7 +150,7 @@ public class ShizukuBridge {
      */
     @SuppressWarnings("deprecation")
     public static void ensureDisplayAwakeForVd(Context ctx) {
-        if (ctx == null || !isVdScreenOffRun(ctx) || !isPreferVirtualDisplay(ctx)) {
+        if (ctx == null || !isVdScreenOffRun(ctx) || !isUsingVirtualDisplay(ctx)) {
             return;
         }
         try {
