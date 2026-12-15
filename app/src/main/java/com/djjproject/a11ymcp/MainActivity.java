@@ -883,6 +883,23 @@ public class MainActivity extends Activity {
             refreshUi();
         });
 
+        Button btnCopyMcpPrompt = makeMaterialButton(cardAuth, "AI용 MCP 연결 프롬프트 복사", Style.FILLED);
+        btnCopyMcpPrompt.setOnClickListener(v -> {
+            TsnetBridge.Status ts = TsnetBridge.getStatus();
+            String baseUrl = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
+                    ? ts.funnelUrl.trim()
+                    : "https://<node>.<tailnet>.ts.net";
+            while (baseUrl.endsWith("/")) {
+                baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+            }
+            String otp = auth.getActivePairingOtp();
+            if (otp == null || otp.isEmpty()) {
+                otp = auth.generatePairingOtp();
+            }
+            copyText("mcp_prompt", buildMcpConnectionPrompt(baseUrl, otp));
+            refreshUi();
+        });
+
         btnSessionTtlToggle = makeMaterialButton(cardAuth, "토큰 만료시간: 24시간", Style.OUTLINED);
         btnSessionTtlToggle.setOnClickListener(v -> {
             boolean next = !auth.isSessionUnlimited();
@@ -2446,6 +2463,34 @@ public class MainActivity extends Activity {
             cm.setPrimaryClip(ClipData.newPlainText(label, value));
             Toast.makeText(this, "클립보드에 복사됨: " + label, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private String buildMcpConnectionPrompt(String baseUrl, String otp) {
+        return "너는 내 안드로이드 스마트폰에 설치된 A11yMCP 서버와 연결해서 기기를 제어하는 에이전트야.\n"
+                + "아래 정보로 먼저 페어링(인증)하고, 사용 가능한 도구 목록을 확인한 뒤 내 지시를 수행해.\n\n"
+                + "- 서버 Base URL: " + baseUrl + "\n"
+                + "- 페어링 OTP (8자리 숫자): " + otp + "\n\n"
+                + "[1단계: 페어링 및 토큰 발급]\n"
+                + "POST " + baseUrl + "/auth/pair\n"
+                + "Content-Type: application/json\n"
+                + "Body: {\"otp\": \"" + otp + "\", \"client_name\": \"AI Agent\"}\n"
+                + "-> 응답 JSON의 \"token\" 값을 저장해. (이미 발급된 토큰이 있다면 생략)\n\n"
+                + "[2단계: 활성화된 MCP 도구 목록 조회]\n"
+                + "POST " + baseUrl + "/mcp\n"
+                + "Headers: Content-Type: application/json, Authorization: Bearer <발급받은_token>\n"
+                + "Body: {\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}\n\n"
+                + "[3단계: 도구 호출 방법]\n"
+                + "POST " + baseUrl + "/mcp\n"
+                + "Headers: Content-Type: application/json, Authorization: Bearer <발급받은_token>\n"
+                + "Body: {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"<도구명>\",\"arguments\":{...}}}\n\n"
+                + "[작업 규칙]\n"
+                + "1. 앱 이름을 모르면 추측하지 말고 `a11y_list_apps`로 패키지명을 먼저 조회해.\n"
+                + "2. 전체 UI 노드(`a11y_dump`)를 매번 반복해서 읽으면 토큰 사용량이 커지므로, 대상 대기·탐색은 `a11y_wait_for_node`를 우선 사용하고 확인된 노드의 `bounds` 중앙 좌표로 `a11y_tap`을 바로 호출해. (`a11y_dump`는 화면 구조를 모를 때만 최소한으로 사용)\n"
+                + "3. 검색창 입력 후 검색 실행은 `a11y_set_text`에 `\"submit\": true`를 주거나 `a11y_global_action`의 `\"enter\"`를 사용해.\n"
+                + "4. 결제·주문 확정·송금·삭제·문자/전화 발신 등 되돌릴 수 없는 작업 전에는 반드시 `a11y_dialog_confirm`으로 내 승인을 받아.\n"
+                + "5. 작업이 **자체 디스플레이(메인 화면, `display_id: 0`)**에서 수행된 경우에만, 지시된 작업을 모두 마친 뒤 `a11y_launch_app`으로 원래 대화하던 앱(메타뮤즈 또는 피클)으로 다시 돌아와. (가상/데스크탑 디스플레이 모드에서는 메인 화면을 건드리지 않으므로 복귀할 필요 없음)\n"
+                + "6. Full 버전에서 `a11y_device_status`나 응답에 `lite_fallback: true` 또는 Shizuku가 꺼져(`OFF`) 있는 경우, 먼저 `a11y_shizuku_control` (`{\"action\": \"start\"}`)로 Shizuku를 켜기를 시도해 봐.\n"
+                + "7. 페어링이 성공하면 현재 기기 상태(`a11y_device_status`)를 간단히 보고하고 다음 지시를 기다려.";
     }
 
     private int dp(int v) {
