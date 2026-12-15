@@ -174,7 +174,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 ## 3. Virtual Display PiP & Focus Isolation
 
-- **Display Modes (`Full` only)**: Choose between `Main Display`, `Virtual Display (1440x3120 PiP)`, and `Desktop Display (1920x1080 PiP)` in the app UI. All UI MCP tools run strictly on the selected display. **If Shizuku is unavailable or unpermitted, Full automatically falls back to Main Display (Lite fallback mode)** and resumes Virtual/Desktop display once Shizuku reconnects.
+- **Display Modes (`Full` only)**: Choose between `Main Display`, `Virtual Display (Device Resolution PiP)`, and `Desktop Display (1920x1080 PiP)` in the app UI. All UI MCP tools run strictly on the selected display. **If Shizuku is unavailable or unpermitted, Full automatically falls back to Main Display (Lite fallback mode)** and resumes Virtual/Desktop display once Shizuku reconnects.
 - **Virtual Display Window Visibility (`ON` by default) & Close**: Toggle between the full PiP popup and minimized bubble mode anytime from `Status & Control` or via MCP (`a11y_virtual_display_visibility`, or `show_window` on `a11y_launch_app`/`a11y_open_url`) without stopping apps. (When `OFF`, a compact 52dp bubble stays visible so you know the Virtual Display is active — tap it anytime to expand the PiP window.) Call `a11y_virtual_display_close` to close and destroy the Virtual Display.
 - **Virtual Focus Isolation (`ON` by default)**: Uses `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED` + `IWindowManager.setDontMoveToTop`/`setCanStealTopFocus` so background automation never steals focus or keyboard input from your main screen.
 - **Running While Screen Off / Locked (Main Display vs Virtual Display)**:
@@ -227,7 +227,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 ### Step 2) Start MCP Server (`Status & Control`) & Generate OTP (`Auth` Tab)
 
 1. Launching the app **automatically starts the MCP Server (`127.0.0.1:8765`) and Built-in Tailscale Funnel**. (If stopped manually, tap **Start MCP Server** in **`Status & Control`**.)
-2. *(Full only)* Configure display mode (default `1440x3120 PiP`, window visible `ON`), virtual focus isolation (default `ON`), screen-off/locked execution (default `ON`), and edge lighting (default `ON`) if needed.
+2. *(Full only)* Configure display mode (default `Virtual · Device Resolution PiP`, window visible `ON`), virtual focus isolation (default `ON`), screen-off/locked execution (default `ON`), and edge lighting (default `ON`) if needed.
 3. In the **`Auth`** tab, choose session expiration (`24h` or `Unlimited`) and tap **Generate One-Time Pairing OTP (valid 5m)** to copy the 8-digit code, or tap **AI용 MCP 연결 프롬프트 복사** right below to generate a fresh 1-time 8-digit OTP and copy the concise connection prompt (`README.md` link + current Tailscale URL + OTP).
 
 <table>
