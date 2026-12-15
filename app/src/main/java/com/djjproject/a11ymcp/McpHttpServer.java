@@ -1471,6 +1471,9 @@ public class McpHttpServer {
         }
 
         McpAccessibilityService svc = McpAccessibilityService.getInstance();
+        if (svc == null && ShizukuBridge.ensureAccessibilityEnabled(ctx)) {
+            svc = McpAccessibilityService.getInstance();
+        }
         if (svc == null) {
             res.put("isError", true);
             content.put(textContent("AccessibilityService is not enabled on device."));
@@ -1712,6 +1715,9 @@ public class McpHttpServer {
         }
 
         McpAccessibilityService svc = McpAccessibilityService.getInstance();
+        if (svc == null && ShizukuBridge.ensureAccessibilityEnabled(ctx)) {
+            svc = McpAccessibilityService.getInstance();
+        }
         if (svc == null) {
             sendError(out, 503, "AccessibilityService is not enabled");
             return;

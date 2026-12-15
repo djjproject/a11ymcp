@@ -202,7 +202,7 @@
 
 1. `a11ymcp-lite.apk` *(일반 설치 권장)* 또는 `a11ymcp-full.apk`를 설치하고 앱을 실행합니다.
 2. **`권한설정` 탭**에서 필요한 권한을 활성화합니다.
-   - **접근성 설정 열기** → `A11yMCP Accessibility` ON
+   - **접근성 설정 열기** → `A11yMCP Accessibility` ON *(Full + Shizuku 환경에서는 OS가 접근성을 해제하거나 바인딩이 끊겨도 앱 복귀·60초 Watchdog·UI 도구 호출 시 자동으로 재활성화/재바인딩)*
    - **알림 접근 설정 열기** → `A11yMCP Notifications` ON
    - *(Full 전용)* **다른 앱 위에 표시(PiP)** · **Shizuku 권한 요청** · **확장 권한 일괄 승인**
      - **추천 Shizuku 버전**: [Shizuku-Next `v14.0.43-next` (`shizuku-next.apk` 다운로드)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk) (최신 Android / 무선 디버깅 호환 권장)

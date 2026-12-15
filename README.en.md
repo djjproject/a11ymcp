@@ -202,7 +202,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 1. Install [`a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk) *(recommended)* or [`a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk) and open the app.
 2. In the **`Permissions`** tab, enable:
-   - **Accessibility Settings** → Turn ON `A11yMCP Accessibility`
+   - **Accessibility Settings** → Turn ON `A11yMCP Accessibility` *(On Full + Shizuku, if the OS revokes or unbinds accessibility, it is automatically re-enabled/rebound on app resume, 60s watchdog, and UI tool calls)*
    - **Notification Access** → Turn ON `A11yMCP Notifications`
    - *(Full only)* **Display over other apps (PiP)** · **Request Shizuku Permission** · **Grant Extended Permissions**
      - **Recommended Shizuku version**: [Shizuku-Next `v14.0.43-next` (Download `shizuku-next.apk`)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk) (recommended for latest Android / wireless debugging)
