@@ -31,9 +31,30 @@ public class ShizukuBridge {
     private static volatile boolean initialized = false;
     private static final Object INIT_LOCK = new Object();
     private static final Object BIND_LOCK = new Object();
+    private static final Object READY_WAIT_LOCK = new Object();
     private static volatile IBinder remoteBinder = null;
     private static volatile CountDownLatch bindLatch = null;
     private static volatile String activeVdPackage = "";
+    private static volatile boolean everConnected = false;
+    private static volatile long lastBindAttemptMs = 0L;
+    private static volatile ShellListener shellListener = null;
+
+    public interface ShellListener {
+        void onShizukuConnected();
+        void onShizukuDisconnected();
+    }
+
+    public static void setShellListener(ShellListener listener) {
+        shellListener = listener;
+    }
+
+    public static boolean isEverConnected() {
+        return everConnected;
+    }
+
+    public static IBinder getRemoteBinder() {
+        return remoteBinder;
+    }
 
     private static volatile long lastA11yRestoreAttemptMs = 0L;
     private static final Object A11Y_RESTORE_LOCK = new Object();
@@ -151,39 +172,66 @@ public class ShizukuBridge {
      * unlocking the keyguard so the VirtualDisplay transitions to STATE_ON and AccessibilityService
      * can read/interact with its UI tree.
      */
+    public static boolean isMainScreenStrictlyOn(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            android.hardware.display.DisplayManager dm =
+                    (android.hardware.display.DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
+            if (dm != null) {
+                android.view.Display d = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+                if (d != null) {
+                    return d.getState() == android.view.Display.STATE_ON;
+                }
+            }
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.isInteractive();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     @SuppressWarnings("deprecation")
     public static void ensureDisplayAwakeForVd(Context ctx) {
         if (ctx == null || !isVdScreenOffRun(ctx) || !isUsingVirtualDisplay(ctx)) {
             return;
         }
         try {
-            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
-            if (pm == null || pm.isInteractive()) {
+            if (isMainScreenStrictlyOn(ctx)) {
                 return;
             }
-            // Samsung One UI intercepts SCREEN_DIM_WAKE_LOCK from background services as EDGELIGHTING;
-            // use Shizuku KEYCODE_WAKEUP (224) to reliably bring the display group to STATE_ON without unlocking.
+            // Step 1: Try waking display group via ShizukuControlService first
+            int vdId = getVirtualDisplayId();
+            if (vdId > 0 && hasPermission()) {
+                execShell(ctx, "input -d " + vdId + " keyevent 224 >/dev/null 2>&1 || true");
+            }
+            if (isMainScreenStrictlyOn(ctx)) {
+                return;
+            }
+            // Step 2: Fallback to KEYCODE_WAKEUP (224) + dim wakelock + poll Display.STATE_ON up to 700ms
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             if (hasPermission()) {
                 execShell(ctx, "input keyevent 224");
             }
-            android.os.PowerManager.WakeLock wl = pm.newWakeLock(
-                    android.os.PowerManager.SCREEN_DIM_WAKE_LOCK | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
-                    "a11ymcp:vd_dim_wake");
-            wl.setReferenceCounted(false);
-            wl.acquire(5000L);
-            for (int i = 0; i < 12; i++) {
-                if (pm.isInteractive()) {
+            if (pm != null) {
+                android.os.PowerManager.WakeLock wl = pm.newWakeLock(
+                        android.os.PowerManager.SCREEN_DIM_WAKE_LOCK | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                        "a11ymcp:vd_dim_wake");
+                wl.setReferenceCounted(false);
+                wl.acquire(5000L);
+            }
+            for (int i = 0; i < 18; i++) {
+                if (isMainScreenStrictlyOn(ctx)) {
                     break;
                 }
                 try {
-                    Thread.sleep(50L);
+                    Thread.sleep(40L);
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
                     break;
                 }
             }
             try {
-                Thread.sleep(250L);
+                Thread.sleep(200L);
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
             }
@@ -219,13 +267,25 @@ public class ShizukuBridge {
         @Override
         public void onServiceConnected(ComponentName name, IBinder service) {
             remoteBinder = service;
+            everConnected = true;
             CountDownLatch l = bindLatch;
             if (l != null) l.countDown();
+            synchronized (READY_WAIT_LOCK) {
+                READY_WAIT_LOCK.notifyAll();
+            }
+            ShellListener sl = shellListener;
+            if (sl != null) {
+                sl.onShizukuConnected();
+            }
         }
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
             remoteBinder = null;
+            ShellListener sl = shellListener;
+            if (sl != null) {
+                sl.onShizukuDisconnected();
+            }
         }
     };
 
@@ -234,7 +294,13 @@ public class ShizukuBridge {
         synchronized (INIT_LOCK) {
             if (initialized) return;
             initialized = true;
-            Shizuku.addBinderDeadListener(() -> remoteBinder = null);
+            Shizuku.addBinderDeadListener(() -> {
+                remoteBinder = null;
+                ShellListener sl = shellListener;
+                if (sl != null) {
+                    sl.onShizukuDisconnected();
+                }
+            });
         }
     }
 
@@ -462,6 +528,36 @@ public class ShizukuBridge {
 
     public static boolean isUserServiceBound() {
         return remoteBinder != null && remoteBinder.pingBinder();
+    }
+
+    public static boolean ensureBoundBeforeAction(Context ctx, long timeoutMs) {
+        if (liteDisabled || ctx == null || McpToolConfig.isLiteFlavor(ctx)) return false;
+        if (isUserServiceBound()) return true;
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            return false;
+        }
+        if (!hasPermission()) return false;
+        long now = System.currentTimeMillis();
+        if (now - lastBindAttemptMs >= 2500L) {
+            lastBindAttemptMs = now;
+            if (ensureService(ctx) != null) {
+                return true;
+            }
+        }
+        long deadline = System.currentTimeMillis() + Math.max(200L, timeoutMs);
+        synchronized (READY_WAIT_LOCK) {
+            while (!isUserServiceBound()) {
+                long rem = deadline - System.currentTimeMillis();
+                if (rem <= 0) break;
+                try {
+                    READY_WAIT_LOCK.wait(rem);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        return isUserServiceBound();
     }
 
     public static IBinder ensureService(Context ctx) {

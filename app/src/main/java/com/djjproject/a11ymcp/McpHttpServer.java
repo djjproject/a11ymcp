@@ -1106,8 +1106,11 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
+        if (needsShizukuBind(name)) {
+            ShellBackendRegistry.get().ensureBoundBeforeAction(ctx, 2500L);
+        }
         if (needsVirtualDisplayAwake(name)) {
-            ShizukuBridge.ensureDisplayAwakeForVd(ctx);
+            ShellBackendRegistry.get().ensureDisplayAwakeForVd(ctx);
         }
         if ("a11y_get_notifications".equals(name)) {
             McpNotificationListenerService nSvc = McpNotificationListenerService.getInstance();
@@ -2101,8 +2104,11 @@ public class McpHttpServer {
     }
 
     private void handleRestInner(OutputStream out, String method, String path, String bodyStr, String restTool) throws Exception {
+        if (restTool != null && needsShizukuBind(restTool)) {
+            ShellBackendRegistry.get().ensureBoundBeforeAction(ctx, 2500L);
+        }
         if (restTool != null && needsVirtualDisplayAwake(restTool)) {
-            ShizukuBridge.ensureDisplayAwakeForVd(ctx);
+            ShellBackendRegistry.get().ensureDisplayAwakeForVd(ctx);
         }
         JSONObject req = bodyStr.isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
         JSONObject res = new JSONObject();
@@ -2308,6 +2314,19 @@ public class McpHttpServer {
         } catch (Throwable ignored) {
         }
         return sb.toString();
+    }
+
+    private boolean needsShizukuBind(String toolName) {
+        if (toolName == null || McpToolConfig.isLiteFlavor(ctx)) return false;
+        if ("shizuku_exec".equals(toolName)
+                || "a11y_force_stop_app".equals(toolName)
+                || "a11y_virtual_display_visibility".equals(toolName)
+                || "a11y_virtual_display_close".equals(toolName)
+                || "a11y_inspect_deeplinks".equals(toolName)) {
+            return true;
+        }
+        return !ShizukuBridge.MODE_MAIN.equals(ShizukuBridge.getLaunchMode(ctx))
+                && needsVirtualDisplayAwake(toolName);
     }
 
     private static boolean needsVirtualDisplayAwake(String toolName) {
