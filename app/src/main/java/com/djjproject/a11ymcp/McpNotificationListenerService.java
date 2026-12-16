@@ -1,9 +1,14 @@
 package com.djjproject.a11ymcp;
 
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.app.RemoteInput;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import java.util.Arrays;
@@ -11,24 +16,65 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class McpNotificationListenerService extends NotificationListenerService {
+    public enum ListenerState {
+        CONNECTED("connected"),
+        GRANTED_UNBOUND("granted_unbound"),
+        NOT_GRANTED("not_granted");
+
+        public final String value;
+
+        ListenerState(String value) {
+            this.value = value;
+        }
+    }
+
     private static volatile McpNotificationListenerService instance;
+    private static volatile boolean listenerConnected = false;
 
     public static McpNotificationListenerService getInstance() {
         return instance;
     }
 
     public static boolean isRunning() {
-        return instance != null;
+        return listenerConnected && instance != null;
+    }
+
+    public static boolean isGranted(Context ctx) {
+        if (ctx == null) return false;
+        ComponentName cn = new ComponentName(ctx.getApplicationContext(), McpNotificationListenerService.class);
+        if (Build.VERSION.SDK_INT >= 27) {
+            try {
+                NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) {
+                    return nm.isNotificationListenerAccessGranted(cn);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        String flat = Settings.Secure.getString(
+                ctx.getContentResolver(), "enabled_notification_listeners");
+        return flat != null && flat.contains(cn.flattenToString());
+    }
+
+    public static ListenerState getListenerState(Context ctx) {
+        if (!isGranted(ctx)) {
+            return ListenerState.NOT_GRANTED;
+        }
+        return (listenerConnected && instance != null)
+                ? ListenerState.CONNECTED
+                : ListenerState.GRANTED_UNBOUND;
     }
 
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
         instance = this;
+        listenerConnected = true;
     }
 
     @Override
     public void onListenerDisconnected() {
+        listenerConnected = false;
         if (instance == this) {
             instance = null;
         }
@@ -37,10 +83,19 @@ public class McpNotificationListenerService extends NotificationListenerService 
 
     @Override
     public void onDestroy() {
+        listenerConnected = false;
         if (instance == this) {
             instance = null;
         }
         super.onDestroy();
+    }
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification sbn) {
+        super.onNotificationPosted(sbn);
+        if (sbn != null) {
+            WebhookDispatcher.enqueueNotification(this, sbn);
+        }
     }
 
     public JSONArray getActiveNotificationsJson(String packageFilter, int limit) throws Exception {
