@@ -1229,21 +1229,48 @@ public class MainActivity extends Activity {
         LinearLayout root = holder[0];
 
         LinearLayout cardPerms = makeCard(root, "권한 설정");
-        tvPermSummary = makeBodyText(cardPerms, 13f, false);
+        LinearLayout permBox = new LinearLayout(this);
+        permBox.setOrientation(LinearLayout.VERTICAL);
+        permBox.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable permBoxBg = new GradientDrawable();
+        permBoxBg.setCornerRadius(dp(14));
+        permBoxBg.setColor(colSurfaceAlt);
+        permBoxBg.setStroke(dp(1), colOutline);
+        permBox.setBackground(permBoxBg);
+        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        pbLp.topMargin = dp(4);
+        cardPerms.addView(permBox, pbLp);
+        tvPermSummary = makeBodyText(permBox, 12.5f, false);
+        tvPermSummary.setPadding(0, 0, 0, 0);
 
-        Button btnA11y = makeMaterialButton(cardPerms, "접근성 설정 열기", Style.OUTLINED);
+        LinearLayout permRow1 = new LinearLayout(this);
+        permRow1.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams pr1Lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        pr1Lp.topMargin = dp(10);
+        cardPerms.addView(permRow1, pr1Lp);
+
+        Button btnA11y = makeGridButton(permRow1, "접근성 설정", Style.OUTLINED, false);
         btnA11y.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
 
-        Button btnNoti = makeMaterialButton(cardPerms, "알림 접근 설정 열기", Style.OUTLINED);
+        Button btnNoti = makeGridButton(permRow1, "알림 접근", Style.OUTLINED, true);
         btnNoti.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 
-        Button btnOverlay = makeMaterialButton(cardPerms, "다른 앱 위에 표시(PiP) 권한 열기", Style.OUTLINED);
+        LinearLayout permRow2 = new LinearLayout(this);
+        permRow2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams pr2Lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        pr2Lp.topMargin = dp(8);
+        cardPerms.addView(permRow2, pr2Lp);
+
+        Button btnOverlay = makeGridButton(permRow2, "화면 위 표시 (PiP)", Style.OUTLINED, false);
         btnOverlay.setOnClickListener(v -> {
             Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
             startActivity(i);
         });
 
-        Button btnShizuku = makeMaterialButton(cardPerms, "Shizuku 권한 요청", Style.TONAL);
+        Button btnShizuku = makeGridButton(permRow2, "Shizuku 권한", Style.TONAL, true);
         if (McpToolConfig.isLiteFlavor(this)) {
             btnShizuku.setVisibility(View.GONE);
         }
@@ -1260,7 +1287,7 @@ public class MainActivity extends Activity {
             handler.postDelayed(this::refreshUi, 400L);
         });
 
-        Button btnGrantExt = makeMaterialButton(cardPerms, "확장 권한 일괄 승인 (위치·캘린더·연락처·SMS·통화)", Style.OUTLINED);
+        Button btnGrantExt = makeMaterialButton(cardPerms, "확장 권한 일괄 승인", Style.TONAL);
         if (McpToolConfig.isLiteFlavor(this)) {
             btnGrantExt.setVisibility(View.GONE);
         }
@@ -1324,7 +1351,7 @@ public class MainActivity extends Activity {
                 final int finalGranted = grantedNow;
                 runOnUiThread(() -> {
                     btnGrantExt.setEnabled(true);
-                    btnGrantExt.setText("확장 권한 일괄 승인 (위치·캘린더·SMS·통화)");
+                    btnGrantExt.setText("확장 권한 일괄 승인");
                     refreshUi();
                     if (stillMissing.isEmpty()) {
                         Toast.makeText(this, "확장 권한 일괄 승인 완료 (" + finalGranted + "/" + perms.length + ")", Toast.LENGTH_SHORT).show();
@@ -2816,6 +2843,28 @@ public class MainActivity extends Activity {
         et.setLayoutParams(lp);
         parent.addView(et);
         return et;
+    }
+
+    private Button makeGridButton(LinearLayout row, String label, Style style, boolean addLeftMargin) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(13f);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(10), dp(10), dp(10), dp(10));
+        b.setMinHeight(dp(44));
+        b.setMinimumHeight(dp(44));
+        b.setStateListAnimator(null);
+        applyButtonStyle(b, style);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        if (addLeftMargin) {
+            lp.leftMargin = dp(8);
+        }
+        b.setLayoutParams(lp);
+        row.addView(b);
+        return b;
     }
 
     private Button makeMaterialButton(LinearLayout parent, String label, Style style) {
