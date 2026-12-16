@@ -32,7 +32,6 @@ public final class McpScopeConfig {
         // Read-only tools (phone:read)
         m.put("a11y_dump", Scope.READ);
         m.put("a11y_screenshot", Scope.READ);
-        m.put("a11y_read_list", Scope.READ);
         m.put("a11y_release", Scope.READ);
         m.put("a11y_list_apps", Scope.READ);
         m.put("a11y_app_usage", Scope.READ);

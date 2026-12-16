@@ -693,7 +693,9 @@ public class McpHttpServer {
         textProps.put("text", propDef("string", "Text to input via ACTION_SET_TEXT"));
         textProps.put("resource_id", propDef("string", "Optional target resourceId"));
         textProps.put("submit", propDef("boolean", "Press IME Enter/Search after setting text (default false)"));
-        tools.put(toolDef("a11y_set_text", "Set text on focused or matching EditText, optionally submitting with Enter/Search.", textProps));
+        textProps.put("ime_fallback", propDef("boolean", "Android 13+: fall back to AccessibilityService InputMethod when no EditText node is found"));
+        textProps.put("append", propDef("boolean", "Append to existing text instead of replacing (ime_fallback mode, default false)"));
+        tools.put(toolDef("a11y_set_text", "Set text on focused or matching EditText (or custom Compose/WebView via ime_fallback), optionally submitting.", textProps));
 
         JSONObject keyProps = new JSONObject();
         keyProps.put("action", propDef("string", "back | home | recents | notifications | quick_settings | lock_screen | enter | search | tab | del"));
@@ -1097,6 +1099,16 @@ public class McpHttpServer {
         batchProps.put("stop_on_error", propDef("boolean", "Stop batch on first step error (default true)"));
         batchProps.put("return_final_tree", propDef("boolean", "Include compact final UI tree/diff after batch completes (default true)"));
         tools.put(toolDef("a11y_batch", "Execute up to 20 UI/wait/query steps in a single round-trip with optional final UI tree.", batchProps));
+
+        JSONObject readListProps = new JSONObject();
+        readListProps.put("direction", propDef("string", "Scroll direction: down (default) | up"));
+        readListProps.put("max_scrolls", propDef("integer", "Maximum scroll steps (0-30, default 10)"));
+        readListProps.put("max_items", propDef("integer", "Maximum collected items (1-500, default 100)"));
+        readListProps.put("item_res_id", propDef("string", "Optional resourceId suffix filter for list rows"));
+        readListProps.put("stop_on_text", propDef("string", "Stop collecting when a row matches this exact text"));
+        readListProps.put("stop_regex", propDef("string", "Stop collecting when a row matches this regex"));
+        readListProps.put("group_selector", propDef("string", "Optional header resId/text to attach as group field on following rows"));
+        tools.put(toolDef("a11y_read_list", "Automatically scroll a list and collect deduplicated merged items in one call.", readListProps));
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
             JSONObject t = tools.getJSONObject(i);
@@ -2449,12 +2461,23 @@ public class McpHttpServer {
                     }
                     break;
                 }
-                boolean ok = svc.setText(args.optString("text", ""), args.optString("resource_id", ""), submit);
+                boolean imeFallback = args.optBoolean("ime_fallback", false);
+                boolean append = args.optBoolean("append", false);
+                JSONObject stOut = svc.setTextWithFallback(
+                        inputText, args.optString("resource_id", ""), submit, imeFallback, append);
+                boolean ok = stOut.optBoolean("ok", false);
                 if (ok && submit) {
                     scheduleVirtualDisplayPinCheck();
                 }
-                content.put(textContent("{\"ok\":" + ok + "}"));
+                content.put(textContent(stOut.toString()));
                 res.put("isError", !ok);
+                break;
+            }
+            case "a11y_read_list": {
+                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+                JSONObject out = svc.readList(args);
+                content.put(textContent(out.toString()));
+                res.put("isError", !out.optBoolean("ok", false));
                 break;
             }
             case "a11y_global_action": {
