@@ -450,6 +450,11 @@ adb install -r a11ymcp-lite.apk
 ```
 - Build `libtsnet.so` from `tsnet_jni/` (`arm64-v8a`, NDK/clang), then run `bash build_apk.sh` to build both signed Full and Lite APKs at once. Package `versionName` and `versionCode` are injected automatically from `VERSION` and git commit count.
 
+### GitHub Actions Manual Build & Release
+- **[Release APKs](.github/workflows/release.yml)**: Triggered automatically on `v*` tag pushes or manually via **Actions → Release APKs → Run workflow**.
+  - When `tag` is left empty on manual run, it auto-increments from the latest `v*` tag for today's KST (`Asia/Seoul`) date (`vYYYY.MM.DD-NN`), creates the tag, and publishes a GitHub Release with the committed `a11ymcp-lite.apk` and `a11ymcp-full.apk`.
+- **[Build A11yMCP APKs](.github/workflows/build-apk.yml)**: Manually triggerable via **Actions → Build A11yMCP APKs → Run workflow** to build `libtsnet.so` plus Full/Lite APKs on CI and upload them as workflow artifacts (with an optional `create_release` toggle).
+
 ---
 
 ## 8. License & Third-Party Notices
