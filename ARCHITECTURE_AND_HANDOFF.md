@@ -11,7 +11,7 @@
   - Full: `com.djjproject.a11ymcp` (`A11yMCP`)
   - Lite: `com.djjproject.a11ymcplite` (`A11yMCP Lite`) — `--rename-manifest-package`로 분리되어 동시 설치 가능
 - **APK 빌드 스크립트**: `a11y_mcp_app/build_apk.sh`
-  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 76개 도구, Shizuku 포함)**과 **Lite(`AndroidManifest.lite.xml`, 45개 최소 권한 도구, Shizuku 제외)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
+  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 81개 도구, Shizuku 포함)**과 **Lite(`AndroidManifest.lite.xml`, 50개 최소 권한 도구, Shizuku 제외)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
   - 패키지 버전은 루트의 `VERSION` 파일(또는 `APP_VERSION_NAME`)과 `git rev-list --count HEAD`(또는 `APP_VERSION_CODE`)에서 자동 주입되며, 앱 헤더와 `/health` 응답에 표시됩니다.
 
 ```bash
@@ -26,21 +26,23 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 
 | 파일 | 역할 |
 |---|---|
-| `MainActivity.java` | 7개 탭 UI(`상태·제어` · `인증` · `Tailscale` · `권한설정` · `인증목록` · `로그` · `버전`), `SwipePagerView`(레이아웃/갱신 간섭 시 자동 스냅 복구 포함), 상단 헤더 인라인 초기화 스피너(`pbStartup`) · 업데이트 아이콘 버튼(`ic_update`) · GitHub 링크 버튼(`ic_github`) · 타일 버튼 → 오른쪽 슬라이드 메뉴 사이드바(`sidebarPanel`), 세그멘티드 컨트롤(`makeSegmentedSection`) 기반 옵션 UI(디스플레이 모드 3분할·창 표시·포커스 격리·화면OFF 실행·엣지라이팅·인증 게이트·토큰 만료·Tailscale `Funnel`/`Tailnet`·앱별 A11y 모드), URL 하이퍼링크(`Linkify`), 앱 실행 시 비동기 `TsnetBridge.preloadAsync()` + MCP 서버/Tailscale 자동 기동(`autoStartServerAndFunnel`), 상단 헤더 버전·`(최신버전)`/`(업데이트 있음)` 배지, TOTP/페어링 OTP·원터치 `AI용 MCP 연결 프롬프트 복사`·Shizuku Auth Token 관리, `로그` 탭 상단 고정 가로 버튼(`복사`·`추출(공유)`·`초기화`) + 한 화면 독립 스크롤 박스(`svLogs`) |
-| `McpBridgeService.java` | `specialUse` 포그라운드 서비스(Android 15+ `dataSync` 6시간 제한 회피)로 `McpHttpServer` 및 `TsnetBridge` 수명주기 관리 (`BindException` 등 포트 `8765` 충돌 감지 시 토스트 알림 + `lastServerError` 저장 후 서비스 자동 정리, 제어 중 진행 중 알림 `A11yMCP 제어 중` 실시간 전환 및 5초 유휴 복귀, Full + Shizuku 환경에서 접근성 서비스 해제 시 시작·60초 Watchdog 자동 복구, `SharedPreferences` 기반 `START_STICKY` 재시작 시 Funnel 자동 복구, Funnel 실행 중 `PARTIAL_WAKE_LOCK` + `WifiLock` + Doze 화이트리스트 유지, 60초 Watchdog(`state`/`error` 감지) 자동 재연결, `ConnectivityManager.NetworkCallback`으로 VPN 연결/해제 및 네트워크 전환 시 `TsnetBridge` 자동 재연결) |
-| `McpHttpServer.java` | `127.0.0.1:8765` HTTP/JSON-RPC MCP 서버 (`/health`, `/auth/pair`, `/mcp`, `/api/*`), 최대 10MB(`5MB x 2` 로테이션 `mcp_server.log` + `.1`) 파일 로깅 및 접근 URL·IP·Tailscale 사용자·User-Agent·호출 도구·인자·소요시간 상세 기록 |
-| `OtpAuthManager.java` | 신규 인증 요청 ON/OFF 게이트(기본 `OFF`, 1회용 OTP 발급 시 5분간만 자동 허용 후 사용/만료 시 즉시 차단, 기존 Bearer 세션은 유지), TOTP(RFC 6238, 6자리) · 1회용 페어링 OTP(8자리 숫자, 5분 유효) 및 `/auth/pair` 기반 Bearer 세션 토큰(`X-OTP` 또는 `Authorization: Bearer`) 인증 + OTP 5회 연속 실패 시 5분 자동 잠금(`HTTP 429`) 브루트포스 방어 |
-| `McpAccessibilityService.java` | 타겟 디스플레이 기준 UI 트리 덤프(`a11y_dump`), 탭/스와이프(`input -d` 또는 `dispatchGesture`), 노드 클릭, 텍스트 입력(`ACTION_SET_TEXT`), 뒤로가기, 스크린샷(메인 디스플레이 `takeScreenshot` + 가상 디스플레이 `VirtualDisplayOverlay`/`VirtualDisplayActivity` 직접 캡처) |
-| `McpNotificationListenerService.java` | 상태바 알림 조회 (`a11y_get_notifications` / `/api/notifications`) |
-| `VirtualDisplayOverlay.java` | `TextureView` 기반 플로팅 PiP/버블 오버레이, 실행 중인 앱 유지 상태의 PiP 팝업/버블 표시 전환(`setWindowVisible`, OFF 시 52dp 버블 유지·탭으로 복원), 화면 꺼짐/잠금 시 헤드리스 `ImageReader` 가상 디스플레이 호스트 (+ `captureScreenshotBase64()` 지원) |
-| `VirtualDisplayActivity.java` | `SurfaceView`(`AspectSurfaceView`) 기반 가상 디스플레이 폴백 호스트, PiP(`PictureInPictureParams`) 관리 및 `PixelCopy` 스크린샷 지원 |
-| `ShizukuBridge.java` | 앱 프로세스와 Shizuku UserService 간 Binder 클라이언트(`INIT_LOCK`/`BIND_LOCK` 분리로 초기 바인딩 시 메인 스레드 5초 데드락 방지), 디스플레이 실행 모드(`SharedPreferences`), Shizuku 미연결 시 Lite(자체 디스플레이) 자동 폴백(`getEffectiveLaunchMode`), `PackageManager.queryBroadcastReceivers` 기반 설치된 Shizuku 패키지·리시버 자동 감지 및 `auth` 토큰 포함 시작/중지 제어(`controlShizuku`) 관리 |
-| `ShizukuControlService.java` | Shizuku(UID 2000 `com.android.shell`) 프로세스 내부에서 실행되는 특권 서비스 (`DisplayManager.createVirtualDisplay`, `IWindowManager` IME/데스크탑 설정, `InputManager` KeyEvent 주입, `am stack list`/`move-stack`) |
-| `TsnetBridge.java` | Go/JNI 기반 내장 Tailscale Funnel 브리지 (`preloadAsync()`/`ensureLoaded()` 비동기 네이티브 로딩으로 UI 스레드 블로킹 제거) |
-| `AppUpdateHelper.java` | 앱 진입(`onResume`, 5분 캐시)마다 GitHub Releases 최신 버전 자동 조회·비교(API 403/429 Rate Limit 시 `github.com/releases/latest` 웹 리다이렉트·HTML 자동 폴백 포함), 이전 릴리즈 목록 조회(`fetchRecentReleasesAsync`, 최대 100개 조회 후 UI에서 5개씩 더 보기), 릴리즈 노트 마크다운(`SpannableStringBuilder`) 렌더링, Full(Shizuku `pm install --user <uid> -r -S`) 원터치 자동 업데이트 및 Lite(앱 내 직접 다운로드 + 실시간 진행률 + `ApkFileProvider` 기반 시스템 설치 화면 자동 실행) 지원 |
-| `ApkFileProvider.java` | 다운로드된 업데이트 APK(`a11ymcp-update.apk`) 및 병합된 로그 파일(`a11ymcp-logs.txt`)을 외부 라이브러리 없이 시스템 설치/공유 시트에 읽기 전용 `content://` URI로 제공하는 경량 `ContentProvider` |
-| `AppAccessConfig.java` | 앱별 A11y 제어 허용/차단 정책(`blocklist`/`allowlist`, `SharedPreferences: "a11y_mcp_app_access"`, 기기에 실제 설치된 `com.djjproject.a11ymcp`/`com.djjproject.a11ymcplite` 패키지만 기본 차단 목록에 자동 포함). 앱 실행·URL/딥링크·강제종료뿐만 아니라 `McpAccessibilityService.getActivePackagesOnTargetDisplay()`로 대상 디스플레이에 떠 있는 모든 앱 윈도우를 검사해 다른 런처·알림으로 실행된 차단 앱의 UI 읽기·터치·스크린샷까지 차단 |
-| `EdgeLightingOverlay.java` | 풀화면(`Display 0`) 전용 `TYPE_ACCESSIBILITY_OVERLAY` 엣지라이팅 + 하단 `A11yMCP 제어 중` 라벨 오버레이 (Google AI 스타일 회전 `SweepGradient` 2중 글로우, `ValueAnimator` 기반 즉시 표시 및 5초 유휴/잠금 시 자동 종료, 가상 디스플레이 제외, `a11y_dump` 윈도우 필터링 및 `a11y_screenshot` 캡처 시 1프레임 일시 숨김) |
+| `MainActivity.java` | 7개 탭 UI(`상태·제어` · `인증` · `Tailscale` · `권한설정` · `인증목록` · `로그` · `버전`), `SwipePagerView`, `FLAG_SECURE`·`setRecentsScreenshotEnabled(false)`(API 33+) 적용, `인증` 탭 내 공통 인증 게이트 + `OTP 페어링`/`OAuth 2.0` 카드 전환(만료 프리셋 선택·프롬프트 복사), `상태·제어` 기능별 4카드(`서버 제어`·`디스플레이`·`화면 오버레이`·`안전 가드·연결 알림`), `권한설정` 2×2 권한 그리드·정책·Shizuku Auth Token·WADB 페어링·알림 Webhook 설정 |
+| `McpBridgeService.java` | `specialUse` 포그라운드 서비스로 `McpHttpServer` 및 `TsnetBridge` 수명주기 관리 (`remote_paused` 영속화, 15초 헬스체크 & 30초 단선/복구 로컬 알림 `a11ymcp_alerts`, Shizuku 단절 시 2.5초 재연결 및 경고 알림, `GRANTED_UNBOUND` 알림 리스너 Shizuku 자동 재바인딩, `WadbWatchdog` 연동) |
+| `McpHttpServer.java` | `127.0.0.1:8765` HTTP/JSON-RPC MCP 서버 (`/health`, `/auth/pair`, `/.well-known/*`, `/register`, `/authorize`, `/token`, `/oauth/device`, `/verify`, `/mcp`, `/api/*`), 공통 요청 파이프라인(Bearer/OAuth 인증 → `server_paused` 차단 → `McpScopeConfig` 스코프 검증 → `ScreenLeaseManager` 락 → 툴 실행), `a11y_batch` 실행기 및 10MB 로그 로테이션 |
+| `OAuthManager.java` & `OAuthHttpHelper.java` | OAuth 2.0 인가 서버(DCR `/register`, Authorization Code + PKCE S256 `/authorize`, Device Flow `/oauth/device`·`/verify`, Refresh Token 회전 + 60초 유예, SHA-256 해시 원자적 저장 `oauth_store.json`, Access/Refresh 만료 프리셋 기본 1시간/30일) |
+| `McpScopeConfig.java` & `ScreenLeaseManager.java` | `phone:read`/`phone:control` 스코프 매핑 및 멀티 클라이언트 화면 점유 락(읽기 10초/제어 30초 + `a11y_release` 즉시 반납, 충돌 시 `busy` + `retry_after_ms`) |
+| `OtpAuthManager.java` | 8자리 1회용 페어링 OTP(5분 유효), 신규 인증 요청 ON/OFF 게이트, `/auth/pair` Bearer 세션 발급, 상수 시간 비교(`MessageDigest.isEqual`) 및 영속화된 지수 백오프 잠금(5회 실패 시 30초→최대 15분) |
+| `McpAccessibilityService.java` | 타겟 디스플레이 UI 트리 덤프(`a11y_dump`, 세대형 `node_id` 재사용, 제어문자 제거), `screen_diff`(`ScreenDiffCache`), `a11y_read_list`(`ListMerge`), `ime_fallback`(`ImeEditor`, API 33+), `RiskGuard` 좌표/노드 사전 검사, 볼륨 다운 3회 킬스위치(`VolumePause`, 키 비소비) |
+| `ScreenshotHelper.java` | `ScreenshotContextStore` 기반 `screenshot_id` `screen_changed`/`stale_screenshot` 가드, `grid`·`crop`·`zoom`·`max_width`·JPEG/PNG 변환 및 이미지→화면 좌표 역변환, `return_screenshot` |
+| `McpNotificationListenerService.java` & `WebhookDispatcher.java` | 알림 리스너 3상태(`connected`/`granted_unbound`/`not_granted`) 분리 감지, 상태바 알림 조회/액션, 유계 큐(64) 기반 HMAC-SHA256 서명 및 SSRF 방어 알림 Webhook (`tsnet_jni` 경유 Tailnet URL 지원) |
+| `ShellBackend.java` & `ShellBackendRegistry.java` | 특권 셸/가상 디스플레이 백엔드 추상화 (`Shizuku` ↔ `EmbeddedWadbBackend` 전환) |
+| `WadbClient.java` · `WadbDiscovery.java` · `WadbPairReceiver.java` · `WadbWatchdog.java` · `tsnet_jni/wadb.go` | 앱 내장 무선 디버깅(WADB) 셀프 페어링(mDNS 탐색 + 알림 `RemoteInput` + Go TLS 1.3 `ExportKeyingMaterial` + SPAKE2 + `shell:` 스트림) |
+| `VirtualDisplayOverlay.java` & `VirtualDisplayActivity.java` | `ownerBinder` + `DisplayManager` 생존 검증 기반 stale 디스플레이 자동 재생성, 검은 프레임 필터링(300ms 상한), PiP/헤드리스 `ImageReader` 호스트 |
+| `ShizukuBridge.java` & `ShizukuControlService.java` | `ensureBoundBeforeAction`(2.5초 쿨다운 + `READY_WAIT_LOCK`), `Display.STATE_ON` 엄격 판별(AOD `STATE_DOZE` 구분) 및 단계적 display group wake |
+| `TsnetBridge.java` & `tsnet_jni/tsnet_jni.go` | Go/JNI 기반 내장 Tailscale Funnel 브리지 + `tsnetSendWebhook` Tailnet HTTP 클라이언트 + `wadbPair`/`wadbExec` |
+| `EdgeLightingOverlay.java` & `WakeActivity.java` | 풀화면(`Display 0`) 회전 `SweepGradient` 엣지라이팅 + 옵트인 AMOLED 올블랙 오버레이(`0.01f` 밝기), `WakeActivity` 투명 화면 깨우기 폴백 |
+| `RiskGuard.java` & `VolumePause.java` | 보이지 않는 유니코드(`Cf`, Hangul Filler, Tags 등) 제거 + NFKC·동형문자 정규화 송금/이체/출금 차단, 1.2초 내 볼륨 다운 3연타 일시정지 상태 머신 |
+| `AppUpdateHelper.java` · `ApkFileProvider.java` · `AppAccessConfig.java` | GitHub Releases 자동 업데이트, 읽기 전용 `content://` 제공, 앱별 A11y 허용/차단 정책 |
 
 ---
 
@@ -107,10 +109,10 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 
 - **서버 주소**: `http://127.0.0.1:8765`
 - **인증**:
-  - `POST /auth/pair` (`{"otp": "<8자리 페어링 OTP 또는 6자리 TOTP>"}`) → Bearer 토큰 발급 (기본 OFF, 1회용 OTP 발급 시 5분간 자동 허용)
-  - 또는 매 요청 헤더에 `X-OTP: <OTP>` / `Authorization: Bearer <token>` 전달
-- **주요 MCP 툴 (`POST /mcp`, `tools/call` — 총 76개, `McpToolConfig`로 개별 ON/OFF 가능)**:
-  - **UI 제어 · 앱**: `a11y_launch_app` (`show_window` 지원), `a11y_virtual_display_visibility`, `a11y_virtual_display_close`, `a11y_force_stop_app`, `a11y_open_url` (`show_window` 지원), `a11y_inspect_deeplinks`, `a11y_list_apps`, `a11y_app_usage`, `a11y_share_text`, `a11y_dump`, `a11y_wait_for_node`, `a11y_scroll_to`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text` (`submit` 지원), `a11y_global_action` (`enter`/`search`/`tab`/`del`/`lock_screen` 포함), `a11y_screenshot`
+  - **OAuth 2.0 (PKCE S256 · Device Flow)**: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `POST /register`, `GET/POST /authorize`, `POST /token`, `POST /oauth/device`, `GET/POST /verify` (`phone:read` / `phone:control` 스코프, 기본 Access 1시간 / Refresh 30일)
+  - **OTP / Bearer**: `POST /auth/pair` (`{"otp": "<8자리 페어링 OTP>"}`) → Bearer 토큰 발급 (기본 OFF, 1회용 OTP 발급 시 5분간 자동 허용) 또는 `X-OTP` / `Authorization: Bearer <token>` 헤더 전달
+- **주요 MCP 툴 (`POST /mcp`, `tools/call` — 총 81개, `McpToolConfig`로 개별 ON/OFF 가능)**:
+  - **UI 제어 · 앱**: `a11y_launch_app` (`show_window` 지원), `a11y_virtual_display_visibility`, `a11y_virtual_display_close`, `a11y_force_stop_app`, `a11y_open_url` (`show_window` 지원), `a11y_inspect_deeplinks`, `a11y_list_apps`, `a11y_app_usage`, `a11y_share_text`, `a11y_dump` (`compact`/`diff`/`node_id`), `a11y_wait_for_node`, `a11y_scroll_to`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node` (`node_id` 지원), `a11y_set_text` (`submit`/`node_id`/`ime_fallback`/`append` 지원), `a11y_global_action`, `a11y_screenshot` (`grid`/`crop`/`zoom`/`screenshot_id`), `a11y_release`, `a11y_batch`, `a11y_read_list`
   - **알림 · 대화상자 · 클립보드**: `a11y_get_notifications`, `a11y_notification_action`, `a11y_cancel_notification`, `a11y_dialog_confirm`, `a11y_dialog_input`, `a11y_dialog_choice`, `a11y_clipboard_get`, `a11y_clipboard_set`, `a11y_toast`, `a11y_notify`
   - **기기 · 연결 · 미디어 · 카메라 · 센서**: `a11y_device_status`, `a11y_wake_screen`, `a11y_set_volume`, `a11y_set_brightness`, `a11y_set_screen_timeout`, `a11y_power_save`, `a11y_set_rotation`, `a11y_flashlight`, `a11y_set_connectivity` (`wifi`/`bluetooth`/`nfc`/`data`/`dnd`/`airplane`), `a11y_wifi_info`, `a11y_wifi_connect`, `a11y_bluetooth_devices` (`scan` 지원), `a11y_bluetooth_action`, `a11y_media_control`, `a11y_play_sound`, `a11y_record_audio`, `a11y_take_photo`, `a11y_set_alarm`, `a11y_set_timer`, `a11y_vibrate`, `a11y_speak`, `a11y_sensors`
   - **개인정보 · 통신 · 파일 · 고급**: `a11y_get_location`, `a11y_geocode`, `a11y_search_contacts`, `a11y_add_contact`, `a11y_update_contact`, `a11y_delete_contact`, `a11y_calendar_events`, `a11y_calendar_add`, `a11y_calendar_update`, `a11y_calendar_delete`, `a11y_get_sms`, `a11y_get_mms_attachment`, `a11y_send_sms`, `a11y_get_call_log`, `a11y_call`, `a11y_end_call`, `a11y_file_list`, `a11y_file_read`, `a11y_file_write`, `a11y_file_manage`, `a11y_send_broadcast`, `shizuku_exec`, `a11y_shizuku_control`
