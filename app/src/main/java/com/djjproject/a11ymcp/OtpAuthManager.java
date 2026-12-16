@@ -3,6 +3,8 @@ package com.djjproject.a11ymcp;
 import android.content.Context;
 import android.content.SharedPreferences;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -49,13 +51,17 @@ public class OtpAuthManager {
     private static final String KEY_SESSION_UNLIMITED = "session_unlimited";
     private static final String KEY_AUTH_ACCEPT_ALWAYS = "auth_accept_always";
     private static final String KEY_SAVED_SESSIONS = "saved_sessions_json";
+    private static final String KEY_OTP_FAILURES = "otp_failures";
+    private static final String KEY_OTP_LOCKOUT_LEVEL = "otp_lockout_level";
+    private static final String KEY_OTP_LOCKED_UNTIL = "otp_locked_until";
     private static final String BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final long TOTP_STEP_MS = 30_000L;
     private static final int PAIRING_OTP_DIGITS = 8;
     private static final long PAIRING_TTL_MS = 5 * 60_000L;
     private static final long SESSION_TTL_MS = 24 * 60 * 60_000L;
     private static final int OTP_MAX_FAILURES = 5;
-    private static final long OTP_LOCKOUT_MS = 5 * 60_000L;
+    private static final long OTP_LOCKOUT_BASE_MS = 30_000L;
+    private static final long OTP_LOCKOUT_MAX_MS = 15 * 60_000L;
 
     private static OtpAuthManager instance;
 
@@ -66,6 +72,7 @@ public class OtpAuthManager {
     private volatile String pairingOtp = null;
     private volatile long pairingExpiresAt = 0L;
     private int consecutiveOtpFailures = 0;
+    private int lockoutLevel = 0;
     private long otpLockedUntil = 0L;
 
     private OtpAuthManager(Context ctx) {
@@ -73,6 +80,9 @@ public class OtpAuthManager {
         if (prefs.getString(KEY_TOTP_SECRET, null) == null) {
             rotateTotpSecret();
         }
+        this.consecutiveOtpFailures = prefs.getInt(KEY_OTP_FAILURES, 0);
+        this.lockoutLevel = prefs.getInt(KEY_OTP_LOCKOUT_LEVEL, 0);
+        this.otpLockedUntil = prefs.getLong(KEY_OTP_LOCKED_UNTIL, 0L);
         loadSavedSessions();
     }
 
@@ -175,15 +185,31 @@ public class OtpAuthManager {
 
     public synchronized void resetOtpLockout() {
         consecutiveOtpFailures = 0;
+        lockoutLevel = 0;
         otpLockedUntil = 0L;
+        prefs.edit()
+                .putInt(KEY_OTP_FAILURES, 0)
+                .putInt(KEY_OTP_LOCKOUT_LEVEL, 0)
+                .putLong(KEY_OTP_LOCKED_UNTIL, 0L)
+                .apply();
     }
 
     private void recordOtpFailure(long now) {
         consecutiveOtpFailures++;
         if (consecutiveOtpFailures >= OTP_MAX_FAILURES) {
-            otpLockedUntil = now + OTP_LOCKOUT_MS;
+            long delay = OTP_LOCKOUT_BASE_MS << Math.min(lockoutLevel, 6);
+            if (delay > OTP_LOCKOUT_MAX_MS || delay <= 0) {
+                delay = OTP_LOCKOUT_MAX_MS;
+            }
+            otpLockedUntil = now + delay;
             consecutiveOtpFailures = 0;
+            lockoutLevel = Math.min(lockoutLevel + 1, 6);
         }
+        prefs.edit()
+                .putInt(KEY_OTP_FAILURES, consecutiveOtpFailures)
+                .putInt(KEY_OTP_LOCKOUT_LEVEL, lockoutLevel)
+                .putLong(KEY_OTP_LOCKED_UNTIL, otpLockedUntil)
+                .apply();
     }
 
     public String getActivePairingOtp() {
@@ -266,15 +292,24 @@ public class OtpAuthManager {
         return token;
     }
 
+    public SessionInfo validateBearerToken(String token) {
+        if (token == null || token.isEmpty()) return null;
+        pruneExpiredSessions();
+        SessionInfo info = sessions.get(token);
+        long now = System.currentTimeMillis();
+        if (info != null && (info.isUnlimited() || info.expiresAt > now)) {
+            info.lastUsedAt = now;
+            info.requestCount.incrementAndGet();
+            return info;
+        }
+        return null;
+    }
+
     public boolean isAuthorized(String authHeader, String otpHeader) {
         pruneExpiredSessions();
         if (authHeader != null && authHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
             String token = authHeader.substring(7).trim();
-            SessionInfo info = sessions.get(token);
-            long now = System.currentTimeMillis();
-            if (info != null && (info.isUnlimited() || info.expiresAt > now)) {
-                info.lastUsedAt = now;
-                info.requestCount.incrementAndGet();
+            if (validateBearerToken(token) != null) {
                 return true;
             }
         }
@@ -419,12 +454,10 @@ public class OtpAuthManager {
         return out;
     }
 
-    private static boolean constantTimeEquals(String a, String b) {
-        if (a.length() != b.length()) return false;
-        int diff = 0;
-        for (int i = 0; i < a.length(); i++) {
-            diff |= a.charAt(i) ^ b.charAt(i);
-        }
-        return diff == 0;
+    public static boolean constantTimeEquals(String a, String b) {
+        if (a == null || b == null) return false;
+        return MessageDigest.isEqual(
+                a.getBytes(StandardCharsets.UTF_8),
+                b.getBytes(StandardCharsets.UTF_8));
     }
 }

@@ -359,6 +359,7 @@ public class MainActivity extends Activity {
 
         Window win = getWindow();
         if (win != null) {
+            win.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
             win.setStatusBarColor(colBg);
             win.setNavigationBarColor(colBg);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -371,6 +372,9 @@ public class MainActivity extends Activity {
                 }
                 decor.setSystemUiVisibility(flags);
             }
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            setRecentsScreenshotEnabled(false);
         }
 
         LinearLayout shell = new LinearLayout(this);
@@ -876,6 +880,8 @@ public class MainActivity extends Activity {
         btnRotateTotp.setOnClickListener(v -> {
             auth.rotateTotpSecret();
             auth.revokeAllSessions();
+            OAuthManager.getInstance(this).revokeAllTokens();
+            ScreenLeaseManager.getInstance().clearAll();
             refreshUi();
             Toast.makeText(this, "새 TOTP 시크릿 발급 및 기존 세션 만료", Toast.LENGTH_SHORT).show();
         });
@@ -1203,9 +1209,11 @@ public class MainActivity extends Activity {
         Button btnRevoke = makeMaterialButton(cardSessions, "활성 세션 모두 만료", Style.DANGER);
         btnRevoke.setOnClickListener(v -> {
             auth.revokeAllSessions();
+            OAuthManager.getInstance(this).revokeAllTokens();
+            ScreenLeaseManager.getInstance().clearAll();
             lastSessionsSignature = null;
             refreshUi();
-            Toast.makeText(this, "모든 Bearer 세션이 만료되었습니다", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "모든 Bearer / OAuth 세션이 만료되었습니다", Toast.LENGTH_SHORT).show();
         });
 
         return page;
@@ -1811,15 +1819,20 @@ public class MainActivity extends Activity {
 
         // Authenticated Sessions List (Tab 4)
         List<OtpAuthManager.SessionInfo> activeSessions = auth.getActiveSessions();
-        setTextIfChanged(tvSessionsHeader, "• 활성 Bearer 세션: " + activeSessions.size() + "개");
-        StringBuilder sig = new StringBuilder("n=").append(activeSessions.size()).append('|');
+        List<OAuthManager.TokenRecord> oauthTokens = OAuthManager.getInstance(this).getActiveTokens();
+        int totalAuthCount = activeSessions.size() + oauthTokens.size();
+        setTextIfChanged(tvSessionsHeader, "• 활성 Bearer / OAuth 세션: " + totalAuthCount + "개");
+        StringBuilder sig = new StringBuilder("n=").append(totalAuthCount).append('|');
         for (OtpAuthManager.SessionInfo s : activeSessions) {
             sig.append(s.token).append(':').append(s.requestCount.get()).append(':').append(s.lastUsedAt / 10_000L).append(';');
+        }
+        for (OAuthManager.TokenRecord t : oauthTokens) {
+            sig.append(t.tokenId).append(':').append(t.requestCount.get()).append(':').append(t.lastUsedAt / 10_000L).append(';');
         }
         String sigStr = sig.toString();
         if (!sigStr.equals(lastSessionsSignature)) {
             lastSessionsSignature = sigStr;
-            renderSessionsList(activeSessions);
+            renderSessionsList(activeSessions, oauthTokens);
         }
 
         // Logs (Tab 5)
@@ -1920,11 +1933,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void renderSessionsList(List<OtpAuthManager.SessionInfo> list) {
+    private void renderSessionsList(List<OtpAuthManager.SessionInfo> list, List<OAuthManager.TokenRecord> oauthList) {
         sessionsListContainer.removeAllViews();
-        if (list.isEmpty()) {
+        if (list.isEmpty() && (oauthList == null || oauthList.isEmpty())) {
             TextView empty = new TextView(this);
-            empty.setText("현재 인증된 세션이 없습니다.\n/auth/pair로 OTP 인증 시 이곳에 표시됩니다.");
+            empty.setText("현재 인증된 세션이 없습니다.\n/auth/pair 또는 OAuth 2.0 인증 시 이곳에 표시됩니다.");
             empty.setTextSize(13f);
             empty.setTextColor(colTextSecondary);
             empty.setPadding(dp(4), dp(8), dp(4), dp(8));
@@ -1933,6 +1946,59 @@ public class MainActivity extends Activity {
         }
         SimpleDateFormat fmt = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.US);
         long now = System.currentTimeMillis();
+        if (oauthList != null) {
+            for (OAuthManager.TokenRecord t : oauthList) {
+                LinearLayout item = new LinearLayout(this);
+                item.setOrientation(LinearLayout.HORIZONTAL);
+                item.setGravity(Gravity.CENTER_VERTICAL);
+                item.setPadding(dp(12), dp(10), dp(12), dp(10));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(colSurfaceAlt);
+                bg.setCornerRadius(dp(14));
+                bg.setStroke(dp(1), isDark ? 0xFF2B303A : 0xFFE3E7EE);
+                item.setBackground(bg);
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                ilp.bottomMargin = dp(8);
+                item.setLayoutParams(ilp);
+
+                LinearLayout infoCol = new LinearLayout(this);
+                infoCol.setOrientation(LinearLayout.VERTICAL);
+                infoCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                TextView tvClient = new TextView(this);
+                tvClient.setText("[OAuth] " + t.clientName);
+                tvClient.setTextSize(13.5f);
+                tvClient.setTextColor(colTextPrimary);
+                tvClient.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                infoCol.addView(tvClient);
+
+                long remDays = Math.max(0L, (t.accessExpiresAt - now) / (24L * 60 * 60_000L));
+                TextView tvMeta = new TextView(this);
+                tvMeta.setText("ID: " + t.getMaskedId()
+                        + " · 스코프: " + McpScopeConfig.formatScopes(t.scopes)
+                        + "\n발급: " + fmt.format(new Date(t.createdAt))
+                        + " · 요청 " + t.requestCount.get() + "회"
+                        + "\n남은 기간: " + remDays + "일");
+                tvMeta.setTextSize(11.5f);
+                tvMeta.setTypeface(Typeface.MONOSPACE);
+                tvMeta.setTextColor(colTextSecondary);
+                infoCol.addView(tvMeta);
+
+                Button btnRevokeOne = makeCompactPillButton("만료", Style.DANGER);
+                btnRevokeOne.setOnClickListener(v -> {
+                    OAuthManager.getInstance(this).revokeToken(t.tokenId);
+                    ScreenLeaseManager.getInstance().clearAll();
+                    lastSessionsSignature = null;
+                    refreshUi();
+                    Toast.makeText(this, "OAuth 토큰이 만료되었습니다", Toast.LENGTH_SHORT).show();
+                });
+
+                item.addView(infoCol);
+                item.addView(btnRevokeOne);
+                sessionsListContainer.addView(item);
+            }
+        }
         for (OtpAuthManager.SessionInfo s : list) {
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.HORIZONTAL);
