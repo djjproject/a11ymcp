@@ -117,6 +117,7 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_share_text", "타 앱으로 텍스트 공유", catUi));
         list.add(new ToolInfo("a11y_screenshot", "스크린샷 캡처", catUi));
         list.add(new ToolInfo("a11y_release", "화면 제어권(Lease) 즉시 반납", catUi));
+        list.add(new ToolInfo("a11y_batch", "다단계 UI 액션 일괄 실행", catUi));
 
         // 2. 알림 · 대화상자 · 클립보드
         String catNoti = "알림 · 대화상자 · 클립보드";
