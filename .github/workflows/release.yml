@@ -4,6 +4,16 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "릴리즈 태그 (비워두면 최신 태그 기준 자동 증가)"
+        required: false
+        default: ""
+      notes:
+        description: "추가 릴리즈 노트 (선택)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -20,13 +30,41 @@ jobs:
       - name: Create GitHub Release with Full and Lite APKs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_NOTES: ${{ inputs.notes }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
-          TAG_MSG="$(git for-each-ref --format='%(contents)' "refs/tags/${TAG}" | sed '/^[[:space:]]*$/d')"
-          PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ -n "$INPUT_TAG" ]; then
+              TAG="$INPUT_TAG"
+            else
+              TODAY="$(TZ=Asia/Seoul date +%Y.%m.%d)"
+              LATEST_TAG="$(git tag -l 'v*' --sort=-v:refname | head -n 1 || true)"
+              if [[ "$LATEST_TAG" =~ ^v${TODAY}-([0-9]+)$ ]]; then
+                NEXT_NUM=$((10#${BASH_REMATCH[1]} + 1))
+                TAG="$(printf 'v%s-%02d' "$TODAY" "$NEXT_NUM")"
+              else
+                TAG="v${TODAY}-01"
+              fi
+            fi
+            if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git tag -a "$TAG" -m "${INPUT_NOTES:-Release $TAG}"
+              git push origin "refs/tags/${TAG}"
+            fi
+            TAG_MSG="${INPUT_NOTES:-$(git for-each-ref --format='%(contents)' "refs/tags/${TAG}" | sed '/^[[:space:]]*$/d')}"
+            PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
+            TARGET_REF="HEAD"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
+            TAG_MSG="$(git for-each-ref --format='%(contents)' "refs/tags/${TAG}" | sed '/^[[:space:]]*$/d')"
+            PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+            TARGET_REF="${TAG}"
+          fi
+
           if [ -n "$PREV_TAG" ]; then
-            COMMITS="$(git log "${PREV_TAG}..${TAG}" --pretty=format:'- %s (`%h`)' --no-merges)"
+            COMMITS="$(git log "${PREV_TAG}..${TARGET_REF}" --pretty=format:'- %s (`%h`)' --no-merges)"
           else
             COMMITS="$(git log -n 10 --pretty=format:'- %s (`%h`)' --no-merges)"
           fi
