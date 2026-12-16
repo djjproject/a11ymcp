@@ -725,7 +725,7 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
 
-        LinearLayout cardControl = makeCard(root, "상태 및 제어");
+        LinearLayout cardControl = makeCard(root, "상태 및 서버");
         tvStatus = makeBodyText(cardControl, 13.5f, false);
 
         btnServerToggle = makeMaterialButton(cardControl, "MCP 서버 시작 (127.0.0.1:8765)", Style.FILLED);
@@ -766,15 +766,8 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
-        View ctrlDivider = new View(this);
-        ctrlDivider.setBackgroundColor(colOutline);
-        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
-        divLp.topMargin = dp(14);
-        divLp.bottomMargin = dp(4);
-        cardControl.addView(ctrlDivider, divLp);
-
-        btnVdPip = makeMaterialButton(cardControl, "가상 디스플레이 (PiP) 열기", Style.TONAL);
+        LinearLayout cardVd = makeCard(root, "가상 디스플레이");
+        btnVdPip = makeMaterialButton(cardVd, "가상 디스플레이 (PiP) 열기", Style.TONAL);
         btnVdPip.setOnClickListener(v -> {
             if (!ShizukuBridge.hasPermission()) {
                 Toast.makeText(this, "먼저 Shizuku 권한을 승인해주세요", Toast.LENGTH_SHORT).show();
@@ -786,7 +779,7 @@ public class MainActivity extends Activity {
         });
 
         segVdVisibility = makeSegmentedSection(
-                cardControl,
+                cardVd,
                 "가상 디스플레이 창 표시",
                 new String[]{"ON (PiP 팝업)", "OFF (버블만)"},
                 new String[]{"on", "off"},
@@ -801,7 +794,7 @@ public class MainActivity extends Activity {
 
         final String phoneResLabel = getPhoneResolutionLabel();
         segLaunchMode = makeSegmentedSection(
-                cardControl,
+                cardVd,
                 "앱 실행 디스플레이",
                 new String[]{
                         "가상\n(" + phoneResLabel + ")",
@@ -824,7 +817,7 @@ public class MainActivity extends Activity {
                 });
 
         segFocusIsolate = makeSegmentedSection(
-                cardControl,
+                cardVd,
                 "가상 포커스 격리",
                 new String[]{"ON (포커스 보호)", "OFF (딥링크 호환)"},
                 new String[]{"on", "off"},
@@ -839,7 +832,7 @@ public class MainActivity extends Activity {
                 });
 
         segScreenOffVd = makeSegmentedSection(
-                cardControl,
+                cardVd,
                 "화면 꺼짐/잠금 시 가상 실행",
                 new String[]{"ON (가상 깨우기)", "OFF"},
                 new String[]{"on", "off"},
@@ -860,15 +853,12 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
         if (McpToolConfig.isLiteFlavor(this)) {
-            btnVdPip.setVisibility(View.GONE);
-            ((View) segVdVisibility.getParent()).setVisibility(View.GONE);
-            ((View) segLaunchMode.getParent()).setVisibility(View.GONE);
-            ((View) segFocusIsolate.getParent()).setVisibility(View.GONE);
-            ((View) segScreenOffVd.getParent()).setVisibility(View.GONE);
+            cardVd.setVisibility(View.GONE);
         }
 
+        LinearLayout cardOverlay = makeCard(root, "화면 오버레이");
         segEdgeGlow = makeSegmentedSection(
-                cardControl,
+                cardOverlay,
                 "제어 중 엣지라이팅 (풀화면)",
                 new String[]{"ON (테두리 표시)", "OFF"},
                 new String[]{"on", "off"},
@@ -888,7 +878,7 @@ public class MainActivity extends Activity {
                 });
 
         segBlackOverlay = makeSegmentedSection(
-                cardControl,
+                cardOverlay,
                 "AMOLED 올블랙 오버레이 (메인 화면 제어 중 번인·프라이버시 보호)",
                 new String[]{"ON (올블랙)", "OFF"},
                 new String[]{"on", "off"},
@@ -907,8 +897,9 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
+        LinearLayout cardSafety = makeCard(root, "안전 가드 · 연결 알림");
         segRiskGuard = makeSegmentedSection(
-                cardControl,
+                cardSafety,
                 "위험 액션 가드 (송금·이체·출금 자동 차단)",
                 new String[]{"ON (보호)", "OFF"},
                 new String[]{"on", "off"},
@@ -922,7 +913,7 @@ public class MainActivity extends Activity {
                 });
 
         segDisconnectAlert = makeSegmentedSection(
-                cardControl,
+                cardSafety,
                 "연결 끊김 로컬 알림 (30초 이상 오프라인 시)",
                 new String[]{"ON", "OFF"},
                 new String[]{"on", "off"},
