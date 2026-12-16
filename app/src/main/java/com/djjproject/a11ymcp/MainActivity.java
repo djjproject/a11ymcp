@@ -1175,6 +1175,20 @@ public class MainActivity extends Activity {
             refreshUi();
         });
 
+        Button btnCopyOAuthPrompt = makeMaterialButton(cardOAuth, "AI용 OAuth 페어링 프롬프트 복사", Style.FILLED);
+        btnCopyOAuthPrompt.setOnClickListener(v -> {
+            TsnetBridge.Status ts = TsnetBridge.getStatus();
+            String baseUrl = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
+                    ? ts.funnelUrl.trim()
+                    : "https://<node>.<tailnet>.ts.net";
+            while (baseUrl.endsWith("/")) {
+                baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+            }
+            String otp = auth.generatePairingOtp();
+            copyText("oauth_prompt", buildOAuthConnectionPrompt(baseUrl, otp));
+            refreshUi();
+        });
+
         LinearLayout cardOAuthPolicy = makeCard(root, "토큰 만료 정책 · 관리");
         segOAuthTtl = makeSegmentedSection(
                 cardOAuthPolicy,
@@ -2851,6 +2865,19 @@ public class MainActivity extends Activity {
             cm.setPrimaryClip(ClipData.newPlainText(label, value));
             Toast.makeText(this, "클립보드에 복사됨: " + label, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private static String buildOAuthConnectionPrompt(String baseUrl, String otp) {
+        return "Android 기기의 A11yMCP 서버에 OAuth 2.0으로 연결해 주세요.\n\n"
+                + "• MCP Endpoint: " + baseUrl + "/mcp\n"
+                + "• OAuth Protected Resource: " + baseUrl + "/.well-known/oauth-protected-resource\n"
+                + "• OAuth Auth Server: " + baseUrl + "/.well-known/oauth-authorization-server\n"
+                + "• Scopes: phone:read phone:control\n"
+                + "• 1회용 페어링 OTP (5분 유효): " + otp + "\n\n"
+                + "연결 방법:\n"
+                + "1) 원격 MCP 커넥터(PKCE S256): " + baseUrl + "/mcp 등록 → 브라우저 동의 화면에서 위 OTP 입력.\n"
+                + "2) CLI/Device Flow: POST " + baseUrl + "/oauth/device 후 " + baseUrl + "/verify 에서 user_code 및 위 OTP 승인.\n"
+                + "3) 발급된 Bearer Access Token으로 POST " + baseUrl + "/mcp (tools/list, tools/call) 호출.";
     }
 
     private String buildMcpConnectionPrompt(String baseUrl, String otp) {
