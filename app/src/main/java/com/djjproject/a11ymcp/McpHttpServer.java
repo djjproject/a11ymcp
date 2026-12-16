@@ -1114,6 +1114,15 @@ public class McpHttpServer {
         return res;
     }
 
+    private static String riskBlockedJson(String matched) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("ok", false);
+        o.put("error_code", "blocked_risk_action");
+        o.put("matched", matched != null ? matched : "");
+        o.put("error", "Blocked by RiskGuard (high-risk financial action detected: " + matched + ")");
+        return o.toString();
+    }
+
     private static String coordErrJson(ScreenshotHelper.CoordResult cr) throws Exception {
         JSONObject o = new JSONObject();
         o.put("ok", false);
@@ -1356,6 +1365,16 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_notification_action".equals(name)) {
+            String replyText = args.optString("reply_text", "");
+            if (RiskGuard.isEnabled(ctx) && !replyText.isEmpty()) {
+                String hit = RiskGuard.classifyText(replyText);
+                if (hit != null) {
+                    res.put("isError", true);
+                    content.put(textContent(riskBlockedJson(hit)));
+                    res.put("content", content);
+                    return res;
+                }
+            }
             McpNotificationListenerService nSvc = McpNotificationListenerService.getInstance();
             if (nSvc == null) {
                 res.put("isError", true);
@@ -1415,6 +1434,15 @@ public class McpHttpServer {
         }
         if ("a11y_open_url".equals(name)) {
             String url = args.optString("url", "");
+            if (RiskGuard.isEnabled(ctx)) {
+                String hit = RiskGuard.classifyUrl(url);
+                if (hit != null) {
+                    res.put("isError", true);
+                    content.put(textContent(riskBlockedJson(hit)));
+                    res.put("content", content);
+                    return res;
+                }
+            }
             String pkg = args.optString("package_name", "");
             String resolvedPkg = AppAccessConfig.resolveUrlTargetPackage(ctx, url, pkg);
             if (!resolvedPkg.isEmpty() && !AppAccessConfig.isAppAllowed(ctx, resolvedPkg)) {
@@ -2164,6 +2192,12 @@ public class McpHttpServer {
                     res.put("isError", true);
                     break;
                 }
+                String riskHit = svc.checkRiskAtPoint(Math.round(cr.x), Math.round(cr.y));
+                if (riskHit != null) {
+                    content.put(textContent(riskBlockedJson(riskHit)));
+                    res.put("isError", true);
+                    break;
+                }
                 boolean ok = svc.tap(cr.x, cr.y);
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
@@ -2182,6 +2216,12 @@ public class McpHttpServer {
                         svc, authCtx.clientId, args.optDouble("x", 0), args.optDouble("y", 0), ssId, cSpace);
                 if (!cr.ok) {
                     content.put(textContent(coordErrJson(cr)));
+                    res.put("isError", true);
+                    break;
+                }
+                String riskHit = svc.checkRiskAtPoint(Math.round(cr.x), Math.round(cr.y));
+                if (riskHit != null) {
+                    content.put(textContent(riskBlockedJson(riskHit)));
                     res.put("isError", true);
                     break;
                 }
@@ -2230,6 +2270,12 @@ public class McpHttpServer {
                         svc, authCtx.clientId, args.optDouble("x", 0), args.optDouble("y", 0), ssId, cSpace);
                 if (!cr.ok) {
                     content.put(textContent(coordErrJson(cr)));
+                    res.put("isError", true);
+                    break;
+                }
+                String riskHit = svc.checkRiskAtPoint(Math.round(cr.x), Math.round(cr.y));
+                if (riskHit != null) {
+                    content.put(textContent(riskBlockedJson(riskHit)));
                     res.put("isError", true);
                     break;
                 }
@@ -2298,6 +2344,12 @@ public class McpHttpServer {
             case "a11y_click_node": {
                 if (args.has("node_id")) {
                     int nodeId = args.optInt("node_id", -1);
+                    String riskHit = svc.checkRiskForNodeId(nodeId);
+                    if (riskHit != null) {
+                        content.put(textContent(riskBlockedJson(riskHit)));
+                        res.put("isError", true);
+                        break;
+                    }
                     McpAccessibilityService.NodeActionResult nr = svc.clickNodeById(nodeId);
                     if (nr.ok) {
                         scheduleVirtualDisplayPinCheck();
@@ -2318,10 +2370,16 @@ public class McpHttpServer {
                     }
                     break;
                 }
-                boolean ok = svc.clickNode(
-                        args.optString("text", ""),
-                        args.optString("desc", ""),
-                        args.optString("resource_id", ""));
+                String qText = args.optString("text", "");
+                String qDesc = args.optString("desc", "");
+                String qRes = args.optString("resource_id", "");
+                String riskHit = svc.checkRiskForQuery(qText, qDesc, qRes);
+                if (riskHit != null) {
+                    content.put(textContent(riskBlockedJson(riskHit)));
+                    res.put("isError", true);
+                    break;
+                }
+                boolean ok = svc.clickNode(qText, qDesc, qRes);
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
                 }
@@ -2331,8 +2389,23 @@ public class McpHttpServer {
             }
             case "a11y_set_text": {
                 boolean submit = args.optBoolean("submit", false);
+                String inputText = args.optString("text", "");
+                if (RiskGuard.isEnabled(ctx)) {
+                    String hit = RiskGuard.classifyText(inputText);
+                    if (hit != null) {
+                        content.put(textContent(riskBlockedJson(hit)));
+                        res.put("isError", true);
+                        break;
+                    }
+                }
                 if (args.has("node_id")) {
                     int nodeId = args.optInt("node_id", -1);
+                    String riskHit = svc.checkRiskForNodeId(nodeId);
+                    if (riskHit != null) {
+                        content.put(textContent(riskBlockedJson(riskHit)));
+                        res.put("isError", true);
+                        break;
+                    }
                     McpAccessibilityService.NodeActionResult nr = svc.setTextById(
                             nodeId, args.optString("text", ""), submit);
                     if (nr.ok) {
