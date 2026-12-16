@@ -19,8 +19,8 @@
 </p>
 
 - **⭐ Recommended install: [One-click setup via Connect USB Device](https://djjproject.github.io/a11ymcp/#installer)** — connect your phone over USB from desktop Chrome/Edge and it installs **A11yMCP Full + Shizuku together**. (No adb or PC software needed)
-- **A11yMCP Lite (Recommended · 47 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
-- **A11yMCP Full (All 78 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
+- **A11yMCP Lite (Recommended · 50 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
+- **A11yMCP Full (All 81 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
   - Recommended Shizuku for Full: [Shizuku-Next `v14.0.43-next` (Download `shizuku-next.apk`)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk)
 
 Control your Android device safely from external AI agents via a local HTTP/MCP server (`127.0.0.1:8765`) and built-in **Tailscale Funnel (`tsnet`)**.  
@@ -30,7 +30,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | :--- | :--- | :--- |
 | APK File | `a11ymcp-lite.apk` | `a11ymcp-full.apk` |
 | Package Name | `com.djjproject.a11ymcplite` | `com.djjproject.a11ymcp` |
-| Tool Count | **47 tools** (Accessibility & Notifications) | **All 78 tools** (Shizuku & Extended Permissions) |
+| Tool Count | **50 tools** (Accessibility & Notifications) | **All 81 tools** (Shizuku & Extended Permissions) |
 | Shizuku / Virtual Display | Not required (Main display only) | Supported (PiP · Bubble · Focus/IME Isolation) |
 | Highlights | Minimal permissions to avoid Play Protect warnings | Full device control + background virtual screen |
 
@@ -41,7 +41,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 ## Table of Contents
 0. [Demo Video](#0-demo-video)
 1. [Authentication & Security](#1-authentication--security)
-2. [All 78 MCP Tools](#2-all-78-mcp-tools)
+2. [All 81 MCP Tools](#2-all-81-mcp-tools)
 3. [Virtual Display PiP & Focus Isolation](#3-virtual-display-pip--focus-isolation)
 4. [Setup Guide (Step by Step)](#4-setup-guide-step-by-step)
 5. [Connecting MCP Clients](#5-connecting-mcp-clients)
@@ -463,8 +463,8 @@ Monitor active client sessions and request counts in real time from the **A11yMC
 cd ~/a11ymcp
 bash build_apk.sh
 # Output:
-#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 78 tools (with Shizuku)
-#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 47 minimal-permission tools (no Shizuku)
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 81 tools (with Shizuku)
+#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 50 minimal-permission tools (no Shizuku)
 adb install -r a11ymcp-lite.apk
 ```
 - Build `libtsnet.so` from `tsnet_jni/` (`arm64-v8a`, NDK/clang), then run `bash build_apk.sh` to build both signed Full and Lite APKs at once. Package `versionName` and `versionCode` are injected automatically from `VERSION` and git commit count.
