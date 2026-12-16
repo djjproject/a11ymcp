@@ -732,7 +732,7 @@ public class McpHttpServer {
         JSONObject openUrlProps = new JSONObject();
         openUrlProps.put("url", propDef("string", "URL or deep link URI (e.g. https://..., naverpay://..., tel:...)"));
         openUrlProps.put("package_name", propDef("string", "Optional target package name to handle the URI"));
-        openUrlProps.put("show_window", propDef("boolean", "Optional: show (true, default) or hide (false) the Virtual Display PiP window"));
+        openUrlProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
         tools.put(toolDef("a11y_open_url", "Open a URL or deep link on the display mode configured in the app UI.", openUrlProps));
 
         JSONObject inspectDlProps = new JSONObject();
@@ -744,11 +744,11 @@ public class McpHttpServer {
         JSONObject launchProps = new JSONObject();
         launchProps.put("package_name", propDef("string", "Target Android package name (e.g. com.ehyundai.greenfood)"));
         launchProps.put("activity", propDef("string", "Optional explicit activity class name"));
-        launchProps.put("show_window", propDef("boolean", "Optional: show (true, default) or hide (false) the Virtual Display PiP window"));
+        launchProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
         tools.put(toolDef("a11y_launch_app", "Launch an Android app by package name on the display mode configured in the app UI.", launchProps));
 
         JSONObject vdVisProps = new JSONObject();
-        vdVisProps.put("visible", propDef("boolean", "true to show the Virtual Display PiP window (default), false to hide it while keeping apps running"));
+        vdVisProps.put("visible", propDef("boolean", "true to show the Virtual Display PiP window, false to hide it (bubble only) while keeping apps running. Omit to keep the current app UI setting."));
         tools.put(toolDef("a11y_virtual_display_visibility", "Show or hide the Virtual Display PiP window without stopping running apps (Full only).", vdVisProps));
 
         tools.put(toolDef("a11y_virtual_display_close", "Close and destroy the active Virtual Display (PiP window, floating bubble, and headless display) (Full only).", new JSONObject()));
@@ -1507,7 +1507,9 @@ public class McpHttpServer {
                 out.put("ok", false);
                 out.put("error", "Virtual display is only supported in Full build");
             } else {
-                boolean visible = args.optBoolean("visible", true);
+                boolean visible = args.has("visible") && !args.isNull("visible")
+                        ? args.optBoolean("visible")
+                        : ShizukuBridge.isVdShowWindow(ctx);
                 VirtualDisplayOverlay.setWindowVisible(ctx, visible);
                 out.put("ok", true);
                 out.put("visible", visible);

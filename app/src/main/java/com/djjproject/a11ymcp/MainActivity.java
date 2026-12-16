@@ -360,7 +360,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         initPalette();
-        ShizukuBridge.setLiteDisabled(McpToolConfig.isLiteFlavor(this));
+        boolean isLiteFlavor = McpToolConfig.isLiteFlavor(this);
+        ShizukuBridge.setLiteDisabled(isLiteFlavor);
+        ShellBackendRegistry.setLiteMode(isLiteFlavor);
         auth = OtpAuthManager.getInstance(this);
         uiPrefs = getSharedPreferences(UI_PREFS, MODE_PRIVATE);
 
@@ -2117,9 +2119,13 @@ public class MainActivity extends Activity {
         if (tvWadbStatus != null) {
             boolean wPaired = WadbClient.isPaired(this);
             int wPort = WadbClient.getConnectPort(this);
+            String backendName = ShellBackendRegistry.get().getName();
+            if ("wadb".equals(backendName) && (!wPaired || wPort <= 0)) {
+                backendName = "wadb (미연결)";
+            }
             setTextIfChanged(tvWadbStatus, "• 상태: " + (wPaired ? "페어링됨 ✓" : "미페어링")
                     + (wPort > 0 ? (" · 포트 :" + wPort) : "")
-                    + "\n• 활성 백엔드: " + ShellBackendRegistry.get().getName());
+                    + "\n• 활성 백엔드: " + backendName);
         }
         if (!McpToolConfig.isLiteFlavor(this)) {
             permText += "\n• Shizuku: " + (shizukuPerm ? "허용됨" : (shizukuAvail ? "승인 필요" : "미실행"))
