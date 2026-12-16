@@ -192,10 +192,22 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 - **Control Edge Lighting & Ongoing Notification (`Full` / `Lite`)**: When controlling the full-screen `Main Display (Display 0)`, a Google AI-style rotating multi-color edge glow and a bottom **`A11yMCP 제어 중`** pill appear around the screen outline (automatically excluded on Virtual Display, fades out after 5s idle or on `lock_screen`, toggleable in `Status & Control`). During active automation, the ongoing foreground notification also updates to show **`A11yMCP 제어 중`**.
 - **Keep Awake on MCP Activity**: Automatically resets the screen timeout whenever MCP requests arrive.
 
-<p align="center">
-  <img src="./docs/screenshots/09_pip_naver.png" width="280" alt="Virtual Display PiP running Chrome" /><br />
-  <sub>Virtual Display PiP Example (Chrome)</sub>
-</p>
+<table>
+  <tr>
+    <td align="center">
+      <img src="./docs/screenshots/09_pip_naver.png" width="240" alt="Virtual Display PiP running Chrome" /><br />
+      <sub>Virtual Display PiP Example (Chrome)</sub>
+    </td>
+    <td align="center">
+      <img src="./docs/screenshots/61_edge_lighting_active.png" width="240" alt="Control Edge Lighting active on Main Display" /><br />
+      <sub>Control Edge Lighting Active (Chrome · Naver)</sub>
+    </td>
+    <td align="center">
+      <img src="./docs/screenshots/59_status_edge_lighting.png" width="240" alt="Virtual execution and Edge Lighting settings" /><br />
+      <sub>Virtual Execution & Control Edge Lighting (`Status & Control`)</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -219,8 +231,12 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
       <sub>Permissions Tab</sub>
     </td>
     <td align="center">
-      <img src="./docs/screenshots/05_tool_toggles.png" width="260" alt="MCP Tool Toggles" /><br />
+      <img src="./docs/screenshots/05_tool_toggles.png" width="240" alt="MCP Tool Toggles" /><br />
       <sub>Per-Tool ON/OFF Settings</sub>
+    </td>
+    <td align="center">
+      <img src="./docs/screenshots/60_app_access_control.png" width="240" alt="Per-App A11y Access Control" /><br />
+      <sub>Per-App A11y Control (Blocklist / Allowlist)</sub>
     </td>
   </tr>
 </table>
