@@ -883,7 +883,7 @@ public class MainActivity extends Activity {
 
         segVolumeKillswitch = makeSegmentedSection(
                 cardControl,
-                "볼륨 다운 3회 긴급 정지 (ON 시 볼륨 다운 키가 긴급 정지 전용으로 동작)",
+                "볼륨 다운 3회 긴급 정지 (1.2초 내 3연타 시 일시정지)",
                 new String[]{"ON (킬스위치)", "OFF"},
                 new String[]{"on", "off"},
                 tag -> {
