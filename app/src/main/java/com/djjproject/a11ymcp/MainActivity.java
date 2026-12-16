@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
     private TextView tvStatus;
     private TextView tvTsnet;
     private TextView tvPairing;
+    private TextView tvOAuthInfo;
     private TextView tvPermSummary;
     private TextView tvSessionsHeader;
     private LinearLayout sessionsListContainer;
@@ -1125,6 +1126,46 @@ public class MainActivity extends Activity {
                         + "}\n"
         ));
 
+        LinearLayout cardOAuth = makeCard(root, "OAuth 2.0 (PKCE · Device Flow)");
+        tvOAuthInfo = makeBodyText(cardOAuth, 12.5f, false);
+
+        Button btnCopyOAuthMcp = makeMaterialButton(cardOAuth, "OAuth MCP URL 복사 (/mcp)", Style.FILLED);
+        btnCopyOAuthMcp.setOnClickListener(v -> {
+            TsnetBridge.Status ts = TsnetBridge.getStatus();
+            String baseUrl = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
+                    ? ts.funnelUrl.trim()
+                    : "http://127.0.0.1:" + McpHttpServer.DEFAULT_PORT;
+            while (baseUrl.endsWith("/")) {
+                baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+            }
+            copyText("oauth_mcp_url", baseUrl + "/mcp");
+        });
+
+        Button btnOpenVerify = makeMaterialButton(cardOAuth, "Device 인증 페이지 열기 (/verify)", Style.TONAL);
+        btnOpenVerify.setOnClickListener(v -> {
+            TsnetBridge.Status ts = TsnetBridge.getStatus();
+            String baseUrl = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
+                    ? ts.funnelUrl.trim()
+                    : "http://127.0.0.1:" + McpHttpServer.DEFAULT_PORT;
+            while (baseUrl.endsWith("/")) {
+                baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+            }
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(baseUrl + "/verify")));
+            } catch (Throwable t) {
+                copyText("oauth_verify_url", baseUrl + "/verify");
+            }
+        });
+
+        Button btnRevokeOAuth = makeMaterialButton(cardOAuth, "OAuth 토큰 모두 폐기", Style.DANGER);
+        btnRevokeOAuth.setOnClickListener(v -> {
+            OAuthManager.getInstance(this).revokeAllTokens();
+            ScreenLeaseManager.getInstance().clearAll();
+            lastSessionsSignature = null;
+            refreshUi();
+            Toast.makeText(this, "모든 OAuth 토큰이 폐기되었습니다", Toast.LENGTH_SHORT).show();
+        });
+
         return page;
     }
 
@@ -1912,6 +1953,25 @@ public class MainActivity extends Activity {
         );
         boolean unlimited = auth.isSessionUnlimited();
         setSelectedSegmentByTag(segSessionTtl, unlimited ? "unlimited" : "24h");
+
+        if (tvOAuthInfo != null) {
+            OAuthManager oauthMgr = OAuthManager.getInstance(this);
+            String base = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
+                    ? ts.funnelUrl.trim()
+                    : "http://127.0.0.1:" + McpHttpServer.DEFAULT_PORT;
+            while (base.endsWith("/")) {
+                base = base.substring(0, base.length() - 1);
+            }
+            String authReady = auth.isAuthAcceptingRequests()
+                    ? "승인 가능 ✓"
+                    : "비활성 (상단 '항상 인증 허용' 또는 '1회용 페어링 OTP 생성' 필요)";
+            setTextIfChanged(tvOAuthInfo,
+                    "• MCP URL: " + base + "/mcp\n"
+                            + "• 스코프: phone:read / phone:control (PKCE S256 & Device Flow)\n"
+                            + "• 페어링 상태: " + authReady + "\n"
+                            + "• 등록 클라이언트: " + oauthMgr.getClientCount() + "개 · 활성 토큰: "
+                            + oauthMgr.getActiveTokens().size() + "개");
+        }
 
         // Tailscale (Tab 2)
         if (segTsnetMode != null) {

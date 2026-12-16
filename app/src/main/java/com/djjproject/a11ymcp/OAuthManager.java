@@ -238,6 +238,10 @@ public final class OAuthManager {
         return clients.get(clientId);
     }
 
+    public int getClientCount() {
+        return clients.size();
+    }
+
     public synchronized AuthRequest createAuthRequest(
             String clientId, String redirectUri, String scope, String state,
             String codeChallenge, String codeChallengeMethod) {
