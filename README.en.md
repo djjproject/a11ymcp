@@ -64,11 +64,11 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 ## 1. Authentication & Security
 
-- **New Auth Request ON/OFF Gate (`OFF` by default)**: New `/auth/pair` and `X-OTP` authentication requests are blocked with **`HTTP 403`** by default. *(Existing valid Bearer sessions remain unaffected.)* Tapping **Generate One-Time Pairing OTP (5m)** automatically opens a **5-minute pairing window** (closed immediately on first use or expiration), and you can toggle always-ON/OFF anytime in the `Auth` tab while monitoring live status in the app status card and `/health`.
-- **TOTP (RFC 6238)**: Compatible with Google Authenticator via in-app `otpauth://` URI copy (6-digit 30s window, ±1 step tolerance).
-- **One-Time Pairing OTP**: Generate a 5-minute 8-digit numeric pairing code in the `Auth` tab (invalidated immediately upon first use, closing the temporary auth window).
-- **Brute-Force Protection**: **5 consecutive failed OTP attempts trigger a 5-minute lockout** (`HTTP 429 Too Many Requests`). Generating a new one-time OTP or rotating the TOTP secret unlocks immediately. *(Existing valid Bearer sessions remain unaffected.)*
-- **Bearer Session Tokens (24h / Unlimited)**: Issued via `POST /auth/pair` (256-bit token). Revoke individual or all sessions in the `Sessions` tab.
+- **New Auth Request ON/OFF Gate (`OFF` by default)**: New `/auth/pair`, `X-OTP`, and OAuth approval (`/authorize`, `/verify`) requests are blocked with **`HTTP 403`** by default. *(Existing valid Bearer/OAuth sessions remain unaffected.)* Tapping **Generate One-Time Pairing OTP (5m)** automatically opens a **5-minute pairing window** (closed immediately on first use or expiration), and you can toggle always-ON/OFF anytime in `Auth(OTP)` while monitoring live status in the app status card and `/health`.
+- **One-Time Pairing OTP**: Generate a 5-minute 8-digit numeric pairing code in `Auth(OTP)` or `Auth(OAuth)` (invalidated immediately upon first use, closing the temporary auth window).
+- **Brute-Force Protection**: **5 consecutive failed OTP attempts trigger an exponential backoff lockout (30s → 60s → … up to 15m)** (`HTTP 429 Too Many Requests`). Generating a new one-time OTP unlocks immediately. *(Existing valid sessions remain unaffected.)*
+- **OAuth 2.0 (PKCE S256 & Device Flow)**: Supports `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `POST /register` (DCR), `GET/POST /authorize` (PKCE S256 required), `POST /token` (Refresh rotation with 60s grace), `POST /oauth/device` & `GET/POST /verify`. Scopes are separated into `phone:read` (read-only) and `phone:control` (full control), with selectable TTL presets (`1h/30d` standard default, `24h/30d`, `15m/7d`) in the `Auth(OAuth)` tab.
+- **Bearer Session Tokens (24h / Unlimited)**: Issued via `POST /auth/pair` (256-bit token). Revoke individual or all OTP/OAuth sessions in the `Sessions` tab.
 - **Per-Tool ON/OFF Toggles**: Toggle individual tools or categories under `Permissions` → **`MCP Tool ON/OFF Settings`**. Disabled tools are hidden from `tools/list` and blocked at invocation.
 
 ---
