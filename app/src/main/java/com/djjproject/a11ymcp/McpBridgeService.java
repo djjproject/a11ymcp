@@ -136,8 +136,14 @@ public class McpBridgeService extends Service {
         return lastServerError != null ? lastServerError : "";
     }
 
-    public static List<String> getRecentLogs() {
-        return server != null ? server.getRecentLogs() : Collections.emptyList();
+    public static List<String> getRecentLogs(Context ctx) {
+        if (server != null) return server.getRecentLogs();
+        return McpHttpServer.readTailFromDisk(ctx, 200);
+    }
+
+    public static void clearLogs(Context ctx) {
+        if (server != null) server.clearMemoryLogs();
+        McpHttpServer.clearDiskLogs(ctx);
     }
 
     @Override
