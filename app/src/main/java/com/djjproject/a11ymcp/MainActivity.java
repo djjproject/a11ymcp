@@ -1137,23 +1137,8 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
 
-        LinearLayout cardOAuth = makeCard(root, "OAuth 2.0 (PKCE S256 · Device Flow)");
+        LinearLayout cardOAuth = makeCard(root, "OAuth 2.0 연결 · 페어링");
         tvOAuthInfo = makeBodyText(cardOAuth, 12.5f, false);
-
-        segOAuthTtl = makeSegmentedSection(
-                cardOAuth,
-                "토큰 만료 정책 (Access / Refresh)",
-                new String[]{"1시간 / 30일 (표준)", "24시간 / 30일", "15분 / 7일"},
-                new String[]{
-                        OAuthManager.PRESET_STANDARD,
-                        OAuthManager.PRESET_BALANCED,
-                        OAuthManager.PRESET_STRICT
-                },
-                tag -> {
-                    OAuthManager.setTtlPreset(this, tag);
-                    Toast.makeText(this, "OAuth 토큰 만료 정책 변경됨 (신규/갱신 발급부터 적용)", Toast.LENGTH_SHORT).show();
-                    refreshUi();
-                });
 
         Button btnCopyOAuthMcp = makeMaterialButton(cardOAuth, "OAuth MCP URL 복사 (/mcp)", Style.FILLED);
         btnCopyOAuthMcp.setOnClickListener(v -> {
@@ -1190,7 +1175,23 @@ public class MainActivity extends Activity {
             refreshUi();
         });
 
-        Button btnRevokeOAuth = makeMaterialButton(cardOAuth, "OAuth 토큰 모두 폐기", Style.DANGER);
+        LinearLayout cardOAuthPolicy = makeCard(root, "토큰 만료 정책 · 관리");
+        segOAuthTtl = makeSegmentedSection(
+                cardOAuthPolicy,
+                "Access / Refresh 만료 시간 (기본: 1시간 / 30일)",
+                new String[]{"1시간 / 30일", "24시간 / 30일", "15분 / 7일"},
+                new String[]{
+                        OAuthManager.PRESET_STANDARD,
+                        OAuthManager.PRESET_BALANCED,
+                        OAuthManager.PRESET_STRICT
+                },
+                tag -> {
+                    OAuthManager.setTtlPreset(this, tag);
+                    Toast.makeText(this, "OAuth 토큰 만료 정책 변경됨 (신규/갱신 발급부터 적용)", Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        Button btnRevokeOAuth = makeMaterialButton(cardOAuthPolicy, "OAuth 토큰 모두 폐기", Style.DANGER);
         btnRevokeOAuth.setOnClickListener(v -> {
             OAuthManager.getInstance(this).revokeAllTokens();
             ScreenLeaseManager.getInstance().clearAll();
