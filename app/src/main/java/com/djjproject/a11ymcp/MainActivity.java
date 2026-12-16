@@ -1229,87 +1229,11 @@ public class MainActivity extends Activity {
         LinearLayout cardPerms = makeCard(root, "권한 설정");
         tvPermSummary = makeBodyText(cardPerms, 13f, false);
 
-        btnToolSettings = makeMaterialButton(cardPerms, "MCP 기능 ON/OFF 설정", Style.TONAL);
-        btnToolSettings.setOnClickListener(v -> showToolSettingsDialog());
-
-        btnAppAccessSettings = makeMaterialButton(cardPerms, "앱별 A11y 제어 설정", Style.TONAL);
-        btnAppAccessSettings.setOnClickListener(v -> showAppAccessDialog());
-
         Button btnA11y = makeMaterialButton(cardPerms, "접근성 설정 열기", Style.OUTLINED);
         btnA11y.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
 
         Button btnNoti = makeMaterialButton(cardPerms, "알림 접근 설정 열기", Style.OUTLINED);
         btnNoti.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-
-        if (!McpToolConfig.isLiteFlavor(this)) {
-            LinearLayout cardShizukuAuth = makeCard(root, "Shizuku 자동화 Auth Token (시작/중지용)");
-            TextView tvShizukuTokenHint = makeBodyText(cardShizukuAuth, 12.5f, false);
-            tvShizukuTokenHint.setText("Shizuku 앱 설정의 자동화 Auth Token을 입력해 두면 a11y_shizuku_control(start/stop)이 자동으로 인증 토큰을 실어 보냅니다.");
-            EditText etShizukuToken = makeOutlinedInput(cardShizukuAuth, "Shizuku Auth Token 입력", true);
-            etShizukuToken.setText(ShizukuBridge.getShizukuAuthToken(this));
-            Button btnSaveShizukuToken = makeMaterialButton(cardShizukuAuth, "Shizuku Auth Token 저장", Style.TONAL);
-            btnSaveShizukuToken.setOnClickListener(v -> {
-                String tok = etShizukuToken.getText() != null ? etShizukuToken.getText().toString().trim() : "";
-                ShizukuBridge.setShizukuAuthToken(this, tok);
-                Toast.makeText(this,
-                        tok.isEmpty() ? "Shizuku Auth Token 삭제됨" : "Shizuku Auth Token 저장됨",
-                        Toast.LENGTH_SHORT).show();
-            });
-        }
-
-        LinearLayout cardWadb = makeCard(root, "내장 무선 디버깅 (WADB) 셀프 페어링");
-        tvWadbStatus = makeBodyText(cardWadb, 12.5f, false);
-        Button btnStartWadbPair = makeMaterialButton(cardWadb, "WADB 페어링 시작 (개발자 옵션 열기)", Style.TONAL);
-        btnStartWadbPair.setOnClickListener(v -> {
-            WadbWatchdog.getInstance().startPairingFlow(this);
-            Toast.makeText(this,
-                    "개발자 옵션 → 무선 디버깅 → '페어링 코드로 기기 페어링'을 누르면 상단 알림에 입력창이 뜹니다.",
-                    Toast.LENGTH_LONG).show();
-            try {
-                startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
-            } catch (Throwable ignored) {
-            }
-        });
-
-        LinearLayout cardWebhook = makeCard(root, "알림 Webhook (실시간 Push)");
-        tvWebhookStatus = makeBodyText(cardWebhook, 12.5f, false);
-        EditText etWebhookUrl = makeOutlinedInput(cardWebhook, "https://... 또는 http://pc.tailnet.ts.net:8080/hook", false);
-        etWebhookUrl.setText(WebhookDispatcher.getUrl(this));
-        EditText etWebhookSecret = makeOutlinedInput(cardWebhook, "Signing Secret (선택, X-A11yMCP-Signature)", true);
-        etWebhookSecret.setText(WebhookDispatcher.getSecret(this));
-        EditText etWebhookPkgs = makeOutlinedInput(cardWebhook, "허용 앱 패키지 (예: com.kakao.talk, com.nhn.* — 비우면 전체)", false);
-        etWebhookPkgs.setText(WebhookDispatcher.getAllowedPackages(this));
-
-        Button btnSaveWebhook = makeMaterialButton(cardWebhook, "Webhook 설정 저장", Style.TONAL);
-        btnSaveWebhook.setOnClickListener(v -> {
-            String u = etWebhookUrl.getText().toString().trim();
-            if (!u.isEmpty() && !WebhookDispatcher.isSafeWebhookUrl(u)) {
-                Toast.makeText(this, "허용되지 않는 URL입니다 (http/https만 가능, 루프백 차단)", Toast.LENGTH_LONG).show();
-                return;
-            }
-            WebhookDispatcher.saveConfig(this, u,
-                    etWebhookSecret.getText().toString(),
-                    etWebhookPkgs.getText().toString());
-            Toast.makeText(this, "Webhook 설정 저장됨", Toast.LENGTH_SHORT).show();
-            refreshUi();
-        });
-
-        Button btnTestWebhook = makeMaterialButton(cardWebhook, "테스트 전송", Style.OUTLINED);
-        btnTestWebhook.setOnClickListener(v -> {
-            String u = etWebhookUrl.getText().toString().trim();
-            if (u.isEmpty()) {
-                Toast.makeText(this, "Webhook URL을 먼저 입력하세요", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            WebhookDispatcher.saveConfig(this, u,
-                    etWebhookSecret.getText().toString(),
-                    etWebhookPkgs.getText().toString());
-            WebhookDispatcher.sendTest(this, () -> handler.post(() -> {
-                refreshUi();
-                Toast.makeText(this, "Webhook 테스트: " + WebhookDispatcher.getLastStatusSummary(),
-                        Toast.LENGTH_SHORT).show();
-            }));
-        });
 
         Button btnOverlay = makeMaterialButton(cardPerms, "다른 앱 위에 표시(PiP) 권한 열기", Style.OUTLINED);
         btnOverlay.setOnClickListener(v -> {
@@ -1410,6 +1334,83 @@ public class MainActivity extends Activity {
                     }
                 });
             }).start();
+        });
+
+        LinearLayout cardPolicies = makeCard(root, "기능 · 앱 제어 정책");
+        btnToolSettings = makeMaterialButton(cardPolicies, "MCP 기능 ON/OFF 설정", Style.TONAL);
+        btnToolSettings.setOnClickListener(v -> showToolSettingsDialog());
+
+        btnAppAccessSettings = makeMaterialButton(cardPolicies, "앱별 제어 설정", Style.TONAL);
+        btnAppAccessSettings.setOnClickListener(v -> showAppAccessDialog());
+
+        if (!McpToolConfig.isLiteFlavor(this)) {
+            LinearLayout cardShizukuAuth = makeCard(root, "Shizuku 자동화 Auth Token (시작/중지용)");
+            TextView tvShizukuTokenHint = makeBodyText(cardShizukuAuth, 12.5f, false);
+            tvShizukuTokenHint.setText("Shizuku 앱 설정의 자동화 Auth Token을 입력해 두면 a11y_shizuku_control(start/stop)이 자동으로 인증 토큰을 실어 보냅니다.");
+            EditText etShizukuToken = makeOutlinedInput(cardShizukuAuth, "Shizuku Auth Token 입력", true);
+            etShizukuToken.setText(ShizukuBridge.getShizukuAuthToken(this));
+            Button btnSaveShizukuToken = makeMaterialButton(cardShizukuAuth, "Shizuku Auth Token 저장", Style.TONAL);
+            btnSaveShizukuToken.setOnClickListener(v -> {
+                String tok = etShizukuToken.getText() != null ? etShizukuToken.getText().toString().trim() : "";
+                ShizukuBridge.setShizukuAuthToken(this, tok);
+                Toast.makeText(this,
+                        tok.isEmpty() ? "Shizuku Auth Token 삭제됨" : "Shizuku Auth Token 저장됨",
+                        Toast.LENGTH_SHORT).show();
+            });
+        }
+
+        LinearLayout cardWadb = makeCard(root, "내장 무선 디버깅 (WADB) 셀프 페어링");
+        tvWadbStatus = makeBodyText(cardWadb, 12.5f, false);
+        Button btnStartWadbPair = makeMaterialButton(cardWadb, "WADB 페어링 시작 (개발자 옵션 열기)", Style.TONAL);
+        btnStartWadbPair.setOnClickListener(v -> {
+            WadbWatchdog.getInstance().startPairingFlow(this);
+            Toast.makeText(this,
+                    "개발자 옵션 → 무선 디버깅 → '페어링 코드로 기기 페어링'을 누르면 상단 알림에 입력창이 뜹니다.",
+                    Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+            } catch (Throwable ignored) {
+            }
+        });
+
+        LinearLayout cardWebhook = makeCard(root, "알림 Webhook (실시간 Push)");
+        tvWebhookStatus = makeBodyText(cardWebhook, 12.5f, false);
+        EditText etWebhookUrl = makeOutlinedInput(cardWebhook, "https://... 또는 http://pc.tailnet.ts.net:8080/hook", false);
+        etWebhookUrl.setText(WebhookDispatcher.getUrl(this));
+        EditText etWebhookSecret = makeOutlinedInput(cardWebhook, "Signing Secret (선택, X-A11yMCP-Signature)", true);
+        etWebhookSecret.setText(WebhookDispatcher.getSecret(this));
+        EditText etWebhookPkgs = makeOutlinedInput(cardWebhook, "허용 앱 패키지 (예: com.kakao.talk, com.nhn.* — 비우면 전체)", false);
+        etWebhookPkgs.setText(WebhookDispatcher.getAllowedPackages(this));
+
+        Button btnSaveWebhook = makeMaterialButton(cardWebhook, "Webhook 설정 저장", Style.TONAL);
+        btnSaveWebhook.setOnClickListener(v -> {
+            String u = etWebhookUrl.getText().toString().trim();
+            if (!u.isEmpty() && !WebhookDispatcher.isSafeWebhookUrl(u)) {
+                Toast.makeText(this, "허용되지 않는 URL입니다 (http/https만 가능, 루프백 차단)", Toast.LENGTH_LONG).show();
+                return;
+            }
+            WebhookDispatcher.saveConfig(this, u,
+                    etWebhookSecret.getText().toString(),
+                    etWebhookPkgs.getText().toString());
+            Toast.makeText(this, "Webhook 설정 저장됨", Toast.LENGTH_SHORT).show();
+            refreshUi();
+        });
+
+        Button btnTestWebhook = makeMaterialButton(cardWebhook, "테스트 전송", Style.OUTLINED);
+        btnTestWebhook.setOnClickListener(v -> {
+            String u = etWebhookUrl.getText().toString().trim();
+            if (u.isEmpty()) {
+                Toast.makeText(this, "Webhook URL을 먼저 입력하세요", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            WebhookDispatcher.saveConfig(this, u,
+                    etWebhookSecret.getText().toString(),
+                    etWebhookPkgs.getText().toString());
+            WebhookDispatcher.sendTest(this, () -> handler.post(() -> {
+                refreshUi();
+                Toast.makeText(this, "Webhook 테스트: " + WebhookDispatcher.getLastStatusSummary(),
+                        Toast.LENGTH_SHORT).show();
+            }));
         });
 
         return page;
@@ -1991,7 +1992,7 @@ public class MainActivity extends Activity {
         setTextIfChanged(btnToolSettings, "MCP 기능 ON/OFF 설정 ("
                 + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + " 활성)");
         if (btnAppAccessSettings != null) {
-            setTextIfChanged(btnAppAccessSettings, "앱별 A11y 제어 설정 (" + AppAccessConfig.getSummaryLabel(this) + ")");
+            setTextIfChanged(btnAppAccessSettings, "앱별 제어 설정 (" + AppAccessConfig.getSummaryLabel(this) + ")");
         }
         setTextIfChanged(btnServerToggle, srvOk ? "MCP 서버 중지" : "MCP 서버 시작 (127.0.0.1:8765)");
         Style desiredSrvStyle = srvOk ? Style.DANGER : Style.FILLED;
