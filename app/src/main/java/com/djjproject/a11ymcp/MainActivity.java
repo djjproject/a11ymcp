@@ -932,6 +932,23 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
 
+        LinearLayout cardAuthGate = makeCard(root, "공통 인증 게이트");
+        segAuthAccept = makeSegmentedSection(
+                cardAuthGate,
+                "신규 인증 요청 (OTP · OAuth 공통)",
+                new String[]{"ON (상시 허용)", "OFF (차단 중)"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    auth.setAuthAlwaysEnabled(next);
+                    Toast.makeText(this,
+                            next ? "신규 인증 요청: ON (상시 허용)" : "신규 인증 요청: OFF (차단됨)",
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+        tvAuthAcceptNote = makeBodyText(cardAuthGate, 12.5f, false);
+        tvAuthAcceptNote.setVisibility(View.GONE);
+
         LinearLayout otpGroup = new LinearLayout(this);
         otpGroup.setOrientation(LinearLayout.VERTICAL);
         LinearLayout oauthGroup = new LinearLayout(this);
@@ -961,21 +978,6 @@ public class MainActivity extends Activity {
         root.addView(oauthGroup, grpLp2);
 
         LinearLayout cardAuth = makeCard(otpGroup, "인증 (OTP · 페어링)");
-        segAuthAccept = makeSegmentedSection(
-                cardAuth,
-                "신규 인증 요청",
-                new String[]{"ON (상시 허용)", "OFF (차단 중)"},
-                new String[]{"on", "off"},
-                tag -> {
-                    boolean next = "on".equals(tag);
-                    auth.setAuthAlwaysEnabled(next);
-                    Toast.makeText(this,
-                            next ? "신규 인증 요청: ON (상시 허용)" : "신규 인증 요청: OFF (차단됨)",
-                            Toast.LENGTH_SHORT).show();
-                    refreshUi();
-                });
-        tvAuthAcceptNote = makeBodyText(cardAuth, 12.5f, false);
-        tvAuthAcceptNote.setVisibility(View.GONE);
 
         tvPairing = makeBodyText(cardAuth, 13.5f, true);
         Button btnPairOtp = makeMaterialButton(cardAuth, "1회용 페어링 OTP 생성 (5분 유효)", Style.TONAL);
