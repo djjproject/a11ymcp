@@ -2908,9 +2908,10 @@ public class MainActivity extends Activity {
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setPadding(dp(3), dp(3), dp(3), dp(3));
+        bar.setPadding(dp(4), dp(4), dp(4), dp(4));
+        bar.setMinimumHeight(dp(46));
         GradientDrawable barBg = new GradientDrawable();
-        barBg.setCornerRadius(dp(12));
+        barBg.setCornerRadius(dp(24));
         barBg.setColor(colSurfaceAlt);
         barBg.setStroke(dp(1), colOutline);
         bar.setBackground(barBg);
@@ -2921,9 +2922,10 @@ public class MainActivity extends Activity {
             seg.setTag(tag);
             seg.setText(labels[i]);
             seg.setGravity(Gravity.CENTER);
-            seg.setTextSize(12f);
+            seg.setTextSize(13f);
             seg.setTextColor(colTextPrimary);
-            seg.setPadding(dp(6), dp(9), dp(6), dp(9));
+            seg.setMinHeight(dp(38));
+            seg.setPadding(dp(8), dp(8), dp(8), dp(8));
             seg.setMaxLines(2);
             seg.setClickable(true);
             seg.setFocusable(true);
@@ -2959,7 +2961,7 @@ public class MainActivity extends Activity {
             boolean sel = tag.equals(tv.getTag());
             if (sel) {
                 GradientDrawable selBg = new GradientDrawable();
-                selBg.setCornerRadius(dp(9));
+                selBg.setCornerRadius(dp(20));
                 selBg.setColor(colPrimary);
                 tv.setBackground(selBg);
                 tv.setTextColor(selectedTextColor);
