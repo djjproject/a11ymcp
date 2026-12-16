@@ -81,7 +81,6 @@ public class MainActivity extends Activity {
     private android.widget.ProgressBar pbStartup;
     private android.widget.ImageView btnHeaderUpdate;
     private TextView tvTopStatus;
-    private TextView tvStatus;
     private TextView tvTsnet;
     private TextView tvPairing;
     private TextView tvOAuthInfo;
@@ -725,8 +724,7 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
 
-        LinearLayout cardControl = makeCard(root, "상태 및 서버");
-        tvStatus = makeBodyText(cardControl, 13.5f, false);
+        LinearLayout cardControl = makeCard(root, "서버 제어");
 
         btnServerToggle = makeMaterialButton(cardControl, "MCP 서버 시작 (127.0.0.1:8765)", Style.FILLED);
         btnServerToggle.setOnClickListener(v -> {
@@ -766,7 +764,7 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
-        LinearLayout cardVd = makeCard(root, "가상 디스플레이");
+        LinearLayout cardVd = makeCard(root, "디스플레이 설정");
         btnVdPip = makeMaterialButton(cardVd, "가상 디스플레이 (PiP) 열기", Style.TONAL);
         btnVdPip.setOnClickListener(v -> {
             if (!ShizukuBridge.hasPermission()) {
@@ -1937,7 +1935,6 @@ public class MainActivity extends Activity {
                     + "\n• " + tsLabel + ": " + tsLine;
         }
         setTextIfChanged(tvTopStatus, statusText);
-        setTextIfChanged(tvStatus, statusText);
         setSelectedSegmentByTag(segVdVisibility, vdShow ? "on" : "off");
         setSelectedSegmentByTag(segLaunchMode, launchMode);
         boolean iso = ShizukuBridge.isVdIsolateFocus(this);
