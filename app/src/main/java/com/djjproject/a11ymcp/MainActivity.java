@@ -110,6 +110,7 @@ public class MainActivity extends Activity {
     private Button btnAppAccessSettings;
     private Button btnServerToggle;
     private Style lastServerBtnStyle = null;
+    private LinearLayout segLanguage;
     private LinearLayout segAuthAccept;
     private TextView tvAuthAcceptNote;
     private Button btnTsnetToggle;
@@ -348,6 +349,11 @@ public class MainActivity extends Activity {
             colTextSecondary = 0xFF5E6368;
             colRipple = 0x22000000;
         }
+    }
+
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(AppLanguage.wrap(newBase));
     }
 
     @Override
@@ -710,6 +716,20 @@ public class MainActivity extends Activity {
         LinearLayout root = holder[0];
 
         LinearLayout cardControl = makeCard(root, getString(R.string.ui_011));
+        segLanguage = makeSegmentedSection(
+                cardControl,
+                getString(R.string.language),
+                new String[]{getString(R.string.language_system),
+                        getString(R.string.language_korean),
+                        getString(R.string.language_english)},
+                new String[]{AppLanguage.SYSTEM, AppLanguage.KOREAN, AppLanguage.ENGLISH},
+                tag -> {
+                    if (!tag.equals(AppLanguage.get(this))) {
+                        AppLanguage.set(this, tag);
+                        recreate();
+                    }
+                });
+        setSelectedSegmentByTag(segLanguage, AppLanguage.get(this));
         tvStatus = makeBodyText(cardControl, 13.5f, false);
 
         btnServerToggle = makeMaterialButton(cardControl, getString(R.string.ui_012), Style.FILLED);
