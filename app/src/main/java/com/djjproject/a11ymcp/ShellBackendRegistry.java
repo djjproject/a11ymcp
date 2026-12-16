@@ -54,9 +54,18 @@ public final class ShellBackendRegistry {
         }
     };
 
+    private static final ShellBackend WADB_BACKEND = new EmbeddedWadbBackend();
+    private static volatile boolean liteMode = false;
     private static volatile ShellBackend activeBackend = SHIZUKU_BACKEND;
 
     private ShellBackendRegistry() {
+    }
+
+    public static void setLiteMode(boolean lite) {
+        liteMode = lite;
+        if (lite && activeBackend == SHIZUKU_BACKEND) {
+            activeBackend = WADB_BACKEND;
+        }
     }
 
     public static ShellBackend get() {
@@ -64,6 +73,12 @@ public final class ShellBackendRegistry {
     }
 
     public static void set(ShellBackend backend) {
-        activeBackend = backend != null ? backend : SHIZUKU_BACKEND;
+        if (backend == null) {
+            activeBackend = liteMode ? WADB_BACKEND : SHIZUKU_BACKEND;
+        } else if (liteMode && backend == SHIZUKU_BACKEND) {
+            activeBackend = WADB_BACKEND;
+        } else {
+            activeBackend = backend;
+        }
     }
 }

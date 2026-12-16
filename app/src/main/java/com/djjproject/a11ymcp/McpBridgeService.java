@@ -215,7 +215,9 @@ public class McpBridgeService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        ShizukuBridge.setLiteDisabled(McpToolConfig.isLiteFlavor(this));
+        boolean isLiteFlavor = McpToolConfig.isLiteFlavor(this);
+        ShizukuBridge.setLiteDisabled(isLiteFlavor);
+        ShellBackendRegistry.setLiteMode(isLiteFlavor);
         McpHttpServer.setPaused(isPaused(this));
         if (WadbClient.isPaired(this)) {
             WadbWatchdog.getInstance().start(this);
