@@ -385,7 +385,7 @@ For AI agents that only have HTTP request capabilities (`curl`, `fetch`, Web/API
 >
 > [Rules]
 > 1. Never guess app package names — always call `a11y_list_apps` first.
-> 2. When automating an app, inspect the UI first with `a11y_dump`, try node/XPath-based clicking (`a11y_click_node` via `resource_id`/`text`/`desc`) first, and if that fails, tap the center coordinates of the node's `bounds` from `a11y_dump` using `a11y_tap`. (Use `a11y_wait_for_node` when waiting for delayed UI elements.)
+> 2. **Token & Round-Trip Efficiency**: Prefer `a11y_dump` with `{"format": "compact", "diff": true}` to receive compact deltas, and target elements by `node_id` via `a11y_click_node`/`a11y_set_text`. Group multi-step click/type/wait sequences into a single `a11y_batch` call, and collect long scrollable lists in one shot with `a11y_read_list`. (Fall back to `a11y_tap` on `bounds` center only when needed, and use `a11y_wait_for_node` for delayed UI elements.)
 > 3. After typing into a search box, submit with `"submit": true` in `a11y_set_text` or `"enter"` in `a11y_global_action`.
 > 4. Always ask for my on-screen approval via `a11y_dialog_confirm` before irreversible actions (payments, placing orders, money transfers, deletions, sending SMS/calls).
 > 5. Only when actions are performed on the **Main Display (`display_id: 0`)**, return to the chat app we were talking in (Meta Muse or Pickle) via `a11y_launch_app` after finishing all tasks. (Not needed in Virtual/Desktop display modes.)

@@ -385,7 +385,7 @@ HTTP 요청 도구(`curl`, `fetch`, Web/API 호출 등)만 사용할 수 있는 
 >
 > [작업 규칙]
 > 1. 앱 이름을 모르면 추측하지 말고 `a11y_list_apps`로 패키지명을 먼저 조회해.
-> 2. 앱을 조작할 때는 먼저 `a11y_dump`로 화면 UI를 확인한 뒤, 노드/XPath 기반 클릭(`a11y_click_node` — `resource_id`/`text`/`desc`)을 우선 시도하고, 안 되면 `a11y_dump`로 확인한 `bounds` 중앙 좌표로 `a11y_tap`을 호출해. (대상이 뒤늦게 뜨는 화면은 `a11y_wait_for_node` 활용)
+> 2. **토큰 및 왕복 지연 절감 원칙**: 화면 UI 조회 시 `a11y_dump`에 `{"format": "compact", "diff": true}`를 우선 사용해 변경분만 받고, 반환된 `node_id`로 `a11y_click_node`/`a11y_set_text`를 호출해. 여러 단계의 클릭·입력·대기는 `a11y_batch`로 묶어 1회 호출로 실행하고, 긴 스크롤 목록은 `a11y_read_list`로 한 번에 수집해. (좌표 탭이 필요할 때만 `bounds` 중앙 좌표로 `a11y_tap` 호출, 지연 요소는 `a11y_wait_for_node` 활용)
 > 3. 검색창 입력 후 검색 실행은 `a11y_set_text`에 `"submit": true`를 주거나 `a11y_global_action`의 `"enter"`를 사용해.
 > 4. 결제·주문 확정·송금·삭제·문자/전화 발신 등 되돌릴 수 없는 작업 전에는 반드시 `a11y_dialog_confirm`으로 내 승인을 받아.
 > 5. 작업이 **자체 디스플레이(메인 화면, `display_id: 0`)**에서 수행된 경우에만, 지시된 작업을 모두 마친 뒤 `a11y_launch_app`으로 원래 대화하던 앱(메타뮤즈 또는 피클)으로 다시 돌아와. (가상/데스크탑 디스플레이 모드에서는 메인 화면을 건드리지 않으므로 복귀할 필요 없음)
