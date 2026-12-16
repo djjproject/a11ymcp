@@ -73,6 +73,7 @@ public class McpHttpServer {
         this.oauth = OAuthManager.getInstance(this.ctx);
         this.leaseManager = ScreenLeaseManager.getInstance();
         this.port = port;
+        serverPaused = McpBridgeService.isPaused(this.ctx);
         loadRecentLogsFromDisk();
     }
 
@@ -462,6 +463,11 @@ public class McpHttpServer {
             }
 
             if ("POST".equals(method) && "/mcp".equals(path)) {
+                if (serverPaused) {
+                    log("503 SERVER_PAUSED /mcp | " + reqMeta);
+                    sendJson(out, 503, "{\"error_code\":\"server_paused\",\"error\":\"Server is paused by user\"}");
+                    return;
+                }
                 handleMcp(out, bodyStr, reqMeta, authCtx);
                 return;
             }
@@ -2402,7 +2408,7 @@ public class McpHttpServer {
 
     private void handleRest(OutputStream out, String method, String path, String bodyStr, AuthContext authCtx) throws Exception {
         if (serverPaused) {
-            sendError(out, 423, "Server is paused by user");
+            sendJson(out, 503, "{\"error_code\":\"server_paused\",\"error\":\"Server is paused by user\"}");
             return;
         }
         resetScreenOffTimeout();

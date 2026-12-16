@@ -105,6 +105,8 @@ public class MainActivity extends Activity {
     private LinearLayout segFocusIsolate;
     private LinearLayout segScreenOffVd;
     private LinearLayout segEdgeGlow;
+    private Button btnPauseToggle;
+    private LinearLayout segVolumeKillswitch;
     private Button btnToolSettings;
     private Button btnAppAccessSettings;
     private Button btnServerToggle;
@@ -837,6 +839,31 @@ public class MainActivity extends Activity {
                     }
                     Toast.makeText(this,
                             "제어 중 엣지라이팅 (풀화면): " + (next ? "ON" : "OFF"),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        btnPauseToggle = makeMaterialButton(cardControl, "원격 제어 일시정지", Style.TONAL);
+        btnPauseToggle.setOnClickListener(v -> {
+            boolean nextPaused = !McpBridgeService.isPaused(this);
+            McpBridgeService.setPaused(this, nextPaused);
+            Toast.makeText(this,
+                    nextPaused ? "원격 제어가 일시정지되었습니다" : "원격 제어가 재개되었습니다",
+                    Toast.LENGTH_SHORT).show();
+            refreshUi();
+        });
+
+        segVolumeKillswitch = makeSegmentedSection(
+                cardControl,
+                "볼륨 다운 3회 긴급 정지 (ON 시 볼륨 다운 키가 긴급 정지 전용으로 동작)",
+                new String[]{"ON (킬스위치)", "OFF"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    VolumePause.setKillswitchEnabled(this, next);
+                    McpAccessibilityService.syncHardwarePause();
+                    Toast.makeText(this,
+                            "볼륨 다운 킬스위치: " + (next ? "ON" : "OFF"),
                             Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
@@ -1741,6 +1768,15 @@ public class MainActivity extends Activity {
         if (segEdgeGlow != null) {
             boolean edgeOn = EdgeLightingOverlay.isEnabled(this);
             setSelectedSegmentByTag(segEdgeGlow, edgeOn ? "on" : "off");
+        }
+        if (btnPauseToggle != null) {
+            boolean paused = McpBridgeService.isPaused(this);
+            setTextIfChanged(btnPauseToggle, paused ? "원격 제어 재개 (현재 일시정지됨)" : "원격 제어 일시정지");
+            applyButtonStyle(btnPauseToggle, paused ? Style.DANGER : Style.TONAL);
+        }
+        if (segVolumeKillswitch != null) {
+            setSelectedSegmentByTag(segVolumeKillswitch,
+                    VolumePause.isKillswitchEnabled(this) ? "on" : "off");
         }
         setTextIfChanged(btnToolSettings, "MCP 기능 ON/OFF 설정 ("
                 + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + " 활성)");
