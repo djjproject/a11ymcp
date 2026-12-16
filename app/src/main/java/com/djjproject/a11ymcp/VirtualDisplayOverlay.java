@@ -211,7 +211,7 @@ public class VirtualDisplayOverlay {
         return false;
     }
 
-    public static String captureScreenshotBase64() {
+    public static Bitmap captureScreenshotBitmap() {
         int srcW = vdWidth > 0 ? vdWidth : 1080;
         int srcH = vdHeight > 0 ? vdHeight : 1920;
         float scale = 1.0f;
@@ -271,17 +271,7 @@ public class VirtualDisplayOverlay {
                 }
             }
             if (bestBmp != null) {
-                try {
-                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                    bestBmp.compress(Bitmap.CompressFormat.PNG, 90, baos);
-                    return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
-                } catch (Throwable ignored) {
-                } finally {
-                    try {
-                        bestBmp.recycle();
-                    } catch (Exception ignored) {
-                    }
-                }
+                return bestBmp;
             }
         }
 
@@ -312,20 +302,27 @@ public class VirtualDisplayOverlay {
                 }
             }
             if (copy != null) {
-                try {
-                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                    copy.compress(Bitmap.CompressFormat.PNG, 90, baos);
-                    return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
-                } catch (Throwable ignored) {
-                } finally {
-                    try {
-                        copy.recycle();
-                    } catch (Exception ignored) {
-                    }
-                }
+                return copy;
             }
         }
         return null;
+    }
+
+    public static String captureScreenshotBase64() {
+        Bitmap bmp = captureScreenshotBitmap();
+        if (bmp == null) return null;
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.PNG, 90, baos);
+            return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            try {
+                bmp.recycle();
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     public static void openHeadless(Context rawCtx, String launchPkg, boolean desktopMode) {

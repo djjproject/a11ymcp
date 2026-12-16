@@ -610,12 +610,14 @@ public class McpHttpServer {
         JSONObject tapProps = new JSONObject();
         tapProps.put("x", propDef("number", "X pixel coordinate"));
         tapProps.put("y", propDef("number", "Y pixel coordinate"));
-        tools.put(toolDef("a11y_tap", "Tap screen at (x, y).", tapProps));
+        addCoordAndReturnProps(tapProps);
+        tools.put(toolDef("a11y_tap", "Tap screen at (x, y). Pass screenshot_id to prevent tapping after screen changes.", tapProps));
 
         JSONObject dtProps = new JSONObject();
         dtProps.put("x", propDef("number", "X pixel coordinate"));
         dtProps.put("y", propDef("number", "Y pixel coordinate"));
         dtProps.put("interval_ms", propDef("integer", "Gap between taps in ms (default 80)"));
+        addCoordAndReturnProps(dtProps);
         tools.put(toolDef("a11y_double_tap", "Rapidly double-tap screen at (x, y).", dtProps));
 
         JSONObject tsProps = new JSONObject();
@@ -644,6 +646,7 @@ public class McpHttpServer {
         lpProps.put("x", propDef("number", "X pixel coordinate"));
         lpProps.put("y", propDef("number", "Y pixel coordinate"));
         lpProps.put("duration_ms", propDef("integer", "Long press duration in ms (default 700)"));
+        addCoordAndReturnProps(lpProps);
         tools.put(toolDef("a11y_long_press", "Long press screen at (x, y).", lpProps));
 
         JSONObject swipeProps = new JSONObject();
@@ -652,6 +655,7 @@ public class McpHttpServer {
         swipeProps.put("x2", propDef("number", "End X"));
         swipeProps.put("y2", propDef("number", "End Y"));
         swipeProps.put("duration_ms", propDef("integer", "Swipe duration in ms (default 300)"));
+        addCoordAndReturnProps(swipeProps);
         tools.put(toolDef("a11y_swipe", "Swipe from (x1,y1) to (x2,y2).", swipeProps));
 
         JSONObject pinchProps = new JSONObject();
@@ -660,6 +664,7 @@ public class McpHttpServer {
         pinchProps.put("scale", propDef("number", "Scale factor (>1.0 zoom in, <1.0 zoom out, default 1.5)"));
         pinchProps.put("distance_px", propDef("number", "Base half-span distance in pixels (default 260)"));
         pinchProps.put("duration_ms", propDef("integer", "Gesture duration in ms (default 350)"));
+        addCoordAndReturnProps(pinchProps);
         tools.put(toolDef("a11y_pinch_zoom", "Perform a 2-finger pinch zoom in/out gesture.", pinchProps));
 
         JSONObject clickProps = new JSONObject();
@@ -1046,7 +1051,18 @@ public class McpHttpServer {
         shizukuCtrlProps.put("auth_token", propDef("string", "Optional Shizuku automation auth token (defaults to token saved in A11yMCP Auth tab)"));
         tools.put(toolDef("a11y_shizuku_control", "Start, stop, or check Shizuku service status with automatic receiver detection (auto-falls back to Lite/Main display while stopped).", shizukuCtrlProps));
 
-        tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) and return PNG base64.", new JSONObject()));
+        JSONObject ssProps = new JSONObject();
+        ssProps.put("grid", propDef("boolean", "Draw coordinate grid and pixel labels on returned image (default false)"));
+        ssProps.put("grid_step", propDef("integer", "Grid spacing in pixels (10-200, default 100)"));
+        ssProps.put("center_x", propDef("number", "Center X for zoom capture"));
+        ssProps.put("center_y", propDef("number", "Center Y for zoom capture"));
+        ssProps.put("zoom", propDef("number", "Zoom factor (1.0-16.0) around center_x/center_y"));
+        ssProps.put("crop", propDef("object", "Optional {x, y, width, height, coord_space?, screenshot_id?} crop region"));
+        ssProps.put("max_width", propDef("integer", "Max output width in pixels (240-1080, default 720 when options used)"));
+        ssProps.put("format", propDef("string", "Output format: jpeg | png (default png when no options, jpeg when options used)"));
+        ssProps.put("screenshot_id", propDef("string", "Reference screenshot_id when crop/zoom uses coord_space='screenshot'"));
+        ssProps.put("coord_space", propDef("string", "Coordinate space for crop/zoom center: screen | screenshot (default screen)"));
+        tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) with optional grid, crop, zoom, and screenshot_id tracking.", ssProps));
         tools.put(toolDef("a11y_release", "Release this client's active screen lease immediately.", new JSONObject()));
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
@@ -1067,6 +1083,58 @@ public class McpHttpServer {
         content.put(textContent(msg));
         res.put("content", content);
         return res;
+    }
+
+    private static String coordErrJson(ScreenshotHelper.CoordResult cr) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("ok", false);
+        o.put("error_code", cr.errorCode);
+        o.put("error", cr.errorMessage);
+        return o.toString();
+    }
+
+    private static JSONObject screenshotMetaJson(ScreenshotHelper.ScreenContext sc) throws Exception {
+        JSONObject meta = new JSONObject();
+        meta.put("screenshot_id", sc.screenshotId);
+        meta.put("display_id", sc.displayId);
+        meta.put("screen_width", sc.screenWidth);
+        meta.put("screen_height", sc.screenHeight);
+        meta.put("image_width", sc.imageWidth);
+        meta.put("image_height", sc.imageHeight);
+        meta.put("rotation", sc.rotation);
+        meta.put("fg_package", sc.fgPackage);
+        meta.put("crop_left", sc.cropLeft);
+        meta.put("crop_top", sc.cropTop);
+        meta.put("crop_width", sc.cropWidth);
+        meta.put("crop_height", sc.cropHeight);
+        return meta;
+    }
+
+    private void appendReturnScreenshot(
+            McpAccessibilityService svc, String clientId, JSONObject args, JSONArray content) {
+        try {
+            Thread.sleep(200L);
+            JSONObject ssArgs = new JSONObject();
+            if (args.has("max_width")) ssArgs.put("max_width", args.optInt("max_width"));
+            if (args.has("format")) ssArgs.put("format", args.optString("format"));
+            if (args.has("grid")) ssArgs.put("grid", args.optBoolean("grid"));
+            ScreenshotHelper.CaptureResult cap = ScreenshotHelper.captureAndProcess(ctx, svc, clientId, ssArgs);
+            if (cap.ok) {
+                JSONObject img = new JSONObject();
+                img.put("type", "image");
+                img.put("data", cap.base64);
+                img.put("mimeType", cap.mimeType);
+                content.put(img);
+                content.put(textContent(screenshotMetaJson(cap.context).toString()));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void addCoordAndReturnProps(JSONObject props) throws Exception {
+        props.put("screenshot_id", propDef("string", "Optional screenshot_id from a11y_screenshot to guard against screen changes"));
+        props.put("coord_space", propDef("string", "Coordinate space: screen (default) | screenshot"));
+        props.put("return_screenshot", propDef("boolean", "If true, capture and return a new screenshot after action succeeds"));
     }
 
     private static JSONObject propDef(String type, String desc) throws Exception {
@@ -1918,23 +1986,44 @@ public class McpHttpServer {
                 break;
             }
             case "a11y_tap": {
-                boolean ok = svc.tap((float) args.optDouble("x", 0), (float) args.optDouble("y", 0));
+                String ssId = args.optString("screenshot_id", "");
+                String cSpace = args.optString("coord_space", "screen");
+                ScreenshotHelper.CoordResult cr = ScreenshotHelper.resolveAndValidateCoords(
+                        svc, authCtx.clientId, args.optDouble("x", 0), args.optDouble("y", 0), ssId, cSpace);
+                if (!cr.ok) {
+                    content.put(textContent(coordErrJson(cr)));
+                    res.put("isError", true);
+                    break;
+                }
+                boolean ok = svc.tap(cr.x, cr.y);
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
                 }
                 content.put(textContent("{\"ok\":" + ok + "}"));
+                if (ok && args.optBoolean("return_screenshot", false)) {
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content);
+                }
                 res.put("isError", !ok);
                 break;
             }
             case "a11y_double_tap": {
-                boolean ok = svc.doubleTap(
-                        (float) args.optDouble("x", 0),
-                        (float) args.optDouble("y", 0),
-                        args.optLong("interval_ms", 80L));
+                String ssId = args.optString("screenshot_id", "");
+                String cSpace = args.optString("coord_space", "screen");
+                ScreenshotHelper.CoordResult cr = ScreenshotHelper.resolveAndValidateCoords(
+                        svc, authCtx.clientId, args.optDouble("x", 0), args.optDouble("y", 0), ssId, cSpace);
+                if (!cr.ok) {
+                    content.put(textContent(coordErrJson(cr)));
+                    res.put("isError", true);
+                    break;
+                }
+                boolean ok = svc.doubleTap(cr.x, cr.y, args.optLong("interval_ms", 80L));
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
                 }
                 content.put(textContent("{\"ok\":" + ok + "}"));
+                if (ok && args.optBoolean("return_screenshot", false)) {
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content);
+                }
                 res.put("isError", !ok);
                 break;
             }
@@ -1966,39 +2055,74 @@ public class McpHttpServer {
                 break;
             }
             case "a11y_long_press": {
-                boolean ok = svc.longPress(
-                        (float) args.optDouble("x", 0),
-                        (float) args.optDouble("y", 0),
-                        args.optLong("duration_ms", 700L));
+                String ssId = args.optString("screenshot_id", "");
+                String cSpace = args.optString("coord_space", "screen");
+                ScreenshotHelper.CoordResult cr = ScreenshotHelper.resolveAndValidateCoords(
+                        svc, authCtx.clientId, args.optDouble("x", 0), args.optDouble("y", 0), ssId, cSpace);
+                if (!cr.ok) {
+                    content.put(textContent(coordErrJson(cr)));
+                    res.put("isError", true);
+                    break;
+                }
+                boolean ok = svc.longPress(cr.x, cr.y, args.optLong("duration_ms", 700L));
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
                 }
                 content.put(textContent("{\"ok\":" + ok + "}"));
+                if (ok && args.optBoolean("return_screenshot", false)) {
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content);
+                }
                 res.put("isError", !ok);
                 break;
             }
             case "a11y_swipe": {
-                boolean ok = svc.swipe(
-                        (float) args.optDouble("x1", 0),
-                        (float) args.optDouble("y1", 0),
-                        (float) args.optDouble("x2", 0),
-                        (float) args.optDouble("y2", 0),
-                        args.optLong("duration_ms", 300L));
+                String ssId = args.optString("screenshot_id", "");
+                String cSpace = args.optString("coord_space", "screen");
+                ScreenshotHelper.CoordResult cr1 = ScreenshotHelper.resolveAndValidateCoords(
+                        svc, authCtx.clientId, args.optDouble("x1", 0), args.optDouble("y1", 0), ssId, cSpace);
+                if (!cr1.ok) {
+                    content.put(textContent(coordErrJson(cr1)));
+                    res.put("isError", true);
+                    break;
+                }
+                ScreenshotHelper.CoordResult cr2 = ScreenshotHelper.resolveAndValidateCoords(
+                        svc, authCtx.clientId, args.optDouble("x2", 0), args.optDouble("y2", 0), ssId, cSpace);
+                if (!cr2.ok) {
+                    content.put(textContent(coordErrJson(cr2)));
+                    res.put("isError", true);
+                    break;
+                }
+                boolean ok = svc.swipe(cr1.x, cr1.y, cr2.x, cr2.y, args.optLong("duration_ms", 300L));
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
                 }
                 content.put(textContent("{\"ok\":" + ok + "}"));
+                if (ok && args.optBoolean("return_screenshot", false)) {
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content);
+                }
                 res.put("isError", !ok);
                 break;
             }
             case "a11y_pinch_zoom": {
+                String ssId = args.optString("screenshot_id", "");
+                String cSpace = args.optString("coord_space", "screen");
+                ScreenshotHelper.CoordResult cr = ScreenshotHelper.resolveAndValidateCoords(
+                        svc, authCtx.clientId, args.optDouble("cx", 540), args.optDouble("cy", 1000), ssId, cSpace);
+                if (!cr.ok) {
+                    content.put(textContent(coordErrJson(cr)));
+                    res.put("isError", true);
+                    break;
+                }
                 boolean ok = svc.pinchZoom(
-                        (float) args.optDouble("cx", 540),
-                        (float) args.optDouble("cy", 1000),
+                        cr.x,
+                        cr.y,
                         (float) args.optDouble("scale", 1.5),
                         (float) args.optDouble("distance_px", 260),
                         args.optLong("duration_ms", 350L));
                 content.put(textContent("{\"ok\":" + ok + "}"));
+                if (ok && args.optBoolean("return_screenshot", false)) {
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content);
+                }
                 res.put("isError", !ok);
                 break;
             }
@@ -2034,16 +2158,21 @@ public class McpHttpServer {
                 break;
             }
             case "a11y_screenshot": {
-                String b64 = svc.takeScreenshotBase64();
-                if (b64 == null) {
+                ScreenshotHelper.CaptureResult cap = ScreenshotHelper.captureAndProcess(
+                        ctx, svc, authCtx.clientId, args);
+                if (!cap.ok) {
                     res.put("isError", true);
-                    content.put(textContent("Screenshot unavailable (requires Android 11+)."));
+                    JSONObject err = new JSONObject();
+                    err.put("error_code", cap.errorCode);
+                    err.put("error", cap.errorMessage);
+                    content.put(textContent(err.toString()));
                 } else {
                     JSONObject img = new JSONObject();
                     img.put("type", "image");
-                    img.put("data", b64);
-                    img.put("mimeType", "image/png");
+                    img.put("data", cap.base64);
+                    img.put("mimeType", cap.mimeType);
                     content.put(img);
+                    content.put(textContent(screenshotMetaJson(cap.context).toString()));
                 }
                 break;
             }
