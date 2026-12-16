@@ -105,6 +105,7 @@ public class MainActivity extends Activity {
     private LinearLayout segFocusIsolate;
     private LinearLayout segScreenOffVd;
     private LinearLayout segEdgeGlow;
+    private LinearLayout segBlackOverlay;
     private Button btnPauseToggle;
     private LinearLayout segVolumeKillswitch;
     private LinearLayout segRiskGuard;
@@ -842,6 +843,26 @@ public class MainActivity extends Activity {
                     }
                     Toast.makeText(this,
                             "제어 중 엣지라이팅 (풀화면): " + (next ? "ON" : "OFF"),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        segBlackOverlay = makeSegmentedSection(
+                cardControl,
+                "AMOLED 올블랙 오버레이 (메인 화면 제어 중 번인·프라이버시 보호)",
+                new String[]{"ON (올블랙)", "OFF"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    EdgeLightingOverlay.setBlackModeEnabled(this, next);
+                    if (next) {
+                        McpAccessibilityService svc = McpAccessibilityService.getInstance();
+                        if (svc != null && McpAccessibilityService.getTargetDisplayId() == 0) {
+                            EdgeLightingOverlay.pulse(svc, true);
+                        }
+                    }
+                    Toast.makeText(this,
+                            "AMOLED 올블랙 오버레이: " + (next ? "ON" : "OFF"),
                             Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
@@ -1839,6 +1860,10 @@ public class MainActivity extends Activity {
         if (segEdgeGlow != null) {
             boolean edgeOn = EdgeLightingOverlay.isEnabled(this);
             setSelectedSegmentByTag(segEdgeGlow, edgeOn ? "on" : "off");
+        }
+        if (segBlackOverlay != null) {
+            boolean blackOn = EdgeLightingOverlay.isBlackModeEnabled(this);
+            setSelectedSegmentByTag(segBlackOverlay, blackOn ? "on" : "off");
         }
         if (btnPauseToggle != null) {
             boolean paused = McpBridgeService.isPaused(this);
