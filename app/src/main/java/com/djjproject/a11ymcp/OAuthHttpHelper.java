@@ -304,7 +304,8 @@ final class OAuthHttpHelper {
         JSONObject res = new JSONObject();
         res.put("access_token", pair.accessToken);
         res.put("token_type", "Bearer");
-        res.put("expires_in", (int) (OAuthManager.ACCESS_TOKEN_TTL_MS / 1000L));
+        int expSec = (int) Math.max(1L, (pair.record.accessExpiresAt - System.currentTimeMillis()) / 1000L);
+        res.put("expires_in", expSec);
         res.put("refresh_token", pair.refreshToken);
         res.put("scope", McpScopeConfig.formatScopes(pair.record.scopes));
         sendJson(out, 200, res.toString());

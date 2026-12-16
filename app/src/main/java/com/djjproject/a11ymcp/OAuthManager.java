@@ -1,6 +1,7 @@
 package com.djjproject.a11ymcp;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.util.Base64;
 import java.io.ByteArrayOutputStream;
@@ -29,8 +30,12 @@ import org.json.JSONObject;
  * Persists only SHA-256 token hashes atomically to disk.
  */
 public final class OAuthManager {
-    public static final long ACCESS_TOKEN_TTL_MS = 30L * 24 * 60 * 60_000L;  // 30 days
-    public static final long REFRESH_TOKEN_TTL_MS = 90L * 24 * 60 * 60_000L; // 90 days
+    public static final long ACCESS_TOKEN_TTL_MS = 60L * 60_000L;          // 1 hour (standard)
+    public static final long REFRESH_TOKEN_TTL_MS = 30L * 24 * 60 * 60_000L; // 30 days (standard)
+    public static final String PRESET_STANDARD = "standard"; // 1h / 30d
+    public static final String PRESET_BALANCED = "balanced"; // 24h / 30d
+    public static final String PRESET_STRICT = "strict";     // 15m / 7d
+    private static final String KEY_OAUTH_TTL_PRESET = "oauth_ttl_preset";
     private static final long AUTH_REQUEST_TTL_MS = 10 * 60_000L;
     private static final long AUTH_CODE_TTL_MS = 5 * 60_000L;
     private static final long DEVICE_CODE_TTL_MS = 10 * 60_000L;
@@ -187,6 +192,7 @@ public final class OAuthManager {
 
     private static OAuthManager instance;
 
+    private final Context appCtx;
     private final File storeFile;
     private final SecureRandom random = new SecureRandom();
     private final ConcurrentHashMap<String, OAuthClient> clients = new ConcurrentHashMap<>();
@@ -199,8 +205,44 @@ public final class OAuthManager {
     private final ConcurrentHashMap<String, TokenRecord> tokensByRefreshHash = new ConcurrentHashMap<>();
 
     private OAuthManager(Context ctx) {
-        this.storeFile = new File(ctx.getApplicationContext().getFilesDir(), "oauth_store.json");
+        this.appCtx = ctx.getApplicationContext();
+        this.storeFile = new File(this.appCtx.getFilesDir(), "oauth_store.json");
         loadStore();
+    }
+
+    public static String getTtlPreset(Context ctx) {
+        if (ctx == null) return PRESET_STANDARD;
+        String p = ctx.getApplicationContext()
+                .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_OAUTH_TTL_PRESET, PRESET_STANDARD);
+        if (PRESET_BALANCED.equals(p) || PRESET_STRICT.equals(p)) {
+            return p;
+        }
+        return PRESET_STANDARD;
+    }
+
+    public static void setTtlPreset(Context ctx, String preset) {
+        if (ctx == null) return;
+        String norm = PRESET_BALANCED.equals(preset) ? PRESET_BALANCED
+                : (PRESET_STRICT.equals(preset) ? PRESET_STRICT : PRESET_STANDARD);
+        ctx.getApplicationContext()
+                .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_OAUTH_TTL_PRESET, norm)
+                .apply();
+    }
+
+    public static long getAccessTtlMs(Context ctx) {
+        String p = getTtlPreset(ctx);
+        if (PRESET_STRICT.equals(p)) return 15L * 60_000L;
+        if (PRESET_BALANCED.equals(p)) return 24L * 60 * 60_000L;
+        return ACCESS_TOKEN_TTL_MS;
+    }
+
+    public static long getRefreshTtlMs(Context ctx) {
+        String p = getTtlPreset(ctx);
+        if (PRESET_STRICT.equals(p)) return 7L * 24 * 60 * 60_000L;
+        return REFRESH_TOKEN_TTL_MS;
     }
 
     public static synchronized OAuthManager getInstance(Context ctx) {
@@ -364,8 +406,8 @@ public final class OAuthManager {
         rec.prevRefreshGraceUntil = now + REFRESH_GRACE_MS;
         rec.accessTokenHash = newAccessHash;
         rec.refreshTokenHash = newRefreshHash;
-        rec.accessExpiresAt = now + ACCESS_TOKEN_TTL_MS;
-        rec.refreshExpiresAt = now + REFRESH_TOKEN_TTL_MS;
+        rec.accessExpiresAt = now + getAccessTtlMs(appCtx);
+        rec.refreshExpiresAt = now + getRefreshTtlMs(appCtx);
         rec.lastUsedAt = now;
 
         tokensByAccessHash.put(newAccessHash, rec);
@@ -506,7 +548,7 @@ public final class OAuthManager {
 
         TokenRecord rec = new TokenRecord(
                 tokenId, accessHash, refreshHash, clientId, clientName, scopes,
-                now, now + ACCESS_TOKEN_TTL_MS, now + REFRESH_TOKEN_TTL_MS);
+                now, now + getAccessTtlMs(appCtx), now + getRefreshTtlMs(appCtx));
         tokensById.put(tokenId, rec);
         tokensByAccessHash.put(accessHash, rec);
         tokensByRefreshHash.put(refreshHash, rec);
