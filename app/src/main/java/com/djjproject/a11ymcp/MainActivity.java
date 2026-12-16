@@ -950,10 +950,15 @@ public class MainActivity extends Activity {
                 });
         setSelectedSegmentByTag(segAuthMode, "otp");
 
-        root.addView(otpGroup, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        root.addView(oauthGroup, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams grpLp1 = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        grpLp1.topMargin = dp(12);
+        root.addView(otpGroup, grpLp1);
+
+        LinearLayout.LayoutParams grpLp2 = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        grpLp2.topMargin = dp(12);
+        root.addView(oauthGroup, grpLp2);
 
         LinearLayout cardAuth = makeCard(otpGroup, "인증 (OTP · 페어링)");
         segAuthAccept = makeSegmentedSection(
@@ -1005,22 +1010,6 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "새 토큰 만료시간: " + (next ? "무제한" : "24시간"), Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
-
-        if (!McpToolConfig.isLiteFlavor(this)) {
-            LinearLayout cardShizukuAuth = makeCard(otpGroup, "Shizuku 자동화 Auth Token (시작/중지용)");
-            TextView tvShizukuTokenHint = makeBodyText(cardShizukuAuth, 12.5f, false);
-            tvShizukuTokenHint.setText("Shizuku 앱 설정의 자동화 Auth Token을 입력해 두면 a11y_shizuku_control(start/stop)이 자동으로 인증 토큰을 실어 보냅니다.");
-            EditText etShizukuToken = makeOutlinedInput(cardShizukuAuth, "Shizuku Auth Token 입력", true);
-            etShizukuToken.setText(ShizukuBridge.getShizukuAuthToken(this));
-            Button btnSaveShizukuToken = makeMaterialButton(cardShizukuAuth, "Shizuku Auth Token 저장", Style.TONAL);
-            btnSaveShizukuToken.setOnClickListener(v -> {
-                String tok = etShizukuToken.getText() != null ? etShizukuToken.getText().toString().trim() : "";
-                ShizukuBridge.setShizukuAuthToken(this, tok);
-                Toast.makeText(this,
-                        tok.isEmpty() ? "Shizuku Auth Token 삭제됨" : "Shizuku Auth Token 저장됨",
-                        Toast.LENGTH_SHORT).show();
-            });
-        }
 
         buildOAuthCards(oauthGroup);
 
@@ -1251,6 +1240,22 @@ public class MainActivity extends Activity {
 
         Button btnNoti = makeMaterialButton(cardPerms, "알림 접근 설정 열기", Style.OUTLINED);
         btnNoti.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+
+        if (!McpToolConfig.isLiteFlavor(this)) {
+            LinearLayout cardShizukuAuth = makeCard(root, "Shizuku 자동화 Auth Token (시작/중지용)");
+            TextView tvShizukuTokenHint = makeBodyText(cardShizukuAuth, 12.5f, false);
+            tvShizukuTokenHint.setText("Shizuku 앱 설정의 자동화 Auth Token을 입력해 두면 a11y_shizuku_control(start/stop)이 자동으로 인증 토큰을 실어 보냅니다.");
+            EditText etShizukuToken = makeOutlinedInput(cardShizukuAuth, "Shizuku Auth Token 입력", true);
+            etShizukuToken.setText(ShizukuBridge.getShizukuAuthToken(this));
+            Button btnSaveShizukuToken = makeMaterialButton(cardShizukuAuth, "Shizuku Auth Token 저장", Style.TONAL);
+            btnSaveShizukuToken.setOnClickListener(v -> {
+                String tok = etShizukuToken.getText() != null ? etShizukuToken.getText().toString().trim() : "";
+                ShizukuBridge.setShizukuAuthToken(this, tok);
+                Toast.makeText(this,
+                        tok.isEmpty() ? "Shizuku Auth Token 삭제됨" : "Shizuku Auth Token 저장됨",
+                        Toast.LENGTH_SHORT).show();
+            });
+        }
 
         LinearLayout cardWadb = makeCard(root, "내장 무선 디버깅 (WADB) 셀프 페어링");
         tvWadbStatus = makeBodyText(cardWadb, 12.5f, false);
