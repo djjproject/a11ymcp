@@ -83,7 +83,6 @@ public class MainActivity extends Activity {
     private TextView tvTopStatus;
     private TextView tvStatus;
     private TextView tvTsnet;
-    private TextView tvTotp;
     private TextView tvPairing;
     private TextView tvPermSummary;
     private TextView tvSessionsHeader;
@@ -382,6 +381,10 @@ public class MainActivity extends Activity {
         }
         if (Build.VERSION.SDK_INT >= 33) {
             setRecentsScreenshotEnabled(false);
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 202);
+            }
         }
 
         LinearLayout shell = new LinearLayout(this);
@@ -946,25 +949,6 @@ public class MainActivity extends Activity {
                 });
         tvAuthAcceptNote = makeBodyText(cardAuth, 12.5f, false);
         tvAuthAcceptNote.setVisibility(View.GONE);
-        tvTotp = makeBodyText(cardAuth, 13.5f, true);
-        LinearLayout.LayoutParams totpLp = (LinearLayout.LayoutParams) tvTotp.getLayoutParams();
-        if (totpLp != null) {
-            totpLp.topMargin = dp(14);
-            tvTotp.setLayoutParams(totpLp);
-        }
-
-        Button btnCopyUri = makeMaterialButton(cardAuth, "otpauth:// URI 복사", Style.TONAL);
-        btnCopyUri.setOnClickListener(v -> copyText("otpauth", auth.getOtpAuthUri()));
-
-        Button btnRotateTotp = makeMaterialButton(cardAuth, "TOTP 시크릿 재발급", Style.OUTLINED);
-        btnRotateTotp.setOnClickListener(v -> {
-            auth.rotateTotpSecret();
-            auth.revokeAllSessions();
-            OAuthManager.getInstance(this).revokeAllTokens();
-            ScreenLeaseManager.getInstance().clearAll();
-            refreshUi();
-            Toast.makeText(this, "새 TOTP 시크릿 발급 및 기존 세션 만료", Toast.LENGTH_SHORT).show();
-        });
 
         tvPairing = makeBodyText(cardAuth, 13.5f, true);
         Button btnPairOtp = makeMaterialButton(cardAuth, "1회용 페어링 OTP 생성 (5분 유효)", Style.TONAL);
@@ -1165,6 +1149,20 @@ public class MainActivity extends Activity {
         Button btnNoti = makeMaterialButton(cardPerms, "알림 접근 설정 열기", Style.OUTLINED);
         btnNoti.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 
+        LinearLayout cardWadb = makeCard(root, "내장 무선 디버깅 (WADB) 셀프 페어링");
+        tvWadbStatus = makeBodyText(cardWadb, 12.5f, false);
+        Button btnStartWadbPair = makeMaterialButton(cardWadb, "WADB 페어링 시작 (개발자 옵션 열기)", Style.TONAL);
+        btnStartWadbPair.setOnClickListener(v -> {
+            WadbWatchdog.getInstance().startPairingFlow(this);
+            Toast.makeText(this,
+                    "개발자 옵션 → 무선 디버깅 → '페어링 코드로 기기 페어링'을 누르면 상단 알림에 입력창이 뜹니다.",
+                    Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+            } catch (Throwable ignored) {
+            }
+        });
+
         LinearLayout cardWebhook = makeCard(root, "알림 Webhook (실시간 Push)");
         tvWebhookStatus = makeBodyText(cardWebhook, 12.5f, false);
         EditText etWebhookUrl = makeOutlinedInput(cardWebhook, "https://... 또는 http://pc.tailnet.ts.net:8080/hook", false);
@@ -1203,20 +1201,6 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "Webhook 테스트: " + WebhookDispatcher.getLastStatusSummary(),
                         Toast.LENGTH_SHORT).show();
             }));
-        });
-
-        LinearLayout cardWadb = makeCard(root, "내장 무선 디버깅 (WADB) 셀프 페어링");
-        tvWadbStatus = makeBodyText(cardWadb, 12.5f, false);
-        Button btnStartWadbPair = makeMaterialButton(cardWadb, "WADB 페어링 시작 (개발자 옵션 열기)", Style.TONAL);
-        btnStartWadbPair.setOnClickListener(v -> {
-            WadbWatchdog.getInstance().startPairingFlow(this);
-            Toast.makeText(this,
-                    "개발자 옵션 → 무선 디버깅 → '페어링 코드로 기기 페어링'을 누르면 상단 알림에 입력창이 뜹니다.",
-                    Toast.LENGTH_LONG).show();
-            try {
-                startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
-            } catch (Throwable ignored) {
-            }
         });
 
         Button btnOverlay = makeMaterialButton(cardPerms, "다른 앱 위에 표시(PiP) 권한 열기", Style.OUTLINED);
@@ -1919,10 +1903,6 @@ public class MainActivity extends Activity {
                 tvAuthAcceptNote.setVisibility(View.GONE);
             }
         }
-        setTextIfChanged(tvTotp,
-                "• 현재 TOTP: " + auth.getCurrentTotpCode() + " (" + auth.getTotpSecondsRemaining() + "초 남음)\n"
-                        + "• Secret: " + auth.getTotpSecretBase32()
-        );
         String pair = auth.getActivePairingOtp();
         setTextIfChanged(tvPairing,
                 "\n• 1회용 페어링 OTP: "
