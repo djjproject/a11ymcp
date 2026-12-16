@@ -1,0 +1,190 @@
+package com.djjproject.a11ymcp;
+
+import org.json.JSONObject;
+
+/**
+ * Multi-client screen lease manager to prevent concurrent AI agents from
+ * interleaving UI actions on the same screen.
+ */
+public final class ScreenLeaseManager {
+    public enum ScreenUse {
+        NONE,
+        READ,
+        CONTROL
+    }
+
+    public static final long READ_TTL_MS = 10_000L;
+    public static final long CONTROL_TTL_MS = 30_000L;
+
+    public static final class LeaseResult {
+        public final boolean granted;
+        public final long retryAfterMs;
+        public final String holderClientName;
+        public final String holderTool;
+        public final String reason;
+
+        private LeaseResult(boolean granted, long retryAfterMs, String holderClientName,
+                            String holderTool, String reason) {
+            this.granted = granted;
+            this.retryAfterMs = retryAfterMs;
+            this.holderClientName = holderClientName;
+            this.holderTool = holderTool;
+            this.reason = reason;
+        }
+
+        public static LeaseResult ok() {
+            return new LeaseResult(true, 0L, "", "", "");
+        }
+
+        public static LeaseResult busy(long retryAfterMs, String holderClientName,
+                                       String holderTool, String reason) {
+            return new LeaseResult(false, Math.max(100L, retryAfterMs),
+                    holderClientName != null ? holderClientName : "",
+                    holderTool != null ? holderTool : "",
+                    reason != null ? reason : "screen_busy");
+        }
+    }
+
+    private static final ScreenLeaseManager INSTANCE = new ScreenLeaseManager();
+
+    private String holderClientId = null;
+    private String holderClientName = null;
+    private String holderTool = null;
+    private ScreenUse holderUse = ScreenUse.NONE;
+    private long expiresAt = 0L;
+    private boolean inFlight = false;
+
+    private ScreenLeaseManager() {
+    }
+
+    public static ScreenLeaseManager getInstance() {
+        return INSTANCE;
+    }
+
+    public static ScreenUse classifyTool(String toolName) {
+        if (toolName == null) return ScreenUse.NONE;
+        switch (toolName) {
+            case "a11y_dump":
+            case "a11y_screenshot":
+            case "a11y_wait_for_node":
+            case "a11y_read_list":
+                return ScreenUse.READ;
+
+            case "a11y_tap":
+            case "a11y_double_tap":
+            case "a11y_multi_tap":
+            case "a11y_tap_sequence":
+            case "a11y_long_press":
+            case "a11y_swipe":
+            case "a11y_pinch_zoom":
+            case "a11y_click_node":
+            case "a11y_set_text":
+            case "a11y_scroll_to":
+            case "a11y_global_action":
+            case "a11y_launch_app":
+            case "a11y_open_url":
+            case "a11y_force_stop_app":
+            case "a11y_virtual_display_visibility":
+            case "a11y_virtual_display_close":
+            case "a11y_batch":
+            case "a11y_wake_screen":
+                return ScreenUse.CONTROL;
+
+            default:
+                return ScreenUse.NONE;
+        }
+    }
+
+    public synchronized LeaseResult acquire(String clientId, String clientName,
+                                            String toolName, ScreenUse use) {
+        if (use == ScreenUse.NONE) {
+            return LeaseResult.ok();
+        }
+        long now = System.currentTimeMillis();
+        pruneIfExpired(now);
+
+        String cid = (clientId != null && !clientId.isEmpty()) ? clientId : "default";
+        String cname = (clientName != null && !clientName.isEmpty()) ? clientName : cid;
+
+        if (holderClientId != null && !holderClientId.equals(cid)) {
+            long rem = Math.max(100L, expiresAt - now);
+            return LeaseResult.busy(rem, holderClientName, holderTool, "held_by_other_client");
+        }
+        if (holderClientId != null && holderClientId.equals(cid) && inFlight) {
+            return LeaseResult.busy(500L, holderClientName, holderTool, "action_in_flight");
+        }
+
+        long ttl = (use == ScreenUse.CONTROL) ? CONTROL_TTL_MS : READ_TTL_MS;
+        long newExp = now + ttl;
+        if (holderClientId != null && holderClientId.equals(cid) && expiresAt > newExp) {
+            newExp = expiresAt;
+        }
+        if (holderClientId != null && holderClientId.equals(cid) && holderUse == ScreenUse.CONTROL) {
+            use = ScreenUse.CONTROL;
+        }
+
+        holderClientId = cid;
+        holderClientName = cname;
+        holderTool = toolName;
+        holderUse = use;
+        expiresAt = newExp;
+        inFlight = true;
+        return LeaseResult.ok();
+    }
+
+    public synchronized void finishExecution(String clientId) {
+        String cid = (clientId != null && !clientId.isEmpty()) ? clientId : "default";
+        if (cid.equals(holderClientId)) {
+            inFlight = false;
+        }
+    }
+
+    public synchronized boolean release(String clientId) {
+        if (holderClientId == null) return false;
+        String cid = (clientId != null && !clientId.isEmpty()) ? clientId : "default";
+        if (cid.equals(holderClientId)) {
+            clearInternal();
+            return true;
+        }
+        return false;
+    }
+
+    public synchronized void clearAll() {
+        clearInternal();
+    }
+
+    public synchronized JSONObject getSnapshot() {
+        long now = System.currentTimeMillis();
+        pruneIfExpired(now);
+        JSONObject o = new JSONObject();
+        try {
+            boolean active = holderClientId != null;
+            o.put("active", active);
+            if (active) {
+                o.put("client_id", holderClientId);
+                o.put("client_name", holderClientName != null ? holderClientName : "");
+                o.put("tool", holderTool != null ? holderTool : "");
+                o.put("mode", holderUse == ScreenUse.CONTROL ? "control" : "read");
+                o.put("in_flight", inFlight);
+                o.put("remaining_ms", Math.max(0L, expiresAt - now));
+            }
+        } catch (Exception ignored) {
+        }
+        return o;
+    }
+
+    private void pruneIfExpired(long now) {
+        if (holderClientId != null && !inFlight && now >= expiresAt) {
+            clearInternal();
+        }
+    }
+
+    private void clearInternal() {
+        holderClientId = null;
+        holderClientName = null;
+        holderTool = null;
+        holderUse = ScreenUse.NONE;
+        expiresAt = 0L;
+        inFlight = false;
+    }
+}

@@ -18,11 +18,15 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONArray;
@@ -30,12 +34,31 @@ import org.json.JSONObject;
 
 public class McpHttpServer {
     public static final int DEFAULT_PORT = 8765;
+    private static final int MAX_OAUTH_BODY_BYTES = 64 * 1024;
+    private static final int MAX_MCP_BODY_BYTES = 1024 * 1024;
     private static final long MAX_LOG_FILE_BYTES = 5L * 1024L * 1024L; // 5MB x 2 files = 10MB max
     private static final int MAX_MEMORY_LOG_LINES = 200;
     private static final Object LOG_FILE_LOCK = new Object();
+    private static volatile boolean serverPaused = false;
+
+    public static final class AuthContext {
+        public final String clientId;
+        public final String clientName;
+        public final Set<String> scopes;
+        public final boolean isOAuth;
+
+        AuthContext(String clientId, String clientName, Set<String> scopes, boolean isOAuth) {
+            this.clientId = clientId;
+            this.clientName = clientName;
+            this.scopes = scopes;
+            this.isOAuth = isOAuth;
+        }
+    }
 
     private final Context ctx;
     private final OtpAuthManager auth;
+    private final OAuthManager oauth;
+    private final ScreenLeaseManager leaseManager;
     private final int port;
     private final ExecutorService pool = Executors.newCachedThreadPool();
     private final ArrayDeque<String> logs = new ArrayDeque<>();
@@ -47,8 +70,22 @@ public class McpHttpServer {
     public McpHttpServer(Context ctx, int port) {
         this.ctx = ctx.getApplicationContext();
         this.auth = OtpAuthManager.getInstance(this.ctx);
+        this.oauth = OAuthManager.getInstance(this.ctx);
+        this.leaseManager = ScreenLeaseManager.getInstance();
         this.port = port;
         loadRecentLogsFromDisk();
+    }
+
+    public static boolean isPaused() {
+        return serverPaused;
+    }
+
+    public static void setPaused(boolean paused) {
+        serverPaused = paused;
+        if (paused) {
+            ScreenLeaseManager.getInstance().clearAll();
+            EdgeLightingOverlay.hide();
+        }
     }
 
     public synchronized void start() throws IOException {
@@ -254,6 +291,7 @@ public class McpHttpServer {
             String rawPath = parts[1];
             int qIdx = rawPath.indexOf('?');
             String path = qIdx >= 0 ? rawPath.substring(0, qIdx) : rawPath;
+            String queryStr = qIdx >= 0 ? rawPath.substring(qIdx + 1) : "";
 
             Map<String, String> headers = new HashMap<>();
             String line;
@@ -271,6 +309,13 @@ public class McpHttpServer {
                 return;
             }
 
+            boolean isOAuthPath = "/register".equals(path)
+                    || "/authorize".equals(path)
+                    || "/token".equals(path)
+                    || "/oauth/device".equals(path)
+                    || "/verify".equals(path);
+            int maxBody = isOAuthPath ? MAX_OAUTH_BODY_BYTES : MAX_MCP_BODY_BYTES;
+
             int contentLength = 0;
             String clVal = headers.get("content-length");
             if (clVal != null) {
@@ -279,8 +324,49 @@ public class McpHttpServer {
                 } catch (NumberFormatException ignored) {
                 }
             }
-            byte[] bodyBytes = contentLength > 0 ? readExact(in, Math.min(contentLength, 2 * 1024 * 1024)) : new byte[0];
+            if (contentLength > maxBody) {
+                sendError(out, 413, "Request body too large (max " + maxBody + " bytes)");
+                return;
+            }
+            byte[] bodyBytes = contentLength > 0 ? readExact(in, contentLength) : new byte[0];
             String bodyStr = new String(bodyBytes, StandardCharsets.UTF_8);
+
+            if ("GET".equals(method) && "/.well-known/oauth-protected-resource".equals(path)) {
+                OAuthHttpHelper.handleProtectedResourceMetadata(out, headers, port);
+                return;
+            }
+            if ("GET".equals(method) && "/.well-known/oauth-authorization-server".equals(path)) {
+                OAuthHttpHelper.handleAuthServerMetadata(out, headers, port);
+                return;
+            }
+            if ("POST".equals(method) && "/register".equals(path)) {
+                OAuthHttpHelper.handleRegister(out, bodyStr, oauth);
+                return;
+            }
+            if ("GET".equals(method) && "/authorize".equals(path)) {
+                OAuthHttpHelper.handleAuthorizeGet(out, queryStr, oauth);
+                return;
+            }
+            if ("POST".equals(method) && "/authorize".equals(path)) {
+                OAuthHttpHelper.handleAuthorizePost(out, bodyStr, oauth, auth);
+                return;
+            }
+            if ("POST".equals(method) && "/token".equals(path)) {
+                OAuthHttpHelper.handleToken(out, bodyStr, headers, oauth);
+                return;
+            }
+            if ("POST".equals(method) && "/oauth/device".equals(path)) {
+                OAuthHttpHelper.handleDeviceAuth(out, bodyStr, headers, port, oauth);
+                return;
+            }
+            if ("GET".equals(method) && "/verify".equals(path)) {
+                OAuthHttpHelper.handleVerifyGet(out, queryStr);
+                return;
+            }
+            if ("POST".equals(method) && "/verify".equals(path)) {
+                OAuthHttpHelper.handleVerifyPost(out, bodyStr, oauth, auth);
+                return;
+            }
 
             if ("GET".equals(method) && "/health".equals(path)) {
                 JSONObject res = new JSONObject();
@@ -307,6 +393,7 @@ public class McpHttpServer {
                 res.put("auth_accepting", auth.isAuthAcceptingRequests());
                 res.put("auth_mode", auth.getAuthAcceptMode());
                 res.put("auth_window_remaining_sec", auth.getAuthWindowSecondsRemaining());
+                res.put("paused", serverPaused);
                 sendJson(out, 200, res.toString());
                 return;
             }
@@ -353,7 +440,8 @@ public class McpHttpServer {
                 return;
             }
 
-            if (!auth.isAuthorized(headers.get("authorization"), headers.get("x-otp"))) {
+            AuthContext authCtx = resolveAuthContext(headers);
+            if (authCtx == null) {
                 String xOtp = headers.get("x-otp");
                 if (xOtp != null && !xOtp.trim().isEmpty()) {
                     if (!auth.isAuthAcceptingRequests()) {
@@ -369,16 +457,16 @@ public class McpHttpServer {
                     }
                 }
                 log("401 " + method + " " + path + " | " + reqMeta);
-                sendError(out, 401, "Unauthorized: provide Bearer token or X-OTP");
+                sendUnauthorized(out, headers);
                 return;
             }
 
             if ("POST".equals(method) && "/mcp".equals(path)) {
-                handleMcp(out, bodyStr, reqMeta);
+                handleMcp(out, bodyStr, reqMeta, authCtx);
                 return;
             }
             long restStart = System.currentTimeMillis();
-            handleRest(out, method, path, bodyStr);
+            handleRest(out, method, path, bodyStr, authCtx);
             long restMs = System.currentTimeMillis() - restStart;
             log("REST " + method + " " + path + " (" + restMs + "ms) | " + reqMeta);
         } catch (Exception e) {
@@ -386,7 +474,49 @@ public class McpHttpServer {
         }
     }
 
-    private void handleMcp(OutputStream out, String bodyStr, String reqMeta) throws Exception {
+    private AuthContext resolveAuthContext(Map<String, String> headers) {
+        String authHeader = headers.get("authorization");
+        if (authHeader != null && authHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            String token = authHeader.substring(7).trim();
+            OAuthManager.TokenRecord oauthRec = oauth.validateAccessToken(token);
+            if (oauthRec != null) {
+                return new AuthContext("oauth:" + oauthRec.tokenId, oauthRec.clientName, oauthRec.scopes, true);
+            }
+            OtpAuthManager.SessionInfo session = auth.validateBearerToken(token);
+            if (session != null) {
+                Set<String> full = new HashSet<>(Arrays.asList(
+                        McpScopeConfig.SCOPE_READ, McpScopeConfig.SCOPE_CONTROL));
+                return new AuthContext("otp:" + session.getMaskedToken(), session.clientLabel, full, false);
+            }
+        }
+        String otpHeader = headers.get("x-otp");
+        if (otpHeader != null && !otpHeader.trim().isEmpty() && auth.verifyOtp(otpHeader.trim())) {
+            Set<String> full = new HashSet<>(Arrays.asList(
+                    McpScopeConfig.SCOPE_READ, McpScopeConfig.SCOPE_CONTROL));
+            return new AuthContext("xotp", "X-OTP Client", full, false);
+        }
+        return null;
+    }
+
+    private void sendUnauthorized(OutputStream out, Map<String, String> headers) throws Exception {
+        String origin = OAuthHttpHelper.getOrigin(headers, port);
+        JSONObject err = new JSONObject();
+        err.put("error", "Unauthorized: provide Bearer token or X-OTP");
+        byte[] bytes = err.toString().getBytes(StandardCharsets.UTF_8);
+        String hdr = "HTTP/1.1 401 Unauthorized\r\n"
+                + "Content-Type: application/json; charset=utf-8\r\n"
+                + "WWW-Authenticate: Bearer resource_metadata=\"" + origin + "/.well-known/oauth-protected-resource\"\r\n"
+                + "Access-Control-Allow-Origin: *\r\n"
+                + "Access-Control-Allow-Headers: Authorization, Content-Type, X-OTP\r\n"
+                + "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+                + "Content-Length: " + bytes.length + "\r\n"
+                + "Connection: close\r\n\r\n";
+        out.write(hdr.getBytes(StandardCharsets.US_ASCII));
+        out.write(bytes);
+        out.flush();
+    }
+
+    private void handleMcp(OutputStream out, String bodyStr, String reqMeta, AuthContext authCtx) throws Exception {
         JSONObject req = new JSONObject(bodyStr);
         Object id = req.opt("id");
         String rpcMethod = req.optString("method", "");
@@ -412,15 +542,43 @@ public class McpHttpServer {
             result.put("capabilities", caps);
         } else if ("tools/list".equals(rpcMethod)) {
             log("MCP tools/list | " + reqMeta);
-            result.put("tools", buildMcpToolsSchema());
+            result.put("tools", buildMcpToolsSchema(authCtx));
         } else if ("tools/call".equals(rpcMethod)) {
-            resetScreenOffTimeout();
             String toolName = params.optString("name", "");
             JSONObject args = params.optJSONObject("arguments");
             if (args == null) args = new JSONObject();
             String summary = summarizeToolArgs(args);
             long t0 = System.currentTimeMillis();
-            result = executeTool(toolName, args);
+            if (serverPaused) {
+                result = buildToolError("{\"error_code\":\"paused\",\"message\":\"Server is paused by user.\"}");
+            } else if (!McpToolConfig.isToolEnabled(ctx, toolName)) {
+                result = buildToolError("Tool '" + toolName + "' is disabled in app settings.");
+            } else if (!McpScopeConfig.hasScope(authCtx.scopes, toolName)) {
+                result = buildToolError("{\"error_code\":\"insufficient_scope\",\"required_scope\":\""
+                        + McpScopeConfig.getRequiredScope(toolName).value + "\",\"tool\":\"" + toolName + "\"}");
+            } else {
+                ScreenLeaseManager.ScreenUse screenUse = ScreenLeaseManager.classifyTool(toolName);
+                ScreenLeaseManager.LeaseResult lease = leaseManager.acquire(
+                        authCtx.clientId, authCtx.clientName, toolName, screenUse);
+                if (!lease.granted) {
+                    JSONObject busy = new JSONObject();
+                    busy.put("error_code", "busy");
+                    busy.put("reason", lease.reason);
+                    busy.put("retry_after_ms", lease.retryAfterMs);
+                    busy.put("holder", lease.holderClientName);
+                    busy.put("holder_tool", lease.holderTool);
+                    result = buildToolError(busy.toString());
+                } else {
+                    try {
+                        resetScreenOffTimeout();
+                        result = executeTool(toolName, args, authCtx);
+                    } finally {
+                        if (screenUse != ScreenLeaseManager.ScreenUse.NONE) {
+                            leaseManager.finishExecution(authCtx.clientId);
+                        }
+                    }
+                }
+            }
             long elapsedMs = System.currentTimeMillis() - t0;
             boolean isErr = result != null && result.optBoolean("isError", false);
             log("MCP " + toolName + (summary.isEmpty() ? "" : " " + summary)
@@ -445,7 +603,7 @@ public class McpHttpServer {
         sendJson(out, 200, okResp.toString());
     }
 
-    private JSONArray buildMcpToolsSchema() throws Exception {
+    private JSONArray buildMcpToolsSchema(AuthContext authCtx) throws Exception {
         JSONArray tools = new JSONArray();
         tools.put(toolDef("a11y_dump", "Dump visible Android accessibility UI hierarchy as JSON.", new JSONObject()));
 
@@ -889,14 +1047,26 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_shizuku_control", "Start, stop, or check Shizuku service status with automatic receiver detection (auto-falls back to Lite/Main display while stopped).", shizukuCtrlProps));
 
         tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) and return PNG base64.", new JSONObject()));
+        tools.put(toolDef("a11y_release", "Release this client's active screen lease immediately.", new JSONObject()));
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
             JSONObject t = tools.getJSONObject(i);
-            if (McpToolConfig.isToolEnabled(ctx, t.optString("name", ""))) {
+            String tName = t.optString("name", "");
+            if (McpToolConfig.isToolEnabled(ctx, tName)
+                    && (authCtx == null || McpScopeConfig.hasScope(authCtx.scopes, tName))) {
                 enabled.put(t);
             }
         }
         return enabled;
+    }
+
+    private static JSONObject buildToolError(String msg) throws Exception {
+        JSONObject res = new JSONObject();
+        JSONArray content = new JSONArray();
+        res.put("isError", true);
+        content.put(textContent(msg));
+        res.put("content", content);
+        return res;
     }
 
     private static JSONObject propDef(String type, String desc) throws Exception {
@@ -917,12 +1087,22 @@ public class McpHttpServer {
         return t;
     }
 
-    private JSONObject executeTool(String name, JSONObject args) throws Exception {
+    private JSONObject executeTool(String name, JSONObject args, AuthContext authCtx) throws Exception {
         JSONObject res = new JSONObject();
         JSONArray content = new JSONArray();
         if (!McpToolConfig.isToolEnabled(ctx, name)) {
             res.put("isError", true);
             content.put(textContent("Tool '" + name + "' is disabled in app settings."));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_release".equals(name)) {
+            boolean released = leaseManager.release(authCtx != null ? authCtx.clientId : "default");
+            EdgeLightingOverlay.hide();
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("released", released);
+            content.put(textContent(out.toString()));
             res.put("content", content);
             return res;
         }
@@ -1121,6 +1301,8 @@ public class McpHttpServer {
         }
         if ("a11y_device_status".equals(name)) {
             JSONObject out = DeviceControlHelper.getDeviceStatus(ctx);
+            out.put("paused", serverPaused);
+            out.put("screen_lease", leaseManager.getSnapshot());
             content.put(textContent(out.toString()));
             res.put("content", content);
             return res;
@@ -1878,13 +2060,47 @@ public class McpHttpServer {
         return obj;
     }
 
-    private void handleRest(OutputStream out, String method, String path, String bodyStr) throws Exception {
+    private void handleRest(OutputStream out, String method, String path, String bodyStr, AuthContext authCtx) throws Exception {
+        if (serverPaused) {
+            sendError(out, 423, "Server is paused by user");
+            return;
+        }
         resetScreenOffTimeout();
         String restTool = mapRestPathToTool(path);
         if (restTool != null && !McpToolConfig.isToolEnabled(ctx, restTool)) {
             sendError(out, 403, "Tool '" + restTool + "' is disabled in app settings");
             return;
         }
+        if (restTool != null && !McpScopeConfig.hasScope(authCtx.scopes, restTool)) {
+            sendError(out, 403, "Insufficient scope: requires " + McpScopeConfig.getRequiredScope(restTool).value);
+            return;
+        }
+        ScreenLeaseManager.ScreenUse screenUse = restTool != null
+                ? ScreenLeaseManager.classifyTool(restTool)
+                : ScreenLeaseManager.ScreenUse.NONE;
+        if (screenUse != ScreenLeaseManager.ScreenUse.NONE) {
+            ScreenLeaseManager.LeaseResult lease = leaseManager.acquire(
+                    authCtx.clientId, authCtx.clientName, restTool, screenUse);
+            if (!lease.granted) {
+                JSONObject busy = new JSONObject();
+                busy.put("error", "Screen is busy");
+                busy.put("error_code", "busy");
+                busy.put("retry_after_ms", lease.retryAfterMs);
+                busy.put("holder", lease.holderClientName);
+                sendJson(out, 429, busy.toString());
+                return;
+            }
+        }
+        try {
+            handleRestInner(out, method, path, bodyStr, restTool);
+        } finally {
+            if (screenUse != ScreenLeaseManager.ScreenUse.NONE) {
+                leaseManager.finishExecution(authCtx.clientId);
+            }
+        }
+    }
+
+    private void handleRestInner(OutputStream out, String method, String path, String bodyStr, String restTool) throws Exception {
         if (restTool != null && needsVirtualDisplayAwake(restTool)) {
             ShizukuBridge.ensureDisplayAwakeForVd(ctx);
         }
@@ -2218,6 +2434,8 @@ public class McpHttpServer {
                 : code == 401 ? "401 Unauthorized"
                 : code == 403 ? "403 Forbidden"
                 : code == 404 ? "404 Not Found"
+                : code == 413 ? "413 Payload Too Large"
+                : code == 423 ? "423 Locked"
                 : code == 429 ? "429 Too Many Requests"
                 : code == 501 ? "501 Not Implemented"
                 : "503 Service Unavailable";
