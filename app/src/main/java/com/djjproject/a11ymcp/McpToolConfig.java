@@ -78,13 +78,13 @@ public class McpToolConfig {
 
     public static final class ToolInfo {
         public final String name;
-        public final String label;
-        public final String category;
+        public final int labelRes;
+        public final int categoryRes;
 
-        public ToolInfo(String name, String label, String category) {
+        public ToolInfo(String name, int labelRes, int categoryRes) {
             this.name = name;
-            this.label = label;
-            this.category = category;
+            this.labelRes = labelRes;
+            this.categoryRes = categoryRes;
         }
     }
 
@@ -92,94 +92,94 @@ public class McpToolConfig {
     static {
         List<ToolInfo> list = new ArrayList<>();
         // 1. UI 조작 · 앱 실행
-        String catUi = "UI 조작 · 앱 실행";
-        list.add(new ToolInfo("a11y_dump", "UI 트리 덤프", catUi));
-        list.add(new ToolInfo("a11y_tap", "좌표 탭", catUi));
-        list.add(new ToolInfo("a11y_double_tap", "더블 탭 (빠른 2회 탭)", catUi));
-        list.add(new ToolInfo("a11y_multi_tap", "연타 탭 (같은 좌표 연속 N회 탭)", catUi));
-        list.add(new ToolInfo("a11y_tap_sequence", "연속 좌표 탭 (여러 좌표 순차 클릭)", catUi));
-        list.add(new ToolInfo("a11y_long_press", "길게 누르기 (롱클릭)", catUi));
-        list.add(new ToolInfo("a11y_swipe", "스와이프", catUi));
-        list.add(new ToolInfo("a11y_pinch_zoom", "2손가락 핀치 줌 (확대/축소)", catUi));
-        list.add(new ToolInfo("a11y_click_node", "노드 클릭", catUi));
-        list.add(new ToolInfo("a11y_set_text", "텍스트 입력", catUi));
-        list.add(new ToolInfo("a11y_wait_for_node", "노드 출현 대기", catUi));
-        list.add(new ToolInfo("a11y_scroll_to", "노드까지 자동 스크롤", catUi));
-        list.add(new ToolInfo("a11y_global_action", "글로벌 키 (뒤로·홈·엔터·잠금)", catUi));
-        list.add(new ToolInfo("a11y_launch_app", "앱 실행", catUi));
-        list.add(new ToolInfo("a11y_virtual_display_visibility", "가상 디스플레이 창 표시/숨김", catUi));
-        list.add(new ToolInfo("a11y_virtual_display_close", "가상 디스플레이 닫기/종료", catUi));
-        list.add(new ToolInfo("a11y_force_stop_app", "앱 강제 종료", catUi));
-        list.add(new ToolInfo("a11y_list_apps", "설치된 앱 검색", catUi));
-        list.add(new ToolInfo("a11y_app_usage", "앱 사용 시간 통계 조회", catUi));
-        list.add(new ToolInfo("a11y_open_url", "URL / 딥링크 열기", catUi));
-        list.add(new ToolInfo("a11y_inspect_deeplinks", "딥링크·인텐트 URI 추출", catUi));
-        list.add(new ToolInfo("a11y_share_text", "타 앱으로 텍스트 공유", catUi));
-        list.add(new ToolInfo("a11y_screenshot", "스크린샷 캡처", catUi));
+        int catUi = R.string.ui_224;
+        list.add(new ToolInfo("a11y_dump", R.string.ui_225, catUi));
+        list.add(new ToolInfo("a11y_tap", R.string.ui_226, catUi));
+        list.add(new ToolInfo("a11y_double_tap", R.string.ui_227, catUi));
+        list.add(new ToolInfo("a11y_multi_tap", R.string.ui_228, catUi));
+        list.add(new ToolInfo("a11y_tap_sequence", R.string.ui_229, catUi));
+        list.add(new ToolInfo("a11y_long_press", R.string.ui_230, catUi));
+        list.add(new ToolInfo("a11y_swipe", R.string.ui_231, catUi));
+        list.add(new ToolInfo("a11y_pinch_zoom", R.string.ui_232, catUi));
+        list.add(new ToolInfo("a11y_click_node", R.string.ui_233, catUi));
+        list.add(new ToolInfo("a11y_set_text", R.string.ui_234, catUi));
+        list.add(new ToolInfo("a11y_wait_for_node", R.string.ui_235, catUi));
+        list.add(new ToolInfo("a11y_scroll_to", R.string.ui_236, catUi));
+        list.add(new ToolInfo("a11y_global_action", R.string.ui_237, catUi));
+        list.add(new ToolInfo("a11y_launch_app", R.string.ui_238, catUi));
+        list.add(new ToolInfo("a11y_virtual_display_visibility", R.string.ui_239, catUi));
+        list.add(new ToolInfo("a11y_virtual_display_close", R.string.ui_240, catUi));
+        list.add(new ToolInfo("a11y_force_stop_app", R.string.ui_241, catUi));
+        list.add(new ToolInfo("a11y_list_apps", R.string.ui_242, catUi));
+        list.add(new ToolInfo("a11y_app_usage", R.string.ui_243, catUi));
+        list.add(new ToolInfo("a11y_open_url", R.string.ui_244, catUi));
+        list.add(new ToolInfo("a11y_inspect_deeplinks", R.string.ui_245, catUi));
+        list.add(new ToolInfo("a11y_share_text", R.string.ui_246, catUi));
+        list.add(new ToolInfo("a11y_screenshot", R.string.ui_247, catUi));
 
         // 2. 알림 · 대화상자 · 클립보드
-        String catNoti = "알림 · 대화상자 · 클립보드";
-        list.add(new ToolInfo("a11y_get_notifications", "활성 알림 읽기", catNoti));
-        list.add(new ToolInfo("a11y_notification_action", "알림 버튼 클릭 / 인라인 답장", catNoti));
-        list.add(new ToolInfo("a11y_cancel_notification", "알림 지우기", catNoti));
-        list.add(new ToolInfo("a11y_dialog_confirm", "사용자 확인 팝업 (예/아니오)", catNoti));
-        list.add(new ToolInfo("a11y_dialog_input", "사용자 텍스트 입력 팝업", catNoti));
-        list.add(new ToolInfo("a11y_dialog_choice", "사용자 선택 목록 팝업", catNoti));
-        list.add(new ToolInfo("a11y_clipboard_get", "클립보드 읽기", catNoti));
-        list.add(new ToolInfo("a11y_clipboard_set", "클립보드 쓰기", catNoti));
-        list.add(new ToolInfo("a11y_toast", "토스트 메시지 표시", catNoti));
-        list.add(new ToolInfo("a11y_notify", "로컬 상태바 알림 발송", catNoti));
+        int catNoti = R.string.ui_248;
+        list.add(new ToolInfo("a11y_get_notifications", R.string.ui_249, catNoti));
+        list.add(new ToolInfo("a11y_notification_action", R.string.ui_250, catNoti));
+        list.add(new ToolInfo("a11y_cancel_notification", R.string.ui_251, catNoti));
+        list.add(new ToolInfo("a11y_dialog_confirm", R.string.ui_252, catNoti));
+        list.add(new ToolInfo("a11y_dialog_input", R.string.ui_253, catNoti));
+        list.add(new ToolInfo("a11y_dialog_choice", R.string.ui_254, catNoti));
+        list.add(new ToolInfo("a11y_clipboard_get", R.string.ui_255, catNoti));
+        list.add(new ToolInfo("a11y_clipboard_set", R.string.ui_256, catNoti));
+        list.add(new ToolInfo("a11y_toast", R.string.ui_257, catNoti));
+        list.add(new ToolInfo("a11y_notify", R.string.ui_258, catNoti));
 
         // 3. 기기 제어 · 미디어 · 알람
-        String catDev = "기기 제어 · 미디어 · 알람";
-        list.add(new ToolInfo("a11y_device_status", "기기 상태 조회", catDev));
-        list.add(new ToolInfo("a11y_wake_screen", "꺼진 화면 깨우기", catDev));
-        list.add(new ToolInfo("a11y_set_volume", "볼륨 / 벨소리 모드 제어", catDev));
-        list.add(new ToolInfo("a11y_set_brightness", "화면 밝기 제어", catDev));
-        list.add(new ToolInfo("a11y_set_screen_timeout", "화면 꺼짐 시간 설정", catDev));
-        list.add(new ToolInfo("a11y_power_save", "절전 모드 ON/OFF", catDev));
-        list.add(new ToolInfo("a11y_set_rotation", "화면 회전/고정 제어", catDev));
-        list.add(new ToolInfo("a11y_flashlight", "손전등 (플래시) ON/OFF", catDev));
-        list.add(new ToolInfo("a11y_set_connectivity", "Wi-Fi·블루투스·NFC·데이터·DND 제어", catDev));
-        list.add(new ToolInfo("a11y_wifi_info", "Wi-Fi 연결 정보 / 주변 스캔", catDev));
-        list.add(new ToolInfo("a11y_wifi_connect", "Wi-Fi 연결·저장목록·삭제", catDev));
-        list.add(new ToolInfo("a11y_bluetooth_devices", "블루투스 기기 조회 / 주변 스캔", catDev));
-        list.add(new ToolInfo("a11y_bluetooth_action", "블루투스 페어링·연결·해제", catDev));
-        list.add(new ToolInfo("a11y_media_control", "미디어 재생 제어 (재생/다음곡)", catDev));
-        list.add(new ToolInfo("a11y_play_sound", "알림음/벨소리/오디오 재생", catDev));
-        list.add(new ToolInfo("a11y_record_audio", "음성 녹음 시작/중지", catDev));
-        list.add(new ToolInfo("a11y_take_photo", "카메라 사진 촬영", catDev));
-        list.add(new ToolInfo("a11y_sensors", "센서 조회 (만보기·조도·근접)", catDev));
-        list.add(new ToolInfo("a11y_set_alarm", "알람 설정", catDev));
-        list.add(new ToolInfo("a11y_set_timer", "타이머 설정", catDev));
-        list.add(new ToolInfo("a11y_vibrate", "진동 울리기", catDev));
-        list.add(new ToolInfo("a11y_speak", "TTS 음성 읽기", catDev));
+        int catDev = R.string.ui_259;
+        list.add(new ToolInfo("a11y_device_status", R.string.ui_260, catDev));
+        list.add(new ToolInfo("a11y_wake_screen", R.string.ui_261, catDev));
+        list.add(new ToolInfo("a11y_set_volume", R.string.ui_262, catDev));
+        list.add(new ToolInfo("a11y_set_brightness", R.string.ui_263, catDev));
+        list.add(new ToolInfo("a11y_set_screen_timeout", R.string.ui_264, catDev));
+        list.add(new ToolInfo("a11y_power_save", R.string.ui_265, catDev));
+        list.add(new ToolInfo("a11y_set_rotation", R.string.ui_266, catDev));
+        list.add(new ToolInfo("a11y_flashlight", R.string.ui_267, catDev));
+        list.add(new ToolInfo("a11y_set_connectivity", R.string.ui_268, catDev));
+        list.add(new ToolInfo("a11y_wifi_info", R.string.ui_269, catDev));
+        list.add(new ToolInfo("a11y_wifi_connect", R.string.ui_270, catDev));
+        list.add(new ToolInfo("a11y_bluetooth_devices", R.string.ui_271, catDev));
+        list.add(new ToolInfo("a11y_bluetooth_action", R.string.ui_272, catDev));
+        list.add(new ToolInfo("a11y_media_control", R.string.ui_273, catDev));
+        list.add(new ToolInfo("a11y_play_sound", R.string.ui_274, catDev));
+        list.add(new ToolInfo("a11y_record_audio", R.string.ui_275, catDev));
+        list.add(new ToolInfo("a11y_take_photo", R.string.ui_276, catDev));
+        list.add(new ToolInfo("a11y_sensors", R.string.ui_277, catDev));
+        list.add(new ToolInfo("a11y_set_alarm", R.string.ui_278, catDev));
+        list.add(new ToolInfo("a11y_set_timer", R.string.ui_279, catDev));
+        list.add(new ToolInfo("a11y_vibrate", R.string.ui_280, catDev));
+        list.add(new ToolInfo("a11y_speak", R.string.ui_281, catDev));
 
         // 4. 개인정보 · 통신 · 파일 · 고급
-        String catPriv = "개인정보 · 통신 · 파일 · 고급";
-        list.add(new ToolInfo("a11y_get_location", "현재 위치(GPS) 조회", catPriv));
-        list.add(new ToolInfo("a11y_geocode", "주소 ↔ GPS 좌표 변환", catPriv));
-        list.add(new ToolInfo("a11y_search_contacts", "연락처 검색", catPriv));
-        list.add(new ToolInfo("a11y_add_contact", "연락처 추가", catPriv));
-        list.add(new ToolInfo("a11y_update_contact", "연락처 수정", catPriv));
-        list.add(new ToolInfo("a11y_delete_contact", "연락처 삭제", catPriv));
-        list.add(new ToolInfo("a11y_calendar_events", "캘린더 일정 조회", catPriv));
-        list.add(new ToolInfo("a11y_calendar_add", "캘린더 일정 추가", catPriv));
-        list.add(new ToolInfo("a11y_calendar_update", "캘린더 일정 수정", catPriv));
-        list.add(new ToolInfo("a11y_calendar_delete", "캘린더 일정 삭제", catPriv));
-        list.add(new ToolInfo("a11y_get_sms", "SMS·LMS·MMS 문자 읽기", catPriv));
-        list.add(new ToolInfo("a11y_get_mms_attachment", "MMS 첨부파일(이미지·파일) 읽기", catPriv));
-        list.add(new ToolInfo("a11y_send_sms", "SMS 문자 발송", catPriv));
-        list.add(new ToolInfo("a11y_get_call_log", "통화 기록 읽기", catPriv));
-        list.add(new ToolInfo("a11y_call", "전화 걸기", catPriv));
-        list.add(new ToolInfo("a11y_end_call", "통화 종료", catPriv));
-        list.add(new ToolInfo("a11y_file_list", "파일 목록 조회", catPriv));
-        list.add(new ToolInfo("a11y_file_read", "파일 텍스트 읽기", catPriv));
-        list.add(new ToolInfo("a11y_file_write", "파일 텍스트 쓰기", catPriv));
-        list.add(new ToolInfo("a11y_file_manage", "파일 삭제·이동·복사 / 저장공간", catPriv));
-        list.add(new ToolInfo("a11y_send_broadcast", "브로드캐스트 인텐트 전송", catPriv));
-        list.add(new ToolInfo("shizuku_exec", "Shizuku 쉘 명령 실행", catPriv));
-        list.add(new ToolInfo("a11y_shizuku_control", "Shizuku 시작 · 중지 · 상태 확인", catPriv));
+        int catPriv = R.string.ui_282;
+        list.add(new ToolInfo("a11y_get_location", R.string.ui_283, catPriv));
+        list.add(new ToolInfo("a11y_geocode", R.string.ui_284, catPriv));
+        list.add(new ToolInfo("a11y_search_contacts", R.string.ui_285, catPriv));
+        list.add(new ToolInfo("a11y_add_contact", R.string.ui_286, catPriv));
+        list.add(new ToolInfo("a11y_update_contact", R.string.ui_287, catPriv));
+        list.add(new ToolInfo("a11y_delete_contact", R.string.ui_288, catPriv));
+        list.add(new ToolInfo("a11y_calendar_events", R.string.ui_289, catPriv));
+        list.add(new ToolInfo("a11y_calendar_add", R.string.ui_290, catPriv));
+        list.add(new ToolInfo("a11y_calendar_update", R.string.ui_291, catPriv));
+        list.add(new ToolInfo("a11y_calendar_delete", R.string.ui_292, catPriv));
+        list.add(new ToolInfo("a11y_get_sms", R.string.ui_293, catPriv));
+        list.add(new ToolInfo("a11y_get_mms_attachment", R.string.ui_294, catPriv));
+        list.add(new ToolInfo("a11y_send_sms", R.string.ui_295, catPriv));
+        list.add(new ToolInfo("a11y_get_call_log", R.string.ui_296, catPriv));
+        list.add(new ToolInfo("a11y_call", R.string.ui_297, catPriv));
+        list.add(new ToolInfo("a11y_end_call", R.string.ui_298, catPriv));
+        list.add(new ToolInfo("a11y_file_list", R.string.ui_299, catPriv));
+        list.add(new ToolInfo("a11y_file_read", R.string.ui_300, catPriv));
+        list.add(new ToolInfo("a11y_file_write", R.string.ui_301, catPriv));
+        list.add(new ToolInfo("a11y_file_manage", R.string.ui_302, catPriv));
+        list.add(new ToolInfo("a11y_send_broadcast", R.string.ui_303, catPriv));
+        list.add(new ToolInfo("shizuku_exec", R.string.ui_304, catPriv));
+        list.add(new ToolInfo("a11y_shizuku_control", R.string.ui_305, catPriv));
 
         ALL_TOOLS = Collections.unmodifiableList(list);
     }
@@ -199,17 +199,17 @@ public class McpToolConfig {
         return filtered;
     }
 
-    public static Map<String, List<ToolInfo>> getToolsByCategory() {
+    public static Map<Integer, List<ToolInfo>> getToolsByCategory() {
         return getToolsByCategory(null);
     }
 
-    public static Map<String, List<ToolInfo>> getToolsByCategory(Context ctx) {
-        Map<String, List<ToolInfo>> map = new LinkedHashMap<>();
+    public static Map<Integer, List<ToolInfo>> getToolsByCategory(Context ctx) {
+        Map<Integer, List<ToolInfo>> map = new LinkedHashMap<>();
         for (ToolInfo t : getAllTools(ctx)) {
-            List<ToolInfo> grp = map.get(t.category);
+            List<ToolInfo> grp = map.get(t.categoryRes);
             if (grp == null) {
                 grp = new ArrayList<>();
-                map.put(t.category, grp);
+                map.put(t.categoryRes, grp);
             }
             grp.add(t);
         }
@@ -231,13 +231,13 @@ public class McpToolConfig {
                 .apply();
     }
 
-    public static void setCategoryEnabled(Context ctx, String category, boolean enabled) {
-        if (ctx == null || category == null) return;
+    public static void setCategoryEnabled(Context ctx, int categoryRes, boolean enabled) {
+        if (ctx == null) return;
         SharedPreferences.Editor ed = ctx.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit();
         for (ToolInfo t : getAllTools(ctx)) {
-            if (category.equals(t.category)) {
+            if (categoryRes == t.categoryRes) {
                 ed.putBoolean(KEY_PREFIX + t.name, enabled);
             }
         }

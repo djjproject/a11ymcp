@@ -45,8 +45,9 @@ import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final String UI_PREFS = "a11y_mcp_ui";
-    private static final String[] TAB_TITLES = new String[] {
-            "상태·제어", "인증", "Tailscale", "권한설정", "인증목록", "로그", "버전"
+    private static final int[] TAB_TITLES = new int[] {
+            R.string.ui_000, R.string.ui_001, R.string.tab_tailscale, R.string.ui_002,
+            R.string.ui_003, R.string.ui_004, R.string.ui_005
     };
 
     private OtpAuthManager auth;
@@ -429,7 +430,7 @@ public class MainActivity extends Activity {
         headerTopRow.addView(pbStartup);
 
         btnHeaderUpdate = new android.widget.ImageView(this);
-        btnHeaderUpdate.setContentDescription("새 업데이트 있음 — 버전 탭으로 이동");
+        btnHeaderUpdate.setContentDescription(getString(R.string.ui_006));
         btnHeaderUpdate.setScaleType(android.widget.ImageView.ScaleType.CENTER);
         GradientDrawable updBg = new GradientDrawable();
         updBg.setCornerRadius(dp(12));
@@ -449,7 +450,7 @@ public class MainActivity extends Activity {
         headerTopRow.addView(btnHeaderUpdate);
 
         android.widget.ImageView btnGithub = new android.widget.ImageView(this);
-        btnGithub.setContentDescription("GitHub 저장소 열기");
+        btnGithub.setContentDescription(getString(R.string.ui_007));
         btnGithub.setScaleType(android.widget.ImageView.ScaleType.CENTER);
         GradientDrawable ghBg = new GradientDrawable();
         ghBg.setCornerRadius(dp(12));
@@ -465,13 +466,13 @@ public class MainActivity extends Activity {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + AppUpdateHelper.REPO)));
             } catch (Exception e) {
-                Toast.makeText(this, "브라우저를 열 수 없습니다", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.ui_008), Toast.LENGTH_SHORT).show();
             }
         });
         headerTopRow.addView(btnGithub);
 
         android.widget.ImageView btnMenuTile = new android.widget.ImageView(this);
-        btnMenuTile.setContentDescription("전체 메뉴 보기");
+        btnMenuTile.setContentDescription(getString(R.string.ui_009));
         btnMenuTile.setScaleType(android.widget.ImageView.ScaleType.CENTER);
         GradientDrawable tileBg = new GradientDrawable();
         tileBg.setCornerRadius(dp(12));
@@ -607,7 +608,7 @@ public class MainActivity extends Activity {
         sbHeader.setGravity(Gravity.CENTER_VERTICAL);
         sbHeader.setPadding(dp(4), 0, 0, dp(16));
         TextView sbTitle = new TextView(this);
-        sbTitle.setText("메뉴");
+        sbTitle.setText(getString(R.string.ui_010));
         sbTitle.setTextSize(18f);
         sbTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         sbTitle.setTextColor(colTextPrimary);
@@ -708,10 +709,10 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
 
-        LinearLayout cardControl = makeCard(root, "상태 및 제어");
+        LinearLayout cardControl = makeCard(root, getString(R.string.ui_011));
         tvStatus = makeBodyText(cardControl, 13.5f, false);
 
-        btnServerToggle = makeMaterialButton(cardControl, "MCP 서버 시작 (127.0.0.1:8765)", Style.FILLED);
+        btnServerToggle = makeMaterialButton(cardControl, getString(R.string.ui_012), Style.FILLED);
         btnServerToggle.setOnClickListener(v -> {
             Intent svc = new Intent(this, McpBridgeService.class);
             boolean running = McpBridgeService.isServerRunning();
@@ -724,10 +725,10 @@ public class MainActivity extends Activity {
             handler.postDelayed(this::refreshUi, 200L);
         });
 
-        btnVdPip = makeMaterialButton(cardControl, "가상 디스플레이 (PiP) 열기", Style.TONAL);
+        btnVdPip = makeMaterialButton(cardControl, getString(R.string.ui_013), Style.TONAL);
         btnVdPip.setOnClickListener(v -> {
             if (!ShizukuBridge.hasPermission()) {
-                Toast.makeText(this, "먼저 Shizuku 권한을 승인해주세요", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.ui_014), Toast.LENGTH_SHORT).show();
                 return;
             }
             ShizukuBridge.setVdShowWindow(this, true);
@@ -737,14 +738,14 @@ public class MainActivity extends Activity {
 
         segVdVisibility = makeSegmentedSection(
                 cardControl,
-                "가상 디스플레이 창 표시",
-                new String[]{"ON (PiP 팝업)", "OFF (버블만)"},
+                getString(R.string.ui_015),
+                new String[]{getString(R.string.ui_016), getString(R.string.ui_017)},
                 new String[]{"on", "off"},
                 tag -> {
                     boolean next = "on".equals(tag);
                     VirtualDisplayOverlay.setWindowVisible(this, next);
                     Toast.makeText(this,
-                            "가상 디스플레이 창: " + (next ? "ON (PiP 팝업)" : "OFF (버블만 표시)"),
+                            getString(R.string.ui_018) + (next ? getString(R.string.ui_016) : getString(R.string.ui_019)),
                             Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
@@ -752,11 +753,11 @@ public class MainActivity extends Activity {
         final String phoneResLabel = getPhoneResolutionLabel();
         segLaunchMode = makeSegmentedSection(
                 cardControl,
-                "앱 실행 디스플레이",
+                getString(R.string.ui_020),
                 new String[]{
-                        "가상\n(" + phoneResLabel + ")",
-                        "데스크탑\n(1920×1080)",
-                        "자체\n(Display 0)"
+                        getString(R.string.ui_021) + phoneResLabel + ")",
+                        getString(R.string.ui_022),
+                        getString(R.string.ui_023)
                 },
                 new String[]{ShizukuBridge.MODE_VIRTUAL, ShizukuBridge.MODE_DESKTOP, ShizukuBridge.MODE_MAIN},
                 next -> {
@@ -765,18 +766,18 @@ public class MainActivity extends Activity {
                         VirtualDisplayOverlay.close(this);
                     }
                     String msg = ShizukuBridge.MODE_MAIN.equals(next)
-                            ? "자체 디스플레이 (Display 0)"
+                            ? getString(R.string.ui_024)
                             : (ShizukuBridge.MODE_DESKTOP.equals(next)
-                            ? "데스크탑 디스플레이 (1920x1080 PiP)"
-                            : "가상 디스플레이 (" + phoneResLabel + " PiP)");
-                    Toast.makeText(this, "앱 실행 디스플레이: " + msg, Toast.LENGTH_SHORT).show();
+                            ? getString(R.string.ui_025)
+                            : getString(R.string.ui_026) + phoneResLabel + " PiP)");
+                    Toast.makeText(this, getString(R.string.ui_027) + msg, Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
 
         segFocusIsolate = makeSegmentedSection(
                 cardControl,
-                "가상 포커스 격리",
-                new String[]{"ON (포커스 보호)", "OFF (딥링크 호환)"},
+                getString(R.string.ui_028),
+                new String[]{getString(R.string.ui_029), getString(R.string.ui_030)},
                 new String[]{"on", "off"},
                 tag -> {
                     boolean next = "on".equals(tag);
@@ -784,14 +785,14 @@ public class MainActivity extends Activity {
                     if (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0) {
                         VirtualDisplayOverlay.close(this);
                     }
-                    Toast.makeText(this, "가상 포커스 격리: " + (next ? "ON (메인 포커스·키보드 보호)" : "OFF (딥링크 호환 · 키보드 간섭 가능)"), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getString(R.string.ui_031) + (next ? getString(R.string.ui_032) : getString(R.string.ui_033)), Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
 
         segScreenOffVd = makeSegmentedSection(
                 cardControl,
-                "화면 꺼짐/잠금 시 가상 실행",
-                new String[]{"ON (가상 깨우기)", "OFF"},
+                getString(R.string.ui_034),
+                new String[]{getString(R.string.ui_035), "OFF"},
                 new String[]{"on", "off"},
                 tag -> {
                     boolean next = "on".equals(tag);
@@ -805,7 +806,7 @@ public class MainActivity extends Activity {
                         startService(svc);
                     }
                     Toast.makeText(this,
-                            "화면 꺼짐/잠금 시 가상 실행: " + (next ? "ON (ALWAYS_UNLOCKED · WakeLock)" : "OFF"),
+                            getString(R.string.ui_036) + (next ? "ON (ALWAYS_UNLOCKED · WakeLock)" : "OFF"),
                             Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
@@ -819,8 +820,8 @@ public class MainActivity extends Activity {
 
         segEdgeGlow = makeSegmentedSection(
                 cardControl,
-                "제어 중 엣지라이팅 (풀화면)",
-                new String[]{"ON (테두리 표시)", "OFF"},
+                getString(R.string.ui_037),
+                new String[]{getString(R.string.ui_038), "OFF"},
                 new String[]{"on", "off"},
                 tag -> {
                     boolean next = "on".equals(tag);
@@ -832,7 +833,7 @@ public class MainActivity extends Activity {
                         }
                     }
                     Toast.makeText(this,
-                            "제어 중 엣지라이팅 (풀화면): " + (next ? "ON" : "OFF"),
+                            getString(R.string.ui_039) + (next ? "ON" : "OFF"),
                             Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
@@ -846,17 +847,17 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
 
-        LinearLayout cardAuth = makeCard(root, "인증 (TOTP · 페어링)");
+        LinearLayout cardAuth = makeCard(root, getString(R.string.ui_040));
         segAuthAccept = makeSegmentedSection(
                 cardAuth,
-                "신규 인증 요청",
-                new String[]{"ON (상시 허용)", "OFF (차단 중)"},
+                getString(R.string.ui_041),
+                new String[]{getString(R.string.ui_042), getString(R.string.ui_043)},
                 new String[]{"on", "off"},
                 tag -> {
                     boolean next = "on".equals(tag);
                     auth.setAuthAlwaysEnabled(next);
                     Toast.makeText(this,
-                            next ? "신규 인증 요청: ON (상시 허용)" : "신규 인증 요청: OFF (차단됨)",
+                            next ? getString(R.string.ui_044) : getString(R.string.ui_045),
                             Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
@@ -869,26 +870,26 @@ public class MainActivity extends Activity {
             tvTotp.setLayoutParams(totpLp);
         }
 
-        Button btnCopyUri = makeMaterialButton(cardAuth, "otpauth:// URI 복사", Style.TONAL);
+        Button btnCopyUri = makeMaterialButton(cardAuth, getString(R.string.ui_046), Style.TONAL);
         btnCopyUri.setOnClickListener(v -> copyText("otpauth", auth.getOtpAuthUri()));
 
-        Button btnRotateTotp = makeMaterialButton(cardAuth, "TOTP 시크릿 재발급", Style.OUTLINED);
+        Button btnRotateTotp = makeMaterialButton(cardAuth, getString(R.string.ui_047), Style.OUTLINED);
         btnRotateTotp.setOnClickListener(v -> {
             auth.rotateTotpSecret();
             auth.revokeAllSessions();
             refreshUi();
-            Toast.makeText(this, "새 TOTP 시크릿 발급 및 기존 세션 만료", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.ui_048), Toast.LENGTH_SHORT).show();
         });
 
         tvPairing = makeBodyText(cardAuth, 13.5f, true);
-        Button btnPairOtp = makeMaterialButton(cardAuth, "1회용 페어링 OTP 생성 (5분 유효)", Style.TONAL);
+        Button btnPairOtp = makeMaterialButton(cardAuth, getString(R.string.ui_049), Style.TONAL);
         btnPairOtp.setOnClickListener(v -> {
             String code = auth.generatePairingOtp();
             copyText("pairing_otp", code);
             refreshUi();
         });
 
-        Button btnCopyMcpPrompt = makeMaterialButton(cardAuth, "AI용 MCP 연결 프롬프트 복사", Style.FILLED);
+        Button btnCopyMcpPrompt = makeMaterialButton(cardAuth, getString(R.string.ui_050), Style.FILLED);
         btnCopyMcpPrompt.setOnClickListener(v -> {
             TsnetBridge.Status ts = TsnetBridge.getStatus();
             String baseUrl = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
@@ -904,28 +905,28 @@ public class MainActivity extends Activity {
 
         segSessionTtl = makeSegmentedSection(
                 cardAuth,
-                "토큰 만료시간",
-                new String[]{"24시간", "무제한"},
+                getString(R.string.ui_051),
+                new String[]{getString(R.string.ui_052), getString(R.string.ui_053)},
                 new String[]{"24h", "unlimited"},
                 tag -> {
                     boolean next = "unlimited".equals(tag);
                     auth.setSessionUnlimited(next);
-                    Toast.makeText(this, "새 토큰 만료시간: " + (next ? "무제한" : "24시간"), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getString(R.string.ui_054) + (next ? getString(R.string.ui_053) : getString(R.string.ui_052)), Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
 
         if (!McpToolConfig.isLiteFlavor(this)) {
-            LinearLayout cardShizukuAuth = makeCard(root, "Shizuku 자동화 Auth Token (시작/중지용)");
+            LinearLayout cardShizukuAuth = makeCard(root, getString(R.string.ui_055));
             TextView tvShizukuTokenHint = makeBodyText(cardShizukuAuth, 12.5f, false);
-            tvShizukuTokenHint.setText("Shizuku 앱 설정의 자동화 Auth Token을 입력해 두면 a11y_shizuku_control(start/stop)이 자동으로 인증 토큰을 실어 보냅니다.");
-            EditText etShizukuToken = makeOutlinedInput(cardShizukuAuth, "Shizuku Auth Token 입력", true);
+            tvShizukuTokenHint.setText(getString(R.string.ui_056));
+            EditText etShizukuToken = makeOutlinedInput(cardShizukuAuth, getString(R.string.ui_057), true);
             etShizukuToken.setText(ShizukuBridge.getShizukuAuthToken(this));
-            Button btnSaveShizukuToken = makeMaterialButton(cardShizukuAuth, "Shizuku Auth Token 저장", Style.TONAL);
+            Button btnSaveShizukuToken = makeMaterialButton(cardShizukuAuth, getString(R.string.ui_058), Style.TONAL);
             btnSaveShizukuToken.setOnClickListener(v -> {
                 String tok = etShizukuToken.getText() != null ? etShizukuToken.getText().toString().trim() : "";
                 ShizukuBridge.setShizukuAuthToken(this, tok);
                 Toast.makeText(this,
-                        tok.isEmpty() ? "Shizuku Auth Token 삭제됨" : "Shizuku Auth Token 저장됨",
+                        tok.isEmpty() ? getString(R.string.ui_059) : getString(R.string.ui_060),
                         Toast.LENGTH_SHORT).show();
             });
         }
@@ -939,20 +940,20 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
 
-        LinearLayout cardTsnet = makeCard(root, "내장 Tailscale Funnel (tsnet)");
+        LinearLayout cardTsnet = makeCard(root, getString(R.string.ui_061));
         tvTsnet = makeBodyText(cardTsnet, 13f, true);
         enableWebLinks(tvTsnet);
 
-        etHostname = makeOutlinedInput(cardTsnet, "Tailscale 노드 이름 (예: a11y-mcp)", false);
+        etHostname = makeOutlinedInput(cardTsnet, getString(R.string.ui_062), false);
         etHostname.setText(uiPrefs.getString("hostname", "a11y-mcp"));
 
-        etAuthKey = makeOutlinedInput(cardTsnet, "Tailscale Auth Key (비우면 로그인 URL 생성)", true);
+        etAuthKey = makeOutlinedInput(cardTsnet, getString(R.string.ui_063), true);
         etAuthKey.setText(uiPrefs.getString("auth_key", ""));
 
         segTsnetMode = makeSegmentedSection(
                 cardTsnet,
-                "연결 모드",
-                new String[]{"Funnel (외부 공개)", "Tailnet (내부망)"},
+                getString(R.string.ui_064),
+                new String[]{getString(R.string.ui_065), getString(R.string.ui_066)},
                 new String[]{"funnel", "tailnet"},
                 tag -> {
                     boolean nextFunnel = "funnel".equals(tag);
@@ -960,7 +961,7 @@ public class MainActivity extends Activity {
                     if (nextFunnel == curFunnel) return;
                     uiPrefs.edit().putBoolean("use_funnel", nextFunnel).apply();
                     Toast.makeText(this,
-                            nextFunnel ? "연결 모드: Funnel (외부 공개)" : "연결 모드: Tailnet 전용 (내부망만)",
+                            nextFunnel ? getString(R.string.ui_067) : getString(R.string.ui_068),
                             Toast.LENGTH_SHORT).show();
                     if (TsnetBridge.getStatus().running) {
                         String host = etHostname.getText().toString().trim();
@@ -977,7 +978,7 @@ public class MainActivity extends Activity {
                     handler.postDelayed(this::refreshUi, 200L);
                 });
 
-        btnTsnetToggle = makeMaterialButton(cardTsnet, "내장 Tailscale Funnel 시작", Style.FILLED);
+        btnTsnetToggle = makeMaterialButton(cardTsnet, getString(R.string.ui_069), Style.FILLED);
         btnTsnetToggle.setOnClickListener(v -> {
             TsnetBridge.Status st = TsnetBridge.getStatus();
             Intent svc = new Intent(this, McpBridgeService.class);
@@ -999,7 +1000,7 @@ public class MainActivity extends Activity {
             handler.postDelayed(this::refreshUi, 300L);
         });
 
-        btnOpenAuthUrl = makeMaterialButton(cardTsnet, "Funnel URL 복사", Style.TONAL);
+        btnOpenAuthUrl = makeMaterialButton(cardTsnet, getString(R.string.ui_070), Style.TONAL);
         btnOpenAuthUrl.setOnClickListener(v -> {
             TsnetBridge.Status st = TsnetBridge.getStatus();
             if (!st.authUrl.isEmpty()) {
@@ -1008,7 +1009,7 @@ public class MainActivity extends Activity {
             } else if (!st.funnelUrl.isEmpty()) {
                 copyText("funnel_url", st.funnelUrl);
             } else {
-                Toast.makeText(this, "생성된 Tailscale URL이 아직 없습니다", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.ui_071), Toast.LENGTH_SHORT).show();
             }
         });
 
@@ -1016,12 +1017,12 @@ public class MainActivity extends Activity {
         tvFunnelGuide.setTextColor(colTextSecondary);
         enableWebLinks(tvFunnelGuide);
         tvFunnelGuide.setText(
-                "\n[Funnel 오류 시 관리자 콘솔 1회 설정]\n"
+                getString(R.string.ui_072)
                         + "1) DNS: https://login.tailscale.com/admin/dns → Enable HTTPS\n"
-                        + "2) ACL: https://login.tailscale.com/admin/acls/file → nodeAttrs에 funnel 추가\n"
-                        + "3) 저장 후 Funnel 중지 → 다시 시작"
+                        + getString(R.string.ui_073)
+                        + getString(R.string.ui_074)
         );
-        Button btnCopyAcl = makeMaterialButton(cardTsnet, "Funnel ACL 전체 예제 복사", Style.OUTLINED);
+        Button btnCopyAcl = makeMaterialButton(cardTsnet, getString(R.string.ui_075), Style.OUTLINED);
         btnCopyAcl.setOnClickListener(v -> copyText(
                 "funnel_acl",
                 "// Example/default ACLs for unrestricted connections.\n"
@@ -1064,45 +1065,45 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
 
-        LinearLayout cardPerms = makeCard(root, "권한 설정");
+        LinearLayout cardPerms = makeCard(root, getString(R.string.ui_076));
         tvPermSummary = makeBodyText(cardPerms, 13f, false);
 
-        btnToolSettings = makeMaterialButton(cardPerms, "MCP 기능 ON/OFF 설정", Style.TONAL);
+        btnToolSettings = makeMaterialButton(cardPerms, getString(R.string.ui_077), Style.TONAL);
         btnToolSettings.setOnClickListener(v -> showToolSettingsDialog());
 
-        btnAppAccessSettings = makeMaterialButton(cardPerms, "앱별 A11y 제어 설정", Style.TONAL);
+        btnAppAccessSettings = makeMaterialButton(cardPerms, getString(R.string.ui_078), Style.TONAL);
         btnAppAccessSettings.setOnClickListener(v -> showAppAccessDialog());
 
-        Button btnA11y = makeMaterialButton(cardPerms, "접근성 설정 열기", Style.OUTLINED);
+        Button btnA11y = makeMaterialButton(cardPerms, getString(R.string.ui_079), Style.OUTLINED);
         btnA11y.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
 
-        Button btnNoti = makeMaterialButton(cardPerms, "알림 접근 설정 열기", Style.OUTLINED);
+        Button btnNoti = makeMaterialButton(cardPerms, getString(R.string.ui_080), Style.OUTLINED);
         btnNoti.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 
-        Button btnOverlay = makeMaterialButton(cardPerms, "다른 앱 위에 표시(PiP) 권한 열기", Style.OUTLINED);
+        Button btnOverlay = makeMaterialButton(cardPerms, getString(R.string.ui_081), Style.OUTLINED);
         btnOverlay.setOnClickListener(v -> {
             Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
             startActivity(i);
         });
 
-        Button btnShizuku = makeMaterialButton(cardPerms, "Shizuku 권한 요청", Style.TONAL);
+        Button btnShizuku = makeMaterialButton(cardPerms, getString(R.string.ui_082), Style.TONAL);
         if (McpToolConfig.isLiteFlavor(this)) {
             btnShizuku.setVisibility(View.GONE);
         }
         btnShizuku.setOnClickListener(v -> {
             if (!ShizukuBridge.isAvailable()) {
-                Toast.makeText(this, "Shizuku 서비스가 실행 중이 아닙니다", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.ui_083), Toast.LENGTH_SHORT).show();
                 return;
             }
             if (ShizukuBridge.hasPermission()) {
-                Toast.makeText(this, "Shizuku 권한 이미 승인됨", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.ui_084), Toast.LENGTH_SHORT).show();
             } else {
                 ShizukuBridge.requestPermission(101);
             }
             handler.postDelayed(this::refreshUi, 400L);
         });
 
-        Button btnGrantExt = makeMaterialButton(cardPerms, "확장 권한 일괄 승인 (위치·캘린더·연락처·SMS·통화)", Style.OUTLINED);
+        Button btnGrantExt = makeMaterialButton(cardPerms, getString(R.string.ui_085), Style.OUTLINED);
         if (McpToolConfig.isLiteFlavor(this)) {
             btnGrantExt.setVisibility(View.GONE);
         }
@@ -1132,12 +1133,12 @@ public class MainActivity extends Activity {
                 }
             }
             if (missing.isEmpty()) {
-                Toast.makeText(this, "이미 모든 확장 권한이 승인되어 있습니다", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.ui_086), Toast.LENGTH_SHORT).show();
                 refreshUi();
                 return;
             }
             btnGrantExt.setEnabled(false);
-            btnGrantExt.setText("확장 권한 승인 중...");
+            btnGrantExt.setText(getString(R.string.ui_087));
             new Thread(() -> {
                 boolean shizukuOk = false;
                 if (ShizukuBridge.hasPermission()) {
@@ -1166,14 +1167,14 @@ public class MainActivity extends Activity {
                 final int finalGranted = grantedNow;
                 runOnUiThread(() -> {
                     btnGrantExt.setEnabled(true);
-                    btnGrantExt.setText("확장 권한 일괄 승인 (위치·캘린더·SMS·통화)");
+                    btnGrantExt.setText(getString(R.string.ui_088));
                     refreshUi();
                     if (stillMissing.isEmpty()) {
-                        Toast.makeText(this, "확장 권한 일괄 승인 완료 (" + finalGranted + "/" + perms.length + ")", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, getString(R.string.ui_089) + finalGranted + "/" + perms.length + ")", Toast.LENGTH_SHORT).show();
                     } else if (usedShizuku) {
-                        Toast.makeText(this, "일부 승인됨 (" + finalGranted + "/" + perms.length + ")", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, getString(R.string.ui_090) + finalGranted + "/" + perms.length + ")", Toast.LENGTH_SHORT).show();
                     } else {
-                        Toast.makeText(this, "Shizuku 미연결 — 시스템 권한 팝업을 엽니다", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, getString(R.string.ui_091), Toast.LENGTH_SHORT).show();
                         requestPermissions(stillMissing.toArray(new String[0]), 201);
                     }
                 });
@@ -1189,7 +1190,7 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
 
-        LinearLayout cardSessions = makeCard(root, "인증된 세션 리스트");
+        LinearLayout cardSessions = makeCard(root, getString(R.string.ui_092));
         tvSessionsHeader = makeBodyText(cardSessions, 13.5f, false);
 
         sessionsListContainer = new LinearLayout(this);
@@ -1200,12 +1201,12 @@ public class MainActivity extends Activity {
         sessionsListContainer.setLayoutParams(slp);
         cardSessions.addView(sessionsListContainer);
 
-        Button btnRevoke = makeMaterialButton(cardSessions, "활성 세션 모두 만료", Style.DANGER);
+        Button btnRevoke = makeMaterialButton(cardSessions, getString(R.string.ui_093), Style.DANGER);
         btnRevoke.setOnClickListener(v -> {
             auth.revokeAllSessions();
             lastSessionsSignature = null;
             refreshUi();
-            Toast.makeText(this, "모든 Bearer 세션이 만료되었습니다", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.ui_094), Toast.LENGTH_SHORT).show();
         });
 
         return page;
@@ -1217,7 +1218,7 @@ public class MainActivity extends Activity {
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(14), dp(8), dp(14), dp(14));
 
-        LinearLayout cardLogs = makeCard(page, "최근 요청 로그");
+        LinearLayout cardLogs = makeCard(page, getString(R.string.ui_095));
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
         cardLogs.setLayoutParams(cardLp);
@@ -1234,9 +1235,9 @@ public class MainActivity extends Activity {
         rowLp.bottomMargin = dp(8);
         btnRow.setLayoutParams(rowLp);
 
-        Button btnCopyLogs = makeCompactPillButton("복사", Style.OUTLINED);
-        Button btnExportLogs = makeCompactPillButton("추출(공유)", Style.TONAL);
-        Button btnClearLogs = makeCompactPillButton("초기화", Style.DANGER);
+        Button btnCopyLogs = makeCompactPillButton(getString(R.string.ui_306), Style.OUTLINED);
+        Button btnExportLogs = makeCompactPillButton(getString(R.string.ui_307), Style.TONAL);
+        Button btnClearLogs = makeCompactPillButton(getString(R.string.ui_308), Style.DANGER);
 
         LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         b1Lp.rightMargin = dp(6);
@@ -1249,7 +1250,7 @@ public class MainActivity extends Activity {
         btnClearLogs.setOnClickListener(v -> {
             McpBridgeService.clearLogs(this);
             refreshUi();
-            Toast.makeText(this, "저장된 로그가 초기화되었습니다", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.ui_309), Toast.LENGTH_SHORT).show();
         });
 
         btnRow.addView(btnCopyLogs, b1Lp);
@@ -1287,7 +1288,7 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
 
-        LinearLayout cardVer = makeCard(root, "버전 및 업데이트");
+        LinearLayout cardVer = makeCard(root, getString(R.string.ui_097));
         tvVersionInfo = makeBodyText(cardVer, 13.5f, true);
         tvReleaseNotes = makeBodyText(cardVer, 12.5f, true);
         LinearLayout.LayoutParams rnLp = (LinearLayout.LayoutParams) tvReleaseNotes.getLayoutParams();
@@ -1297,25 +1298,25 @@ public class MainActivity extends Activity {
         }
         tvReleaseNotes.setVisibility(View.GONE);
 
-        btnCheckUpdate = makeMaterialButton(cardVer, "최신 버전 확인", Style.OUTLINED);
+        btnCheckUpdate = makeMaterialButton(cardVer, getString(R.string.ui_098), Style.OUTLINED);
         btnCheckUpdate.setOnClickListener(v -> {
             tvUpdateProgress.setVisibility(View.GONE);
-            Toast.makeText(this, "최신 버전 확인 중…", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.ui_099), Toast.LENGTH_SHORT).show();
             AppUpdateHelper.checkLatestAsync(this, true, () -> {
                 refreshUi();
                 AppUpdateHelper.UpdateInfo info = AppUpdateHelper.getCachedInfo(this);
                 if (info.checking) return;
                 if (info.error != null && !info.error.isEmpty()) {
-                    Toast.makeText(this, "최신 버전 확인 실패: " + info.error, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getString(R.string.ui_100) + info.error, Toast.LENGTH_SHORT).show();
                 } else if (info.updateAvailable && info.latestTag != null && !info.latestTag.isEmpty()) {
-                    Toast.makeText(this, "새 버전이 있습니다: " + info.latestTag, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getString(R.string.ui_101) + info.latestTag, Toast.LENGTH_SHORT).show();
                 } else {
-                    Toast.makeText(this, "이미 최신 버전입니다 (v" + info.currentVersion + ")", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getString(R.string.ui_102) + info.currentVersion + ")", Toast.LENGTH_SHORT).show();
                 }
             });
         });
 
-        btnDoUpdate = makeMaterialButton(cardVer, "최신 버전 업데이트", Style.FILLED);
+        btnDoUpdate = makeMaterialButton(cardVer, getString(R.string.ui_103), Style.FILLED);
         btnDoUpdate.setOnClickListener(v -> {
             AppUpdateHelper.UpdateInfo info = AppUpdateHelper.getCachedInfo(this);
             boolean isLite = McpToolConfig.isLiteFlavor(this);
@@ -1324,9 +1325,9 @@ public class MainActivity extends Activity {
                     ? info.downloadUrl
                     : ("https://github.com/" + AppUpdateHelper.REPO + "/releases/latest/download/" + assetName);
             btnDoUpdate.setEnabled(false);
-            btnDoUpdate.setText("업데이트 준비 중…");
+            btnDoUpdate.setText(getString(R.string.ui_104));
             tvUpdateProgress.setVisibility(View.VISIBLE);
-            tvUpdateProgress.setText("업데이트 준비 중…");
+            tvUpdateProgress.setText(getString(R.string.ui_104));
             AppUpdateHelper.InstallCallback installCb = new AppUpdateHelper.InstallCallback() {
                 @Override
                 public void onProgress(String message) {
@@ -1360,19 +1361,19 @@ public class MainActivity extends Activity {
         }
         tvUpdateProgress.setVisibility(View.GONE);
 
-        Button btnOpenReleases = makeMaterialButton(cardVer, "GitHub 릴리즈 페이지 열기", Style.TONAL);
+        Button btnOpenReleases = makeMaterialButton(cardVer, getString(R.string.ui_105), Style.TONAL);
         btnOpenReleases.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(AppUpdateHelper.RELEASE_PAGE_URL)));
             } catch (Exception e) {
-                Toast.makeText(this, "브라우저를 열 수 없습니다", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.ui_008), Toast.LENGTH_SHORT).show();
             }
         });
 
-        LinearLayout cardHistory = makeCard(root, "이전 릴리즈 이력");
+        LinearLayout cardHistory = makeCard(root, getString(R.string.ui_106));
         TextView tvHistoryHint = makeBodyText(cardHistory, 12.5f, false);
         tvHistoryHint.setTextColor(colTextSecondary);
-        tvHistoryHint.setText("최근 릴리즈 목록과 변경사항을 확인할 수 있습니다. 항목을 탭하면 상세 노트가 펼쳐집니다.");
+        tvHistoryHint.setText(getString(R.string.ui_107));
 
         LinearLayout releasesListContainer = new LinearLayout(this);
         releasesListContainer.setOrientation(LinearLayout.VERTICAL);
@@ -1415,8 +1416,8 @@ public class MainActivity extends Activity {
 
                 String normTag = AppUpdateHelper.normalizeVersion(entry.tagName);
                 StringBuilder badge = new StringBuilder();
-                if (i == 0) badge.append(" [최신]");
-                if (!curVer.isEmpty() && curVer.equals(normTag)) badge.append(" [현재]");
+                if (i == 0) badge.append(getString(R.string.ui_108));
+                if (!curVer.isEmpty() && curVer.equals(normTag)) badge.append(getString(R.string.ui_109));
 
                 TextView tvTitle = new TextView(this);
                 tvTitle.setText(entry.tagName + badge
@@ -1440,7 +1441,7 @@ public class MainActivity extends Activity {
                 tvBody.setLineSpacing(dp(2), 1f);
                 tvBody.setText(entry.body != null && !entry.body.isEmpty()
                         ? AppUpdateHelper.renderMarkdown(entry.body, isDark)
-                        : "(릴리즈 노트 없음)");
+                        : getString(R.string.ui_110));
                 detailBox.addView(tvBody);
 
                 LinearLayout btnRow = new LinearLayout(this);
@@ -1450,12 +1451,12 @@ public class MainActivity extends Activity {
                 brLp.topMargin = dp(8);
                 btnRow.setLayoutParams(brLp);
 
-                Button btnWeb = makeCompactPillButton("GitHub에서 보기", Style.OUTLINED);
+                Button btnWeb = makeCompactPillButton(getString(R.string.ui_111), Style.OUTLINED);
                 btnWeb.setOnClickListener(bv -> {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(entry.htmlUrl)));
                     } catch (Exception ignored) {
-                        Toast.makeText(this, "브라우저를 열 수 없습니다", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, getString(R.string.ui_008), Toast.LENGTH_SHORT).show();
                     }
                 });
                 btnRow.addView(btnWeb);
@@ -1471,33 +1472,33 @@ public class MainActivity extends Activity {
             shownReleaseCount[0] = end;
             int remaining = loadedReleases.size() - end;
             if (remaining > 0) {
-                Button btnMore = makeCompactPillButton("5개 더 보기 (" + remaining + "개 남음)", Style.OUTLINED);
+                Button btnMore = makeCompactPillButton(getString(R.string.ui_112) + remaining + getString(R.string.ui_113), Style.OUTLINED);
                 btnMore.setTag("more_footer");
                 btnMore.setOnClickListener(mv -> appendNextBatchRef[0].run());
                 releasesListContainer.addView(btnMore);
             }
         };
 
-        Button btnLoadReleases = makeMaterialButton(cardHistory, "이전 릴리즈 목록 불러오기", Style.OUTLINED);
+        Button btnLoadReleases = makeMaterialButton(cardHistory, getString(R.string.ui_114), Style.OUTLINED);
         btnLoadReleases.setOnClickListener(v -> {
             btnLoadReleases.setEnabled(false);
-            btnLoadReleases.setText("불러오는 중…");
+            btnLoadReleases.setText(getString(R.string.ui_115));
             AppUpdateHelper.fetchRecentReleasesAsync(this, (ok, releases, err) -> {
                 btnLoadReleases.setEnabled(true);
-                btnLoadReleases.setText("이전 릴리즈 목록 새로고침");
+                btnLoadReleases.setText(getString(R.string.ui_116));
                 releasesListContainer.removeAllViews();
                 loadedReleases.clear();
                 shownReleaseCount[0] = 0;
                 if (!ok) {
                     TextView tvErr = makeBodyText(releasesListContainer, 12.5f, false);
                     tvErr.setTextColor(colTextSecondary);
-                    tvErr.setText("릴리즈 목록 조회 실패: " + err);
+                    tvErr.setText(getString(R.string.ui_117) + err);
                     return;
                 }
                 if (releases.isEmpty()) {
                     TextView tvEmpty = makeBodyText(releasesListContainer, 12.5f, false);
                     tvEmpty.setTextColor(colTextSecondary);
-                    tvEmpty.setText("표시할 릴리즈가 없습니다.");
+                    tvEmpty.setText(getString(R.string.ui_118));
                     return;
                 }
                 loadedReleases.addAll(releases);
@@ -1597,7 +1598,7 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == 201) {
             refreshUi();
-            Toast.makeText(this, "권한 설정이 업데이트되었습니다", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.ui_119), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1633,14 +1634,14 @@ public class MainActivity extends Activity {
         String modeLabel;
         String btnLabel;
         if (ShizukuBridge.MODE_MAIN.equals(launchMode)) {
-            modeLabel = "자체 디스플레이 (Display 0)";
-            btnLabel = "자체 디스플레이 (Display 0)\n(탭하여 가상 디스플레이로 변경)";
+            modeLabel = getString(R.string.ui_024);
+            btnLabel = getString(R.string.ui_120);
         } else if (ShizukuBridge.MODE_DESKTOP.equals(launchMode)) {
-            modeLabel = "데스크탑 디스플레이 (1920x1080 PiP)";
-            btnLabel = "데스크탑 디스플레이 (1920x1080 PiP)\n(탭하여 자체 디스플레이로 변경)";
+            modeLabel = getString(R.string.ui_025);
+            btnLabel = getString(R.string.ui_121);
         } else {
             String phoneRes = getPhoneResolutionLabel();
-            modeLabel = "가상 디스플레이 (" + phoneRes + " PiP)";
+            modeLabel = getString(R.string.ui_026) + phoneRes + " PiP)";
         }
         TsnetBridge.Status ts = TsnetBridge.getStatus();
         if (pbStartup != null) {
@@ -1655,23 +1656,23 @@ public class MainActivity extends Activity {
         }
         String tsLine = ts.running
                 ? (!ts.funnelUrl.isEmpty() ? ts.state + " (" + ts.funnelUrl + ")" : ts.state)
-                : (!TsnetBridge.isLoadAttempted() ? "초기화 중…" : "중지됨");
+                : (!TsnetBridge.isLoadAttempted() ? getString(R.string.ui_122) : getString(R.string.ui_123));
         String srvErr = McpBridgeService.getLastServerError();
         String srvLine = srvOk
-                ? "실행 중 (127.0.0.1:" + McpHttpServer.DEFAULT_PORT + ")"
-                : (!srvErr.isEmpty() ? "오류 — " + srvErr : "중지됨");
+                ? getString(R.string.ui_124) + McpHttpServer.DEFAULT_PORT + ")"
+                : (!srvErr.isEmpty() ? getString(R.string.ui_125) + srvErr : getString(R.string.ui_123));
         boolean authAlways = auth.isAuthAlwaysEnabled();
         boolean authWindow = auth.isAuthWindowActive();
         int authWinRem = auth.getPairingSecondsRemaining();
         String authGateLine = authAlways
-                ? "허용 (상시 ON)"
-                : (authWindow ? "1회용 허용 중 (" + authWinRem + "초 남음)" : "차단됨 (OFF)");
+                ? getString(R.string.ui_126)
+                : (authWindow ? getString(R.string.ui_127) + authWinRem + getString(R.string.ui_128) : getString(R.string.ui_129));
         boolean vdShow = ShizukuBridge.isVdShowWindow(this);
         if (tvHeaderSubtitle != null) {
             AppUpdateHelper.UpdateInfo hInfo = AppUpdateHelper.getCachedInfo(this);
             String badge = "";
             if (hInfo.checked && (hInfo.error == null || hInfo.error.isEmpty())) {
-                badge = hInfo.updateAvailable ? " (업데이트 있음)" : " (최신버전)";
+                badge = hInfo.updateAvailable ? getString(R.string.ui_130) : getString(R.string.ui_131);
             }
             if (btnHeaderUpdate != null) {
                 int wantUpdVis = hInfo.updateAvailable ? View.VISIBLE : View.GONE;
@@ -1682,11 +1683,11 @@ public class MainActivity extends Activity {
             int verTabIdx = TAB_TITLES.length - 1;
             if (verTabIdx >= 0 && verTabIdx < tabButtons.size()) {
                 setTextIfChanged(tabButtons.get(verTabIdx),
-                        hInfo.updateAvailable ? "버전 ●" : TAB_TITLES[verTabIdx]);
+                        hInfo.updateAvailable ? getString(R.string.ui_132) : getString(TAB_TITLES[verTabIdx]));
             }
             if (verTabIdx >= 0 && verTabIdx < sidebarItems.size()) {
                 setTextIfChanged(sidebarItems.get(verTabIdx),
-                        hInfo.updateAvailable ? "버전 (업데이트 ●)" : TAB_TITLES[verTabIdx]);
+                        hInfo.updateAvailable ? getString(R.string.ui_133) : getString(TAB_TITLES[verTabIdx]));
             }
             String baseVer = (hInfo.currentVersion != null && !hInfo.currentVersion.isEmpty())
                     ? ("v" + hInfo.currentVersion + " (" + hInfo.currentCode + ")" + badge)
@@ -1697,26 +1698,26 @@ public class MainActivity extends Activity {
         String tsLabel = useFunnel ? "Tailscale Funnel" : "Tailscale (Tailnet)";
         String statusText;
         if (McpToolConfig.isLiteFlavor(this)) {
-            statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
-                    + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
-                    + "\n• 실행 디스플레이: 자체 디스플레이 (Display 0)"
-                    + "\n• MCP HTTP 서버: " + srvLine
-                    + "\n• 신규 인증 요청: " + authGateLine
+            statusText = getString(R.string.ui_134) + (a11yOk ? getString(R.string.ui_135) : getString(R.string.ui_136))
+                    + getString(R.string.ui_137) + (notiOk ? getString(R.string.ui_135) : getString(R.string.ui_136))
+                    + getString(R.string.ui_138)
+                    + getString(R.string.ui_139) + srvLine
+                    + getString(R.string.ui_140) + authGateLine
                     + "\n• " + tsLabel + ": " + tsLine;
         } else {
             String effectiveDispLine;
             if (!shizukuPerm && !ShizukuBridge.MODE_MAIN.equals(launchMode)) {
-                effectiveDispLine = "자체 디스플레이 (Shizuku 미연결 → Lite 자동 폴백)";
+                effectiveDispLine = getString(R.string.ui_141);
             } else {
-                effectiveDispLine = modeLabel + (ShizukuBridge.MODE_MAIN.equals(launchMode) ? "" : (vdShow ? " [팝업]" : " [버블]"));
+                effectiveDispLine = modeLabel + (ShizukuBridge.MODE_MAIN.equals(launchMode) ? "" : (vdShow ? getString(R.string.ui_142) : getString(R.string.ui_143)));
             }
-            statusText = "• 접근성 서비스: " + (a11yOk ? "연결됨 (ON)" : "비활성")
-                    + "\n• 알림 읽기: " + (notiOk ? "연결됨 (ON)" : "비활성")
-                    + "\n• Shizuku: " + (!shizukuAvail ? "미실행 (Lite 폴백)" : (shizukuPerm ? "연결됨 (OK)" : "권한 필요 (Lite 폴백)"))
+            statusText = getString(R.string.ui_134) + (a11yOk ? getString(R.string.ui_135) : getString(R.string.ui_136))
+                    + getString(R.string.ui_137) + (notiOk ? getString(R.string.ui_135) : getString(R.string.ui_136))
+                    + "\n• Shizuku: " + (!shizukuAvail ? getString(R.string.ui_144) : (shizukuPerm ? getString(R.string.ui_145) : getString(R.string.ui_146)))
                     + (vdId > 0 ? " / VD=" + vdId : "")
-                    + "\n• 실행 디스플레이: " + effectiveDispLine
-                    + "\n• MCP HTTP 서버: " + srvLine
-                    + "\n• 신규 인증 요청: " + authGateLine
+                    + getString(R.string.ui_147) + effectiveDispLine
+                    + getString(R.string.ui_139) + srvLine
+                    + getString(R.string.ui_140) + authGateLine
                     + "\n• " + tsLabel + ": " + tsLine;
         }
         setTextIfChanged(tvTopStatus, statusText);
@@ -1731,12 +1732,12 @@ public class MainActivity extends Activity {
             boolean edgeOn = EdgeLightingOverlay.isEnabled(this);
             setSelectedSegmentByTag(segEdgeGlow, edgeOn ? "on" : "off");
         }
-        setTextIfChanged(btnToolSettings, "MCP 기능 ON/OFF 설정 ("
-                + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + " 활성)");
+        setTextIfChanged(btnToolSettings, getString(R.string.ui_148)
+                + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + getString(R.string.ui_149));
         if (btnAppAccessSettings != null) {
-            setTextIfChanged(btnAppAccessSettings, "앱별 A11y 제어 설정 (" + AppAccessConfig.getSummaryLabel(this) + ")");
+            setTextIfChanged(btnAppAccessSettings, getString(R.string.ui_150) + AppAccessConfig.getSummaryLabel(this) + ")");
         }
-        setTextIfChanged(btnServerToggle, srvOk ? "MCP 서버 중지" : "MCP 서버 시작 (127.0.0.1:8765)");
+        setTextIfChanged(btnServerToggle, srvOk ? getString(R.string.ui_151) : getString(R.string.ui_012));
         Style desiredSrvStyle = srvOk ? Style.DANGER : Style.FILLED;
         if (lastServerBtnStyle != desiredSrvStyle) {
             lastServerBtnStyle = desiredSrvStyle;
@@ -1748,21 +1749,21 @@ public class MainActivity extends Activity {
         if (tvAuthAcceptNote != null) {
             if (!authAlways && authWindow) {
                 tvAuthAcceptNote.setVisibility(View.VISIBLE);
-                setTextIfChanged(tvAuthAcceptNote, "• 1회용 인증 허용 중 (" + authWinRem + "초 남음)");
+                setTextIfChanged(tvAuthAcceptNote, getString(R.string.ui_152) + authWinRem + getString(R.string.ui_128));
             } else {
                 tvAuthAcceptNote.setVisibility(View.GONE);
             }
         }
         setTextIfChanged(tvTotp,
-                "• 현재 TOTP: " + auth.getCurrentTotpCode() + " (" + auth.getTotpSecondsRemaining() + "초 남음)\n"
+                getString(R.string.ui_153) + auth.getCurrentTotpCode() + " (" + auth.getTotpSecondsRemaining() + getString(R.string.ui_154)
                         + "• Secret: " + auth.getTotpSecretBase32()
         );
         String pair = auth.getActivePairingOtp();
         setTextIfChanged(tvPairing,
-                "\n• 1회용 페어링 OTP: "
+                getString(R.string.ui_155)
                         + (pair != null
-                        ? pair + " (" + auth.getPairingSecondsRemaining() + "초 남음)"
-                        : "없음 (버튼을 눌러 생성)")
+                        ? pair + " (" + auth.getPairingSecondsRemaining() + getString(R.string.ui_128)
+                        : getString(R.string.ui_156))
         );
         boolean unlimited = auth.isSessionUnlimited();
         setSelectedSegmentByTag(segSessionTtl, unlimited ? "unlimited" : "24h");
@@ -1771,23 +1772,23 @@ public class MainActivity extends Activity {
         if (segTsnetMode != null) {
             setSelectedSegmentByTag(segTsnetMode, useFunnel ? "funnel" : "tailnet");
         }
-        StringBuilder tsb = new StringBuilder("• 상태: ").append(ts.state)
-                .append(" (").append(useFunnel ? "Funnel" : "Tailnet 전용").append(")");
+        StringBuilder tsb = new StringBuilder(getString(R.string.ui_157)).append(ts.state)
+                .append(" (").append(useFunnel ? "Funnel" : getString(R.string.ui_158)).append(")");
         if (!ts.funnelUrl.isEmpty()) tsb.append(useFunnel ? "\n• Funnel URL: " : "\n• Tailnet URL: ").append(ts.funnelUrl);
-        if (!ts.authUrl.isEmpty()) tsb.append("\n• 로그인 URL: ").append(ts.authUrl);
-        if (!ts.error.isEmpty()) tsb.append("\n• 오류: ").append(ts.error);
+        if (!ts.authUrl.isEmpty()) tsb.append(getString(R.string.ui_159)).append(ts.authUrl);
+        if (!ts.error.isEmpty()) tsb.append(getString(R.string.ui_160)).append(ts.error);
         setTextIfChanged(tvTsnet, tsb.toString());
         setTextIfChanged(btnTsnetToggle, ts.running
-                ? (useFunnel ? "내장 Tailscale Funnel 중지" : "내장 Tailscale (Tailnet) 중지")
-                : (useFunnel ? "내장 Tailscale Funnel 시작" : "내장 Tailscale (Tailnet) 시작"));
+                ? (useFunnel ? getString(R.string.ui_161) : getString(R.string.ui_162))
+                : (useFunnel ? getString(R.string.ui_069) : getString(R.string.ui_163)));
         Style desiredTsStyle = ts.running ? Style.DANGER : Style.FILLED;
         if (lastTsnetBtnStyle != desiredTsStyle) {
             lastTsnetBtnStyle = desiredTsStyle;
             applyButtonStyle(btnTsnetToggle, desiredTsStyle);
         }
         setTextIfChanged(btnOpenAuthUrl, !ts.authUrl.isEmpty()
-                ? "Tailscale 로그인 URL 열기 / 복사"
-                : (useFunnel ? "Funnel URL 복사" : "Tailnet URL 복사"));
+                ? getString(R.string.ui_164)
+                : (useFunnel ? getString(R.string.ui_070) : getString(R.string.ui_165)));
 
         // Permissions summary (Tab 3)
         boolean locOk = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -1795,12 +1796,12 @@ public class MainActivity extends Activity {
         boolean calOk = checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
         boolean smsOk = checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED;
         boolean callOk = checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED;
-        String permText = "• 접근성 서비스: " + (a11yOk ? "허용됨" : "미허용")
-                + "\n• 알림 접근: " + (notiOk ? "허용됨" : "미허용")
-                + "\n• 오버레이: " + (overlayOk ? "허용됨" : "미허용");
+        String permText = getString(R.string.ui_134) + (a11yOk ? getString(R.string.ui_166) : getString(R.string.ui_167))
+                + getString(R.string.ui_168) + (notiOk ? getString(R.string.ui_166) : getString(R.string.ui_167))
+                + getString(R.string.ui_169) + (overlayOk ? getString(R.string.ui_166) : getString(R.string.ui_167));
         if (!McpToolConfig.isLiteFlavor(this)) {
-            permText += "\n• Shizuku: " + (shizukuPerm ? "허용됨" : (shizukuAvail ? "승인 필요" : "미실행"))
-                    + "\n• 위치 / 캘린더 / SMS / 통화: "
+            permText += "\n• Shizuku: " + (shizukuPerm ? getString(R.string.ui_166) : (shizukuAvail ? getString(R.string.ui_170) : getString(R.string.ui_171)))
+                    + getString(R.string.ui_172)
                     + (locOk ? "O" : "X") + " / " + (calOk ? "O" : "X") + " / "
                     + (smsOk ? "O" : "X") + " / " + (callOk ? "O" : "X");
         }
@@ -1808,7 +1809,7 @@ public class MainActivity extends Activity {
 
         // Authenticated Sessions List (Tab 4)
         List<OtpAuthManager.SessionInfo> activeSessions = auth.getActiveSessions();
-        setTextIfChanged(tvSessionsHeader, "• 활성 Bearer 세션: " + activeSessions.size() + "개");
+        setTextIfChanged(tvSessionsHeader, getString(R.string.ui_173) + activeSessions.size() + getString(R.string.ui_174));
         StringBuilder sig = new StringBuilder("n=").append(activeSessions.size()).append('|');
         for (OtpAuthManager.SessionInfo s : activeSessions) {
             sig.append(s.token).append(':').append(s.requestCount.get()).append(':').append(s.lastUsedAt / 10_000L).append(';');
@@ -1825,12 +1826,12 @@ public class MainActivity extends Activity {
             String sizeStr = bytes < 1024L * 1024L
                     ? String.format(Locale.US, "%.1f KB", bytes / 1024.0)
                     : String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0));
-            setTextIfChanged(tvLogStats, "저장된 로그: " + sizeStr + " / 최대 10 MB (최근 200줄 표시)");
+            setTextIfChanged(tvLogStats, getString(R.string.ui_310) + sizeStr + getString(R.string.ui_311));
         }
         List<String> logs = McpBridgeService.getRecentLogs(this);
         StringBuilder sb = new StringBuilder();
         if (logs.isEmpty()) {
-            sb.append("(로그 없음)");
+            sb.append(getString(R.string.ui_175));
         } else {
             for (String l : logs) {
                 sb.append(l).append('\n');
@@ -1838,7 +1839,7 @@ public class MainActivity extends Activity {
         }
         String newLogText = sb.toString().trim();
         if (tvLogs != null && !newLogText.equals(tvLogs.getText().toString())) {
-            boolean wasEmpty = tvLogs.getText().length() == 0 || "(로그 없음)".equals(tvLogs.getText().toString());
+            boolean wasEmpty = tvLogs.getText().length() == 0 || getString(R.string.ui_312).equals(tvLogs.getText().toString());
             boolean atBottom = wasEmpty;
             if (!atBottom && svLogs != null && svLogs.getChildCount() > 0) {
                 View child = svLogs.getChildAt(0);
@@ -1856,20 +1857,20 @@ public class MainActivity extends Activity {
             AppUpdateHelper.UpdateInfo uinfo = AppUpdateHelper.getCachedInfo(this);
             boolean isLite = McpToolConfig.isLiteFlavor(this);
             StringBuilder vb = new StringBuilder();
-            vb.append("• 에디션: ").append(isLite ? "A11yMCP Lite" : "A11yMCP Full").append('\n');
-            vb.append("• 현재 버전: v").append(uinfo.currentVersion)
+            vb.append(getString(R.string.ui_176)).append(isLite ? "A11yMCP Lite" : "A11yMCP Full").append('\n');
+            vb.append(getString(R.string.ui_177)).append(uinfo.currentVersion)
                     .append(" (code ").append(uinfo.currentCode).append(")\n");
             if (uinfo.checking) {
-                vb.append("• 최신 릴리즈: 확인 중…\n");
-                vb.append("• 상태: 최신 버전 확인 중…");
+                vb.append(getString(R.string.ui_178));
+                vb.append(getString(R.string.ui_179));
             } else if (!uinfo.error.isEmpty()) {
-                vb.append("• 최신 릴리즈: 확인 실패 (").append(uinfo.error).append(")\n");
-                vb.append("• 상태: 네트워크 확인 후 다시 시도하세요");
+                vb.append(getString(R.string.ui_180)).append(uinfo.error).append(")\n");
+                vb.append(getString(R.string.ui_181));
             } else if (uinfo.checked) {
-                vb.append("• 최신 릴리즈: ").append(!uinfo.latestTag.isEmpty() ? uinfo.latestTag : "알 수 없음").append('\n');
-                vb.append("• 상태: ").append(uinfo.updateAvailable ? "새 업데이트가 있습니다!" : "최신 버전입니다 ✓");
+                vb.append(getString(R.string.ui_182)).append(!uinfo.latestTag.isEmpty() ? uinfo.latestTag : getString(R.string.ui_183)).append('\n');
+                vb.append(getString(R.string.ui_157)).append(uinfo.updateAvailable ? getString(R.string.ui_184) : getString(R.string.ui_185));
             } else {
-                vb.append("• 최신 릴리즈: 미확인");
+                vb.append(getString(R.string.ui_186));
             }
             setTextIfChanged(tvVersionInfo, vb.toString());
 
@@ -1899,12 +1900,12 @@ public class MainActivity extends Activity {
                     String targetText;
                     if (canShizukuUpdate) {
                         targetText = uinfo.updateAvailable
-                                ? ("Shizuku로 최신 버전 업데이트 (" + uinfo.latestTag + ")")
-                                : "Shizuku로 최신 APK 재설치";
+                                ? (getString(R.string.ui_187) + uinfo.latestTag + ")")
+                                : getString(R.string.ui_188);
                     } else {
                         targetText = uinfo.updateAvailable
-                                ? ("최신 APK 다운로드 · 설치 (" + uinfo.latestTag + ")")
-                                : "최신 APK 다운로드";
+                                ? (getString(R.string.ui_189) + uinfo.latestTag + ")")
+                                : getString(R.string.ui_190);
                     }
                     setTextIfChanged(btnDoUpdate, targetText);
                     Style desiredStyle = uinfo.updateAvailable ? Style.FILLED : Style.TONAL;
@@ -1921,7 +1922,7 @@ public class MainActivity extends Activity {
         sessionsListContainer.removeAllViews();
         if (list.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("현재 인증된 세션이 없습니다.\n/auth/pair로 OTP 인증 시 이곳에 표시됩니다.");
+            empty.setText(getString(R.string.ui_191));
             empty.setTextSize(13f);
             empty.setTextColor(colTextSecondary);
             empty.setPadding(dp(4), dp(8), dp(4), dp(8));
@@ -1958,27 +1959,27 @@ public class MainActivity extends Activity {
 
             String remText;
             if (s.isUnlimited()) {
-                remText = "무제한";
+                remText = getString(R.string.ui_053);
             } else {
                 long remMin = Math.max(0L, (s.expiresAt - now) / 60_000L);
-                remText = (remMin / 60L) + "시간 " + (remMin % 60L) + "분";
+                remText = (remMin / 60L) + getString(R.string.ui_192) + (remMin % 60L) + getString(R.string.ui_193);
             }
             TextView tvMeta = new TextView(this);
-            tvMeta.setText("토큰: " + s.getMaskedToken()
-                    + "\n발급: " + fmt.format(new Date(s.createdAt))
-                    + " · 요청 " + s.requestCount.get() + "회"
-                    + "\n남은 시간: " + remText);
+            tvMeta.setText(getString(R.string.ui_194) + s.getMaskedToken()
+                    + getString(R.string.ui_195) + fmt.format(new Date(s.createdAt))
+                    + getString(R.string.ui_196) + s.requestCount.get() + getString(R.string.ui_197)
+                    + getString(R.string.ui_198) + remText);
             tvMeta.setTextSize(11.5f);
             tvMeta.setTypeface(Typeface.MONOSPACE);
             tvMeta.setTextColor(colTextSecondary);
             infoCol.addView(tvMeta);
 
-            Button btnRevokeOne = makeCompactPillButton("만료", Style.DANGER);
+            Button btnRevokeOne = makeCompactPillButton(getString(R.string.ui_199), Style.DANGER);
             btnRevokeOne.setOnClickListener(v -> {
                 auth.revokeSession(s.token);
                 lastSessionsSignature = null;
                 refreshUi();
-                Toast.makeText(this, "세션이 만료되었습니다", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.ui_200), Toast.LENGTH_SHORT).show();
             });
 
             item.addView(infoCol);
@@ -1994,7 +1995,7 @@ public class MainActivity extends Activity {
         root.setPadding(dp(16), dp(14), dp(16), dp(12));
 
         TextView tvHint = new TextView(this);
-        tvHint.setText("차단된 앱은 다른 런처·알림·딥링크로 실행되어도 UI 읽기·터치·스크린샷이 모두 차단됩니다.");
+        tvHint.setText(getString(R.string.ui_201));
         tvHint.setTextSize(12f);
         tvHint.setTextColor(colTextSecondary);
         tvHint.setPadding(0, 0, 0, dp(10));
@@ -2007,10 +2008,10 @@ public class MainActivity extends Activity {
         final Runnable[] renderListRef = new Runnable[1];
         LinearLayout segMode = makeSegmentedSection(
                 root,
-                "제어 모드",
+                getString(R.string.ui_202),
                 new String[]{
-                        "차단 목록 (기본 허용)",
-                        "허용 목록 (기본 차단)"
+                        getString(R.string.ui_203),
+                        getString(R.string.ui_204)
                 },
                 new String[]{AppAccessConfig.MODE_BLOCKLIST, AppAccessConfig.MODE_ALLOWLIST},
                 newMode -> {
@@ -2024,7 +2025,7 @@ public class MainActivity extends Activity {
         setSelectedSegmentByTag(segMode, modeRef[0]);
 
         EditText etSearch = new EditText(this);
-        etSearch.setHint("앱 이름 또는 패키지명 검색…");
+        etSearch.setHint(getString(R.string.ui_205));
         etSearch.setSingleLine(true);
         etSearch.setTextSize(13.5f);
         etSearch.setTextColor(colTextPrimary);
@@ -2048,12 +2049,12 @@ public class MainActivity extends Activity {
         frLp.bottomMargin = dp(8);
         root.addView(filterRow, frLp);
 
-        Button btnOnlyChecked = makeCompactPillButton("선택된 앱만 보기: OFF", Style.OUTLINED);
+        Button btnOnlyChecked = makeCompactPillButton(getString(R.string.ui_206), Style.OUTLINED);
         LinearLayout.LayoutParams ocLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         ocLp.rightMargin = dp(6);
         filterRow.addView(btnOnlyChecked, ocLp);
 
-        Button btnClearAll = makeCompactPillButton("전체 해제", Style.DANGER);
+        Button btnClearAll = makeCompactPillButton(getString(R.string.ui_207), Style.DANGER);
         filterRow.addView(btnClearAll);
 
         TextView tvCount = new TextView(this);
@@ -2070,7 +2071,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(340)));
 
         TextView tvLoading = new TextView(this);
-        tvLoading.setText("설치된 앱 목록 불러오는 중…");
+        tvLoading.setText(getString(R.string.ui_208));
         tvLoading.setTextSize(13f);
         tvLoading.setTextColor(colTextSecondary);
         tvLoading.setPadding(dp(4), dp(12), dp(4), dp(12));
@@ -2081,7 +2082,7 @@ public class MainActivity extends Activity {
             boolean allowMode = AppAccessConfig.MODE_ALLOWLIST.equals(curMode);
             java.util.Set<String> selected = AppAccessConfig.getSelectedPackages(this, curMode);
             String q = etSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
-            tvCount.setText((allowMode ? "허용된 앱: " : "차단된 앱: ") + selected.size() + "개 (전체 " + allApps.size() + "개)");
+            tvCount.setText((allowMode ? getString(R.string.ui_209) : getString(R.string.ui_210)) + selected.size() + getString(R.string.ui_211) + allApps.size() + getString(R.string.ui_212));
 
             listContainer.removeAllViews();
             List<String[]> filtered = new ArrayList<>();
@@ -2105,7 +2106,7 @@ public class MainActivity extends Activity {
 
             if (filtered.isEmpty()) {
                 TextView empty = new TextView(this);
-                empty.setText("표시할 앱이 없습니다.");
+                empty.setText(getString(R.string.ui_213));
                 empty.setTextSize(13f);
                 empty.setTextColor(colTextSecondary);
                 empty.setPadding(dp(4), dp(12), dp(4), dp(12));
@@ -2145,8 +2146,8 @@ public class MainActivity extends Activity {
                     AppAccessConfig.setPackageSelected(this, modeRef[0], pkg, isChecked);
                     tvName.setTypeface(Typeface.create("sans-serif-medium", isChecked ? Typeface.BOLD : Typeface.NORMAL));
                     int cnt = AppAccessConfig.getSelectedPackages(this, modeRef[0]).size();
-                    tvCount.setText((AppAccessConfig.MODE_ALLOWLIST.equals(modeRef[0]) ? "허용된 앱: " : "차단된 앱: ")
-                            + cnt + "개 (전체 " + allApps.size() + "개)");
+                    tvCount.setText((AppAccessConfig.MODE_ALLOWLIST.equals(modeRef[0]) ? getString(R.string.ui_209) : getString(R.string.ui_210))
+                            + cnt + getString(R.string.ui_211) + allApps.size() + getString(R.string.ui_212));
                     refreshUi();
                 });
 
@@ -2159,7 +2160,7 @@ public class MainActivity extends Activity {
 
         btnOnlyChecked.setOnClickListener(v -> {
             onlySelectedRef[0] = !onlySelectedRef[0];
-            btnOnlyChecked.setText(onlySelectedRef[0] ? "선택된 앱만 보기: ON" : "선택된 앱만 보기: OFF");
+            btnOnlyChecked.setText(onlySelectedRef[0] ? getString(R.string.ui_214) : getString(R.string.ui_206));
             renderListRef[0].run();
         });
 
@@ -2180,9 +2181,9 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                .setTitle("앱별 A11y 제어 설정")
+                .setTitle(getString(R.string.ui_078))
                 .setView(root)
-                .setPositiveButton("닫기", (d, w) -> refreshUi())
+                .setPositiveButton(getString(R.string.ui_215), (d, w) -> refreshUi())
                 .show();
 
         new Thread(() -> {
@@ -2221,7 +2222,7 @@ public class MainActivity extends Activity {
         sv.addView(container);
 
         TextView tvHint = new TextView(this);
-        tvHint.setText("끈 기능은 MCP tools/list에서 숨겨지며 호출도 즉시 차단됩니다.");
+        tvHint.setText(getString(R.string.ui_216));
         tvHint.setTextSize(12.5f);
         tvHint.setTextColor(colTextSecondary);
         container.addView(tvHint);
@@ -2237,21 +2238,21 @@ public class MainActivity extends Activity {
 
         final List<Switch> allSwitches = new ArrayList<>();
 
-        Button btnAllOn = makeCompactPillButton("전체 켜기", Style.TONAL);
+        Button btnAllOn = makeCompactPillButton(getString(R.string.ui_217), Style.TONAL);
         LinearLayout.LayoutParams halfLp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         halfLp1.rightMargin = dp(6);
         btnAllOn.setLayoutParams(halfLp1);
         bulkRow.addView(btnAllOn);
 
-        Button btnAllOff = makeCompactPillButton("전체 끄기", Style.OUTLINED);
+        Button btnAllOff = makeCompactPillButton(getString(R.string.ui_218), Style.OUTLINED);
         LinearLayout.LayoutParams halfLp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         halfLp2.leftMargin = dp(6);
         btnAllOff.setLayoutParams(halfLp2);
         bulkRow.addView(btnAllOff);
 
-        Map<String, List<McpToolConfig.ToolInfo>> byCat = McpToolConfig.getToolsByCategory(this);
-        for (Map.Entry<String, List<McpToolConfig.ToolInfo>> entry : byCat.entrySet()) {
-            String cat = entry.getKey();
+        Map<Integer, List<McpToolConfig.ToolInfo>> byCat = McpToolConfig.getToolsByCategory(this);
+        for (Map.Entry<Integer, List<McpToolConfig.ToolInfo>> entry : byCat.entrySet()) {
+            int cat = entry.getKey();
             List<McpToolConfig.ToolInfo> tools = entry.getValue();
 
             LinearLayout catHeader = new LinearLayout(this);
@@ -2273,7 +2274,7 @@ public class MainActivity extends Activity {
             catHeader.addView(tvCat);
 
             final List<Switch> catSwitches = new ArrayList<>();
-            Button btnCatToggle = makeCompactPillButton("그룹 토글", Style.OUTLINED);
+            Button btnCatToggle = makeCompactPillButton(getString(R.string.ui_219), Style.OUTLINED);
             btnCatToggle.setOnClickListener(v -> {
                 boolean anyOff = false;
                 for (McpToolConfig.ToolInfo t : tools) {
@@ -2302,7 +2303,7 @@ public class MainActivity extends Activity {
                 labelCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
                 TextView tvLabel = new TextView(this);
-                tvLabel.setText(t.label);
+                tvLabel.setText(t.labelRes);
                 tvLabel.setTextSize(14f);
                 tvLabel.setTextColor(colTextPrimary);
                 labelCol.addView(tvLabel);
@@ -2349,9 +2350,9 @@ public class MainActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                .setTitle("MCP 기능 ON/OFF 설정")
+                .setTitle(getString(R.string.ui_077))
                 .setView(sv)
-                .setPositiveButton("닫기", (d, w) -> refreshUi())
+                .setPositiveButton(getString(R.string.ui_215), (d, w) -> refreshUi())
                 .create();
         dialog.show();
     }
@@ -2520,15 +2521,15 @@ public class MainActivity extends Activity {
         ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (cm != null) {
             cm.setPrimaryClip(ClipData.newPlainText(label, value));
-            Toast.makeText(this, "클립보드에 복사됨: " + label, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.ui_220) + label, Toast.LENGTH_SHORT).show();
         }
     }
 
     private String buildMcpConnectionPrompt(String baseUrl, String otp) {
         return "https://github.com/djjproject/a11ymcp/blob/master/README.md\n"
-                + "이거 읽어보고 내 폰이랑 페어링하자\n\n"
-                + "- 서버 Base URL: " + baseUrl + "\n"
-                + "- 페어링 OTP (8자리 숫자): " + otp;
+                + getString(R.string.ui_221)
+                + getString(R.string.ui_222) + baseUrl + "\n"
+                + getString(R.string.ui_223) + otp;
     }
 
     private interface SegmentSelectListener {
@@ -2627,7 +2628,7 @@ public class MainActivity extends Activity {
             java.io.File cacheFile = ApkFileProvider.getExportedLogsFile(this);
             long bytes = McpHttpServer.exportMergedLogsToFile(this, cacheFile);
             if (bytes <= 0L) {
-                runOnUiThread(() -> Toast.makeText(this, "추출할 로그가 없습니다", Toast.LENGTH_SHORT).show());
+                runOnUiThread(() -> Toast.makeText(this, getString(R.string.ui_313), Toast.LENGTH_SHORT).show());
                 return;
             }
             String fileName = "a11ymcp_logs_"
@@ -2661,8 +2662,8 @@ public class MainActivity extends Activity {
             final boolean dlOk = savedDownload;
             runOnUiThread(() -> {
                 String msg = dlOk
-                        ? "Download/" + fileName + " 저장됨"
-                        : "로그 파일 준비 완료";
+                        ? "Download/" + fileName + getString(R.string.ui_314)
+                        : getString(R.string.ui_315);
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
                 try {
                     Intent share = new Intent(Intent.ACTION_SEND);
@@ -2670,7 +2671,7 @@ public class MainActivity extends Activity {
                     share.putExtra(Intent.EXTRA_STREAM, ApkFileProvider.getLogExportUri(this));
                     share.putExtra(Intent.EXTRA_SUBJECT, fileName);
                     share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    startActivity(Intent.createChooser(share, "로그 파일 공유"));
+                    startActivity(Intent.createChooser(share, getString(R.string.ui_316)));
                 } catch (Throwable ignored) {
                 }
             });
