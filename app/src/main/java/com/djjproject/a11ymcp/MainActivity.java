@@ -108,6 +108,8 @@ public class MainActivity extends Activity {
     private Button btnPauseToggle;
     private LinearLayout segVolumeKillswitch;
     private LinearLayout segRiskGuard;
+    private LinearLayout segDisconnectAlert;
+    private TextView tvWebhookStatus;
     private Button btnToolSettings;
     private Button btnAppAccessSettings;
     private Button btnServerToggle;
@@ -883,6 +885,20 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
+        segDisconnectAlert = makeSegmentedSection(
+                cardControl,
+                "연결 끊김 로컬 알림 (30초 이상 오프라인 시)",
+                new String[]{"ON", "OFF"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    McpBridgeService.setDisconnectAlertEnabled(this, next);
+                    Toast.makeText(this,
+                            "연결 끊김 알림: " + (next ? "ON" : "OFF"),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
         return page;
     }
 
@@ -1126,6 +1142,46 @@ public class MainActivity extends Activity {
 
         Button btnNoti = makeMaterialButton(cardPerms, "알림 접근 설정 열기", Style.OUTLINED);
         btnNoti.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+
+        LinearLayout cardWebhook = makeCard(root, "알림 Webhook (실시간 Push)");
+        tvWebhookStatus = makeBodyText(cardWebhook, 12.5f, false);
+        EditText etWebhookUrl = makeOutlinedInput(cardWebhook, "https://... 또는 http://pc.tailnet.ts.net:8080/hook", false);
+        etWebhookUrl.setText(WebhookDispatcher.getUrl(this));
+        EditText etWebhookSecret = makeOutlinedInput(cardWebhook, "Signing Secret (선택, X-A11yMCP-Signature)", true);
+        etWebhookSecret.setText(WebhookDispatcher.getSecret(this));
+        EditText etWebhookPkgs = makeOutlinedInput(cardWebhook, "허용 앱 패키지 (예: com.kakao.talk, com.nhn.* — 비우면 전체)", false);
+        etWebhookPkgs.setText(WebhookDispatcher.getAllowedPackages(this));
+
+        Button btnSaveWebhook = makeMaterialButton(cardWebhook, "Webhook 설정 저장", Style.TONAL);
+        btnSaveWebhook.setOnClickListener(v -> {
+            String u = etWebhookUrl.getText().toString().trim();
+            if (!u.isEmpty() && !WebhookDispatcher.isSafeWebhookUrl(u)) {
+                Toast.makeText(this, "허용되지 않는 URL입니다 (http/https만 가능, 루프백 차단)", Toast.LENGTH_LONG).show();
+                return;
+            }
+            WebhookDispatcher.saveConfig(this, u,
+                    etWebhookSecret.getText().toString(),
+                    etWebhookPkgs.getText().toString());
+            Toast.makeText(this, "Webhook 설정 저장됨", Toast.LENGTH_SHORT).show();
+            refreshUi();
+        });
+
+        Button btnTestWebhook = makeMaterialButton(cardWebhook, "테스트 전송", Style.OUTLINED);
+        btnTestWebhook.setOnClickListener(v -> {
+            String u = etWebhookUrl.getText().toString().trim();
+            if (u.isEmpty()) {
+                Toast.makeText(this, "Webhook URL을 먼저 입력하세요", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            WebhookDispatcher.saveConfig(this, u,
+                    etWebhookSecret.getText().toString(),
+                    etWebhookPkgs.getText().toString());
+            WebhookDispatcher.sendTest(this, () -> handler.post(() -> {
+                refreshUi();
+                Toast.makeText(this, "Webhook 테스트: " + WebhookDispatcher.getLastStatusSummary(),
+                        Toast.LENGTH_SHORT).show();
+            }));
+        });
 
         Button btnOverlay = makeMaterialButton(cardPerms, "다른 앱 위에 표시(PiP) 권한 열기", Style.OUTLINED);
         btnOverlay.setOnClickListener(v -> {
@@ -1797,6 +1853,10 @@ public class MainActivity extends Activity {
             setSelectedSegmentByTag(segRiskGuard,
                     RiskGuard.isEnabled(this) ? "on" : "off");
         }
+        if (segDisconnectAlert != null) {
+            setSelectedSegmentByTag(segDisconnectAlert,
+                    McpBridgeService.isDisconnectAlertEnabled(this) ? "on" : "off");
+        }
         setTextIfChanged(btnToolSettings, "MCP 기능 ON/OFF 설정 ("
                 + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + " 활성)");
         if (btnAppAccessSettings != null) {
@@ -1861,9 +1921,20 @@ public class MainActivity extends Activity {
         boolean calOk = checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
         boolean smsOk = checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED;
         boolean callOk = checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED;
+        McpNotificationListenerService.ListenerState notiState = McpNotificationListenerService.getListenerState(this);
+        String notiLabel = notiState == McpNotificationListenerService.ListenerState.CONNECTED
+                ? "연결됨 ✓"
+                : (notiState == McpNotificationListenerService.ListenerState.GRANTED_UNBOUND
+                        ? "권한 켜짐 · 미연결 (알림 접근에서 껐다 다시 켜기 필요)"
+                        : "권한 필요");
         String permText = "• 접근성 서비스: " + (a11yOk ? "허용됨" : "미허용")
-                + "\n• 알림 접근: " + (notiOk ? "허용됨" : "미허용")
+                + "\n• 알림 접근: " + notiLabel
                 + "\n• 오버레이: " + (overlayOk ? "허용됨" : "미허용");
+        if (tvWebhookStatus != null) {
+            String wUrl = WebhookDispatcher.getUrl(this);
+            setTextIfChanged(tvWebhookStatus, "• 상태: " + (wUrl.isEmpty() ? "비활성 (URL 미설정)" : "활성")
+                    + " · 최근 전송: " + WebhookDispatcher.getLastStatusSummary());
+        }
         if (!McpToolConfig.isLiteFlavor(this)) {
             permText += "\n• Shizuku: " + (shizukuPerm ? "허용됨" : (shizukuAvail ? "승인 필요" : "미실행"))
                     + "\n• 위치 / 캘린더 / SMS / 통화: "

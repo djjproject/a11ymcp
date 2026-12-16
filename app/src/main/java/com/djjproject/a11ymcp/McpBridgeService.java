@@ -42,7 +42,33 @@ public class McpBridgeService extends Service {
     private static final String CHANNEL_ID = "a11y_mcp_bridge";
     private static final int NOTIF_ID = 1001;
     private static final int NOTIF_SHIZUKU_WARN_ID = 1002;
+    private static final int NOTIF_DISCONNECT_ALERT_ID = 1003;
+    private static final int NOTIF_RECOVER_ALERT_ID = 1004;
+    private static final String ALERT_CHANNEL_ID = "a11ymcp_alerts";
     private static final String PREF_REMOTE_PAUSED = "remote_paused";
+    private static final String PREF_DISCONNECT_ALERT = "disconnect_alert_enabled";
+    private static final long HEALTH_CHECK_INTERVAL_MS = 15_000L;
+    private static final long DISCONNECT_THRESHOLD_MS = 30_000L;
+
+    private volatile long lastNotifRebindAttemptMs = 0L;
+    private volatile long connectionLostSinceElapsed = 0L;
+    private volatile boolean connectionLostAlerted = false;
+
+    public static boolean isDisconnectAlertEnabled(Context ctx) {
+        if (ctx == null) return true;
+        return ctx.getApplicationContext()
+                .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_DISCONNECT_ALERT, true);
+    }
+
+    public static void setDisconnectAlertEnabled(Context ctx, boolean enabled) {
+        if (ctx == null) return;
+        ctx.getApplicationContext()
+                .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_DISCONNECT_ALERT, enabled)
+                .apply();
+    }
 
     public static boolean isPaused(Context ctx) {
         if (ctx == null) return McpHttpServer.isPaused();
@@ -118,6 +144,21 @@ public class McpBridgeService extends Service {
                 if (!McpAccessibilityService.isRunning() && ShizukuBridge.hasPermission()) {
                     new Thread(() -> ShizukuBridge.ensureAccessibilityEnabled(getApplicationContext()),
                             "a11y-watchdog-restore").start();
+                }
+                if (!McpToolConfig.isLiteFlavor(McpBridgeService.this)
+                        && ShizukuBridge.hasPermission()
+                        && McpNotificationListenerService.getListenerState(McpBridgeService.this)
+                                == McpNotificationListenerService.ListenerState.GRANTED_UNBOUND) {
+                    long nowMs = System.currentTimeMillis();
+                    if (nowMs - lastNotifRebindAttemptMs >= 120_000L) {
+                        lastNotifRebindAttemptMs = nowMs;
+                        new Thread(() -> {
+                            String comp = getPackageName() + "/.McpNotificationListenerService";
+                            ShizukuBridge.execShell(getApplicationContext(),
+                                    "cmd notification disallow_listener " + comp
+                                            + " && sleep 0.5 && cmd notification allow_listener " + comp);
+                        }, "notif-rebind-restore").start();
+                    }
                 }
                 long elapsed = System.currentTimeMillis() - tsnetLastStartMs;
                 if (elapsed >= 30_000L) {
@@ -441,9 +482,97 @@ public class McpBridgeService extends Service {
         }
     }
 
+    private final Runnable healthCheckTask = new Runnable() {
+        @Override
+        public void run() {
+            if (!tsnetDesired) {
+                connectionLostSinceElapsed = 0L;
+                connectionLostAlerted = false;
+                return;
+            }
+            try {
+                checkConnectionHealth();
+            } finally {
+                mainHandler.postDelayed(this, HEALTH_CHECK_INTERVAL_MS);
+            }
+        }
+    };
+
+    private void checkConnectionHealth() {
+        if (!isDisconnectAlertEnabled(this) || McpHttpServer.isPaused() || !tsnetDesired) {
+            connectionLostSinceElapsed = 0L;
+            connectionLostAlerted = false;
+            return;
+        }
+        TsnetBridge.Status st = TsnetBridge.getStatus();
+        boolean needsLogin = st.authUrl != null && !st.authUrl.trim().isEmpty();
+        if (needsLogin) {
+            connectionLostSinceElapsed = 0L;
+            return;
+        }
+        boolean hasErr = st.error != null && !st.error.trim().isEmpty();
+        boolean online = st.running && "Running".equalsIgnoreCase(st.state) && !hasErr
+                && (!tsnetFunnel || (st.funnelUrl != null && !st.funnelUrl.trim().isEmpty()));
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!online) {
+            if (connectionLostSinceElapsed == 0L) {
+                connectionLostSinceElapsed = now;
+            } else if (!connectionLostAlerted && (now - connectionLostSinceElapsed) >= DISCONNECT_THRESHOLD_MS) {
+                connectionLostAlerted = true;
+                postAlertNotification(NOTIF_DISCONNECT_ALERT_ID,
+                        "A11yMCP 연결 끊김",
+                        "Tailscale/Funnel 연결이 30초 이상 오프라인 상태입니다.");
+            }
+        } else {
+            connectionLostSinceElapsed = 0L;
+            if (connectionLostAlerted) {
+                connectionLostAlerted = false;
+                cancelAlertNotification(NOTIF_DISCONNECT_ALERT_ID);
+                postAlertNotification(NOTIF_RECOVER_ALERT_ID,
+                        "A11yMCP 연결 복구됨",
+                        "Tailscale/Funnel 연결이 정상적으로 복구되었습니다.");
+            }
+        }
+    }
+
+    private void postAlertNotification(int id, String title, String body) {
+        try {
+            createChannel();
+            Intent openIntent = new Intent(this, MainActivity.class);
+            openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pi = PendingIntent.getActivity(
+                    this, id, openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification notif = new Notification.Builder(this, ALERT_CHANNEL_ID)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setSmallIcon(android.R.drawable.stat_sys_warning)
+                    .setContentIntent(pi)
+                    .setAutoCancel(true)
+                    .build();
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) {
+                nm.notify(id, notif);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void cancelAlertNotification(int id) {
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) {
+                nm.cancel(id);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void startWatchdog() {
         mainHandler.removeCallbacks(tsnetWatchdogTask);
         mainHandler.postDelayed(tsnetWatchdogTask, TSNET_WATCHDOG_INTERVAL_MS);
+        mainHandler.removeCallbacks(healthCheckTask);
+        mainHandler.postDelayed(healthCheckTask, HEALTH_CHECK_INTERVAL_MS);
     }
 
     private void syncScreenOffWakeLock() {
@@ -628,6 +757,7 @@ public class McpBridgeService extends Service {
         mainHandler.removeCallbacks(controlExpiryTask);
         mainHandler.removeCallbacks(tsnetReconnectTask);
         mainHandler.removeCallbacks(tsnetWatchdogTask);
+        mainHandler.removeCallbacks(healthCheckTask);
         unregisterNetworkCallback();
         releaseScreenOffWakeLock();
         releaseWifiLock();
@@ -645,10 +775,14 @@ public class McpBridgeService extends Service {
 
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm == null) return;
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID, "A11y MCP Bridge", NotificationManager.IMPORTANCE_LOW);
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            if (nm != null) nm.createNotificationChannel(ch);
+            nm.createNotificationChannel(ch);
+            NotificationChannel alertCh = new NotificationChannel(
+                    ALERT_CHANNEL_ID, "A11y MCP 연결 알림", NotificationManager.IMPORTANCE_HIGH);
+            nm.createNotificationChannel(alertCh);
         }
     }
 }

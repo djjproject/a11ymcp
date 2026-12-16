@@ -57,6 +57,19 @@ public class TsnetBridge {
 
     public static native String nativeGetStatus();
 
+    public static native String nativeSendWebhook(String url, String body, String headersJson);
+
+    public static String sendWebhook(String url, String body, String headersJson) {
+        if (!loaded) {
+            return null;
+        }
+        try {
+            return nativeSendWebhook(url, body, headersJson != null ? headersJson : "{}");
+        } catch (UnsatisfiedLinkError e) {
+            return null;
+        }
+    }
+
     public static String start(Context ctx, String hostname, String authKey, boolean useFunnel) {
         if (!ensureLoaded()) {
             return "libtsnet.so load failed: " + loadError;

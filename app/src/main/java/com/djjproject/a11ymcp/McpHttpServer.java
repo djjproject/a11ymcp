@@ -383,7 +383,11 @@ public class McpHttpServer {
                 } catch (Throwable ignored) {
                 }
                 res.put("accessibility_enabled", McpAccessibilityService.isRunning());
-                res.put("notification_listener_enabled", McpNotificationListenerService.isRunning());
+                McpNotificationListenerService.ListenerState nState = McpNotificationListenerService.getListenerState(ctx);
+                res.put("notification_listener_enabled", nState == McpNotificationListenerService.ListenerState.CONNECTED);
+                res.put("notification_listener_state", nState.value);
+                res.put("notification_listener_granted", McpNotificationListenerService.isGranted(ctx));
+                res.put("notification_listener_connected", McpNotificationListenerService.isRunning());
                 res.put("shizuku_available", ShizukuBridge.isAvailable());
                 res.put("shizuku_permission", ShizukuBridge.hasPermission());
                 res.put("effective_display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
@@ -1114,6 +1118,20 @@ public class McpHttpServer {
         return res;
     }
 
+    private String buildNotifUnavailableJson() throws Exception {
+        McpNotificationListenerService.ListenerState st = McpNotificationListenerService.getListenerState(ctx);
+        JSONObject o = new JSONObject();
+        o.put("ok", false);
+        if (st == McpNotificationListenerService.ListenerState.GRANTED_UNBOUND) {
+            o.put("error_code", "notification_listener_unbound");
+            o.put("error", "알림 접근 권한은 켜져 있으나 Android가 서비스를 바인딩하지 않았습니다. 알림 접근 설정에서 A11yMCP를 껐다가 다시 켜주세요.");
+        } else {
+            o.put("error_code", "notification_listener_disabled");
+            o.put("error", "NotificationListenerService is not enabled on device.");
+        }
+        return o.toString();
+    }
+
     private static String riskBlockedJson(String matched) throws Exception {
         JSONObject o = new JSONObject();
         o.put("ok", false);
@@ -1353,7 +1371,7 @@ public class McpHttpServer {
             McpNotificationListenerService nSvc = McpNotificationListenerService.getInstance();
             if (nSvc == null) {
                 res.put("isError", true);
-                content.put(textContent("NotificationListenerService is not enabled on device."));
+                content.put(textContent(buildNotifUnavailableJson()));
                 res.put("content", content);
                 return res;
             }
@@ -1378,7 +1396,7 @@ public class McpHttpServer {
             McpNotificationListenerService nSvc = McpNotificationListenerService.getInstance();
             if (nSvc == null) {
                 res.put("isError", true);
-                content.put(textContent("NotificationListenerService is not enabled on device."));
+                content.put(textContent(buildNotifUnavailableJson()));
                 res.put("content", content);
                 return res;
             }
@@ -1396,7 +1414,7 @@ public class McpHttpServer {
             McpNotificationListenerService nSvc = McpNotificationListenerService.getInstance();
             if (nSvc == null) {
                 res.put("isError", true);
-                content.put(textContent("NotificationListenerService is not enabled on device."));
+                content.put(textContent(buildNotifUnavailableJson()));
                 res.put("content", content);
                 return res;
             }
@@ -1560,8 +1578,12 @@ public class McpHttpServer {
         }
         if ("a11y_device_status".equals(name)) {
             JSONObject out = DeviceControlHelper.getDeviceStatus(ctx);
+            McpNotificationListenerService.ListenerState nState = McpNotificationListenerService.getListenerState(ctx);
             out.put("paused", serverPaused);
             out.put("screen_lease", leaseManager.getSnapshot());
+            out.put("notification_listener_state", nState.value);
+            out.put("notification_listener_granted", McpNotificationListenerService.isGranted(ctx));
+            out.put("notification_listener_connected", McpNotificationListenerService.isRunning());
             content.put(textContent(out.toString()));
             res.put("content", content);
             return res;

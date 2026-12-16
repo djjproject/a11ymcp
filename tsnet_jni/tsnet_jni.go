@@ -6,10 +6,12 @@ extern void androidLog(const char* msg);
 */
 import "C"
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -275,6 +277,101 @@ func tsnetGetStatus() *C.char {
 	mu.Lock()
 	b, _ := json.Marshal(curStatus)
 	mu.Unlock()
+	return C.CString(string(b))
+}
+
+func isLoopbackHost(host string) bool {
+	h := strings.TrimSpace(strings.ToLower(host))
+	if h == "" || h == "localhost" || h == "0.0.0.0" || h == "::" || h == "::1" {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		return ip.IsLoopback() || ip.IsUnspecified()
+	}
+	if ips, err := net.LookupIP(h); err == nil {
+		for _, ip := range ips {
+			if ip.IsLoopback() || ip.IsUnspecified() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isTailnetHost(host string) bool {
+	h := strings.TrimSpace(strings.ToLower(host))
+	if strings.HasSuffix(h, ".ts.net") {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		if ip4 := ip.To4(); ip4 != nil {
+			// 100.64.0.0/10
+			return ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127
+		}
+		// fd7a:115c:a1e0::/48
+		return len(ip) == 16 && ip[0] == 0xfd && ip[1] == 0x7a && ip[2] == 0x11 && ip[3] == 0x5c
+	}
+	return false
+}
+
+//export tsnetSendWebhook
+func tsnetSendWebhook(cUrl *C.char, cBody *C.char, cHeadersJson *C.char) *C.char {
+	rawUrl := C.GoString(cUrl)
+	body := C.GoString(cBody)
+	headersJson := C.GoString(cHeadersJson)
+
+	u, err := url.Parse(rawUrl)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		b, _ := json.Marshal(map[string]any{"ok": false, "error": "invalid webhook url"})
+		return C.CString(string(b))
+	}
+	host := u.Hostname()
+	if isLoopbackHost(host) {
+		b, _ := json.Marshal(map[string]any{"ok": false, "error": "loopback/local host blocked"})
+		return C.CString(string(b))
+	}
+
+	mu.Lock()
+	s := srv
+	mu.Unlock()
+
+	var client *http.Client
+	if s != nil && isTailnetHost(host) {
+		client = s.HTTPClient()
+	} else {
+		client = &http.Client{}
+	}
+	clientCopy := *client
+	clientCopy.Timeout = 8 * time.Second
+	clientCopy.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+
+	req, err := http.NewRequest(http.MethodPost, rawUrl, bytes.NewBufferString(body))
+	if err != nil {
+		b, _ := json.Marshal(map[string]any{"ok": false, "error": err.Error()})
+		return C.CString(string(b))
+	}
+	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	if headersJson != "" {
+		var hdrs map[string]string
+		if json.Unmarshal([]byte(headersJson), &hdrs) == nil {
+			for k, v := range hdrs {
+				req.Header.Set(k, v)
+			}
+		}
+	}
+
+	resp, err := clientCopy.Do(req)
+	if err != nil {
+		b, _ := json.Marshal(map[string]any{"ok": false, "error": err.Error()})
+		return C.CString(string(b))
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+
+	ok := resp.StatusCode >= 200 && resp.StatusCode < 300
+	b, _ := json.Marshal(map[string]any{"ok": ok, "status": resp.StatusCode})
 	return C.CString(string(b))
 }
 
