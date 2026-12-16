@@ -176,7 +176,7 @@ public class McpAccessibilityService extends AccessibilityService {
                     "긴급 일시정지됨 (A11yMCP 앱에서 재개 가능)",
                     android.widget.Toast.LENGTH_SHORT).show());
         }
-        return true;
+        return false;
     }
 
     @Override
