@@ -454,6 +454,11 @@ adb install -r a11ymcp-lite.apk
 ```
 - `tsnet_jni/`를 NDK/clang(`arm64-v8a`)으로 `libtsnet.so`로 빌드한 뒤 `bash build_apk.sh`를 실행하면 Full/Lite 2종의 서명 APK가 한 번에 생성됩니다.
 
+### GitHub Actions 수동 빌드 · 릴리즈
+- **[Release APKs](.github/workflows/release.yml)**: `v*` 태그 푸시 또는 **Actions → Release APKs → Run workflow**로 수동 실행할 수 있습니다.
+  - 수동 실행 시 `tag` 입력을 비워 두면 한국 시간(`Asia/Seoul`) 오늘 날짜와 최신 `v*` 태그를 기준으로 태그 번호를 자동 증가(`vYYYY.MM.DD-NN`)해 생성하고, 저장소에 커밋된 `a11ymcp-lite.apk` · `a11ymcp-full.apk`를 첨부해 GitHub Release를 발행합니다.
+- **[Build A11yMCP APKs](.github/workflows/build-apk.yml)**: **Actions → Build A11yMCP APKs → Run workflow**로 수동 실행해 `libtsnet.so` 및 Full/Lite APK를 CI에서 직접 빌드·아티팩트 업로드할 수 있습니다. (`create_release` 옵션 체크 시 릴리즈 발행 포함)
+
 ---
 
 ## 8. 라이선스 및 서드파티 고지
