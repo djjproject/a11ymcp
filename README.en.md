@@ -19,8 +19,8 @@
 </p>
 
 - **⭐ Recommended install: [One-click setup via Connect USB Device](https://djjproject.github.io/a11ymcp/#installer)** — connect your phone over USB from desktop Chrome/Edge and it installs **A11yMCP Full + Shizuku together**. (No adb or PC software needed)
-- **A11yMCP Lite (Recommended · 45 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
-- **A11yMCP Full (All 76 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
+- **A11yMCP Lite (Recommended · 46 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
+- **A11yMCP Full (All 77 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
   - Recommended Shizuku for Full: [Shizuku-Next `v14.0.43-next` (Download `shizuku-next.apk`)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk)
 
 Control your Android device safely from external AI agents via a local HTTP/MCP server (`127.0.0.1:8765`) and built-in **Tailscale Funnel (`tsnet`)**.  
@@ -30,7 +30,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | :--- | :--- | :--- |
 | APK File | `a11ymcp-lite.apk` | `a11ymcp-full.apk` |
 | Package Name | `com.djjproject.a11ymcplite` | `com.djjproject.a11ymcp` |
-| Tool Count | **45 tools** (Accessibility & Notifications) | **All 76 tools** (Shizuku & Extended Permissions) |
+| Tool Count | **46 tools** (Accessibility & Notifications) | **All 77 tools** (Shizuku & Extended Permissions) |
 | Shizuku / Virtual Display | Not required (Main display only) | Supported (PiP · Bubble · Focus/IME Isolation) |
 | Highlights | Minimal permissions to avoid Play Protect warnings | Full device control + background virtual screen |
 
@@ -41,7 +41,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 ## Table of Contents
 0. [Demo Video](#0-demo-video)
 1. [Authentication & Security](#1-authentication--security)
-2. [All 76 MCP Tools](#2-all-76-mcp-tools)
+2. [All 77 MCP Tools](#2-all-77-mcp-tools)
 3. [Virtual Display PiP & Focus Isolation](#3-virtual-display-pip--focus-isolation)
 4. [Setup Guide (Step by Step)](#4-setup-guide-step-by-step)
 5. [Connecting MCP Clients](#5-connecting-mcp-clients)
@@ -73,7 +73,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 ---
 
-## 2. All 76 MCP Tools
+## 2. All 77 MCP Tools
 
 ### UI Automation & App Launch (20)
 
@@ -82,6 +82,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | `a11y_dump` | Dump current screen UI hierarchy (text, IDs, bounds) | O |
 | `a11y_tap` | Tap at screen coordinates | O |
 | `a11y_double_tap` | Quick double tap at coordinates | O |
+| `a11y_multi_tap` | Rapidly tap same coordinates N times (`count`, `interval_ms`) | O |
 | `a11y_long_press` | Long press at coordinates | O |
 | `a11y_swipe` | Swipe from start to end coordinates | O |
 | `a11y_pinch_zoom` | Two-finger pinch zoom (in/out) | O |
@@ -442,8 +443,8 @@ Monitor active client sessions and request counts in real time from the **A11yMC
 cd ~/a11ymcp
 bash build_apk.sh
 # Output:
-#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 76 tools (with Shizuku)
-#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 45 minimal-permission tools (no Shizuku)
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 77 tools (with Shizuku)
+#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 46 minimal-permission tools (no Shizuku)
 adb install -r a11ymcp-lite.apk
 ```
 - Build `libtsnet.so` from `tsnet_jni/` (`arm64-v8a`, NDK/clang), then run `bash build_apk.sh` to build both signed Full and Lite APKs at once. Package `versionName` and `versionCode` are injected automatically from `VERSION` and git commit count.

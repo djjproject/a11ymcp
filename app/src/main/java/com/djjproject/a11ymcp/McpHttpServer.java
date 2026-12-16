@@ -299,6 +299,13 @@ public class McpHttpServer {
         dtProps.put("interval_ms", propDef("integer", "Gap between taps in ms (default 80)"));
         tools.put(toolDef("a11y_double_tap", "Rapidly double-tap screen at (x, y).", dtProps));
 
+        JSONObject tsProps = new JSONObject();
+        tsProps.put("x", propDef("number", "X pixel coordinate"));
+        tsProps.put("y", propDef("number", "Y pixel coordinate"));
+        tsProps.put("count", propDef("integer", "Number of taps to perform (1-100, default 3)"));
+        tsProps.put("interval_ms", propDef("integer", "Gap between taps in ms (0-2000, default 80)"));
+        tools.put(toolDef("a11y_multi_tap", "Rapidly tap the same (x, y) coordinate multiple times in sequence.", tsProps));
+
         JSONObject lpProps = new JSONObject();
         lpProps.put("x", propDef("number", "X pixel coordinate"));
         lpProps.put("y", propDef("number", "Y pixel coordinate"));
@@ -1507,6 +1514,7 @@ public class McpHttpServer {
             McpBridgeService.pulseControlling(ctx);
             boolean isActionCall = "a11y_tap".equals(name)
                     || "a11y_double_tap".equals(name)
+                    || "a11y_multi_tap".equals(name)
                     || "a11y_long_press".equals(name)
                     || "a11y_swipe".equals(name)
                     || "a11y_pinch_zoom".equals(name)
@@ -1565,6 +1573,21 @@ public class McpHttpServer {
                     scheduleVirtualDisplayPinCheck();
                 }
                 content.put(textContent("{\"ok\":" + ok + "}"));
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_multi_tap": {
+                int reqCount = Math.max(1, Math.min(100, args.optInt("count", 3)));
+                int done = svc.multiTap(
+                        (float) args.optDouble("x", 0),
+                        (float) args.optDouble("y", 0),
+                        reqCount,
+                        args.optLong("interval_ms", 80L));
+                boolean ok = done > 0;
+                if (ok) {
+                    scheduleVirtualDisplayPinCheck();
+                }
+                content.put(textContent("{\"ok\":" + ok + ",\"count\":" + done + ",\"requested\":" + reqCount + "}"));
                 res.put("isError", !ok);
                 break;
             }
@@ -1836,6 +1859,7 @@ public class McpHttpServer {
             case "a11y_dump":
             case "a11y_tap":
             case "a11y_double_tap":
+            case "a11y_multi_tap":
             case "a11y_long_press":
             case "a11y_swipe":
             case "a11y_pinch":

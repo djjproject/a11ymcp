@@ -270,6 +270,45 @@ public class McpAccessibilityService extends AccessibilityService {
         return tap(x, y);
     }
 
+    public int multiTap(float x, float y, int count, long intervalMs) {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return 0;
+        int n = Math.max(1, Math.min(100, count > 0 ? count : 1));
+        long gap = intervalMs < 0 ? 80L : Math.min(2000L, intervalMs);
+        if (displayId > 0) {
+            int ix = Math.round(x);
+            int iy = Math.round(y);
+            String sleepPart = gap > 0
+                    ? "; if [ $i -lt " + n + " ]; then sleep "
+                            + String.format(java.util.Locale.US, "%.3f", gap / 1000.0) + "; fi"
+                    : "";
+            String cmd = "i=0; while [ $i -lt " + n + " ]; do input -d " + displayId + " tap " + ix + " " + iy
+                    + " || exit 1; i=$((i+1))" + sleepPart + "; done";
+            try {
+                String out = ShizukuBridge.execShell(this, cmd);
+                return new JSONObject(out).optInt("exit", -1) == 0 ? n : 0;
+            } catch (Exception e) {
+                return 0;
+            }
+        }
+        int done = 0;
+        for (int i = 0; i < n; i++) {
+            if (!tap(x, y)) {
+                break;
+            }
+            done++;
+            if (gap > 0 && i + 1 < n) {
+                try {
+                    Thread.sleep(gap);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        return done;
+    }
+
     public boolean pinchZoom(float cx, float cy, float scale, float distancePx, long durationMs) {
         int displayId = getTargetDisplayId();
         if (displayId < 0) return false;

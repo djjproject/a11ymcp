@@ -96,6 +96,7 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_dump", "UI 트리 덤프", catUi));
         list.add(new ToolInfo("a11y_tap", "좌표 탭", catUi));
         list.add(new ToolInfo("a11y_double_tap", "더블 탭 (빠른 2회 탭)", catUi));
+        list.add(new ToolInfo("a11y_multi_tap", "연타 탭 (같은 좌표 연속 N회 탭)", catUi));
         list.add(new ToolInfo("a11y_long_press", "길게 누르기 (롱클릭)", catUi));
         list.add(new ToolInfo("a11y_swipe", "스와이프", catUi));
         list.add(new ToolInfo("a11y_pinch_zoom", "2손가락 핀치 줌 (확대/축소)", catUi));
