@@ -92,6 +92,7 @@ public class McpAccessibilityService extends AccessibilityService {
     private volatile String lastWinSig = "";
     private volatile String lastDumpPkg = "";
     private volatile int lastDumpDisplayId = -1;
+    private volatile ImeEditor imeEditor = null;
     private final ExecutorService vdGuardExec = Executors.newSingleThreadExecutor();
     private final Handler vdGuardHandler = new Handler(Looper.getMainLooper());
     private final VolumePause volumePause = new VolumePause();
@@ -113,6 +114,25 @@ public class McpAccessibilityService extends AccessibilityService {
         super.onServiceConnected();
         instance = this;
         updateHardwarePause();
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                AccessibilityServiceInfo info = getServiceInfo();
+                if (info != null) {
+                    info.flags |= 0x00008000; // FLAG_INPUT_METHOD_EDITOR
+                    setServiceInfo(info);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    @Override
+    public android.accessibilityservice.InputMethod onCreateInputMethod() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            imeEditor = new ImeEditor(this);
+            return imeEditor;
+        }
+        return super.onCreateInputMethod();
     }
 
     public static void syncHardwarePause() {
@@ -879,6 +899,331 @@ public class McpAccessibilityService extends AccessibilityService {
             for (AccessibilityNodeInfo r : roots) {
                 r.recycle();
             }
+        }
+    }
+
+    public JSONObject setTextWithFallback(String text, String resourceId, boolean submit,
+                                            boolean imeFallback, boolean append) {
+        JSONObject out = new JSONObject();
+        try {
+            if (!append && setText(text, resourceId, submit)) {
+                out.put("ok", true);
+                out.put("method", "accessibility_action");
+                return out;
+            }
+            if (!imeFallback) {
+                out.put("ok", false);
+                out.put("error", "No editable node found or ACTION_SET_TEXT failed.");
+                return out;
+            }
+            if (Build.VERSION.SDK_INT < 33) {
+                out.put("ok", false);
+                out.put("error_code", "unsupported_android_version");
+                out.put("error", "ime_fallback requires Android 13+ (API 33).");
+                return out;
+            }
+            if (imeEditor == null) {
+                out.put("ok", false);
+                out.put("error_code", "ime_editor_not_ready");
+                out.put("error", "Accessibility InputMethod session not initialized; re-enable Accessibility Service.");
+                return out;
+            }
+            markUiMutated();
+            return imeEditor.setText(text, append, submit);
+        } catch (Exception e) {
+            try {
+                out.put("ok", false);
+                out.put("error", e.getMessage());
+            } catch (Exception ignored) {
+            }
+            return out;
+        }
+    }
+
+    public JSONObject readList(JSONObject args) throws Exception {
+        JSONObject out = new JSONObject();
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) {
+            out.put("ok", false);
+            out.put("error", "Target display unavailable");
+            return out;
+        }
+        String direction = args.optString("direction", "down").trim().toLowerCase(java.util.Locale.US);
+        boolean scrollUp = "up".equals(direction);
+        int maxScrolls = Math.max(0, Math.min(30, args.optInt("max_scrolls", 10)));
+        int maxItems = Math.max(1, Math.min(500, args.optInt("max_items", 100)));
+        String itemResId = args.optString("item_res_id", "").trim();
+        String stopOnText = args.optString("stop_on_text", "");
+        String stopRegexStr = args.optString("stop_regex", "");
+        java.util.regex.Pattern stopRegex = stopRegexStr.isEmpty() ? null : java.util.regex.Pattern.compile(stopRegexStr);
+        String groupSelector = args.optString("group_selector", "").trim();
+
+        String initialPkg = getForegroundPackage();
+        if (initialPkg == null) initialPkg = "";
+        long deadlineMs = System.currentTimeMillis() + 45_000L;
+
+        java.util.List<String> prevKeys = new java.util.ArrayList<>();
+        java.util.List<JSONObject> collected = new java.util.ArrayList<>();
+        String currentGroup = "";
+        String stoppedBy = "end";
+        boolean reachedEnd = false;
+        boolean truncated = false;
+        int scrollsDone = 0;
+
+        for (int step = 0; step <= maxScrolls; step++) {
+            if (McpHttpServer.isPaused()) {
+                stoppedBy = "paused";
+                break;
+            }
+            if (System.currentTimeMillis() > deadlineMs) {
+                stoppedBy = "budget";
+                truncated = true;
+                break;
+            }
+            String curPkg = getForegroundPackage();
+            if (curPkg == null) curPkg = "";
+            if (!initialPkg.isEmpty() && !curPkg.isEmpty() && !initialPkg.equals(curPkg)) {
+                stoppedBy = "app_changed";
+                break;
+            }
+            if (!curPkg.isEmpty() && !AppAccessConfig.isAppAllowed(this, curPkg)) {
+                stoppedBy = "blocked_app";
+                break;
+            }
+
+            java.util.List<JSONObject> pageItems = new java.util.ArrayList<>();
+            java.util.List<String> pageKeys = new java.util.ArrayList<>();
+            collectListRows(displayId, itemResId, pageItems, pageKeys);
+
+            if (scrollUp) {
+                java.util.Collections.reverse(pageItems);
+                java.util.Collections.reverse(pageKeys);
+            }
+
+            int startIdx = prevKeys.isEmpty() ? 0 : ListMerge.mergeOffset(prevKeys, pageKeys);
+            boolean hitStop = false;
+            for (int i = startIdx; i < pageItems.size(); i++) {
+                JSONObject item = pageItems.get(i);
+                String t = item.optString("text", "");
+                String d = item.optString("desc", "");
+                String rid = item.optString("res_id", "");
+                if (!groupSelector.isEmpty() && (rid.endsWith(groupSelector) || t.equals(groupSelector))) {
+                    currentGroup = !t.isEmpty() ? t : d;
+                    continue;
+                }
+                if (!currentGroup.isEmpty()) {
+                    item.put("group", currentGroup);
+                }
+                collected.add(item);
+                if ((!stopOnText.isEmpty() && (stopOnText.equals(t) || stopOnText.equals(d)))
+                        || (stopRegex != null && (stopRegex.matcher(t).find() || stopRegex.matcher(d).find()))) {
+                    stoppedBy = "stop_match";
+                    hitStop = true;
+                    break;
+                }
+                if (collected.size() >= maxItems) {
+                    stoppedBy = "max_items";
+                    truncated = true;
+                    hitStop = true;
+                    break;
+                }
+            }
+            if (hitStop) break;
+            prevKeys = pageKeys;
+
+            if (step == maxScrolls) {
+                stoppedBy = "max_scrolls";
+                truncated = true;
+                break;
+            }
+
+            boolean scrolled = scrollLargestContainer(displayId, scrollUp);
+            if (!scrolled) {
+                reachedEnd = true;
+                stoppedBy = "end";
+                break;
+            }
+            scrollsDone++;
+            try {
+                Thread.sleep(450L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+
+        if (scrollUp) {
+            java.util.Collections.reverse(collected);
+        }
+        JSONArray itemsArr = new JSONArray();
+        for (JSONObject it : collected) {
+            itemsArr.put(it);
+        }
+        out.put("ok", true);
+        out.put("items", itemsArr);
+        out.put("count", itemsArr.length());
+        out.put("scrolls", scrollsDone);
+        out.put("reached_end", reachedEnd);
+        out.put("stopped_by", stoppedBy);
+        out.put("truncated", truncated);
+        out.put("package", initialPkg);
+        return out;
+    }
+
+    private void collectListRows(int displayId, String itemResId,
+                                 java.util.List<JSONObject> outItems,
+                                 java.util.List<String> outKeys) throws Exception {
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        try {
+            AccessibilityNodeInfo container = null;
+            long bestArea = -1L;
+            for (AccessibilityNodeInfo root : roots) {
+                AccessibilityNodeInfo cand = findLargestScrollable(root);
+                if (cand != null) {
+                    Rect r = new Rect();
+                    cand.getBoundsInScreen(r);
+                    long area = (long) r.width() * r.height();
+                    if (area > bestArea) {
+                        if (container != null) container.recycle();
+                        container = cand;
+                        bestArea = area;
+                    } else {
+                        cand.recycle();
+                    }
+                }
+            }
+            if (container != null) {
+                try {
+                    int count = container.getChildCount();
+                    for (int i = 0; i < count; i++) {
+                        AccessibilityNodeInfo row = container.getChild(i);
+                        if (row == null) continue;
+                        try {
+                            Rect r = new Rect();
+                            row.getBoundsInScreen(r);
+                            if (r.width() <= 0 || r.height() <= 0 || !row.isVisibleToUser()) continue;
+                            String rid = row.getViewIdResourceName() != null ? row.getViewIdResourceName() : "";
+                            if (!itemResId.isEmpty() && !rid.endsWith(itemResId)) continue;
+                            StringBuilder labelSb = new StringBuilder();
+                            collectRowText(row, labelSb);
+                            String combined = RiskGuard.stripInvisible(labelSb.toString().trim());
+                            if (combined.isEmpty()) continue;
+                            JSONObject obj = new JSONObject();
+                            obj.put("text", combined);
+                            obj.put("desc", RiskGuard.stripInvisible(
+                                    row.getContentDescription() != null ? row.getContentDescription().toString() : ""));
+                            obj.put("res_id", rid);
+                            obj.put("class", row.getClassName() != null ? row.getClassName().toString() : "");
+                            obj.put("bounds", "[" + r.left + "," + r.top + "][" + r.right + "," + r.bottom + "]");
+                            outItems.add(obj);
+                            outKeys.add(combined + "|" + rid);
+                        } finally {
+                            row.recycle();
+                        }
+                    }
+                } finally {
+                    container.recycle();
+                }
+            }
+        } finally {
+            for (AccessibilityNodeInfo r : roots) r.recycle();
+        }
+    }
+
+    private AccessibilityNodeInfo findLargestScrollable(AccessibilityNodeInfo node) {
+        if (node == null) return null;
+        AccessibilityNodeInfo best = null;
+        long bestArea = -1L;
+        if (node.isScrollable() && node.isVisibleToUser()) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            best = AccessibilityNodeInfo.obtain(node);
+            bestArea = (long) r.width() * r.height();
+        }
+        int cCount = node.getChildCount();
+        for (int i = 0; i < cCount; i++) {
+            AccessibilityNodeInfo c = node.getChild(i);
+            if (c != null) {
+                try {
+                    AccessibilityNodeInfo sub = findLargestScrollable(c);
+                    if (sub != null) {
+                        Rect r = new Rect();
+                        sub.getBoundsInScreen(r);
+                        long area = (long) r.width() * r.height();
+                        if (area > bestArea) {
+                            if (best != null) best.recycle();
+                            best = sub;
+                            bestArea = area;
+                        } else {
+                            sub.recycle();
+                        }
+                    }
+                } finally {
+                    c.recycle();
+                }
+            }
+        }
+        return best;
+    }
+
+    private void collectRowText(AccessibilityNodeInfo node, StringBuilder sb) {
+        if (node == null) return;
+        CharSequence t = node.getText();
+        if (t != null && t.length() > 0) {
+            if (sb.length() > 0) sb.append(" | ");
+            sb.append(t);
+        } else {
+            CharSequence d = node.getContentDescription();
+            if (d != null && d.length() > 0) {
+                if (sb.length() > 0) sb.append(" | ");
+                sb.append(d);
+            }
+        }
+        int count = node.getChildCount();
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo c = node.getChild(i);
+            if (c != null) {
+                try {
+                    collectRowText(c, sb);
+                } finally {
+                    c.recycle();
+                }
+            }
+        }
+    }
+
+    private boolean scrollLargestContainer(int displayId, boolean scrollUp) {
+        markUiMutated();
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        try {
+            AccessibilityNodeInfo container = null;
+            long bestArea = -1L;
+            for (AccessibilityNodeInfo root : roots) {
+                AccessibilityNodeInfo cand = findLargestScrollable(root);
+                if (cand != null) {
+                    Rect r = new Rect();
+                    cand.getBoundsInScreen(r);
+                    long area = (long) r.width() * r.height();
+                    if (area > bestArea) {
+                        if (container != null) container.recycle();
+                        container = cand;
+                        bestArea = area;
+                    } else {
+                        cand.recycle();
+                    }
+                }
+            }
+            if (container == null) return false;
+            try {
+                int action = scrollUp
+                        ? AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                        : AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+                return container.performAction(action);
+            } finally {
+                container.recycle();
+            }
+        } finally {
+            for (AccessibilityNodeInfo r : roots) r.recycle();
         }
     }
 
