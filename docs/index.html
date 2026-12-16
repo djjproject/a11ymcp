@@ -89,7 +89,6 @@
         <a href="#security" class="hover:text-emerald-400 transition">보안 · PiP</a>
         <a href="#tools" class="hover:text-emerald-400 transition">78개 도구</a>
         <a href="#connect" class="hover:text-emerald-400 transition">AI 연동 생성기</a>
-        <a href="#build" class="hover:text-emerald-400 transition">Termux 빌드</a>
       </nav>
 
       <div class="flex items-center gap-2">
@@ -109,7 +108,6 @@
       <a href="#security" class="mobile-nav-link block py-1.5 text-slate-300 hover:text-emerald-400">보안 · 가상 디스플레이 PiP</a>
       <a href="#tools" class="mobile-nav-link block py-1.5 text-slate-300 hover:text-emerald-400">78개 MCP 도구 탐색기</a>
       <a href="#connect" class="mobile-nav-link block py-1.5 text-slate-300 hover:text-emerald-400">AI 에이전트 연동 생성기</a>
-      <a href="#build" class="mobile-nav-link block py-1.5 text-slate-300 hover:text-emerald-400">온디바이스 빌드 (Termux)</a>
     </div>
   </header>
 
@@ -914,25 +912,6 @@
     </div>
   </section>
 
-  <!-- Termux On-Device Build Guide -->
-  <section id="build" class="border-t border-slate-800/70">
-    <div class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-      <div class="glass-card rounded-2xl p-6 space-y-4">
-        <div class="flex items-center justify-between">
-          <h3 class="text-lg font-bold text-white">온디바이스 빌드 (Termux)</h3>
-          <button type="button" id="copy-build-btn" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-200 hover:text-emerald-300 transition">복사</button>
-        </div>
-        <p class="text-sm text-slate-400"><code class="font-mono text-xs text-slate-200">tsnet_jni/</code>를 NDK/clang(<code class="font-mono text-xs text-slate-200">arm64-v8a</code>)으로 <code class="font-mono text-xs text-emerald-300">libtsnet.so</code>로 빌드한 뒤 실행하면 Full/Lite 2종의 서명 APK가 한 번에 생성됩니다.</p>
-        <pre id="build-code" class="code-block overflow-x-auto rounded-xl p-4 font-mono text-xs text-emerald-300 leading-relaxed">cd ~/a11ymcp
-bash build_apk.sh
-# 출력:
-# a11ymcp-full.apk (78개 전체 도구)
-# a11ymcp-lite.apk (47개 최소 권한 도구)
-adb install -r a11ymcp-full.apk</pre>
-      </div>
-    </div>
-  </section>
-
   <!-- Footer -->
   <footer class="border-t border-slate-800/80 py-8 text-center text-xs text-slate-500">
     <div class="mx-auto max-w-6xl px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
@@ -1655,9 +1634,6 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
       });
       document.getElementById('copy-conn-btn').addEventListener('click', () => {
         copyText(document.getElementById('conn-output').textContent, '연결 설정 코드를 복사했습니다.');
-      });
-      document.getElementById('copy-build-btn').addEventListener('click', () => {
-        copyText(document.getElementById('build-code').textContent, 'Termux 빌드 명령어를 복사했습니다.');
       });
 
       renderTools();
