@@ -1,0 +1,391 @@
+package com.djjproject.a11ymcp;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.util.Base64;
+import java.io.ByteArrayOutputStream;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import org.json.JSONObject;
+
+/**
+ * Screenshot context store (stale/screen_changed guard), crop/zoom/resize pipeline,
+ * coordinate grid overlay renderer, and image-to-screen coordinate mapper.
+ */
+public final class ScreenshotHelper {
+    private static final int MAX_STORED_CONTEXTS = 32;
+    private static final int DEFAULT_MAX_WIDTH = 720;
+    private static final int MIN_MAX_WIDTH = 240;
+    private static final int MAX_MAX_WIDTH = 1080;
+    private static final int MAX_HEIGHT_CAP = 2400;
+    private static final int DEFAULT_GRID_STEP = 100;
+
+    private static final AtomicLong ID_GEN = new AtomicLong(1);
+    private static final ConcurrentHashMap<String, String> LATEST_BY_CLIENT = new ConcurrentHashMap<>();
+    private static final Map<String, ScreenContext> CONTEXTS = new LinkedHashMap<String, ScreenContext>(32, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, ScreenContext> eldest) {
+            return size() > MAX_STORED_CONTEXTS;
+        }
+    };
+
+    public static final class ScreenContext {
+        public final String screenshotId;
+        public final String clientId;
+        public final int displayId;
+        public final int screenWidth;
+        public final int screenHeight;
+        public final int rotation;
+        public final String fgPackage;
+        public final int cropLeft;
+        public final int cropTop;
+        public final int cropWidth;
+        public final int cropHeight;
+        public final int imageWidth;
+        public final int imageHeight;
+        public final long capturedAtMs;
+
+        ScreenContext(String screenshotId, String clientId, int displayId,
+                      int screenWidth, int screenHeight, int rotation, String fgPackage,
+                      int cropLeft, int cropTop, int cropWidth, int cropHeight,
+                      int imageWidth, int imageHeight, long capturedAtMs) {
+            this.screenshotId = screenshotId;
+            this.clientId = clientId;
+            this.displayId = displayId;
+            this.screenWidth = screenWidth;
+            this.screenHeight = screenHeight;
+            this.rotation = rotation;
+            this.fgPackage = fgPackage;
+            this.cropLeft = cropLeft;
+            this.cropTop = cropTop;
+            this.cropWidth = cropWidth;
+            this.cropHeight = cropHeight;
+            this.imageWidth = imageWidth;
+            this.imageHeight = imageHeight;
+            this.capturedAtMs = capturedAtMs;
+        }
+    }
+
+    public static final class CaptureResult {
+        public final boolean ok;
+        public final String errorCode;
+        public final String errorMessage;
+        public final String base64;
+        public final String mimeType;
+        public final ScreenContext context;
+
+        private CaptureResult(boolean ok, String errorCode, String errorMessage,
+                              String base64, String mimeType, ScreenContext context) {
+            this.ok = ok;
+            this.errorCode = errorCode;
+            this.errorMessage = errorMessage;
+            this.base64 = base64;
+            this.mimeType = mimeType;
+            this.context = context;
+        }
+
+        static CaptureResult ok(String base64, String mimeType, ScreenContext ctx) {
+            return new CaptureResult(true, "", "", base64, mimeType, ctx);
+        }
+
+        static CaptureResult err(String code, String msg) {
+            return new CaptureResult(false, code, msg, null, null, null);
+        }
+    }
+
+    public static final class CoordResult {
+        public final boolean ok;
+        public final float x;
+        public final float y;
+        public final String errorCode;
+        public final String errorMessage;
+
+        private CoordResult(boolean ok, float x, float y, String errorCode, String errorMessage) {
+            this.ok = ok;
+            this.x = x;
+            this.y = y;
+            this.errorCode = errorCode;
+            this.errorMessage = errorMessage;
+        }
+
+        static CoordResult ok(float x, float y) {
+            return new CoordResult(true, x, y, "", "");
+        }
+
+        static CoordResult err(String code, String msg) {
+            return new CoordResult(false, 0f, 0f, code, msg);
+        }
+    }
+
+    private ScreenshotHelper() {
+    }
+
+    public static synchronized void clearForClient(String clientId) {
+        if (clientId == null) return;
+        LATEST_BY_CLIENT.remove(clientId);
+    }
+
+    public static synchronized void clearAll() {
+        LATEST_BY_CLIENT.clear();
+        CONTEXTS.clear();
+    }
+
+    private static synchronized void storeContext(ScreenContext sc) {
+        CONTEXTS.put(sc.screenshotId, sc);
+        if (sc.clientId != null && !sc.clientId.isEmpty()) {
+            LATEST_BY_CLIENT.put(sc.clientId, sc.screenshotId);
+        }
+    }
+
+    private static synchronized ScreenContext getContext(String screenshotId) {
+        return screenshotId != null ? CONTEXTS.get(screenshotId) : null;
+    }
+
+    private static synchronized ScreenContext getLatestContext(String clientId) {
+        if (clientId == null) return null;
+        String id = LATEST_BY_CLIENT.get(clientId);
+        return id != null ? CONTEXTS.get(id) : null;
+    }
+
+    public static CaptureResult captureAndProcess(
+            Context ctx, McpAccessibilityService svc, String clientId, JSONObject args) {
+        if (svc == null) {
+            return CaptureResult.err("service_unavailable", "AccessibilityService is not enabled.");
+        }
+        String fgPkg = svc.getForegroundPackage();
+        if (fgPkg != null && !fgPkg.isEmpty() && !AppAccessConfig.isAppAllowed(ctx, fgPkg)) {
+            clearAll();
+            return CaptureResult.err("app_blocked", AppAccessConfig.buildBlockedMessage(ctx, fgPkg, true));
+        }
+
+        boolean hasOptions = args != null && (
+                args.has("grid") || args.has("grid_step") || args.has("crop")
+                        || args.has("center_x") || args.has("center_y") || args.has("zoom")
+                        || args.has("max_width") || args.has("format"));
+
+        int displayId = McpAccessibilityService.getTargetDisplayId();
+        int[] szRot = svc.getTargetDisplaySizeAndRotation();
+        int screenW = szRot[0];
+        int screenH = szRot[1];
+        int rotation = szRot[2];
+
+        int cropLeft = 0;
+        int cropTop = 0;
+        int cropWidth = screenW;
+        int cropHeight = screenH;
+
+        if (args != null && args.has("crop") && args.optJSONObject("crop") != null) {
+            JSONObject c = args.optJSONObject("crop");
+            String cSpace = c.optString("coord_space", "screen");
+            String refId = c.optString("screenshot_id", args.optString("screenshot_id", ""));
+            double rx = c.optDouble("x", 0);
+            double ry = c.optDouble("y", 0);
+            double rw = c.optDouble("width", screenW);
+            double rh = c.optDouble("height", screenH);
+            if ("screenshot".equalsIgnoreCase(cSpace) || !refId.isEmpty()) {
+                CoordResult tl = resolveAndValidateCoords(svc, clientId, rx, ry, refId, cSpace);
+                if (!tl.ok) return CaptureResult.err(tl.errorCode, tl.errorMessage);
+                ScreenContext ref = !refId.isEmpty() ? getContext(refId) : getLatestContext(clientId);
+                double scaleX = (ref != null && "screenshot".equalsIgnoreCase(cSpace))
+                        ? (double) ref.cropWidth / Math.max(1, ref.imageWidth) : 1.0;
+                double scaleY = (ref != null && "screenshot".equalsIgnoreCase(cSpace))
+                        ? (double) ref.cropHeight / Math.max(1, ref.imageHeight) : 1.0;
+                cropLeft = Math.max(0, Math.min(screenW - 1, Math.round(tl.x)));
+                cropTop = Math.max(0, Math.min(screenH - 1, Math.round(tl.y)));
+                cropWidth = Math.max(16, Math.min(screenW - cropLeft, (int) Math.round(rw * scaleX)));
+                cropHeight = Math.max(16, Math.min(screenH - cropTop, (int) Math.round(rh * scaleY)));
+            } else {
+                cropLeft = Math.max(0, Math.min(screenW - 1, (int) Math.round(rx)));
+                cropTop = Math.max(0, Math.min(screenH - 1, (int) Math.round(ry)));
+                cropWidth = Math.max(16, Math.min(screenW - cropLeft, (int) Math.round(rw)));
+                cropHeight = Math.max(16, Math.min(screenH - cropTop, (int) Math.round(rh)));
+            }
+        } else if (args != null && args.has("zoom") && args.optDouble("zoom", 1.0) > 1.0) {
+            double zoom = Math.max(1.0, Math.min(16.0, args.optDouble("zoom", 1.0)));
+            double cxRaw = args.optDouble("center_x", screenW / 2.0);
+            double cyRaw = args.optDouble("center_y", screenH / 2.0);
+            String cSpace = args.optString("coord_space", "screen");
+            String refId = args.optString("screenshot_id", "");
+            CoordResult center = resolveAndValidateCoords(svc, clientId, cxRaw, cyRaw, refId, cSpace);
+            if (!center.ok) return CaptureResult.err(center.errorCode, center.errorMessage);
+            int boxW = Math.max(32, (int) Math.round(screenW / zoom));
+            int boxH = Math.max(32, (int) Math.round(screenH / zoom));
+            cropLeft = Math.max(0, Math.min(screenW - boxW, Math.round(center.x - boxW / 2f)));
+            cropTop = Math.max(0, Math.min(screenH - boxH, Math.round(center.y - boxH / 2f)));
+            cropWidth = Math.min(boxW, screenW - cropLeft);
+            cropHeight = Math.min(boxH, screenH - cropTop);
+        }
+
+        Bitmap raw = svc.takeScreenshotBitmap();
+        if (raw == null) {
+            return CaptureResult.err("screenshot_failed", "Screenshot unavailable (requires Android 11+).");
+        }
+
+        Bitmap working = raw;
+        try {
+            int rawW = raw.getWidth();
+            int rawH = raw.getHeight();
+            if (cropLeft > 0 || cropTop > 0 || cropWidth < screenW || cropHeight < screenH) {
+                int bmpLeft = Math.max(0, Math.min(rawW - 1, (int) Math.round((double) cropLeft * rawW / screenW)));
+                int bmpTop = Math.max(0, Math.min(rawH - 1, (int) Math.round((double) cropTop * rawH / screenH)));
+                int bmpW = Math.max(1, Math.min(rawW - bmpLeft, (int) Math.round((double) cropWidth * rawW / screenW)));
+                int bmpH = Math.max(1, Math.min(rawH - bmpTop, (int) Math.round((double) cropHeight * rawH / screenH)));
+                Bitmap cropped = Bitmap.createBitmap(raw, bmpLeft, bmpTop, bmpW, bmpH);
+                if (cropped != raw) {
+                    raw.recycle();
+                    working = cropped;
+                }
+            }
+
+            if (hasOptions) {
+                int reqMaxW = args.optInt("max_width", DEFAULT_MAX_WIDTH);
+                int maxW = Math.max(MIN_MAX_WIDTH, Math.min(MAX_MAX_WIDTH, reqMaxW));
+                int curW = working.getWidth();
+                int curH = working.getHeight();
+                float scale = 1.0f;
+                if (curW > maxW) {
+                    scale = Math.min(scale, (float) maxW / curW);
+                }
+                if (curH * scale > MAX_HEIGHT_CAP) {
+                    scale = (float) MAX_HEIGHT_CAP / curH;
+                }
+                if (scale < 0.999f) {
+                    int dstW = Math.max(1, Math.round(curW * scale));
+                    int dstH = Math.max(1, Math.round(curH * scale));
+                    Bitmap scaled = Bitmap.createScaledBitmap(working, dstW, dstH, true);
+                    if (scaled != working) {
+                        working.recycle();
+                        working = scaled;
+                    }
+                }
+
+                boolean drawGrid = args.optBoolean("grid", false) || args.has("grid_step");
+                if (drawGrid) {
+                    int stepPx = Math.max(10, Math.min(200, args.optInt("grid_step", DEFAULT_GRID_STEP)));
+                    if (!working.isMutable()) {
+                        Bitmap mut = working.copy(Bitmap.Config.ARGB_8888, true);
+                        working.recycle();
+                        working = mut;
+                    }
+                    drawCoordinateGrid(working, stepPx);
+                }
+            }
+
+            String format = hasOptions ? args.optString("format", "jpeg").toLowerCase() : "png";
+            boolean usePng = "png".equals(format);
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            working.compress(usePng ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG,
+                    usePng ? 90 : 85, baos);
+            String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+            String mime = usePng ? "image/png" : "image/jpeg";
+
+            String ssId = "ss_" + ID_GEN.getAndIncrement();
+            ScreenContext sc = new ScreenContext(
+                    ssId, clientId, displayId, screenW, screenH, rotation,
+                    fgPkg != null ? fgPkg : "",
+                    cropLeft, cropTop, cropWidth, cropHeight,
+                    working.getWidth(), working.getHeight(), System.currentTimeMillis());
+            storeContext(sc);
+            return CaptureResult.ok(b64, mime, sc);
+        } finally {
+            try {
+                if (working != null && !working.isRecycled()) {
+                    working.recycle();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    public static CoordResult resolveAndValidateCoords(
+            McpAccessibilityService svc, String clientId,
+            double x, double y, String screenshotId, String coordSpace) {
+        boolean hasId = screenshotId != null && !screenshotId.trim().isEmpty();
+        boolean useScreenshotSpace = "screenshot".equalsIgnoreCase(coordSpace);
+        if (!hasId && !useScreenshotSpace) {
+            return CoordResult.ok((float) x, (float) y);
+        }
+        ScreenContext latest = getLatestContext(clientId);
+        ScreenContext meta = hasId ? getContext(screenshotId.trim()) : latest;
+        if (meta == null) {
+            return CoordResult.err("no_screenshot",
+                    "No screenshot context found for screenshot_id; call a11y_screenshot first.");
+        }
+        if (hasId && latest != null && !meta.screenshotId.equals(latest.screenshotId)) {
+            return CoordResult.err("stale_screenshot",
+                    "screenshot_id '" + screenshotId + "' is stale; latest is '" + latest.screenshotId + "'.");
+        }
+        if (svc != null) {
+            int curDisp = McpAccessibilityService.getTargetDisplayId();
+            int[] curSz = svc.getTargetDisplaySizeAndRotation();
+            int curW = curSz[0];
+            int curH = curSz[1];
+            int curRot = curSz[2];
+            if (curDisp != meta.displayId || curW != meta.screenWidth
+                    || curH != meta.screenHeight || curRot != meta.rotation) {
+                return CoordResult.err("screen_changed",
+                        "The screen is now " + curW + "x" + curH
+                                + " (display=" + curDisp + ", rot=" + curRot + ")"
+                                + " but the screenshot was " + meta.screenWidth + "x" + meta.screenHeight
+                                + " (display=" + meta.displayId + ", rot=" + meta.rotation + ");"
+                                + " take a new screenshot and use its coordinates.");
+            }
+        }
+
+        float tx;
+        float ty;
+        if (useScreenshotSpace) {
+            tx = meta.cropLeft + (float) (x * meta.cropWidth / Math.max(1.0, meta.imageWidth));
+            ty = meta.cropTop + (float) (y * meta.cropHeight / Math.max(1.0, meta.imageHeight));
+        } else {
+            tx = (float) x;
+            ty = (float) y;
+        }
+        if (tx < 0f || ty < 0f || tx >= meta.screenWidth || ty >= meta.screenHeight) {
+            return CoordResult.err("out_of_bounds",
+                    "Resolved coordinates (" + Math.round(tx) + ", " + Math.round(ty)
+                            + ") are outside " + meta.screenWidth + "x" + meta.screenHeight);
+        }
+        return CoordResult.ok(tx, ty);
+    }
+
+    private static void drawCoordinateGrid(Bitmap img, int stepPx) {
+        Canvas canvas = new Canvas(img);
+        int w = img.getWidth();
+        int h = img.getHeight();
+
+        Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        linePaint.setColor(Color.argb(110, 0, 220, 255));
+        linePaint.setStrokeWidth(1.5f);
+
+        Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bgPaint.setColor(Color.argb(180, 12, 16, 22));
+
+        Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        textPaint.setColor(Color.WHITE);
+        textPaint.setTextSize(Math.max(16f, Math.min(24f, w / 36f)));
+
+        for (int x = stepPx; x < w; x += stepPx) {
+            canvas.drawLine(x, 0, x, h, linePaint);
+            String label = String.valueOf(x);
+            float tw = textPaint.measureText(label);
+            RectF box = new RectF(x + 2, 4, x + tw + 10, textPaint.getTextSize() + 10);
+            canvas.drawRoundRect(box, 4f, 4f, bgPaint);
+            canvas.drawText(label, x + 6, textPaint.getTextSize() + 4, textPaint);
+        }
+        for (int y = stepPx; y < h; y += stepPx) {
+            canvas.drawLine(0, y, w, y, linePaint);
+            String label = String.valueOf(y);
+            float tw = textPaint.measureText(label);
+            RectF box = new RectF(4, y + 2, tw + 12, y + textPaint.getTextSize() + 8);
+            canvas.drawRoundRect(box, 4f, 4f, bgPaint);
+            canvas.drawText(label, 8, y + textPaint.getTextSize() + 2, textPaint);
+        }
+    }
+}

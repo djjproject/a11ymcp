@@ -906,19 +906,45 @@ public class McpAccessibilityService extends AccessibilityService {
         }
     }
 
-    public String takeScreenshotBase64() {
+    public int[] getTargetDisplaySizeAndRotation() {
+        int displayId = getTargetDisplayId();
+        int w = 1080;
+        int h = 1920;
+        int rot = android.view.Surface.ROTATION_0;
+        try {
+            android.hardware.display.DisplayManager dm =
+                    (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
+            if (dm != null) {
+                Display d = dm.getDisplay(displayId >= 0 ? displayId : Display.DEFAULT_DISPLAY);
+                if (d != null) {
+                    android.graphics.Point p = new android.graphics.Point();
+                    d.getRealSize(p);
+                    if (p.x > 0 && p.y > 0) {
+                        w = p.x;
+                        h = p.y;
+                    }
+                    rot = d.getRotation();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return new int[] { w, h, rot };
+    }
+
+    public Bitmap takeScreenshotBitmap() {
         int displayId = getTargetDisplayId();
         if (displayId < 0) {
             return null;
         }
         if (displayId > 0) {
-            String vdB64 = VirtualDisplayOverlay.captureScreenshotBase64();
-            if (vdB64 != null && !vdB64.isEmpty()) {
-                return vdB64;
+            Bitmap vdBmp = VirtualDisplayOverlay.captureScreenshotBitmap();
+            if (vdBmp != null) {
+                return vdBmp;
             }
             String actB64 = VirtualDisplayActivity.captureScreenshotBase64();
             if (actB64 != null && !actB64.isEmpty()) {
-                return actB64;
+                byte[] raw = Base64.decode(actB64, Base64.DEFAULT);
+                return android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
             }
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -934,7 +960,7 @@ public class McpAccessibilityService extends AccessibilityService {
             }
         }
         CountDownLatch latch = new CountDownLatch(1);
-        AtomicReference<String> result = new AtomicReference<>(null);
+        AtomicReference<Bitmap> result = new AtomicReference<>(null);
         try {
             takeScreenshot(displayId, getMainExecutor(), new TakeScreenshotCallback() {
                 @Override
@@ -943,10 +969,7 @@ public class McpAccessibilityService extends AccessibilityService {
                         Bitmap hw = Bitmap.wrapHardwareBuffer(screenshot.getHardwareBuffer(), screenshot.getColorSpace());
                         if (hw != null) {
                             Bitmap copy = hw.copy(Bitmap.Config.ARGB_8888, false);
-                            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                            copy.compress(Bitmap.CompressFormat.PNG, 90, baos);
-                            result.set(Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP));
-                            copy.recycle();
+                            result.set(copy);
                             hw.recycle();
                         }
                         screenshot.getHardwareBuffer().close();
@@ -978,13 +1001,31 @@ public class McpAccessibilityService extends AccessibilityService {
                 if (obj.optInt("exit", -1) == 0) {
                     String b64 = obj.optString("stdout", "").trim();
                     if (!b64.isEmpty()) {
-                        return b64;
+                        byte[] raw = Base64.decode(b64, Base64.DEFAULT);
+                        return android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
                     }
                 }
             } catch (Exception ignored) {
             }
         }
         return result.get();
+    }
+
+    public String takeScreenshotBase64() {
+        Bitmap bmp = takeScreenshotBitmap();
+        if (bmp == null) return null;
+        try {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.PNG, 90, baos);
+            return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            try {
+                bmp.recycle();
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private AccessibilityNodeInfo findMatchingNode(AccessibilityNodeInfo node, String text, String desc, String resourceId) {
