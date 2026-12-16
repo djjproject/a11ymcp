@@ -2020,7 +2020,7 @@ public class MainActivity extends Activity {
         boolean callOk = checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED;
         McpNotificationListenerService.ListenerState notiState = McpNotificationListenerService.getListenerState(this);
         String notiLabel = notiState == McpNotificationListenerService.ListenerState.CONNECTED
-                ? "연결됨 ✓"
+                ? "허용됨"
                 : (notiState == McpNotificationListenerService.ListenerState.GRANTED_UNBOUND
                         ? "권한 켜짐 · 미연결 (알림 접근에서 껐다 다시 켜기 필요)"
                         : "권한 필요");
