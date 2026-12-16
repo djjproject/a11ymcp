@@ -5,9 +5,12 @@ import android.content.Intent;
 import android.os.PowerManager;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -27,6 +30,9 @@ import org.json.JSONObject;
 
 public class McpHttpServer {
     public static final int DEFAULT_PORT = 8765;
+    private static final long MAX_LOG_FILE_BYTES = 5L * 1024L * 1024L; // 5MB x 2 files = 10MB max
+    private static final int MAX_MEMORY_LOG_LINES = 200;
+    private static final Object LOG_FILE_LOCK = new Object();
 
     private final Context ctx;
     private final OtpAuthManager auth;
@@ -42,6 +48,7 @@ public class McpHttpServer {
         this.ctx = ctx.getApplicationContext();
         this.auth = OtpAuthManager.getInstance(this.ctx);
         this.port = port;
+        loadRecentLogsFromDisk();
     }
 
     public synchronized void start() throws IOException {
@@ -85,10 +92,151 @@ public class McpHttpServer {
     }
 
     private synchronized void log(String msg) {
-        String ts = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
-        logs.addLast(ts + " " + msg);
-        while (logs.size() > 80) {
+        String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
+        String line = ts + " " + msg;
+        logs.addLast(line);
+        while (logs.size() > MAX_MEMORY_LOG_LINES) {
             logs.removeFirst();
+        }
+        appendLogLineToDisk(ctx, line);
+    }
+
+    private static File getLogDir(Context ctx) {
+        File dir = new File(ctx.getFilesDir(), "logs");
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    private static void appendLogLineToDisk(Context ctx, String line) {
+        if (ctx == null || line == null) return;
+        synchronized (LOG_FILE_LOCK) {
+            try {
+                File dir = getLogDir(ctx);
+                File cur = new File(dir, "mcp_server.log");
+                if (cur.exists() && cur.length() >= MAX_LOG_FILE_BYTES) {
+                    File bak = new File(dir, "mcp_server.log.1");
+                    if (bak.exists()) {
+                        bak.delete();
+                    }
+                    cur.renameTo(bak);
+                }
+                try (FileOutputStream fos = new FileOutputStream(cur, true)) {
+                    fos.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private synchronized void loadRecentLogsFromDisk() {
+        List<String> tail = readTailFromDisk(ctx, MAX_MEMORY_LOG_LINES);
+        logs.clear();
+        for (String l : tail) {
+            logs.addLast(l);
+        }
+    }
+
+    public static List<String> readTailFromDisk(Context ctx, int maxLines) {
+        List<String> out = new ArrayList<>();
+        if (ctx == null || maxLines <= 0) return out;
+        synchronized (LOG_FILE_LOCK) {
+            try {
+                File dir = new File(ctx.getFilesDir(), "logs");
+                File cur = new File(dir, "mcp_server.log");
+                File bak = new File(dir, "mcp_server.log.1");
+                if (cur.exists()) {
+                    readLastLines(cur, maxLines, out);
+                }
+                if (out.size() < maxLines && bak.exists()) {
+                    List<String> older = new ArrayList<>();
+                    readLastLines(bak, maxLines - out.size(), older);
+                    older.addAll(out);
+                    return older;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+
+    private static void readLastLines(File file, int maxLines, List<String> out) throws IOException {
+        long len = file.length();
+        if (len <= 0) return;
+        long readBytes = Math.min(len, 128L * 1024L);
+        byte[] buf = new byte[(int) readBytes];
+        try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+            raf.seek(len - readBytes);
+            raf.readFully(buf);
+        }
+        String text = new String(buf, StandardCharsets.UTF_8);
+        String[] lines = text.split("\n");
+        int start = (len > readBytes && lines.length > 0) ? 1 : 0;
+        int from = Math.max(start, lines.length - maxLines);
+        for (int i = from; i < lines.length; i++) {
+            String s = lines[i];
+            if (s != null && !s.isEmpty()) {
+                out.add(s);
+            }
+        }
+    }
+
+    public static long getTotalLogSizeBytes(Context ctx) {
+        if (ctx == null) return 0L;
+        synchronized (LOG_FILE_LOCK) {
+            File dir = new File(ctx.getFilesDir(), "logs");
+            File cur = new File(dir, "mcp_server.log");
+            File bak = new File(dir, "mcp_server.log.1");
+            long total = 0L;
+            if (cur.exists()) total += cur.length();
+            if (bak.exists()) total += bak.length();
+            return total;
+        }
+    }
+
+    public synchronized void clearMemoryLogs() {
+        logs.clear();
+    }
+
+    public static void clearDiskLogs(Context ctx) {
+        if (ctx == null) return;
+        synchronized (LOG_FILE_LOCK) {
+            File dir = new File(ctx.getFilesDir(), "logs");
+            File cur = new File(dir, "mcp_server.log");
+            File bak = new File(dir, "mcp_server.log.1");
+            if (cur.exists()) cur.delete();
+            if (bak.exists()) bak.delete();
+        }
+    }
+
+    public static long exportMergedLogsToFile(Context ctx, File destFile) {
+        if (ctx == null || destFile == null) return 0L;
+        synchronized (LOG_FILE_LOCK) {
+            long total = 0L;
+            try {
+                File dir = new File(ctx.getFilesDir(), "logs");
+                File bak = new File(dir, "mcp_server.log.1");
+                File cur = new File(dir, "mcp_server.log");
+                File parent = destFile.getParentFile();
+                if (parent != null && !parent.exists()) parent.mkdirs();
+                byte[] buf = new byte[16384];
+                try (FileOutputStream out = new FileOutputStream(destFile, false)) {
+                    for (File src : new File[]{bak, cur}) {
+                        if (!src.isFile()) continue;
+                        try (java.io.FileInputStream in = new java.io.FileInputStream(src)) {
+                            int n;
+                            while ((n = in.read(buf)) > 0) {
+                                out.write(buf, 0, n);
+                                total += n;
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+                return 0L;
+            }
+            return total;
         }
     }
 
@@ -163,15 +311,17 @@ public class McpHttpServer {
                 return;
             }
 
+            String reqMeta = buildRequestMeta(s, headers, path);
+
             if ("POST".equals(method) && "/auth/pair".equals(path)) {
                 if (!auth.isAuthAcceptingRequests()) {
-                    log("403 AUTH DISABLED /auth/pair");
+                    log("403 AUTH DISABLED /auth/pair | " + reqMeta);
                     sendError(out, 403, "Authentication/pairing is currently disabled in A11yMCP app");
                     return;
                 }
                 if (auth.isOtpLocked()) {
                     int rem = auth.getOtpLockoutSecondsRemaining();
-                    log("429 AUTH LOCKED /auth/pair (" + rem + "s)");
+                    log("429 AUTH LOCKED /auth/pair (" + rem + "s) | " + reqMeta);
                     sendError(out, 429, "Too many failed OTP attempts. Retry after " + rem + "s");
                     return;
                 }
@@ -185,15 +335,15 @@ public class McpHttpServer {
                 if (token == null) {
                     if (auth.isOtpLocked()) {
                         int rem = auth.getOtpLockoutSecondsRemaining();
-                        log("429 AUTH LOCKED /auth/pair (" + rem + "s)");
+                        log("429 AUTH LOCKED /auth/pair (" + rem + "s) | " + reqMeta);
                         sendError(out, 429, "Too many failed OTP attempts. Locked for " + rem + "s");
                         return;
                     }
-                    log("AUTH FAIL /auth/pair");
+                    log("AUTH FAIL /auth/pair client=" + label + " | " + reqMeta);
                     sendError(out, 401, "Invalid or expired OTP");
                     return;
                 }
-                log("AUTH OK /auth/pair (sessions=" + auth.getActiveSessionCount() + ")");
+                log("AUTH OK /auth/pair client=" + label + " (sessions=" + auth.getActiveSessionCount() + ") | " + reqMeta);
                 JSONObject res = new JSONObject();
                 res.put("token", token);
                 res.put("token_type", "Bearer");
@@ -207,35 +357,36 @@ public class McpHttpServer {
                 String xOtp = headers.get("x-otp");
                 if (xOtp != null && !xOtp.trim().isEmpty()) {
                     if (!auth.isAuthAcceptingRequests()) {
-                        log("403 " + method + " " + path + " (auth disabled)");
+                        log("403 " + method + " " + path + " (auth disabled) | " + reqMeta);
                         sendError(out, 403, "Authentication/pairing is currently disabled in A11yMCP app");
                         return;
                     }
                     if (auth.isOtpLocked()) {
                         int rem = auth.getOtpLockoutSecondsRemaining();
-                        log("429 " + method + " " + path + " (OTP locked " + rem + "s)");
+                        log("429 " + method + " " + path + " (OTP locked " + rem + "s) | " + reqMeta);
                         sendError(out, 429, "Too many failed OTP attempts. Retry after " + rem + "s");
                         return;
                     }
                 }
-                log("401 " + method + " " + path);
+                log("401 " + method + " " + path + " | " + reqMeta);
                 sendError(out, 401, "Unauthorized: provide Bearer token or X-OTP");
                 return;
             }
 
             if ("POST".equals(method) && "/mcp".equals(path)) {
-                handleMcp(out, bodyStr);
+                handleMcp(out, bodyStr, reqMeta);
                 return;
             }
-            log(method + " " + path);
-
+            long restStart = System.currentTimeMillis();
             handleRest(out, method, path, bodyStr);
+            long restMs = System.currentTimeMillis() - restStart;
+            log("REST " + method + " " + path + " (" + restMs + "ms) | " + reqMeta);
         } catch (Exception e) {
             log("ERR: " + e.getMessage());
         }
     }
 
-    private void handleMcp(OutputStream out, String bodyStr) throws Exception {
+    private void handleMcp(OutputStream out, String bodyStr, String reqMeta) throws Exception {
         JSONObject req = new JSONObject(bodyStr);
         Object id = req.opt("id");
         String rpcMethod = req.optString("method", "");
@@ -243,14 +394,14 @@ public class McpHttpServer {
         if (params == null) params = new JSONObject();
 
         if ("notifications/initialized".equals(rpcMethod)) {
-            log("MCP notifications/initialized");
+            log("MCP notifications/initialized | " + reqMeta);
             sendJson(out, 204, "");
             return;
         }
 
         JSONObject result = new JSONObject();
         if ("initialize".equals(rpcMethod)) {
-            log("MCP initialize");
+            log("MCP initialize | " + reqMeta);
             result.put("protocolVersion", "2024-11-05");
             JSONObject serverInfo = new JSONObject();
             serverInfo.put("name", "android-a11y-mcp");
@@ -260,7 +411,7 @@ public class McpHttpServer {
             caps.put("tools", new JSONObject());
             result.put("capabilities", caps);
         } else if ("tools/list".equals(rpcMethod)) {
-            log("MCP tools/list");
+            log("MCP tools/list | " + reqMeta);
             result.put("tools", buildMcpToolsSchema());
         } else if ("tools/call".equals(rpcMethod)) {
             resetScreenOffTimeout();
@@ -268,11 +419,14 @@ public class McpHttpServer {
             JSONObject args = params.optJSONObject("arguments");
             if (args == null) args = new JSONObject();
             String summary = summarizeToolArgs(args);
+            long t0 = System.currentTimeMillis();
             result = executeTool(toolName, args);
+            long elapsedMs = System.currentTimeMillis() - t0;
             boolean isErr = result != null && result.optBoolean("isError", false);
-            log("MCP " + toolName + (summary.isEmpty() ? "" : " " + summary) + (isErr ? " [ERR]" : ""));
+            log("MCP " + toolName + (summary.isEmpty() ? "" : " " + summary)
+                    + (isErr ? " [ERR]" : " [OK]") + " (" + elapsedMs + "ms) | " + reqMeta);
         } else {
-            log("MCP " + (rpcMethod.isEmpty() ? "(unknown)" : rpcMethod) + " [ERR]");
+            log("MCP " + (rpcMethod.isEmpty() ? "(unknown)" : rpcMethod) + " [ERR] | " + reqMeta);
             JSONObject errResp = new JSONObject();
             errResp.put("jsonrpc", "2.0");
             errResp.put("id", id != null ? id : JSONObject.NULL);
@@ -1901,10 +2055,43 @@ public class McpHttpServer {
                 }
             }
             String s = copy.toString();
-            return s.length() > 90 ? s.substring(0, 87) + "..." : s;
+            return s.length() > 240 ? s.substring(0, 237) + "..." : s;
         } catch (Throwable ignored) {
             return "";
         }
+    }
+
+    private static String buildRequestMeta(Socket sock, Map<String, String> headers, String path) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            String fwdHost = headers.get("x-forwarded-host");
+            String host = (fwdHost != null && !fwdHost.isEmpty()) ? fwdHost : headers.get("host");
+            if (host == null || host.isEmpty()) host = "127.0.0.1:" + DEFAULT_PORT;
+            String fwdProto = headers.get("x-forwarded-proto");
+            String scheme = (fwdProto != null && !fwdProto.isEmpty())
+                    ? fwdProto
+                    : (host.contains(".ts.net") ? "https" : "http");
+            sb.append("url=").append(scheme).append("://").append(host).append(path);
+
+            String xff = headers.get("x-forwarded-for");
+            String remote = (xff != null && !xff.isEmpty())
+                    ? xff
+                    : (sock != null && sock.getInetAddress() != null ? sock.getInetAddress().getHostAddress() : "");
+            if (!remote.isEmpty()) {
+                sb.append(" from=").append(remote);
+            }
+            String tsUser = headers.get("tailscale-user-login");
+            if (tsUser != null && !tsUser.isEmpty()) {
+                sb.append(" ts=").append(tsUser);
+            }
+            String ua = headers.get("user-agent");
+            if (ua != null && !ua.isEmpty()) {
+                String cleanUa = ua.length() > 48 ? ua.substring(0, 45) + "..." : ua;
+                sb.append(" ua=").append(cleanUa);
+            }
+        } catch (Throwable ignored) {
+        }
+        return sb.toString();
     }
 
     private static boolean needsVirtualDisplayAwake(String toolName) {

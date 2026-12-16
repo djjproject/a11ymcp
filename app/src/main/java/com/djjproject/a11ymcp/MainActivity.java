@@ -90,6 +90,8 @@ public class MainActivity extends Activity {
     private LinearLayout sessionsListContainer;
     private String lastSessionsSignature = null;
     private TextView tvLogs;
+    private TextView tvLogStats;
+    private ScrollView svLogs;
     private TextView tvVersionInfo;
     private TextView tvReleaseNotes;
     private String lastRenderedReleaseNotes = null;
@@ -1211,16 +1213,70 @@ public class MainActivity extends Activity {
 
     // Tab 5: 로그
     private View buildTabLogs() {
-        LinearLayout[] holder = new LinearLayout[1];
-        ScrollView page = makeTabScrollPage(holder);
-        LinearLayout root = holder[0];
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(14), dp(8), dp(14), dp(14));
 
-        LinearLayout cardLogs = makeCard(root, "최근 요청 로그");
-        tvLogs = makeBodyText(cardLogs, 11.5f, true);
-        tvLogs.setTextColor(colTextSecondary);
+        LinearLayout cardLogs = makeCard(page, "최근 요청 로그");
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        cardLogs.setLayoutParams(cardLp);
 
-        Button btnCopyLogs = makeMaterialButton(cardLogs, "로그 복사", Style.OUTLINED);
+        tvLogStats = makeBodyText(cardLogs, 12f, false);
+        tvLogStats.setTextColor(colTextSecondary);
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = dp(8);
+        rowLp.bottomMargin = dp(8);
+        btnRow.setLayoutParams(rowLp);
+
+        Button btnCopyLogs = makeCompactPillButton("복사", Style.OUTLINED);
+        Button btnExportLogs = makeCompactPillButton("추출(공유)", Style.TONAL);
+        Button btnClearLogs = makeCompactPillButton("초기화", Style.DANGER);
+
+        LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        b1Lp.rightMargin = dp(6);
+        LinearLayout.LayoutParams b2Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f);
+        b2Lp.rightMargin = dp(6);
+        LinearLayout.LayoutParams b3Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+
         btnCopyLogs.setOnClickListener(v -> copyText("mcp_logs", tvLogs.getText().toString()));
+        btnExportLogs.setOnClickListener(v -> exportLogsAsync());
+        btnClearLogs.setOnClickListener(v -> {
+            McpBridgeService.clearLogs(this);
+            refreshUi();
+            Toast.makeText(this, "저장된 로그가 초기화되었습니다", Toast.LENGTH_SHORT).show();
+        });
+
+        btnRow.addView(btnCopyLogs, b1Lp);
+        btnRow.addView(btnExportLogs, b2Lp);
+        btnRow.addView(btnClearLogs, b3Lp);
+        cardLogs.addView(btnRow);
+
+        svLogs = new ScrollView(this);
+        svLogs.setVerticalScrollBarEnabled(true);
+        svLogs.setNestedScrollingEnabled(true);
+        GradientDrawable logBoxBg = new GradientDrawable();
+        logBoxBg.setCornerRadius(dp(10));
+        logBoxBg.setColor(colSurfaceAlt);
+        logBoxBg.setStroke(dp(1), colOutline);
+        svLogs.setBackground(logBoxBg);
+        svLogs.setPadding(dp(10), dp(8), dp(10), dp(8));
+
+        tvLogs = new TextView(this);
+        tvLogs.setTextSize(11.5f);
+        tvLogs.setTypeface(Typeface.MONOSPACE);
+        tvLogs.setTextColor(colTextSecondary);
+        tvLogs.setTextIsSelectable(true);
+        svLogs.addView(tvLogs, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+
+        cardLogs.addView(svLogs, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         return page;
     }
@@ -1764,7 +1820,14 @@ public class MainActivity extends Activity {
         }
 
         // Logs (Tab 5)
-        List<String> logs = McpBridgeService.getRecentLogs();
+        if (tvLogStats != null) {
+            long bytes = McpHttpServer.getTotalLogSizeBytes(this);
+            String sizeStr = bytes < 1024L * 1024L
+                    ? String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+                    : String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0));
+            setTextIfChanged(tvLogStats, "저장된 로그: " + sizeStr + " / 최대 10 MB (최근 200줄 표시)");
+        }
+        List<String> logs = McpBridgeService.getRecentLogs(this);
         StringBuilder sb = new StringBuilder();
         if (logs.isEmpty()) {
             sb.append("(로그 없음)");
@@ -1773,7 +1836,20 @@ public class MainActivity extends Activity {
                 sb.append(l).append('\n');
             }
         }
-        setTextIfChanged(tvLogs, sb.toString().trim());
+        String newLogText = sb.toString().trim();
+        if (tvLogs != null && !newLogText.equals(tvLogs.getText().toString())) {
+            boolean wasEmpty = tvLogs.getText().length() == 0 || "(로그 없음)".equals(tvLogs.getText().toString());
+            boolean atBottom = wasEmpty;
+            if (!atBottom && svLogs != null && svLogs.getChildCount() > 0) {
+                View child = svLogs.getChildAt(0);
+                int diff = child.getBottom() - (svLogs.getHeight() + svLogs.getScrollY());
+                atBottom = diff <= dp(32);
+            }
+            tvLogs.setText(newLogText);
+            if (atBottom && svLogs != null) {
+                svLogs.post(() -> svLogs.fullScroll(View.FOCUS_DOWN));
+            }
+        }
 
         // Version & Update (Tab 6)
         if (tvVersionInfo != null) {
@@ -2544,6 +2620,61 @@ public class MainActivity extends Activity {
                 tv.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
             }
         }
+    }
+
+    private void exportLogsAsync() {
+        new Thread(() -> {
+            java.io.File cacheFile = ApkFileProvider.getExportedLogsFile(this);
+            long bytes = McpHttpServer.exportMergedLogsToFile(this, cacheFile);
+            if (bytes <= 0L) {
+                runOnUiThread(() -> Toast.makeText(this, "추출할 로그가 없습니다", Toast.LENGTH_SHORT).show());
+                return;
+            }
+            String fileName = "a11ymcp_logs_"
+                    + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".txt";
+            boolean savedDownload = false;
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    android.content.ContentValues cv = new android.content.ContentValues();
+                    cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName);
+                    cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain");
+                    cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                    android.net.Uri dlUri = getContentResolver().insert(
+                            android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (dlUri != null) {
+                        try (java.io.OutputStream out = getContentResolver().openOutputStream(dlUri);
+                             java.io.FileInputStream in = new java.io.FileInputStream(cacheFile)) {
+                            byte[] buf = new byte[16384];
+                            int n;
+                            while (out != null && (n = in.read(buf)) > 0) {
+                                out.write(buf, 0, n);
+                            }
+                        }
+                        cv.clear();
+                        cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                        getContentResolver().update(dlUri, cv, null, null);
+                        savedDownload = true;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            final boolean dlOk = savedDownload;
+            runOnUiThread(() -> {
+                String msg = dlOk
+                        ? "Download/" + fileName + " 저장됨"
+                        : "로그 파일 준비 완료";
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                try {
+                    Intent share = new Intent(Intent.ACTION_SEND);
+                    share.setType("text/plain");
+                    share.putExtra(Intent.EXTRA_STREAM, ApkFileProvider.getLogExportUri(this));
+                    share.putExtra(Intent.EXTRA_SUBJECT, fileName);
+                    share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(share, "로그 파일 공유"));
+                } catch (Throwable ignored) {
+                }
+            });
+        }, "export-logs").start();
     }
 
     private String getPhoneResolutionLabel() {
