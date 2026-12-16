@@ -2871,14 +2871,7 @@ public class MainActivity extends Activity {
         return "https://github.com/djjproject/a11ymcp/blob/master/README.md\n"
                 + "이거 읽어보고 내 폰이랑 OAuth 2.0으로 페어링하자\n\n"
                 + "• MCP Endpoint: " + baseUrl + "/mcp\n"
-                + "• OAuth Protected Resource: " + baseUrl + "/.well-known/oauth-protected-resource\n"
-                + "• OAuth Auth Server: " + baseUrl + "/.well-known/oauth-authorization-server\n"
-                + "• Scopes: phone:read phone:control\n"
-                + "• 1회용 페어링 OTP (5분 유효): " + otp + "\n\n"
-                + "연결 방법:\n"
-                + "1) 원격 MCP 커넥터(PKCE S256): " + baseUrl + "/mcp 등록 → 브라우저 동의 화면에서 위 OTP 입력.\n"
-                + "2) CLI/Device Flow: POST " + baseUrl + "/oauth/device 후 " + baseUrl + "/verify 에서 user_code 및 위 OTP 승인.\n"
-                + "3) 발급된 Bearer Access Token으로 POST " + baseUrl + "/mcp (tools/list, tools/call) 호출.";
+                + "• 페어링 OTP (8자리 숫자, 5분 유효): " + otp;
     }
 
     private String buildMcpConnectionPrompt(String baseUrl, String otp) {
