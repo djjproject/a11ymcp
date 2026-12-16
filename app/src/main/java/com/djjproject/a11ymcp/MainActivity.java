@@ -741,6 +741,39 @@ public class MainActivity extends Activity {
             handler.postDelayed(this::refreshUi, 200L);
         });
 
+        btnPauseToggle = makeMaterialButton(cardControl, "원격 제어 일시정지", Style.TONAL);
+        btnPauseToggle.setOnClickListener(v -> {
+            boolean nextPaused = !McpBridgeService.isPaused(this);
+            McpBridgeService.setPaused(this, nextPaused);
+            Toast.makeText(this,
+                    nextPaused ? "원격 제어가 일시정지되었습니다" : "원격 제어가 재개되었습니다",
+                    Toast.LENGTH_SHORT).show();
+            refreshUi();
+        });
+
+        segVolumeKillswitch = makeSegmentedSection(
+                cardControl,
+                "볼륨 다운 3회 긴급 정지 (1.2초 내 3연타 시 일시정지)",
+                new String[]{"ON (킬스위치)", "OFF"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    VolumePause.setKillswitchEnabled(this, next);
+                    McpAccessibilityService.syncHardwarePause();
+                    Toast.makeText(this,
+                            "볼륨 다운 킬스위치: " + (next ? "ON" : "OFF"),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        View ctrlDivider = new View(this);
+        ctrlDivider.setBackgroundColor(colOutline);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+        divLp.topMargin = dp(14);
+        divLp.bottomMargin = dp(4);
+        cardControl.addView(ctrlDivider, divLp);
+
         btnVdPip = makeMaterialButton(cardControl, "가상 디스플레이 (PiP) 열기", Style.TONAL);
         btnVdPip.setOnClickListener(v -> {
             if (!ShizukuBridge.hasPermission()) {
@@ -870,31 +903,6 @@ public class MainActivity extends Activity {
                     }
                     Toast.makeText(this,
                             "AMOLED 올블랙 오버레이: " + (next ? "ON" : "OFF"),
-                            Toast.LENGTH_SHORT).show();
-                    refreshUi();
-                });
-
-        btnPauseToggle = makeMaterialButton(cardControl, "원격 제어 일시정지", Style.TONAL);
-        btnPauseToggle.setOnClickListener(v -> {
-            boolean nextPaused = !McpBridgeService.isPaused(this);
-            McpBridgeService.setPaused(this, nextPaused);
-            Toast.makeText(this,
-                    nextPaused ? "원격 제어가 일시정지되었습니다" : "원격 제어가 재개되었습니다",
-                    Toast.LENGTH_SHORT).show();
-            refreshUi();
-        });
-
-        segVolumeKillswitch = makeSegmentedSection(
-                cardControl,
-                "볼륨 다운 3회 긴급 정지 (1.2초 내 3연타 시 일시정지)",
-                new String[]{"ON (킬스위치)", "OFF"},
-                new String[]{"on", "off"},
-                tag -> {
-                    boolean next = "on".equals(tag);
-                    VolumePause.setKillswitchEnabled(this, next);
-                    McpAccessibilityService.syncHardwarePause();
-                    Toast.makeText(this,
-                            "볼륨 다운 킬스위치: " + (next ? "ON" : "OFF"),
                             Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
