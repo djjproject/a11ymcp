@@ -309,6 +309,62 @@ public class McpAccessibilityService extends AccessibilityService {
         return done;
     }
 
+    public int tapSequence(JSONArray steps) {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0 || steps == null || steps.length() == 0) return 0;
+        int len = Math.min(100, steps.length());
+        final long defaultWaitMs = 150L;
+        if (displayId > 0) {
+            StringBuilder cmd = new StringBuilder();
+            int validSteps = 0;
+            for (int i = 0; i < len; i++) {
+                JSONObject st = steps.optJSONObject(i);
+                if (st == null || !st.has("x") || !st.has("y")) continue;
+                int ix = Math.round((float) st.optDouble("x", 0));
+                int iy = Math.round((float) st.optDouble("y", 0));
+                boolean hasExplicitWait = st.has("wait_ms") && !st.isNull("wait_ms");
+                long waitMs = hasExplicitWait
+                        ? Math.max(0L, Math.min(10_000L, st.optLong("wait_ms", defaultWaitMs)))
+                        : defaultWaitMs;
+                if (cmd.length() > 0) cmd.append(" && ");
+                cmd.append("input -d ").append(displayId).append(" tap ").append(ix).append(" ").append(iy);
+                if (waitMs > 0 && (i + 1 < len || hasExplicitWait)) {
+                    cmd.append(" && sleep ").append(String.format(java.util.Locale.US, "%.3f", waitMs / 1000.0));
+                }
+                validSteps++;
+            }
+            if (validSteps == 0) return 0;
+            try {
+                String out = ShizukuBridge.execShell(this, cmd.toString());
+                return new JSONObject(out).optInt("exit", -1) == 0 ? validSteps : 0;
+            } catch (Exception e) {
+                return 0;
+            }
+        }
+        int done = 0;
+        for (int i = 0; i < len; i++) {
+            JSONObject st = steps.optJSONObject(i);
+            if (st == null || !st.has("x") || !st.has("y")) continue;
+            float x = (float) st.optDouble("x", 0);
+            float y = (float) st.optDouble("y", 0);
+            boolean hasExplicitWait = st.has("wait_ms") && !st.isNull("wait_ms");
+            long waitMs = hasExplicitWait
+                    ? Math.max(0L, Math.min(10_000L, st.optLong("wait_ms", defaultWaitMs)))
+                    : defaultWaitMs;
+            if (!tap(x, y)) break;
+            done++;
+            if (waitMs > 0 && (i + 1 < len || hasExplicitWait)) {
+                try {
+                    Thread.sleep(waitMs);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        return done;
+    }
+
     public boolean pinchZoom(float cx, float cy, float scale, float distancePx, long durationMs) {
         int displayId = getTargetDisplayId();
         if (displayId < 0) return false;
