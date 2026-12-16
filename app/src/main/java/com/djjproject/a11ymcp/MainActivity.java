@@ -927,13 +927,13 @@ public class MainActivity extends Activity {
         return page;
     }
 
-    // Tab 2: 인증 (TOTP · 페어링)
+    // Tab 2: 인증 (OTP · 페어링)
     private View buildTabAuth() {
         LinearLayout[] holder = new LinearLayout[1];
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
 
-        LinearLayout cardAuth = makeCard(root, "인증 (TOTP · 페어링)");
+        LinearLayout cardAuth = makeCard(root, "인증 (OTP · 페어링)");
         segAuthAccept = makeSegmentedSection(
                 cardAuth,
                 "신규 인증 요청",

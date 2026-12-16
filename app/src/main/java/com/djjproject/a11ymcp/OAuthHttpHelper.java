@@ -176,7 +176,7 @@ final class OAuthHttpHelper {
         if (code == null) {
             String msg = otpAuth.isOtpLocked()
                     ? "Too many failed pairing attempts. Locked for " + otpAuth.getOtpLockoutSecondsRemaining() + "s."
-                    : "Invalid or expired pairing / TOTP code.";
+                    : "Invalid or expired pairing OTP code.";
             sendHtml(out, 401, renderConsentPage(authReq, msg));
             return;
         }
@@ -294,7 +294,7 @@ final class OAuthHttpHelper {
             return;
         }
         if (!oauth.approveDeviceCode(userCode, pairingCode, readOnly, otpAuth)) {
-            sendHtml(out, 401, renderVerifyPage(userCode, "Invalid pairing / TOTP code.", false));
+            sendHtml(out, 401, renderVerifyPage(userCode, "Invalid pairing OTP code.", false));
             return;
         }
         sendHtml(out, 200, renderVerifyPage(userCode, "Device authorized! You may close this page.", true));
