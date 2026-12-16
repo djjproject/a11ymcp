@@ -67,6 +67,9 @@ public class VirtualDisplayOverlay {
     private static final Object headlessFrameLock = new Object();
     private static Bitmap lastHeadlessBitmap = null;
     private static long lastHeadlessCopyMs = 0L;
+    private static volatile android.os.IBinder ownerBinder = null;
+    private static volatile Context appContextRef = null;
+    private static volatile boolean firstNonBlackRevealed = false;
 
     private static boolean isBubbleMode = false;
     private static volatile boolean isHiddenMode = false;
@@ -167,6 +170,47 @@ public class VirtualDisplayOverlay {
         }
     }
 
+    private static boolean isVirtualDisplayAlive(Context ctx) {
+        int vdId = ShizukuBridge.getVirtualDisplayId();
+        if (vdId <= 0) return false;
+        android.os.IBinder cur = ShizukuBridge.getRemoteBinder();
+        if (ownerBinder == null || cur == null || ownerBinder != cur) {
+            return false;
+        }
+        if (ctx != null) {
+            try {
+                android.hardware.display.DisplayManager dm =
+                        (android.hardware.display.DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
+                if (dm != null && dm.getDisplay(vdId) == null) {
+                    return false;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return true;
+    }
+
+    private static boolean isNonBlackBitmap(Bitmap bmp) {
+        if (bmp == null || bmp.isRecycled()) return false;
+        int w = bmp.getWidth();
+        int h = bmp.getHeight();
+        if (w <= 0 || h <= 0) return false;
+        for (int gy = 1; gy <= 4; gy++) {
+            int y = Math.min(h - 1, (h * gy) / 5);
+            for (int gx = 1; gx <= 4; gx++) {
+                int x = Math.min(w - 1, (w * gx) / 5);
+                int px = bmp.getPixel(x, y);
+                int r = (px >> 16) & 0xff;
+                int g = (px >> 8) & 0xff;
+                int b = px & 0xff;
+                if (r > 12 || g > 12 || b > 12) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public static String captureScreenshotBase64() {
         int srcW = vdWidth > 0 ? vdWidth : 1080;
         int srcH = vdHeight > 0 ? vdHeight : 1920;
@@ -179,39 +223,62 @@ public class VirtualDisplayOverlay {
         final int capH = Math.max(1, Math.round(srcH * scale));
 
         if (textureView != null && textureView.isAvailable()) {
-            final CountDownLatch latch = new CountDownLatch(1);
-            final AtomicReference<Bitmap> bmpRef = new AtomicReference<>(null);
-            Runnable grab = () -> {
-                try {
-                    TextureView tv = textureView;
-                    if (tv != null && tv.isAvailable()) {
-                        bmpRef.set(tv.getBitmap(capW, capH));
+            Bitmap bestBmp = null;
+            for (int attempt = 0; attempt < 4; attempt++) {
+                final CountDownLatch latch = new CountDownLatch(1);
+                final AtomicReference<Bitmap> bmpRef = new AtomicReference<>(null);
+                Runnable grab = () -> {
+                    try {
+                        TextureView tv = textureView;
+                        if (tv != null && tv.isAvailable()) {
+                            bmpRef.set(tv.getBitmap(capW, capH));
+                        }
+                    } catch (Throwable ignored) {
+                    } finally {
+                        latch.countDown();
                     }
-                } catch (Throwable ignored) {
-                } finally {
-                    latch.countDown();
+                };
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    grab.run();
+                } else {
+                    mainHandler.post(grab);
+                    try {
+                        latch.await(3, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
                 }
-            };
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                grab.run();
-            } else {
-                mainHandler.post(grab);
-                try {
-                    latch.await(3, TimeUnit.SECONDS);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
+                Bitmap cur = bmpRef.get();
+                if (cur != null) {
+                    if (bestBmp != null) {
+                        try {
+                            bestBmp.recycle();
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    bestBmp = cur;
+                    if (isNonBlackBitmap(cur) || Looper.myLooper() == Looper.getMainLooper()) {
+                        break;
+                    }
+                }
+                if (attempt < 3) {
+                    try {
+                        Thread.sleep(100L);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
                 }
             }
-            Bitmap bmp = bmpRef.get();
-            if (bmp != null) {
+            if (bestBmp != null) {
                 try {
                     ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                    bmp.compress(Bitmap.CompressFormat.PNG, 90, baos);
+                    bestBmp.compress(Bitmap.CompressFormat.PNG, 90, baos);
                     return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
                 } catch (Throwable ignored) {
                 } finally {
                     try {
-                        bmp.recycle();
+                        bestBmp.recycle();
                     } catch (Exception ignored) {
                     }
                 }
@@ -220,9 +287,28 @@ public class VirtualDisplayOverlay {
 
         if (headlessActive) {
             Bitmap copy = null;
-            synchronized (headlessFrameLock) {
-                if (lastHeadlessBitmap != null && !lastHeadlessBitmap.isRecycled()) {
-                    copy = Bitmap.createScaledBitmap(lastHeadlessBitmap, capW, capH, true);
+            for (int attempt = 0; attempt < 4; attempt++) {
+                synchronized (headlessFrameLock) {
+                    if (lastHeadlessBitmap != null && !lastHeadlessBitmap.isRecycled()) {
+                        if (copy != null) {
+                            try {
+                                copy.recycle();
+                            } catch (Exception ignored) {
+                            }
+                        }
+                        copy = Bitmap.createScaledBitmap(lastHeadlessBitmap, capW, capH, true);
+                    }
+                }
+                if (copy != null && isNonBlackBitmap(copy)) {
+                    break;
+                }
+                if (attempt < 3) {
+                    try {
+                        Thread.sleep(100L);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
                 }
             }
             if (copy != null) {
@@ -244,13 +330,15 @@ public class VirtualDisplayOverlay {
 
     public static void openHeadless(Context rawCtx, String launchPkg, boolean desktopMode) {
         final Context appCtx = rawCtx.getApplicationContext();
+        appContextRef = appCtx;
         exec.execute(() -> {
-            if (headlessActive && curDesktop == desktopMode && ShizukuBridge.getVirtualDisplayId() > 0) {
+            if (headlessActive && curDesktop == desktopMode && isVirtualDisplayAlive(appCtx)) {
                 if (launchPkg != null && !launchPkg.isEmpty()) {
                     ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
                 }
                 return;
             }
+            ownerBinder = null;
             WindowManager w = (WindowManager) appCtx.getSystemService(Context.WINDOW_SERVICE);
             int sw = 1440, sh = 3120, sdpi = 560;
             if (w != null) {
@@ -311,8 +399,11 @@ public class VirtualDisplayOverlay {
                 JSONObject obj = new JSONObject(res);
                 boolean ok = obj.optBoolean("ok", false);
                 headlessActive = ok;
-                if (ok && launchPkg != null && !launchPkg.isEmpty()) {
-                    ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
+                if (ok) {
+                    ownerBinder = ShizukuBridge.getRemoteBinder();
+                    if (launchPkg != null && !launchPkg.isEmpty()) {
+                        ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
+                    }
                 }
             } catch (Exception ignored) {
                 headlessActive = false;
@@ -396,8 +487,9 @@ public class VirtualDisplayOverlay {
 
     private static void openOverlayOnMain(Context appCtx, String launchPkg, boolean desktopMode) {
         boolean wantVisible = ShizukuBridge.isVdShowWindow(appCtx);
+        appContextRef = appCtx;
         if (rootView != null) {
-            if (curDesktop == desktopMode && ShizukuBridge.getVirtualDisplayId() > 0) {
+            if (curDesktop == desktopMode && isVirtualDisplayAlive(appCtx)) {
                 applyHiddenStateOnMain(appCtx, !wantVisible);
                 if (launchPkg != null && !launchPkg.isEmpty()) {
                     exec.execute(() -> ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, ""));
@@ -601,6 +693,14 @@ public class VirtualDisplayOverlay {
 
         attachGestures(appCtx, prefPrefix);
 
+        firstNonBlackRevealed = false;
+        textureView.setAlpha(0f);
+        mainHandler.postDelayed(() -> {
+            if (textureView != null && !firstNonBlackRevealed) {
+                firstNonBlackRevealed = true;
+                textureView.setAlpha(1f);
+            }
+        }, 300L);
         textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override
             public void onSurfaceTextureAvailable(SurfaceTexture surfaceTexture, int width, int height) {
@@ -611,8 +711,11 @@ public class VirtualDisplayOverlay {
                     try {
                         JSONObject obj = new JSONObject(res);
                         boolean ok = obj.optBoolean("ok", false);
-                        if (ok && launchPkg != null && !launchPkg.isEmpty()) {
-                            ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
+                        if (ok) {
+                            ownerBinder = ShizukuBridge.getRemoteBinder();
+                            if (launchPkg != null && !launchPkg.isEmpty()) {
+                                ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
+                            }
                         }
                     } catch (Exception ignored) {
                     }
@@ -638,6 +741,22 @@ public class VirtualDisplayOverlay {
 
             @Override
             public void onSurfaceTextureUpdated(SurfaceTexture surface) {
+                if (!firstNonBlackRevealed && textureView != null && textureView.isAvailable()) {
+                    try {
+                        Bitmap sample = textureView.getBitmap(64, 64);
+                        if (sample != null) {
+                            boolean nonBlack = isNonBlackBitmap(sample);
+                            sample.recycle();
+                            if (nonBlack) {
+                                firstNonBlackRevealed = true;
+                                textureView.setAlpha(1f);
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                        firstNonBlackRevealed = true;
+                        textureView.setAlpha(1f);
+                    }
+                }
             }
         });
 

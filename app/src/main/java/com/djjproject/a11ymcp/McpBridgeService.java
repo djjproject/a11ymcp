@@ -41,6 +41,7 @@ public class McpBridgeService extends Service {
     private static final String TAG = "McpBridgeService";
     private static final String CHANNEL_ID = "a11y_mcp_bridge";
     private static final int NOTIF_ID = 1001;
+    private static final int NOTIF_SHIZUKU_WARN_ID = 1002;
     private static final long TSNET_RECONNECT_DEBOUNCE_MS = 2000L;
     private static final long TSNET_WATCHDOG_INTERVAL_MS = 60_000L;
     private static final String SVC_PREFS = "a11y_mcp_service";
@@ -149,6 +150,26 @@ public class McpBridgeService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         ShizukuBridge.setLiteDisabled(McpToolConfig.isLiteFlavor(this));
+        ShizukuBridge.setShellListener(new ShizukuBridge.ShellListener() {
+            @Override
+            public void onShizukuConnected() {
+                cancelShizukuDisconnectNotification();
+            }
+
+            @Override
+            public void onShizukuDisconnected() {
+                if (!ShizukuBridge.isEverConnected() || McpToolConfig.isLiteFlavor(McpBridgeService.this)) {
+                    return;
+                }
+                new Thread(() -> {
+                    boolean recovered = ShellBackendRegistry.get().ensureBoundBeforeAction(
+                            getApplicationContext(), 2500L);
+                    if (!recovered) {
+                        postShizukuDisconnectNotification();
+                    }
+                }, "shizuku-reconnect").start();
+            }
+        });
         if (!McpAccessibilityService.isRunning() && ShizukuBridge.hasPermission()) {
             new Thread(() -> ShizukuBridge.ensureAccessibilityEnabled(getApplicationContext()),
                     "a11y-start-restore").start();
@@ -299,6 +320,39 @@ public class McpBridgeService extends Service {
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) {
                 nm.notify(NOTIF_ID, buildBridgeNotification());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void postShizukuDisconnectNotification() {
+        try {
+            createChannel();
+            Intent openIntent = new Intent(this, MainActivity.class);
+            openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(
+                    this, 102, openIntent,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+            Notification notif = new Notification.Builder(this, CHANNEL_ID)
+                    .setContentTitle("Shizuku 연결 끊김")
+                    .setContentText("백그라운드 Shizuku 재연결 실패 — Lite 모드로 폴백됨. Shizuku 재시작이 필요합니다.")
+                    .setSmallIcon(android.R.drawable.stat_notify_error)
+                    .setContentIntent(pi)
+                    .setAutoCancel(true)
+                    .build();
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) {
+                nm.notify(NOTIF_SHIZUKU_WARN_ID, notif);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void cancelShizukuDisconnectNotification() {
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) {
+                nm.cancel(NOTIF_SHIZUKU_WARN_ID);
             }
         } catch (Throwable ignored) {
         }
