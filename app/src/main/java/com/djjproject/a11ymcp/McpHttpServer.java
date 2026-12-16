@@ -306,6 +306,21 @@ public class McpHttpServer {
         tsProps.put("interval_ms", propDef("integer", "Gap between taps in ms (0-2000, default 80)"));
         tools.put(toolDef("a11y_multi_tap", "Rapidly tap the same (x, y) coordinate multiple times in sequence.", tsProps));
 
+        JSONObject seqProps = new JSONObject();
+        JSONObject stepItemProps = new JSONObject();
+        stepItemProps.put("x", propDef("number", "X pixel coordinate"));
+        stepItemProps.put("y", propDef("number", "Y pixel coordinate"));
+        stepItemProps.put("wait_ms", propDef("integer", "Wait time in ms after this tap before next step (0-10000, default 150)"));
+        JSONObject stepItemSchema = new JSONObject();
+        stepItemSchema.put("type", "object");
+        stepItemSchema.put("properties", stepItemProps);
+        JSONObject stepsArrProp = new JSONObject();
+        stepsArrProp.put("type", "array");
+        stepsArrProp.put("description", "Ordered list of {x, y, wait_ms?} tap steps (max 100)");
+        stepsArrProp.put("items", stepItemSchema);
+        seqProps.put("steps", stepsArrProp);
+        tools.put(toolDef("a11y_tap_sequence", "Tap multiple (x, y) coordinates sequentially with optional per-step wait_ms.", seqProps));
+
         JSONObject lpProps = new JSONObject();
         lpProps.put("x", propDef("number", "X pixel coordinate"));
         lpProps.put("y", propDef("number", "Y pixel coordinate"));
@@ -1515,6 +1530,7 @@ public class McpHttpServer {
             boolean isActionCall = "a11y_tap".equals(name)
                     || "a11y_double_tap".equals(name)
                     || "a11y_multi_tap".equals(name)
+                    || "a11y_tap_sequence".equals(name)
                     || "a11y_long_press".equals(name)
                     || "a11y_swipe".equals(name)
                     || "a11y_pinch_zoom".equals(name)
@@ -1588,6 +1604,18 @@ public class McpHttpServer {
                     scheduleVirtualDisplayPinCheck();
                 }
                 content.put(textContent("{\"ok\":" + ok + ",\"count\":" + done + ",\"requested\":" + reqCount + "}"));
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_tap_sequence": {
+                JSONArray steps = args.optJSONArray("steps");
+                int total = steps != null ? Math.min(100, steps.length()) : 0;
+                int done = svc.tapSequence(steps);
+                boolean ok = total > 0 && done > 0;
+                if (ok) {
+                    scheduleVirtualDisplayPinCheck();
+                }
+                content.put(textContent("{\"ok\":" + ok + ",\"completed_steps\":" + done + ",\"total_steps\":" + total + "}"));
                 res.put("isError", !ok);
                 break;
             }
@@ -1860,6 +1888,7 @@ public class McpHttpServer {
             case "a11y_tap":
             case "a11y_double_tap":
             case "a11y_multi_tap":
+            case "a11y_tap_sequence":
             case "a11y_long_press":
             case "a11y_swipe":
             case "a11y_pinch":
