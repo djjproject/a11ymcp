@@ -188,21 +188,21 @@ func spake2Exchange(conn net.Conn, password []byte) ([]byte, error) {
 	T := new(edwards25519.Point).Add(xB, wM)
 	ourMsg := T.Bytes()
 
-	// Send header (version=1, type=0 SPAKE2_MSG, len=32) + ourMsg
-	hdr := make([]byte, 8)
+	// Send header (version=1, type=0 SPAKE2_MSG, len=32) + ourMsg (6-byte packed header)
+	hdr := make([]byte, 6)
 	hdr[0] = 1
 	hdr[1] = 0
-	binary.BigEndian.PutUint32(hdr[4:8], uint32(len(ourMsg)))
+	binary.BigEndian.PutUint32(hdr[2:6], uint32(len(ourMsg)))
 	if _, err := conn.Write(append(hdr, ourMsg...)); err != nil {
 		return nil, err
 	}
 
-	// Read peer SPAKE2_MSG header + 32-byte point
-	var peerHdr [8]byte
+	// Read peer SPAKE2_MSG 6-byte header + 32-byte point
+	var peerHdr [6]byte
 	if _, err := io.ReadFull(conn, peerHdr[:]); err != nil {
 		return nil, err
 	}
-	peerLen := binary.BigEndian.Uint32(peerHdr[4:8])
+	peerLen := binary.BigEndian.Uint32(peerHdr[2:6])
 	if peerLen == 0 || peerLen > 1024 {
 		return nil, fmt.Errorf("invalid spake2 msg len %d", peerLen)
 	}
@@ -296,21 +296,21 @@ func wadbPair(cKeyDir *C.char, cHost *C.char, cPort C.int, cCode *C.char) *C.cha
 	nonce := make([]byte, gcm.NonceSize())
 	encrypted := gcm.Seal(nil, nonce, peerInfo, nil)
 
-	hdr := make([]byte, 8)
+	hdr := make([]byte, 6)
 	hdr[0] = 1
 	hdr[1] = 1 // PEER_INFO
-	binary.BigEndian.PutUint32(hdr[4:8], uint32(len(encrypted)))
+	binary.BigEndian.PutUint32(hdr[2:6], uint32(len(encrypted)))
 	if _, err := conn.Write(append(hdr, encrypted...)); err != nil {
 		b, _ := json.Marshal(map[string]any{"ok": false, "error": err.Error()})
 		return C.CString(string(b))
 	}
 
-	var respHdr [8]byte
+	var respHdr [6]byte
 	if _, err := io.ReadFull(conn, respHdr[:]); err != nil {
 		b, _ := json.Marshal(map[string]any{"ok": false, "error": "pair ack failed: " + err.Error()})
 		return C.CString(string(b))
 	}
-	respLen := binary.BigEndian.Uint32(respHdr[4:8])
+	respLen := binary.BigEndian.Uint32(respHdr[2:6])
 	if respLen > 0 && respLen <= 65536 {
 		buf := make([]byte, respLen)
 		_, _ = io.ReadFull(conn, buf)
