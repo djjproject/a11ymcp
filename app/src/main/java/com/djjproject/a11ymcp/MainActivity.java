@@ -111,6 +111,7 @@ public class MainActivity extends Activity {
     private LinearLayout segRiskGuard;
     private LinearLayout segDisconnectAlert;
     private TextView tvWebhookStatus;
+    private TextView tvWadbStatus;
     private Button btnToolSettings;
     private Button btnAppAccessSettings;
     private Button btnServerToggle;
@@ -1204,6 +1205,20 @@ public class MainActivity extends Activity {
             }));
         });
 
+        LinearLayout cardWadb = makeCard(root, "내장 무선 디버깅 (WADB) 셀프 페어링");
+        tvWadbStatus = makeBodyText(cardWadb, 12.5f, false);
+        Button btnStartWadbPair = makeMaterialButton(cardWadb, "WADB 페어링 시작 (개발자 옵션 열기)", Style.TONAL);
+        btnStartWadbPair.setOnClickListener(v -> {
+            WadbWatchdog.getInstance().startPairingFlow(this);
+            Toast.makeText(this,
+                    "개발자 옵션 → 무선 디버깅 → '페어링 코드로 기기 페어링'을 누르면 상단 알림에 입력창이 뜹니다.",
+                    Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+            } catch (Throwable ignored) {
+            }
+        });
+
         Button btnOverlay = makeMaterialButton(cardPerms, "다른 앱 위에 표시(PiP) 권한 열기", Style.OUTLINED);
         btnOverlay.setOnClickListener(v -> {
             Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
@@ -1959,6 +1974,13 @@ public class MainActivity extends Activity {
             String wUrl = WebhookDispatcher.getUrl(this);
             setTextIfChanged(tvWebhookStatus, "• 상태: " + (wUrl.isEmpty() ? "비활성 (URL 미설정)" : "활성")
                     + " · 최근 전송: " + WebhookDispatcher.getLastStatusSummary());
+        }
+        if (tvWadbStatus != null) {
+            boolean wPaired = WadbClient.isPaired(this);
+            int wPort = WadbClient.getConnectPort(this);
+            setTextIfChanged(tvWadbStatus, "• 상태: " + (wPaired ? "페어링됨 ✓" : "미페어링")
+                    + (wPort > 0 ? (" · 포트 :" + wPort) : "")
+                    + "\n• 활성 백엔드: " + ShellBackendRegistry.get().getName());
         }
         if (!McpToolConfig.isLiteFlavor(this)) {
             permText += "\n• Shizuku: " + (shizukuPerm ? "허용됨" : (shizukuAvail ? "승인 필요" : "미실행"))
