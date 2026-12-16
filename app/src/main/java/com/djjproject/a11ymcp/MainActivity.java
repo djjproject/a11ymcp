@@ -1510,6 +1510,9 @@ public class MainActivity extends Activity {
     }
 
     private void updateTabHighlight(int index) {
+        if (index == 5 && svLogs != null) {
+            scrollLogsToBottom();
+        }
         currentTab = index;
         for (int i = 0; i < tabButtons.size(); i++) {
             TextView tb = tabButtons.get(i);
@@ -1839,15 +1842,15 @@ public class MainActivity extends Activity {
         String newLogText = sb.toString().trim();
         if (tvLogs != null && !newLogText.equals(tvLogs.getText().toString())) {
             boolean wasEmpty = tvLogs.getText().length() == 0 || "(로그 없음)".equals(tvLogs.getText().toString());
-            boolean atBottom = wasEmpty;
-            if (!atBottom && svLogs != null && svLogs.getChildCount() > 0) {
+            boolean atBottom = wasEmpty || svLogs == null || svLogs.getHeight() == 0;
+            if (!atBottom && svLogs.getChildCount() > 0) {
                 View child = svLogs.getChildAt(0);
                 int diff = child.getBottom() - (svLogs.getHeight() + svLogs.getScrollY());
-                atBottom = diff <= dp(32);
+                atBottom = diff <= dp(48);
             }
             tvLogs.setText(newLogText);
             if (atBottom && svLogs != null) {
-                svLogs.post(() -> svLogs.fullScroll(View.FOCUS_DOWN));
+                scrollLogsToBottom();
             }
         }
 
@@ -2620,6 +2623,19 @@ public class MainActivity extends Activity {
                 tv.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
             }
         }
+    }
+
+    private void scrollLogsToBottom() {
+        if (svLogs == null) return;
+        Runnable action = () -> {
+            if (svLogs != null && svLogs.getChildCount() > 0) {
+                int targetY = Math.max(0,
+                        svLogs.getChildAt(0).getBottom() + svLogs.getPaddingBottom() + dp(16) - svLogs.getHeight());
+                svLogs.scrollTo(0, targetY);
+            }
+        };
+        svLogs.post(action);
+        svLogs.postDelayed(action, 80L);
     }
 
     private void exportLogsAsync() {
