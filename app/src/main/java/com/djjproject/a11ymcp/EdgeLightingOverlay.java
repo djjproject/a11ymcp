@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -33,6 +34,7 @@ import android.view.animation.LinearInterpolator;
 public final class EdgeLightingOverlay {
     public static final String WINDOW_TITLE = "A11yMcpEdgeOverlay";
     public static final String PREF_EDGE_GLOW = "edge_glow_enabled";
+    public static final String PREF_AMOLED_BLACK = "amoled_black_overlay";
 
     private static final long IDLE_TTL_MS = 5_000L;
     private static final long FADE_OUT_MS = 220L;
@@ -62,6 +64,9 @@ public final class EdgeLightingOverlay {
 
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static EdgeView activeView;
+    private static WindowManager.LayoutParams activeLp;
+    private static volatile boolean activeBlackMode = false;
+    private static volatile boolean activeEdgeMode = true;
     private static ValueAnimator glowAnimator;
     private static WindowManager wm;
     private static long leaseExpiresAtMs = 0L;
@@ -83,6 +88,25 @@ public final class EdgeLightingOverlay {
                 .getBoolean(PREF_EDGE_GLOW, true);
     }
 
+    public static boolean isBlackModeEnabled(Context ctx) {
+        if (ctx == null) return false;
+        return ctx.getApplicationContext()
+                .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_AMOLED_BLACK, false);
+    }
+
+    public static void setBlackModeEnabled(Context ctx, boolean enabled) {
+        if (ctx == null) return;
+        ctx.getApplicationContext()
+                .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_AMOLED_BLACK, enabled)
+                .apply();
+        if (!enabled && !isEnabled(ctx)) {
+            hide();
+        }
+    }
+
     public static void setEnabled(Context ctx, boolean enabled) {
         if (ctx == null) return;
         ctx.getApplicationContext()
@@ -90,7 +114,7 @@ public final class EdgeLightingOverlay {
                 .edit()
                 .putBoolean(PREF_EDGE_GLOW, enabled)
                 .apply();
-        if (!enabled) {
+        if (!enabled && !isBlackModeEnabled(ctx)) {
             hide();
         }
     }
@@ -98,15 +122,21 @@ public final class EdgeLightingOverlay {
     public static void pulse(AccessibilityService svc, boolean isAction) {
         if (svc == null) return;
         final Context ctx = svc.getApplicationContext();
-        if (!isEnabled(ctx) || McpAccessibilityService.getTargetDisplayId() != 0) {
+        final boolean edgeOn = isEnabled(ctx);
+        final boolean blackOn = isBlackModeEnabled(ctx);
+        if ((!edgeOn && !blackOn) || McpAccessibilityService.getTargetDisplayId() != 0) {
             hide();
             return;
         }
         mainHandler.post(() -> {
-            if (!isEnabled(ctx) || McpAccessibilityService.getTargetDisplayId() != 0) {
+            boolean curEdge = isEnabled(ctx);
+            boolean curBlack = isBlackModeEnabled(ctx);
+            if ((!curEdge && !curBlack) || McpAccessibilityService.getTargetDisplayId() != 0) {
                 removeViewImmediate();
                 return;
             }
+            activeEdgeMode = curEdge;
+            activeBlackMode = curBlack;
             long now = SystemClock.uptimeMillis();
             leaseExpiresAtMs = now + IDLE_TTL_MS;
             if (isAction) {
@@ -120,6 +150,16 @@ public final class EdgeLightingOverlay {
             if (activeView == null) {
                 showViewOnMain(svc);
             } else {
+                if (activeLp != null && wm != null) {
+                    float desiredBright = curBlack ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+                    if (activeLp.screenBrightness != desiredBright) {
+                        activeLp.screenBrightness = desiredBright;
+                        try {
+                            wm.updateViewLayout(activeView, activeLp);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
                 activeView.invalidate();
             }
         });
@@ -169,11 +209,15 @@ public final class EdgeLightingOverlay {
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.TOP | Gravity.START;
             lp.setTitle(WINDOW_TITLE);
+            lp.screenBrightness = activeBlackMode
+                    ? 0.01f
+                    : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 lp.layoutInDisplayCutoutMode =
                         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             }
             windowManager.addView(view, lp);
+            activeLp = lp;
             activeView = view;
             startAnimator(view);
         } catch (Throwable ignored) {
@@ -213,8 +257,17 @@ public final class EdgeLightingOverlay {
         stopAnimator();
         fadingOut = false;
         EdgeView v = activeView;
+        WindowManager.LayoutParams lp = activeLp;
         activeView = null;
+        activeLp = null;
         if (v != null && wm != null) {
+            if (lp != null && lp.screenBrightness != WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
+                lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+                try {
+                    wm.updateViewLayout(v, lp);
+                } catch (Throwable ignored) {
+                }
+            }
             try {
                 wm.removeViewImmediate(v);
             } catch (Throwable ignored) {
@@ -346,7 +399,7 @@ public final class EdgeLightingOverlay {
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            if (tempHidden || sweepShader == null) return;
+            if (tempHidden) return;
 
             long now = SystemClock.uptimeMillis();
             if (now > leaseExpiresAtMs && !fadingOut) {
@@ -364,6 +417,13 @@ public final class EdgeLightingOverlay {
                 masterAlpha = 1f - t;
             } else {
                 masterAlpha = 1f;
+            }
+
+            if (activeBlackMode) {
+                canvas.drawColor(Color.argb(Math.round(255 * masterAlpha), 0, 0, 0));
+            }
+            if (!activeEdgeMode || sweepShader == null) {
+                return;
             }
 
             // Rotate Gemini-style SweepGradient smoothly around screen center

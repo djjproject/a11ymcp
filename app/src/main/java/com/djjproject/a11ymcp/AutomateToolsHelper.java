@@ -125,6 +125,20 @@ public class AutomateToolsHelper {
                 ShizukuBridge.execShell(ctx, "input keyevent 224");
                 try { Thread.sleep(250L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
             }
+
+            if (!pm.isInteractive()) {
+                try {
+                    Intent wakeIntent = new Intent(ctx, WakeActivity.class);
+                    wakeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                    ctx.startActivity(wakeIntent);
+                    method = "wake_activity_fallback";
+                    long deadlineNs = System.nanoTime() + 800_000_000L;
+                    while (!pm.isInteractive() && System.nanoTime() < deadlineNs) {
+                        try { Thread.sleep(40L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
         }
 
         boolean awake = pm.isInteractive();

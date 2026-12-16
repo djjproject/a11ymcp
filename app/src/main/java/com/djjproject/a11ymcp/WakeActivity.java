@@ -1,0 +1,61 @@
+package com.djjproject.a11ymcp;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Window;
+import android.view.WindowManager;
+
+/**
+ * Short-lived transparent activity used as a fallback to wake the screen
+ * on Android 13+ / Samsung One UI when background WakeLocks are ignored.
+ */
+public class WakeActivity extends Activity {
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable finishTask = this::finishQuietly;
+
+    @SuppressWarnings("deprecation")
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        }
+        Window win = getWindow();
+        if (win != null) {
+            win.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                    | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            boolean blackMode = EdgeLightingOverlay.isBlackModeEnabled(this);
+            if (blackMode) {
+                win.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+                WindowManager.LayoutParams lp = win.getAttributes();
+                lp.screenBrightness = 0.01f;
+                win.setAttributes(lp);
+            } else {
+                win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            }
+        }
+        handler.postDelayed(finishTask, 120L);
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(finishTask);
+        super.onDestroy();
+    }
+
+    private void finishQuietly() {
+        if (!isFinishing()) {
+            finish();
+            overridePendingTransition(0, 0);
+        }
+    }
+}
