@@ -79,5 +79,9 @@
             android:exported="false"
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <receiver
+            android:name=".WadbPairReceiver"
+            android:exported="false" />
     </application>
 </manifest>

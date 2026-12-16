@@ -6,6 +6,8 @@ extern char* tsnetStart(const char* stateDir, const char* hostname, const char* 
 extern void tsnetStop(void);
 extern char* tsnetGetStatus(void);
 extern char* tsnetSendWebhook(const char* url, const char* body, const char* headersJson);
+extern char* wadbPair(const char* keyDir, const char* host, int port, const char* code);
+extern char* wadbExec(const char* keyDir, const char* host, int port, const char* cmd);
 
 void androidLog(const char* msg) {
     if (msg) {
@@ -63,6 +65,42 @@ Java_com_djjproject_a11ymcp_TsnetBridge_nativeSendWebhook(JNIEnv* env, jclass cl
     if (jHeadersJson) (*env)->ReleaseStringUTFChars(env, jHeadersJson, hdrs);
 
     jstring out = (*env)->NewStringUTF(env, res ? res : "{\"ok\":false,\"error\":\"null\"}");
+    free(res);
+    return out;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_djjproject_a11ymcp_WadbClient_nativePair(JNIEnv* env, jclass clazz, jstring jKeyDir, jstring jHost, jint jPort, jstring jCode) {
+    (void)clazz;
+    const char* keyDir = jKeyDir ? (*env)->GetStringUTFChars(env, jKeyDir, NULL) : "";
+    const char* host = jHost ? (*env)->GetStringUTFChars(env, jHost, NULL) : "127.0.0.1";
+    const char* code = jCode ? (*env)->GetStringUTFChars(env, jCode, NULL) : "";
+
+    char* res = wadbPair(keyDir, host, (int)jPort, code);
+
+    if (jKeyDir) (*env)->ReleaseStringUTFChars(env, jKeyDir, keyDir);
+    if (jHost) (*env)->ReleaseStringUTFChars(env, jHost, host);
+    if (jCode) (*env)->ReleaseStringUTFChars(env, jCode, code);
+
+    jstring out = (*env)->NewStringUTF(env, res ? res : "{\"ok\":false,\"error\":\"null\"}");
+    free(res);
+    return out;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_djjproject_a11ymcp_WadbClient_nativeExec(JNIEnv* env, jclass clazz, jstring jKeyDir, jstring jHost, jint jPort, jstring jCmd) {
+    (void)clazz;
+    const char* keyDir = jKeyDir ? (*env)->GetStringUTFChars(env, jKeyDir, NULL) : "";
+    const char* host = jHost ? (*env)->GetStringUTFChars(env, jHost, NULL) : "127.0.0.1";
+    const char* cmd = jCmd ? (*env)->GetStringUTFChars(env, jCmd, NULL) : "";
+
+    char* res = wadbExec(keyDir, host, (int)jPort, cmd);
+
+    if (jKeyDir) (*env)->ReleaseStringUTFChars(env, jKeyDir, keyDir);
+    if (jHost) (*env)->ReleaseStringUTFChars(env, jHost, host);
+    if (jCmd) (*env)->ReleaseStringUTFChars(env, jCmd, cmd);
+
+    jstring out = (*env)->NewStringUTF(env, res ? res : "{\"exit\":-1,\"stderr\":\"null\"}");
     free(res);
     return out;
 }
