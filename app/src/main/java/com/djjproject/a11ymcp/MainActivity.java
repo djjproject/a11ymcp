@@ -2868,7 +2868,8 @@ public class MainActivity extends Activity {
     }
 
     private static String buildOAuthConnectionPrompt(String baseUrl, String otp) {
-        return "Android 기기의 A11yMCP 서버에 OAuth 2.0으로 연결해 주세요.\n\n"
+        return "https://github.com/djjproject/a11ymcp/blob/master/README.md\n"
+                + "이거 읽어보고 내 폰이랑 OAuth 2.0으로 페어링하자\n\n"
                 + "• MCP Endpoint: " + baseUrl + "/mcp\n"
                 + "• OAuth Protected Resource: " + baseUrl + "/.well-known/oauth-protected-resource\n"
                 + "• OAuth Auth Server: " + baseUrl + "/.well-known/oauth-authorization-server\n"
