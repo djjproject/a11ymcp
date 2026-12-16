@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
     private TextView tvTsnet;
     private TextView tvPairing;
     private TextView tvOAuthInfo;
+    private LinearLayout segOAuthTtl;
     private TextView tvPermSummary;
     private TextView tvSessionsHeader;
     private LinearLayout sessionsListContainer;
@@ -1139,6 +1140,21 @@ public class MainActivity extends Activity {
         LinearLayout cardOAuth = makeCard(root, "OAuth 2.0 (PKCE S256 · Device Flow)");
         tvOAuthInfo = makeBodyText(cardOAuth, 12.5f, false);
 
+        segOAuthTtl = makeSegmentedSection(
+                cardOAuth,
+                "토큰 만료 정책 (Access / Refresh)",
+                new String[]{"1시간 / 30일 (표준)", "24시간 / 30일", "15분 / 7일"},
+                new String[]{
+                        OAuthManager.PRESET_STANDARD,
+                        OAuthManager.PRESET_BALANCED,
+                        OAuthManager.PRESET_STRICT
+                },
+                tag -> {
+                    OAuthManager.setTtlPreset(this, tag);
+                    Toast.makeText(this, "OAuth 토큰 만료 정책 변경됨 (신규/갱신 발급부터 적용)", Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
         Button btnCopyOAuthMcp = makeMaterialButton(cardOAuth, "OAuth MCP URL 복사 (/mcp)", Style.FILLED);
         btnCopyOAuthMcp.setOnClickListener(v -> {
             TsnetBridge.Status ts = TsnetBridge.getStatus();
@@ -1971,6 +1987,9 @@ public class MainActivity extends Activity {
         boolean unlimited = auth.isSessionUnlimited();
         setSelectedSegmentByTag(segSessionTtl, unlimited ? "unlimited" : "24h");
 
+        if (segOAuthTtl != null) {
+            setSelectedSegmentByTag(segOAuthTtl, OAuthManager.getTtlPreset(this));
+        }
         if (tvOAuthInfo != null) {
             OAuthManager oauthMgr = OAuthManager.getInstance(this);
             String base = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
@@ -2203,13 +2222,23 @@ public class MainActivity extends Activity {
                 tvClient.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
                 infoCol.addView(tvClient);
 
-                long remDays = Math.max(0L, (t.accessExpiresAt - now) / (24L * 60 * 60_000L));
+                long remMs = Math.max(0L, t.accessExpiresAt - now);
+                String remStr;
+                if (remMs >= 24L * 60 * 60_000L) {
+                    remStr = (remMs / (24L * 60 * 60_000L)) + "일";
+                } else if (remMs >= 60 * 60_000L) {
+                    long hrs = remMs / (60 * 60_000L);
+                    long mins = (remMs % (60 * 60_000L)) / 60_000L;
+                    remStr = hrs + "시간 " + mins + "분";
+                } else {
+                    remStr = Math.max(1L, remMs / 60_000L) + "분";
+                }
                 TextView tvMeta = new TextView(this);
                 tvMeta.setText("ID: " + t.getMaskedId()
                         + " · 스코프: " + McpScopeConfig.formatScopes(t.scopes)
                         + "\n발급: " + fmt.format(new Date(t.createdAt))
                         + " · 요청 " + t.requestCount.get() + "회"
-                        + "\n남은 기간: " + remDays + "일");
+                        + "\n남은 시간: " + remStr);
                 tvMeta.setTextSize(11.5f);
                 tvMeta.setTypeface(Typeface.MONOSPACE);
                 tvMeta.setTextColor(colTextSecondary);
