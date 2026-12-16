@@ -47,15 +47,12 @@ public class OtpAuthManager {
     }
 
     private static final String PREFS = "a11y_mcp_auth";
-    private static final String KEY_TOTP_SECRET = "totp_secret_b32";
     private static final String KEY_SESSION_UNLIMITED = "session_unlimited";
     private static final String KEY_AUTH_ACCEPT_ALWAYS = "auth_accept_always";
     private static final String KEY_SAVED_SESSIONS = "saved_sessions_json";
     private static final String KEY_OTP_FAILURES = "otp_failures";
     private static final String KEY_OTP_LOCKOUT_LEVEL = "otp_lockout_level";
     private static final String KEY_OTP_LOCKED_UNTIL = "otp_locked_until";
-    private static final String BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    private static final long TOTP_STEP_MS = 30_000L;
     private static final int PAIRING_OTP_DIGITS = 8;
     private static final long PAIRING_TTL_MS = 5 * 60_000L;
     private static final long SESSION_TTL_MS = 24 * 60 * 60_000L;
@@ -77,9 +74,6 @@ public class OtpAuthManager {
 
     private OtpAuthManager(Context ctx) {
         this.prefs = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        if (prefs.getString(KEY_TOTP_SECRET, null) == null) {
-            rotateTotpSecret();
-        }
         this.consecutiveOtpFailures = prefs.getInt(KEY_OTP_FAILURES, 0);
         this.lockoutLevel = prefs.getInt(KEY_OTP_LOCKOUT_LEVEL, 0);
         this.otpLockedUntil = prefs.getLong(KEY_OTP_LOCKED_UNTIL, 0L);
@@ -130,37 +124,6 @@ public class OtpAuthManager {
             instance = new OtpAuthManager(ctx);
         }
         return instance;
-    }
-
-    public synchronized String getTotpSecretBase32() {
-        String s = prefs.getString(KEY_TOTP_SECRET, null);
-        if (s == null) {
-            s = rotateTotpSecret();
-        }
-        return s;
-    }
-
-    public synchronized String rotateTotpSecret() {
-        byte[] raw = new byte[20];
-        random.nextBytes(raw);
-        String b32 = encodeBase32(raw);
-        prefs.edit().putString(KEY_TOTP_SECRET, b32).apply();
-        resetOtpLockout();
-        return b32;
-    }
-
-    public String getOtpAuthUri() {
-        return "otpauth://totp/A11yMCP:Android?secret=" + getTotpSecretBase32() + "&issuer=A11yMCP&digits=6&period=30";
-    }
-
-    public String getCurrentTotpCode() {
-        long counter = System.currentTimeMillis() / TOTP_STEP_MS;
-        return computeTotp(decodeBase32(getTotpSecretBase32()), counter);
-    }
-
-    public int getTotpSecondsRemaining() {
-        long elapsed = (System.currentTimeMillis() % TOTP_STEP_MS) / 1000L;
-        return (int) (30L - elapsed);
     }
 
     public synchronized String generatePairingOtp() {
@@ -242,22 +205,6 @@ public class OtpAuthManager {
             if (pairingOtp != null && now <= pairingExpiresAt && constantTimeEquals(clean, pairingOtp)) {
                 pairingOtp = null;
                 pairingExpiresAt = 0L;
-                resetOtpLockout();
-                return true;
-            }
-            recordOtpFailure(now);
-            return false;
-        }
-        if (clean.length() != 6) {
-            recordOtpFailure(now);
-            return false;
-        }
-
-        byte[] key = decodeBase32(getTotpSecretBase32());
-        long counter = now / TOTP_STEP_MS;
-        for (long delta = -1; delta <= 1; delta++) {
-            String expected = computeTotp(key, counter + delta);
-            if (constantTimeEquals(clean, expected)) {
                 resetOtpLockout();
                 return true;
             }
@@ -395,63 +342,6 @@ public class OtpAuthManager {
             prefs.edit().putString(KEY_SAVED_SESSIONS, arr.toString()).apply();
         } catch (Exception ignored) {
         }
-    }
-
-    private static String computeTotp(byte[] secret, long counter) {
-        try {
-            byte[] data = ByteBuffer.allocate(8).putLong(counter).array();
-            Mac mac = Mac.getInstance("HmacSHA1");
-            mac.init(new SecretKeySpec(secret, "HmacSHA1"));
-            byte[] hash = mac.doFinal(data);
-            int offset = hash[hash.length - 1] & 0x0f;
-            int binary = ((hash[offset] & 0x7f) << 24)
-                    | ((hash[offset + 1] & 0xff) << 16)
-                    | ((hash[offset + 2] & 0xff) << 8)
-                    | (hash[offset + 3] & 0xff);
-            int otp = binary % 1_000_000;
-            return String.format(Locale.US, "%06d", otp);
-        } catch (Exception e) {
-            return "000000";
-        }
-    }
-
-    private static String encodeBase32(byte[] data) {
-        StringBuilder out = new StringBuilder((data.length * 8 + 4) / 5);
-        int buffer = 0;
-        int bitsLeft = 0;
-        for (byte b : data) {
-            buffer = (buffer << 8) | (b & 0xff);
-            bitsLeft += 8;
-            while (bitsLeft >= 5) {
-                int idx = (buffer >> (bitsLeft - 5)) & 0x1f;
-                bitsLeft -= 5;
-                out.append(BASE32_ALPHABET.charAt(idx));
-            }
-        }
-        if (bitsLeft > 0) {
-            int idx = (buffer << (5 - bitsLeft)) & 0x1f;
-            out.append(BASE32_ALPHABET.charAt(idx));
-        }
-        return out.toString();
-    }
-
-    private static byte[] decodeBase32(String b32) {
-        String clean = b32.toUpperCase(Locale.US).replaceAll("[^A-Z2-7]", "");
-        byte[] out = new byte[(clean.length() * 5) / 8];
-        int buffer = 0;
-        int bitsLeft = 0;
-        int count = 0;
-        for (int i = 0; i < clean.length(); i++) {
-            int val = BASE32_ALPHABET.indexOf(clean.charAt(i));
-            if (val < 0) continue;
-            buffer = (buffer << 5) | val;
-            bitsLeft += 5;
-            if (bitsLeft >= 8) {
-                out[count++] = (byte) ((buffer >> (bitsLeft - 8)) & 0xff);
-                bitsLeft -= 8;
-            }
-        }
-        return out;
     }
 
     public static boolean constantTimeEquals(String a, String b) {

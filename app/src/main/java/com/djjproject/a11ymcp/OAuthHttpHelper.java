@@ -447,8 +447,8 @@ final class OAuthHttpHelper {
                       + "<label><input type='radio' name='scope_mode' value='read_only'> <strong>Read-Only</strong> (<code>phone:read</code> — dump/screenshot/notifications only)</label>"
                     : "<label><input type='radio' name='scope_mode' value='read_only' checked> <strong>Read-Only</strong> (<code>phone:read</code>)</label>")
                 + "</div>"
-                + "<label><strong>Pairing / TOTP Code</strong> (shown in A11yMCP app)"
-                + "<input type='text' name='pairing_code' inputmode='numeric' autocomplete='one-time-code' placeholder='6-digit TOTP or 8-digit OTP' required></label>"
+                + "<label><strong>Pairing OTP Code</strong> (8-digit one-time code shown in A11yMCP app)"
+                + "<input type='text' name='pairing_code' inputmode='numeric' autocomplete='one-time-code' placeholder='8-digit Pairing OTP' required></label>"
                 + "<div class='btns'>"
                 + "<button class='deny' type='submit' name='action' value='deny'>Deny</button>"
                 + "<button class='allow' type='submit' name='action' value='allow'>Approve</button>"
@@ -472,7 +472,7 @@ final class OAuthHttpHelper {
                 + "<label>User Code<input type='text' name='user_code' value='" + escHtml(userCode) + "' placeholder='ABCD-EFGH' required></label>"
                 + "<label><input type='radio' name='scope_mode' value='full' checked> Full Control (<code>phone:read</code> + <code>phone:control</code>)</label>"
                 + "<label><input type='radio' name='scope_mode' value='read_only'> Read-Only (<code>phone:read</code>)</label>"
-                + "<label>Pairing / TOTP Code<input type='text' name='pairing_code' inputmode='numeric' placeholder='6-digit TOTP or 8-digit OTP' required></label>"
+                + "<label>Pairing OTP Code<input type='text' name='pairing_code' inputmode='numeric' placeholder='8-digit Pairing OTP' required></label>"
                 + "<button type='submit'>Authorize Device</button></form></div></body></html>";
     }
 
