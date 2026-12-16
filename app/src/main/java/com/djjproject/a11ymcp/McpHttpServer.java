@@ -605,7 +605,11 @@ public class McpHttpServer {
 
     private JSONArray buildMcpToolsSchema(AuthContext authCtx) throws Exception {
         JSONArray tools = new JSONArray();
-        tools.put(toolDef("a11y_dump", "Dump visible Android accessibility UI hierarchy as JSON.", new JSONObject()));
+        JSONObject dumpProps = new JSONObject();
+        dumpProps.put("format", propDef("string", "Output format: json (default) | compact"));
+        dumpProps.put("diff", propDef("boolean", "Return line-level screen diff when possible (default false; implies compact)"));
+        dumpProps.put("full", propDef("boolean", "Force full tree even if diff=true"));
+        tools.put(toolDef("a11y_dump", "Dump visible Android accessibility UI hierarchy as JSON or compact diff.", dumpProps));
 
         JSONObject tapProps = new JSONObject();
         tapProps.put("x", propDef("number", "X pixel coordinate"));
@@ -668,12 +672,14 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_pinch_zoom", "Perform a 2-finger pinch zoom in/out gesture.", pinchProps));
 
         JSONObject clickProps = new JSONObject();
+        clickProps.put("node_id", propDef("integer", "Stable generation node_id from a11y_dump"));
         clickProps.put("text", propDef("string", "Substring match on node text"));
         clickProps.put("desc", propDef("string", "Substring match on contentDescription"));
         clickProps.put("resource_id", propDef("string", "Exact or suffix match on viewIdResourceName"));
-        tools.put(toolDef("a11y_click_node", "Find and click matching UI node.", clickProps));
+        tools.put(toolDef("a11y_click_node", "Find and click matching UI node by node_id or text/desc/resource_id.", clickProps));
 
         JSONObject textProps = new JSONObject();
+        textProps.put("node_id", propDef("integer", "Optional target node_id from a11y_dump"));
         textProps.put("text", propDef("string", "Text to input via ACTION_SET_TEXT"));
         textProps.put("resource_id", propDef("string", "Optional target resourceId"));
         textProps.put("submit", propDef("boolean", "Press IME Enter/Search after setting text (default false)"));
@@ -1064,6 +1070,23 @@ public class McpHttpServer {
         ssProps.put("coord_space", propDef("string", "Coordinate space for crop/zoom center: screen | screenshot (default screen)"));
         tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) with optional grid, crop, zoom, and screenshot_id tracking.", ssProps));
         tools.put(toolDef("a11y_release", "Release this client's active screen lease immediately.", new JSONObject()));
+
+        JSONObject batchProps = new JSONObject();
+        JSONObject batchStepProps = new JSONObject();
+        batchStepProps.put("tool", propDef("string", "Allowed UI/wait/query tool name"));
+        batchStepProps.put("args", propDef("object", "Arguments for the step tool"));
+        batchStepProps.put("wait_ms", propDef("integer", "Optional delay in ms after this step (0-10000)"));
+        JSONObject batchStepSchema = new JSONObject();
+        batchStepSchema.put("type", "object");
+        batchStepSchema.put("properties", batchStepProps);
+        JSONObject batchStepsArr = new JSONObject();
+        batchStepsArr.put("type", "array");
+        batchStepsArr.put("description", "Ordered list of {tool, args?, wait_ms?} steps (max 20)");
+        batchStepsArr.put("items", batchStepSchema);
+        batchProps.put("steps", batchStepsArr);
+        batchProps.put("stop_on_error", propDef("boolean", "Stop batch on first step error (default true)"));
+        batchProps.put("return_final_tree", propDef("boolean", "Include compact final UI tree/diff after batch completes (default true)"));
+        tools.put(toolDef("a11y_batch", "Execute up to 20 UI/wait/query steps in a single round-trip with optional final UI tree.", batchProps));
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
             JSONObject t = tools.getJSONObject(i);
@@ -1131,6 +1154,134 @@ public class McpHttpServer {
         }
     }
 
+    private static final Set<String> BATCH_ALLOWED_TOOLS = new HashSet<>(Arrays.asList(
+            "a11y_tap", "a11y_double_tap", "a11y_multi_tap", "a11y_long_press",
+            "a11y_swipe", "a11y_pinch_zoom", "a11y_click_node", "a11y_set_text",
+            "a11y_wait_for_node", "a11y_scroll_to", "a11y_global_action",
+            "a11y_launch_app", "a11y_open_url", "a11y_dump", "a11y_screenshot",
+            "a11y_sleep"
+    ));
+
+    private JSONObject executeBatch(JSONObject args, AuthContext authCtx) throws Exception {
+        JSONArray steps = args.optJSONArray("steps");
+        if (steps == null || steps.length() == 0) {
+            return buildToolError("{\"ok\":false,\"error\":\"steps array is required\"}");
+        }
+        int total = Math.min(20, steps.length());
+        boolean stopOnError = args.optBoolean("stop_on_error", true);
+        boolean returnFinalTree = args.optBoolean("return_final_tree", true);
+        long deadline = System.currentTimeMillis() + 30_000L;
+
+        JSONArray results = new JSONArray();
+        int completed = 0;
+        boolean allOk = true;
+        String abortReason = "";
+
+        for (int i = 0; i < total; i++) {
+            if (serverPaused) {
+                allOk = false;
+                abortReason = "paused";
+                break;
+            }
+            if (System.currentTimeMillis() > deadline) {
+                allOk = false;
+                abortReason = "batch_timeout";
+                break;
+            }
+            JSONObject step = steps.optJSONObject(i);
+            if (step == null) continue;
+            String stepTool = step.optString("tool", "").trim();
+            JSONObject stepArgs = step.optJSONObject("args");
+            if (stepArgs == null) stepArgs = new JSONObject();
+
+            JSONObject stepSummary = new JSONObject();
+            stepSummary.put("step", i);
+            stepSummary.put("tool", stepTool);
+
+            if (!BATCH_ALLOWED_TOOLS.contains(stepTool)) {
+                stepSummary.put("ok", false);
+                stepSummary.put("error", "Tool not allowed in batch: " + stepTool);
+                results.put(stepSummary);
+                allOk = false;
+                if (stopOnError) break;
+                continue;
+            }
+
+            if ("a11y_sleep".equals(stepTool)) {
+                long ms = Math.max(0L, Math.min(10_000L, stepArgs.optLong("ms", 300L)));
+                try {
+                    Thread.sleep(ms);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                stepSummary.put("ok", true);
+                results.put(stepSummary);
+                completed++;
+                continue;
+            }
+
+            if (!McpToolConfig.isToolEnabled(ctx, stepTool)) {
+                stepSummary.put("ok", false);
+                stepSummary.put("error", "Tool disabled: " + stepTool);
+                results.put(stepSummary);
+                allOk = false;
+                if (stopOnError) break;
+                continue;
+            }
+            if (authCtx != null && !McpScopeConfig.hasScope(authCtx.scopes, stepTool)) {
+                stepSummary.put("ok", false);
+                stepSummary.put("error", "Insufficient scope for: " + stepTool);
+                results.put(stepSummary);
+                allOk = false;
+                if (stopOnError) break;
+                continue;
+            }
+
+            JSONObject stepRes = executeTool(stepTool, stepArgs, authCtx);
+            boolean stepErr = stepRes != null && stepRes.optBoolean("isError", false);
+            stepSummary.put("ok", !stepErr);
+            results.put(stepSummary);
+            if (stepErr) {
+                allOk = false;
+                if (stopOnError) break;
+            } else {
+                completed++;
+            }
+
+            long waitMs = Math.max(0L, Math.min(10_000L, step.optLong("wait_ms", 0L)));
+            if (waitMs > 0) {
+                try {
+                    Thread.sleep(waitMs);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+
+        JSONObject out = new JSONObject();
+        out.put("ok", allOk);
+        out.put("completed_steps", completed);
+        out.put("total_steps", total);
+        if (!abortReason.isEmpty()) {
+            out.put("abort_reason", abortReason);
+        }
+        out.put("results", results);
+        if (returnFinalTree) {
+            McpAccessibilityService svc = McpAccessibilityService.getInstance();
+            if (svc != null) {
+                ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
+                out.put("final_tree", ScreenDiffCache.getInstance().computeDiff(
+                        authCtx != null ? authCtx.clientId : "default", snap, true));
+            }
+        }
+        JSONObject res = new JSONObject();
+        JSONArray content = new JSONArray();
+        content.put(textContent(out.toString()));
+        res.put("content", content);
+        res.put("isError", !allOk);
+        return res;
+    }
+
     private static void addCoordAndReturnProps(JSONObject props) throws Exception {
         props.put("screenshot_id", propDef("string", "Optional screenshot_id from a11y_screenshot to guard against screen changes"));
         props.put("coord_space", propDef("string", "Coordinate space: screen (default) | screenshot"));
@@ -1163,6 +1314,9 @@ public class McpHttpServer {
             content.put(textContent("Tool '" + name + "' is disabled in app settings."));
             res.put("content", content);
             return res;
+        }
+        if ("a11y_batch".equals(name)) {
+            return executeBatch(args, authCtx);
         }
         if ("a11y_release".equals(name)) {
             boolean released = leaseManager.release(authCtx != null ? authCtx.clientId : "default");
@@ -1957,8 +2111,17 @@ public class McpHttpServer {
         switch (name) {
             case "a11y_dump": {
                 ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
-                JSONArray nodes = svc.dumpUiTree();
-                content.put(textContent(nodes.toString()));
+                String format = args.optString("format", "json").toLowerCase(Locale.US);
+                boolean useDiff = args.optBoolean("diff", false) && !args.optBoolean("full", false);
+                if ("compact".equals(format) || useDiff) {
+                    ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
+                    JSONObject diffRes = ScreenDiffCache.getInstance().computeDiff(
+                            authCtx != null ? authCtx.clientId : "default", snap, useDiff);
+                    content.put(textContent(diffRes.toString()));
+                } else {
+                    JSONArray nodes = svc.dumpUiTree();
+                    content.put(textContent(nodes.toString()));
+                }
                 break;
             }
             case "a11y_wait_for_node": {
@@ -2127,6 +2290,28 @@ public class McpHttpServer {
                 break;
             }
             case "a11y_click_node": {
+                if (args.has("node_id")) {
+                    int nodeId = args.optInt("node_id", -1);
+                    McpAccessibilityService.NodeActionResult nr = svc.clickNodeById(nodeId);
+                    if (nr.ok) {
+                        scheduleVirtualDisplayPinCheck();
+                        content.put(textContent("{\"ok\":true,\"node_id\":" + nodeId + "}"));
+                    } else if (nr.stale) {
+                        JSONObject errObj = new JSONObject();
+                        errObj.put("ok", false);
+                        errObj.put("error_code", nr.errorCode);
+                        errObj.put("error", nr.errorMessage);
+                        ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
+                        errObj.put("latest_tree", ScreenDiffCache.getInstance().computeDiff(
+                                authCtx != null ? authCtx.clientId : "default", snap, false));
+                        content.put(textContent(errObj.toString()));
+                        res.put("isError", true);
+                    } else {
+                        content.put(textContent("{\"ok\":false,\"error\":\"" + nr.errorMessage + "\"}"));
+                        res.put("isError", true);
+                    }
+                    break;
+                }
                 boolean ok = svc.clickNode(
                         args.optString("text", ""),
                         args.optString("desc", ""),
@@ -2140,6 +2325,29 @@ public class McpHttpServer {
             }
             case "a11y_set_text": {
                 boolean submit = args.optBoolean("submit", false);
+                if (args.has("node_id")) {
+                    int nodeId = args.optInt("node_id", -1);
+                    McpAccessibilityService.NodeActionResult nr = svc.setTextById(
+                            nodeId, args.optString("text", ""), submit);
+                    if (nr.ok) {
+                        if (submit) scheduleVirtualDisplayPinCheck();
+                        content.put(textContent("{\"ok\":true,\"node_id\":" + nodeId + "}"));
+                    } else if (nr.stale) {
+                        JSONObject errObj = new JSONObject();
+                        errObj.put("ok", false);
+                        errObj.put("error_code", nr.errorCode);
+                        errObj.put("error", nr.errorMessage);
+                        ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
+                        errObj.put("latest_tree", ScreenDiffCache.getInstance().computeDiff(
+                                authCtx != null ? authCtx.clientId : "default", snap, false));
+                        content.put(textContent(errObj.toString()));
+                        res.put("isError", true);
+                    } else {
+                        content.put(textContent("{\"ok\":false,\"error\":\"" + nr.errorMessage + "\"}"));
+                        res.put("isError", true);
+                    }
+                    break;
+                }
                 boolean ok = svc.setText(args.optString("text", ""), args.optString("resource_id", ""), submit);
                 if (ok && submit) {
                     scheduleVirtualDisplayPinCheck();
