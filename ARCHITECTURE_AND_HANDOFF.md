@@ -6,16 +6,16 @@
 
 ## 1. 프로젝트 위치 및 빌드/배포 방법
 
-- **루트 디렉터리**: `a11y_mcp_app/`
+- **루트 디렉터리**: `a11ymcp/`
 - **패키지명 / 앱 이름**:
   - Full: `com.djjproject.a11ymcp` (`A11yMCP`)
   - Lite: `com.djjproject.a11ymcplite` (`A11yMCP Lite`) — `--rename-manifest-package`로 분리되어 동시 설치 가능
-- **APK 빌드 스크립트**: `a11y_mcp_app/build_apk.sh`
+- **APK 빌드 스크립트**: `build_apk.sh`
   - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 81개 도구, Shizuku 포함)**과 **Lite(`AndroidManifest.lite.xml`, 50개 최소 권한 도구, Shizuku 제외)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
   - 패키지 버전은 루트의 `VERSION` 파일(또는 `APP_VERSION_NAME`)과 `git rev-list --count HEAD`(또는 `APP_VERSION_CODE`)에서 자동 주입되며, 앱 헤더와 `/health` 응답에 표시됩니다.
 
 ```bash
-cd a11y_mcp_app
+cd a11ymcp
 bash build_apk.sh
 adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 ```
@@ -36,7 +36,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 | `ScreenshotHelper.java` | `ScreenshotContextStore` 기반 `screenshot_id` `screen_changed`/`stale_screenshot` 가드, `grid`·`crop`·`zoom`·`max_width`·JPEG/PNG 변환 및 이미지→화면 좌표 역변환, `return_screenshot` |
 | `McpNotificationListenerService.java` & `WebhookDispatcher.java` | 알림 리스너 3상태(`connected`/`granted_unbound`/`not_granted`) 분리 감지, 상태바 알림 조회/액션, 유계 큐(64) 기반 HMAC-SHA256 서명 및 SSRF 방어 알림 Webhook (`tsnet_jni` 경유 Tailnet URL 지원) |
 | `ShellBackend.java` & `ShellBackendRegistry.java` | 특권 셸/가상 디스플레이 백엔드 추상화 (`Shizuku` ↔ `EmbeddedWadbBackend` 전환, Lite 모드는 `setLiteMode(true)`로 `wadb` 기본 고정) |
-| `WadbClient.java` · `WadbDiscovery.java` · `WadbPairReceiver.java` · `WadbWatchdog.java` · `tsnet_jni/wadb.go` | 앱 내장 무선 디버깅(WADB) 셀프 페어링(mDNS 탐색 + 알림 `RemoteInput` + Go TLS 1.3 `ExportKeyingMaterial` + SPAKE2 + `shell:` 스트림) |
+| `WadbClient.java` · `WadbDiscovery.java` · `WadbPairReceiver.java` · `WadbWatchdog.java` · `tsnet_jni/wadb.go` | 앱 내장 무선 디버깅(WADB) 셀프 페어링(mDNS 탐색 + 알림 `RemoteInput` + Go TLS 1.3 `ExportKeyingMaterial` + 6바이트 packed `PairingPacketHeader` SPAKE2 핸드셰이크 + `shell:` 스트림) |
 | `VirtualDisplayOverlay.java` & `VirtualDisplayActivity.java` | `ownerBinder` + `DisplayManager` 생존 검증 기반 stale 디스플레이 자동 재생성, 검은 프레임 필터링(300ms 상한), PiP/헤드리스 `ImageReader` 호스트 |
 | `ShizukuBridge.java` & `ShizukuControlService.java` | `ensureBoundBeforeAction`(2.5초 쿨다운 + `READY_WAIT_LOCK`), `Display.STATE_ON` 엄격 판별(AOD `STATE_DOZE` 구분) 및 단계적 display group wake |
 | `TsnetBridge.java` & `tsnet_jni/tsnet_jni.go` | Go/JNI 기반 내장 Tailscale Funnel 브리지 + `tsnetSendWebhook` Tailnet HTTP 클라이언트 + `wadbPair`/`wadbExec` |
@@ -48,7 +48,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 
 ## 3. 디스플레이 모드 및 3단 토글 설계
 
-`MainActivity`의 단일 3단 토글 버튼과 `ShizukuBridge` (`SharedPreferences: "a11y_mcp_ui"`)가 아래 3가지 실행 모드를 관리합니다.
+`MainActivity`의 `디스플레이` 카드 세그멘티드 컨트롤(`앱 실행 디스플레이`)과 `ShizukuBridge` (`SharedPreferences: "a11y_mcp_ui"`)가 아래 3가지 실행 모드를 관리합니다.
 
 1. **`virtual` (`가상 디스플레이`, 기본값)**
    - 해상도/DPI: 메인 디스플레이와 동일한 `realW x realH` (`1440x3120`), `dm.densityDpi` (`560dpi`)
@@ -61,7 +61,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 3. **`main` (`자체 디스플레이`)**
    - `Display.DEFAULT_DISPLAY (0)`에서 직접 앱 실행 및 A11y 제어 (`am start --display 0` / `ActivityOptions.setLaunchDisplayId(0)`).
 
-- `a11y_launch_app` 및 `/api/launch`는 디스플레이 전환 파라미터를 노출하지 않으며, 항상 앱 UI에서 선택한 모드(`자체` / `가상` / `데스크탑`)만 따릅니다. (`vd_open`, `vd_launch_app`, `vd_tap`, `vd_move_to_main`은 MCP에서 제거됨)
+- `a11y_launch_app`, `a11y_open_url`, `/api/launch`는 앱 UI에서 선택한 디스플레이 모드(`자체` / `가상` / `데스크탑`)를 따릅니다. PiP 창 표시 여부는 `a11y_launch_app`/`a11y_open_url`의 `show_window` 또는 `a11y_virtual_display_visibility`(`visible`)로 제어할 수 있으며, 생략 시 앱 UI 설정(`vd_show_window`)을 그대로 따릅니다. (`vd_open`, `vd_launch_app`, `vd_tap`, `vd_move_to_main`은 MCP에서 제거됨)
 
 ---
 
@@ -81,15 +81,15 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
   3. 가상 디스플레이가 독립 포커스(`OWN_FOCUS`)를 갖고 전역 포커스를 훔치지 않으므로(`STEAL_TOP_FOCUS_DISABLED`), 가상 디스플레이 내부 `EditText`를 탭해도 메인 화면(Termux)에 열려 있던 키보드(`mInputShown=true`)가 내려가지 않음.
 - 구형 Android에서 `STEAL_TOP_FOCUS_DISABLED` 필드가 없으면 안전하게 `TRUSTED` 없는 기본 플래그(`1 | 8 | 64 | 128`)로 폴백합니다.
 
-### D. 화면 꺼짐 / 잠금 시 가상 디스플레이 실행 (`vd_screen_off_run`)
-- `MainActivity`의 `상태·제어` 탭 토글(`ShizukuBridge.PREF_VD_SCREEN_OFF_RUN`, Full 기본값 `true`, Lite에서는 `false` 반환 및 숨김)로 ON/OFF 가능합니다.
+### C. 화면 꺼짐 / 잠금 시 가상 디스플레이 실행 (`vd_screen_off_run`)
+- `MainActivity`의 `디스플레이` 카드 토글(`ShizukuBridge.PREF_VD_SCREEN_OFF_RUN`, Full 기본값 `true`, Lite에서는 `false` 반환 및 숨김)로 ON/OFF 가능합니다.
 - ON 시 동작:
   1. `ShizukuControlService.createVirtualDisplay()`가 `PUBLIC (1)`을 제외한 `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP (2048) | FLAG_ALWAYS_UNLOCKED (4096) | FLAG_OWN_FOCUS` 조합을 우선 적용하고 `setShouldShowWithInsecureKeyguard(true)`를 설정합니다.
   2. `VirtualDisplayOverlay.open()`이 메인 화면 OFF(`!PowerManager.isInteractive()`) 또는 잠금(`KeyguardManager.isKeyguardLocked()`)을 감지하면 자동으로 `ImageReader` 헤드리스 Surface(`openHeadless`)를 연결해 버퍼를 소비하며 계속 렌더링합니다.
   3. `McpBridgeService`가 `PowerManager.PARTIAL_WAKE_LOCK` (`a11ymcp:screen_off_vd`)을 유지하고 `dumpsys deviceidle whitelist +<pkg>`로 Doze 예외를 등록합니다.
   4. `ShizukuBridge.ensureDisplayAwakeForVd(ctx)`: 실제 가상 디스플레이 사용 중(`isUsingVirtualDisplay`)이고 UI/가상 디스플레이 MCP 도구 호출 시 화면이 `Dozing`이면 One UI의 `EDGELIGHTING` 차단을 우회해 Shizuku `input keyevent 224` (`KEYCODE_WAKEUP`) + 5초 `SCREEN_DIM_WAKE_LOCK`으로 **잠금(`deviceLocked=1`)은 풀지 않은 채** 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`가 정상 동작하도록 합니다. (Shizuku 중단으로 Lite 폴백 시에는 실행하지 않음)
 
-### C. 가상 디스플레이 뒤로가기 (`sendBackToVirtualDisplay`)
+### D. 가상 디스플레이 뒤로가기 (`sendBackToVirtualDisplay`)
 - `InputManagerGlobal.injectInputEvent()`에 `KeyEvent.setDisplayId(virtualDisplayId)`를 지정해 `KEYCODE_BACK`을 직접 주입합니다.
 - 실패 시 `Settings.Secure.navigation_mode == 2`(제스처 내비게이션)인 경우에만 `input -d <id> swipe` 폴백을 사용합니다.
 
