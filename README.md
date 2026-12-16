@@ -192,10 +192,22 @@
 - **제어 중 엣지라이팅 & 진행 중 알림 (`Full` / `Lite` 공통)**: `자체 디스플레이(Display 0)` 풀화면 제어 중일 때 화면 테두리에 Google AI 스타일의 회전 멀티컬러 엣지 글로우와 하단 **`A11yMCP 제어 중`** 라벨을 표시합니다(가상 디스플레이 모드에서는 자동 제외, 마지막 제어 후 5초 유휴 또는 `lock_screen` 시 자동 종료, `상태·제어` 탭에서 ON/OFF 가능). 또한 모든 제어 요청 중에는 상단 진행 중 알림에도 **`A11yMCP 제어 중`** 상태가 실시간으로 표시됩니다.
 - **화면 꺼짐 방지**: MCP 요청 수신 시 화면 꺼짐 타이머를 자동 초기화합니다.
 
-<p align="center">
-  <img src="./docs/screenshots/09_pip_naver.png" width="280" alt="가상 디스플레이 PiP에서 크롬으로 네이버 실행 화면" /><br />
-  <sub>가상 디스플레이 PiP 실행 예시 (크롬 · 네이버)</sub>
-</p>
+<table>
+  <tr>
+    <td align="center">
+      <img src="./docs/screenshots/09_pip_naver.png" width="240" alt="가상 디스플레이 PiP에서 크롬으로 네이버 실행 화면" /><br />
+      <sub>가상 디스플레이 PiP 실행 예시 (크롬 · 네이버)</sub>
+    </td>
+    <td align="center">
+      <img src="./docs/screenshots/61_edge_lighting_active.png" width="240" alt="자체 디스플레이 제어 중 엣지라이팅 및 A11yMCP 제어 중 표시" /><br />
+      <sub>자체 디스플레이 제어 중 엣지라이팅 (크롬 · 네이버)</sub>
+    </td>
+    <td align="center">
+      <img src="./docs/screenshots/59_status_edge_lighting.png" width="240" alt="가상 실행 및 제어 중 엣지라이팅 설정" /><br />
+      <sub>가상 실행 · 제어 중 엣지라이팅 설정 (`상태·제어` 탭)</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -219,8 +231,12 @@
       <sub>권한설정 탭</sub>
     </td>
     <td align="center">
-      <img src="./docs/screenshots/05_tool_toggles.png" width="260" alt="MCP 기능 ON/OFF 설정" /><br />
+      <img src="./docs/screenshots/05_tool_toggles.png" width="240" alt="MCP 기능 ON/OFF 설정" /><br />
       <sub>MCP 기능 개별 ON/OFF 설정</sub>
+    </td>
+    <td align="center">
+      <img src="./docs/screenshots/60_app_access_control.png" width="240" alt="앱별 A11y 제어 설정" /><br />
+      <sub>앱별 A11y 제어 (차단/허용 목록)</sub>
     </td>
   </tr>
 </table>
