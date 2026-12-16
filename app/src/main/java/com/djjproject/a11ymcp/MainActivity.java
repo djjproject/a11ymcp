@@ -46,7 +46,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private static final String UI_PREFS = "a11y_mcp_ui";
     private static final String[] TAB_TITLES = new String[] {
-            "상태·제어", "인증", "Tailscale", "권한설정", "인증목록", "로그", "버전"
+            "상태·제어", "인증(OTP)", "인증(OAuth)", "Tailscale", "권한설정", "인증목록", "로그", "버전"
     };
 
     private OtpAuthManager auth;
@@ -587,6 +587,7 @@ public class MainActivity extends Activity {
 
         pager.addPage(buildTabStatusAndControl());
         pager.addPage(buildTabAuth());
+        pager.addPage(buildTabOAuth());
         pager.addPage(buildTabTailscale());
         pager.addPage(buildTabPermissions());
         pager.addPage(buildTabAuthenticatedList());
@@ -1126,7 +1127,16 @@ public class MainActivity extends Activity {
                         + "}\n"
         ));
 
-        LinearLayout cardOAuth = makeCard(root, "OAuth 2.0 (PKCE · Device Flow)");
+        return page;
+    }
+
+    // Tab: 인증(OAuth)
+    private View buildTabOAuth() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder);
+        LinearLayout root = holder[0];
+
+        LinearLayout cardOAuth = makeCard(root, "OAuth 2.0 (PKCE S256 · Device Flow)");
         tvOAuthInfo = makeBodyText(cardOAuth, 12.5f, false);
 
         Button btnCopyOAuthMcp = makeMaterialButton(cardOAuth, "OAuth MCP URL 복사 (/mcp)", Style.FILLED);
@@ -1155,6 +1165,13 @@ public class MainActivity extends Activity {
             } catch (Throwable t) {
                 copyText("oauth_verify_url", baseUrl + "/verify");
             }
+        });
+
+        Button btnOAuthGenOtp = makeMaterialButton(cardOAuth, "페어링용 8자리 OTP 생성 (5분 유효)", Style.OUTLINED);
+        btnOAuthGenOtp.setOnClickListener(v -> {
+            String code = auth.generatePairingOtp();
+            copyText("pairing_otp", code);
+            refreshUi();
         });
 
         Button btnRevokeOAuth = makeMaterialButton(cardOAuth, "OAuth 토큰 모두 폐기", Style.DANGER);
@@ -1963,8 +1980,8 @@ public class MainActivity extends Activity {
                 base = base.substring(0, base.length() - 1);
             }
             String authReady = auth.isAuthAcceptingRequests()
-                    ? "승인 가능 ✓"
-                    : "비활성 (상단 '항상 인증 허용' 또는 '1회용 페어링 OTP 생성' 필요)";
+                    ? ("승인 가능 ✓" + (pair != null ? " (현재 OTP: " + pair + ")" : ""))
+                    : "비활성 ('인증(OTP)'에서 상시 허용 또는 아래 버튼으로 OTP 생성)";
             setTextIfChanged(tvOAuthInfo,
                     "• MCP URL: " + base + "/mcp\n"
                             + "• 스코프: phone:read / phone:control (PKCE S256 & Device Flow)\n"
