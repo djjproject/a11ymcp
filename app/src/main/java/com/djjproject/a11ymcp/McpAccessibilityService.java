@@ -382,8 +382,8 @@ public class McpAccessibilityService extends AccessibilityService {
 
         CharSequence textCs = node.getText();
         CharSequence descCs = node.getContentDescription();
-        String text = textCs != null ? textCs.toString() : "";
-        String desc = descCs != null ? descCs.toString() : "";
+        String text = RiskGuard.stripInvisible(textCs != null ? textCs.toString() : "");
+        String desc = RiskGuard.stripInvisible(descCs != null ? descCs.toString() : "");
         String resId = node.getViewIdResourceName() != null ? node.getViewIdResourceName() : "";
         String cls = node.getClassName() != null ? node.getClassName().toString() : "";
         String pkg = node.getPackageName() != null ? node.getPackageName().toString() : "";
@@ -461,6 +461,138 @@ public class McpAccessibilityService extends AccessibilityService {
         sb.append(" [").append(rect.left).append(',').append(rect.top)
                 .append(',').append(rect.right).append(',').append(rect.bottom).append(']');
         return sb.toString();
+    }
+
+    public String checkRiskAtPoint(int x, int y) {
+        if (!RiskGuard.isEnabled(this)) return null;
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return null;
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        try {
+            AccessibilityNodeInfo best = null;
+            long bestArea = Long.MAX_VALUE;
+            for (AccessibilityNodeInfo root : roots) {
+                AccessibilityNodeInfo cand = findSmallestNodeAt(root, x, y);
+                if (cand != null) {
+                    Rect r = new Rect();
+                    cand.getBoundsInScreen(r);
+                    long area = (long) r.width() * r.height();
+                    if (area < bestArea) {
+                        if (best != null) best.recycle();
+                        best = cand;
+                        bestArea = area;
+                    } else {
+                        cand.recycle();
+                    }
+                }
+            }
+            if (best == null) return null;
+            try {
+                String hit = checkNodeAndClickableAncestorRisk(best);
+                if (hit != null) return hit;
+            } finally {
+                best.recycle();
+            }
+        } finally {
+            for (AccessibilityNodeInfo r : roots) r.recycle();
+        }
+        return null;
+    }
+
+    public String checkRiskForNodeId(int nodeId) {
+        if (!RiskGuard.isEnabled(this)) return null;
+        NodeRef ref = nodeRefs.get(nodeId);
+        if (ref == null) return null;
+        String hit = RiskGuard.classifyText(ref.text);
+        if (hit != null) return hit;
+        hit = RiskGuard.classifyText(ref.desc);
+        if (hit != null) return hit;
+        return RiskGuard.classifyResId(ref.resId);
+    }
+
+    public String checkRiskForQuery(String text, String desc, String resourceId) {
+        if (!RiskGuard.isEnabled(this)) return null;
+        String hit = RiskGuard.classifyText(text);
+        if (hit != null) return hit;
+        hit = RiskGuard.classifyText(desc);
+        if (hit != null) return hit;
+        hit = RiskGuard.classifyResId(resourceId);
+        if (hit != null) return hit;
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return null;
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        try {
+            for (AccessibilityNodeInfo root : roots) {
+                AccessibilityNodeInfo target = findMatchingNode(root, text, desc, resourceId);
+                if (target != null) {
+                    try {
+                        String h = checkNodeAndClickableAncestorRisk(target);
+                        if (h != null) return h;
+                    } finally {
+                        target.recycle();
+                    }
+                }
+            }
+        } finally {
+            for (AccessibilityNodeInfo r : roots) r.recycle();
+        }
+        return null;
+    }
+
+    private AccessibilityNodeInfo findSmallestNodeAt(AccessibilityNodeInfo node, int x, int y) {
+        if (node == null) return null;
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        if (!r.contains(x, y) || !node.isVisibleToUser()) return null;
+        AccessibilityNodeInfo best = AccessibilityNodeInfo.obtain(node);
+        long bestArea = (long) r.width() * r.height();
+        int count = node.getChildCount();
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo c = node.getChild(i);
+            if (c != null) {
+                try {
+                    AccessibilityNodeInfo sub = findSmallestNodeAt(c, x, y);
+                    if (sub != null) {
+                        Rect sr = new Rect();
+                        sub.getBoundsInScreen(sr);
+                        long sArea = (long) sr.width() * sr.height();
+                        if (sArea <= bestArea) {
+                            best.recycle();
+                            best = sub;
+                            bestArea = sArea;
+                        } else {
+                            sub.recycle();
+                        }
+                    }
+                } finally {
+                    c.recycle();
+                }
+            }
+        }
+        return best;
+    }
+
+    private String checkNodeAndClickableAncestorRisk(AccessibilityNodeInfo node) {
+        AccessibilityNodeInfo cur = AccessibilityNodeInfo.obtain(node);
+        for (int depth = 0; depth < 6 && cur != null; depth++) {
+            String t = cur.getText() != null ? cur.getText().toString() : "";
+            String d = cur.getContentDescription() != null ? cur.getContentDescription().toString() : "";
+            String id = cur.getViewIdResourceName() != null ? cur.getViewIdResourceName() : "";
+            String hit = RiskGuard.classifyText(t);
+            if (hit != null) { cur.recycle(); return hit; }
+            hit = RiskGuard.classifyText(d);
+            if (hit != null) { cur.recycle(); return hit; }
+            hit = RiskGuard.classifyResId(id);
+            if (hit != null) { cur.recycle(); return hit; }
+            if (cur.isClickable()) {
+                cur.recycle();
+                break;
+            }
+            AccessibilityNodeInfo parent = cur.getParent();
+            cur.recycle();
+            cur = parent;
+        }
+        return null;
     }
 
     public boolean tap(float x, float y) {

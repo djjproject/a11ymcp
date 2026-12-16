@@ -107,6 +107,7 @@ public class MainActivity extends Activity {
     private LinearLayout segEdgeGlow;
     private Button btnPauseToggle;
     private LinearLayout segVolumeKillswitch;
+    private LinearLayout segRiskGuard;
     private Button btnToolSettings;
     private Button btnAppAccessSettings;
     private Button btnServerToggle;
@@ -864,6 +865,20 @@ public class MainActivity extends Activity {
                     McpAccessibilityService.syncHardwarePause();
                     Toast.makeText(this,
                             "볼륨 다운 킬스위치: " + (next ? "ON" : "OFF"),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        segRiskGuard = makeSegmentedSection(
+                cardControl,
+                "위험 액션 가드 (송금·이체·출금 자동 차단)",
+                new String[]{"ON (보호)", "OFF"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    RiskGuard.setEnabled(this, next);
+                    Toast.makeText(this,
+                            "위험 액션 가드: " + (next ? "ON" : "OFF"),
                             Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
@@ -1777,6 +1792,10 @@ public class MainActivity extends Activity {
         if (segVolumeKillswitch != null) {
             setSelectedSegmentByTag(segVolumeKillswitch,
                     VolumePause.isKillswitchEnabled(this) ? "on" : "off");
+        }
+        if (segRiskGuard != null) {
+            setSelectedSegmentByTag(segRiskGuard,
+                    RiskGuard.isEnabled(this) ? "on" : "off");
         }
         setTextIfChanged(btnToolSettings, "MCP 기능 ON/OFF 설정 ("
                 + McpToolConfig.getEnabledCount(this) + "/" + McpToolConfig.getTotalCount(this) + " 활성)");
