@@ -42,6 +42,31 @@ public class McpBridgeService extends Service {
     private static final String CHANNEL_ID = "a11y_mcp_bridge";
     private static final int NOTIF_ID = 1001;
     private static final int NOTIF_SHIZUKU_WARN_ID = 1002;
+    private static final String PREF_REMOTE_PAUSED = "remote_paused";
+
+    public static boolean isPaused(Context ctx) {
+        if (ctx == null) return McpHttpServer.isPaused();
+        boolean p = ctx.getApplicationContext()
+                .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_REMOTE_PAUSED, false);
+        McpHttpServer.setPaused(p);
+        return p;
+    }
+
+    public static void setPaused(Context ctx, boolean paused) {
+        if (ctx != null) {
+            ctx.getApplicationContext()
+                    .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(PREF_REMOTE_PAUSED, paused)
+                    .apply();
+        }
+        McpHttpServer.setPaused(paused);
+        McpBridgeService svc = activeService;
+        if (svc != null) {
+            svc.mainHandler.post(svc::updateNotification);
+        }
+    }
     private static final long TSNET_RECONNECT_DEBOUNCE_MS = 2000L;
     private static final long TSNET_WATCHDOG_INTERVAL_MS = 60_000L;
     private static final String SVC_PREFS = "a11y_mcp_service";
@@ -150,6 +175,7 @@ public class McpBridgeService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         ShizukuBridge.setLiteDisabled(McpToolConfig.isLiteFlavor(this));
+        McpHttpServer.setPaused(isPaused(this));
         ShizukuBridge.setShellListener(new ShizukuBridge.ShellListener() {
             @Override
             public void onShizukuConnected() {
@@ -301,10 +327,14 @@ public class McpBridgeService extends Service {
         PendingIntent pi = PendingIntent.getActivity(
                 this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE);
 
-        String title = isControlling ? "A11yMCP 제어 중" : "A11y MCP + Tailscale Bridge 실행 중";
-        String body = isControlling
+        boolean paused = McpHttpServer.isPaused();
+        String title = paused ? "A11yMCP 일시정지됨"
+                : (isControlling ? "A11yMCP 제어 중" : "A11y MCP + Tailscale Bridge 실행 중");
+        String body = paused
+                ? "원격 제어가 일시정지되었습니다. 앱에서 재개하세요."
+                : (isControlling
                 ? "AI 에이전트가 기기를 조작하고 있습니다"
-                : ("127.0.0.1:" + McpHttpServer.DEFAULT_PORT + " (OTP 인증 보호)");
+                : ("127.0.0.1:" + McpHttpServer.DEFAULT_PORT + " (OTP 인증 보호)"));
 
         return new Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle(title)

@@ -1,6 +1,7 @@
 package com.djjproject.a11ymcp;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.accessibilityservice.GestureDescription;
 import android.app.ActivityOptions;
 import android.content.ComponentName;
@@ -93,6 +94,7 @@ public class McpAccessibilityService extends AccessibilityService {
     private volatile int lastDumpDisplayId = -1;
     private final ExecutorService vdGuardExec = Executors.newSingleThreadExecutor();
     private final Handler vdGuardHandler = new Handler(Looper.getMainLooper());
+    private final VolumePause volumePause = new VolumePause();
     private final AtomicLong lastVdGuardMs = new AtomicLong(0L);
     private final Runnable vdGuardTask = () -> vdGuardExec.execute(() -> {
         ShizukuBridge.ensureActivePkgOnVirtualDisplay(getApplicationContext());
@@ -110,6 +112,51 @@ public class McpAccessibilityService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        updateHardwarePause();
+    }
+
+    public static void syncHardwarePause() {
+        McpAccessibilityService svc = instance;
+        if (svc != null) {
+            svc.updateHardwarePause();
+        }
+    }
+
+    public void updateHardwarePause() {
+        try {
+            AccessibilityServiceInfo info = getServiceInfo();
+            if (info == null) return;
+            boolean enabled = VolumePause.isKillswitchEnabled(this);
+            if (enabled) {
+                info.flags |= AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+            } else {
+                info.flags &= ~AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+                volumePause.reset();
+            }
+            setServiceInfo(info);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    protected boolean onKeyEvent(KeyEvent event) {
+        if (!VolumePause.isKillswitchEnabled(this)
+                || event == null
+                || event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_DOWN) {
+            return false;
+        }
+        if (volumePause.onKeyEvent(event) && !McpBridgeService.isPaused(this)) {
+            McpBridgeService.setPaused(this, true);
+            try {
+                DeviceControlHelper.vibrate(this, 200L);
+            } catch (Throwable ignored) {
+            }
+            vdGuardHandler.post(() -> android.widget.Toast.makeText(
+                    this,
+                    "긴급 일시정지됨 (A11yMCP 앱에서 재개 가능)",
+                    android.widget.Toast.LENGTH_SHORT).show());
+        }
+        return true;
     }
 
     @Override
@@ -180,10 +227,12 @@ public class McpAccessibilityService extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
+        volumePause.reset();
     }
 
     @Override
     public void onDestroy() {
+        volumePause.reset();
         if (instance == this) {
             instance = null;
         }
