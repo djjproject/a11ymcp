@@ -73,13 +73,13 @@
 
 ---
 
-## 2. 78개 MCP 도구 목록
+## 2. 81개 MCP 도구 목록
 
-### UI 조작 · 앱 실행 (20개)
+### UI 조작 · 앱 실행 (26개)
 
 | 도구명 | 기능 설명 | Lite 지원 |
 | :--- | :--- | :---: |
-| `a11y_dump` | 현재 화면 UI 트리(텍스트·ID·좌표) 덤프 | O |
+| `a11y_dump` | 현재 화면 UI 트리 덤프 (`format: "compact"`, `diff: true`, 세대형 `node_id`, 제어문자 제거) | O |
 | `a11y_tap` | 지정 좌표 탭 | O |
 | `a11y_double_tap` | 빠른 2회 탭 (더블 탭) | O |
 | `a11y_multi_tap` | 같은 좌표 연속 N회 연타 탭 (`count`, `interval_ms`) | O |
@@ -88,7 +88,7 @@
 | `a11y_swipe` | 시작~끝 좌표 스와이프 | O |
 | `a11y_pinch_zoom` | 2손가락 핀치 줌 (확대/축소) | O |
 | `a11y_click_node` | 텍스트·설명·리소스 ID로 UI 노드 클릭 | O |
-| `a11y_set_text` | 입력창에 텍스트 입력 (`submit: true` 전송 지원) | O |
+| `a11y_set_text` | 입력창에 텍스트 입력 (`submit`, `node_id`, Android 13+ `ime_fallback`·`append` 지원) | O |
 | `a11y_wait_for_node` | 특정 노드가 화면에 나타날 때까지 대기 | O |
 | `a11y_scroll_to` | 특정 노드가 보일 때까지 자동 스크롤 | O |
 | `a11y_global_action` | 시스템/키 액션 (`back`·`home`·`recents`·`notifications`·`quick_settings`·`lock_screen`·`enter`·`search`·`tab`·`del`) | O |
@@ -101,7 +101,10 @@
 | `a11y_open_url` | URL 또는 앱 딥링크 열기 | O |
 | `a11y_inspect_deeplinks` | 현재 액티비티 Intent·딥링크·등록 스킴·최근 START 로그 추출 | Full |
 | `a11y_share_text` | 다른 앱으로 텍스트 공유 인텐트 전송 | O |
-| `a11y_screenshot` | 현재 화면 스크린샷 캡처 (PNG Base64) | O |
+| `a11y_screenshot` | 현재 화면 스크린샷 캡처 (`grid`, `crop`, `zoom`, `screenshot_id` 화면 변경 가드 지원) | O |
+| `a11y_release` | 현재 클라이언트의 화면 점유(Screen Lease) 즉시 반납 | O |
+| `a11y_batch` | 최대 20개 UI 제어·대기·조회 액션을 1회 호출로 일괄 실행 (`return_final_tree` 지원) | O |
+| `a11y_read_list` | 스크롤 가능한 목록을 자동 스크롤·위치 기반 중복 병합하여 수집 | O |
 
 ### 알림 · 대화상자(HITL) · 클립보드 (10개)
 

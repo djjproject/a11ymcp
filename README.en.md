@@ -73,13 +73,13 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 ---
 
-## 2. All 78 MCP Tools
+## 2. All 81 MCP Tools
 
-### UI Automation & App Launch (20)
+### UI Automation & App Launch (26)
 
 | Tool | Description | Lite |
 | :--- | :--- | :---: |
-| `a11y_dump` | Dump current screen UI hierarchy (text, IDs, bounds) | O |
+| `a11y_dump` | Dump current screen UI hierarchy (`format: "compact"`, `diff: true`, generation `node_id`, invisible char strip) | O |
 | `a11y_tap` | Tap at screen coordinates | O |
 | `a11y_double_tap` | Quick double tap at coordinates | O |
 | `a11y_multi_tap` | Rapidly tap same coordinates N times (`count`, `interval_ms`) | O |
@@ -88,7 +88,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | `a11y_swipe` | Swipe from start to end coordinates | O |
 | `a11y_pinch_zoom` | Two-finger pinch zoom (in/out) | O |
 | `a11y_click_node` | Click a UI node by text, content-desc, or resource ID | O |
-| `a11y_set_text` | Set text in an input field (supports `submit: true`) | O |
+| `a11y_set_text` | Set text in an input field (supports `submit`, `node_id`, Android 13+ `ime_fallback` & `append`) | O |
 | `a11y_wait_for_node` | Wait until a matching UI node appears | O |
 | `a11y_scroll_to` | Auto-scroll until a matching UI node is visible | O |
 | `a11y_global_action` | System/key actions (`back`, `home`, `recents`, `notifications`, `quick_settings`, `lock_screen`, `enter`, `search`, `tab`, `del`) | O |
@@ -101,7 +101,10 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | `a11y_open_url` | Open a URL or app deep link | O |
 | `a11y_inspect_deeplinks` | Inspect current activity Intent, deep links, schemes, and recent START logs | Full |
 | `a11y_share_text` | Send share-text intent to another app | O |
-| `a11y_screenshot` | Capture current display screenshot (PNG Base64, supports PiP/VD) | O |
+| `a11y_screenshot` | Capture current display screenshot (`grid`, `crop`, `zoom`, `screenshot_id` stale guard) | O |
+| `a11y_release` | Release this client's active screen lease immediately | O |
+| `a11y_batch` | Execute up to 20 UI/wait/query steps in a single call (`return_final_tree` supported) | O |
+| `a11y_read_list` | Automatically scroll and collect deduplicated merged list items | O |
 
 ### Notifications, HITL Dialogs & Clipboard (10)
 
