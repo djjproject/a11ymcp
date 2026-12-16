@@ -87,7 +87,7 @@ public class McpHttpServer {
     private synchronized void log(String msg) {
         String ts = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         logs.addLast(ts + " " + msg);
-        while (logs.size() > 40) {
+        while (logs.size() > 80) {
             logs.removeFirst();
         }
     }
@@ -223,11 +223,11 @@ public class McpHttpServer {
                 return;
             }
 
-            log(method + " " + path);
             if ("POST".equals(method) && "/mcp".equals(path)) {
                 handleMcp(out, bodyStr);
                 return;
             }
+            log(method + " " + path);
 
             handleRest(out, method, path, bodyStr);
         } catch (Exception e) {
@@ -243,12 +243,14 @@ public class McpHttpServer {
         if (params == null) params = new JSONObject();
 
         if ("notifications/initialized".equals(rpcMethod)) {
+            log("MCP notifications/initialized");
             sendJson(out, 204, "");
             return;
         }
 
         JSONObject result = new JSONObject();
         if ("initialize".equals(rpcMethod)) {
+            log("MCP initialize");
             result.put("protocolVersion", "2024-11-05");
             JSONObject serverInfo = new JSONObject();
             serverInfo.put("name", "android-a11y-mcp");
@@ -258,14 +260,19 @@ public class McpHttpServer {
             caps.put("tools", new JSONObject());
             result.put("capabilities", caps);
         } else if ("tools/list".equals(rpcMethod)) {
+            log("MCP tools/list");
             result.put("tools", buildMcpToolsSchema());
         } else if ("tools/call".equals(rpcMethod)) {
             resetScreenOffTimeout();
             String toolName = params.optString("name", "");
             JSONObject args = params.optJSONObject("arguments");
             if (args == null) args = new JSONObject();
+            String summary = summarizeToolArgs(args);
             result = executeTool(toolName, args);
+            boolean isErr = result != null && result.optBoolean("isError", false);
+            log("MCP " + toolName + (summary.isEmpty() ? "" : " " + summary) + (isErr ? " [ERR]" : ""));
         } else {
+            log("MCP " + (rpcMethod.isEmpty() ? "(unknown)" : rpcMethod) + " [ERR]");
             JSONObject errResp = new JSONObject();
             errResp.put("jsonrpc", "2.0");
             errResp.put("id", id != null ? id : JSONObject.NULL);
@@ -1878,6 +1885,26 @@ public class McpHttpServer {
             }
             ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
         });
+    }
+
+    private static String summarizeToolArgs(JSONObject args) {
+        if (args == null || args.length() == 0) return "";
+        try {
+            JSONObject copy = new JSONObject();
+            java.util.Iterator<String> keys = args.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                if ("auth_token".equalsIgnoreCase(k) || "token".equalsIgnoreCase(k)) {
+                    copy.put(k, "***");
+                } else {
+                    copy.put(k, args.opt(k));
+                }
+            }
+            String s = copy.toString();
+            return s.length() > 90 ? s.substring(0, 87) + "..." : s;
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     private static boolean needsVirtualDisplayAwake(String toolName) {
