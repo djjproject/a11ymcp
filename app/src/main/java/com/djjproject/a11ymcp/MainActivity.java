@@ -46,7 +46,7 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private static final String UI_PREFS = "a11y_mcp_ui";
     private static final String[] TAB_TITLES = new String[] {
-            "상태·제어", "인증(OTP)", "인증(OAuth)", "Tailscale", "권한설정", "인증목록", "로그", "버전"
+            "상태·제어", "인증", "Tailscale", "권한설정", "인증목록", "로그", "버전"
     };
 
     private OtpAuthManager auth;
@@ -587,7 +587,6 @@ public class MainActivity extends Activity {
 
         pager.addPage(buildTabStatusAndControl());
         pager.addPage(buildTabAuth());
-        pager.addPage(buildTabOAuth());
         pager.addPage(buildTabTailscale());
         pager.addPage(buildTabPermissions());
         pager.addPage(buildTabAuthenticatedList());
@@ -764,7 +763,7 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
-        LinearLayout cardVd = makeCard(root, "디스플레이 설정");
+        LinearLayout cardVd = makeCard(root, "디스플레이");
         btnVdPip = makeMaterialButton(cardVd, "가상 디스플레이 (PiP) 열기", Style.TONAL);
         btnVdPip.setOnClickListener(v -> {
             if (!ShizukuBridge.hasPermission()) {
@@ -927,13 +926,36 @@ public class MainActivity extends Activity {
         return page;
     }
 
-    // Tab 2: 인증 (OTP · 페어링)
+    // Tab 2: 인증 (OTP / OAuth 2.0 카드 탭)
     private View buildTabAuth() {
         LinearLayout[] holder = new LinearLayout[1];
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
 
-        LinearLayout cardAuth = makeCard(root, "인증 (OTP · 페어링)");
+        LinearLayout otpGroup = new LinearLayout(this);
+        otpGroup.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout oauthGroup = new LinearLayout(this);
+        oauthGroup.setOrientation(LinearLayout.VERTICAL);
+        oauthGroup.setVisibility(View.GONE);
+
+        LinearLayout segAuthMode = makeSegmentedSection(
+                root,
+                "인증 방식",
+                new String[]{"OTP 페어링", "OAuth 2.0"},
+                new String[]{"otp", "oauth"},
+                tag -> {
+                    boolean isOAuth = "oauth".equals(tag);
+                    otpGroup.setVisibility(isOAuth ? View.GONE : View.VISIBLE);
+                    oauthGroup.setVisibility(isOAuth ? View.VISIBLE : View.GONE);
+                });
+        setSelectedSegmentByTag(segAuthMode, "otp");
+
+        root.addView(otpGroup, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(oauthGroup, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout cardAuth = makeCard(otpGroup, "인증 (OTP · 페어링)");
         segAuthAccept = makeSegmentedSection(
                 cardAuth,
                 "신규 인증 요청",
@@ -985,7 +1007,7 @@ public class MainActivity extends Activity {
                 });
 
         if (!McpToolConfig.isLiteFlavor(this)) {
-            LinearLayout cardShizukuAuth = makeCard(root, "Shizuku 자동화 Auth Token (시작/중지용)");
+            LinearLayout cardShizukuAuth = makeCard(otpGroup, "Shizuku 자동화 Auth Token (시작/중지용)");
             TextView tvShizukuTokenHint = makeBodyText(cardShizukuAuth, 12.5f, false);
             tvShizukuTokenHint.setText("Shizuku 앱 설정의 자동화 Auth Token을 입력해 두면 a11y_shizuku_control(start/stop)이 자동으로 인증 토큰을 실어 보냅니다.");
             EditText etShizukuToken = makeOutlinedInput(cardShizukuAuth, "Shizuku Auth Token 입력", true);
@@ -999,6 +1021,8 @@ public class MainActivity extends Activity {
                         Toast.LENGTH_SHORT).show();
             });
         }
+
+        buildOAuthCards(oauthGroup);
 
         return page;
     }
@@ -1128,12 +1152,7 @@ public class MainActivity extends Activity {
         return page;
     }
 
-    // Tab: 인증(OAuth)
-    private View buildTabOAuth() {
-        LinearLayout[] holder = new LinearLayout[1];
-        ScrollView page = makeTabScrollPage(holder);
-        LinearLayout root = holder[0];
-
+    private void buildOAuthCards(LinearLayout root) {
         LinearLayout cardOAuth = makeCard(root, "OAuth 2.0 연결 · 페어링");
         tvOAuthInfo = makeBodyText(cardOAuth, 12.5f, false);
 
@@ -1210,8 +1229,6 @@ public class MainActivity extends Activity {
             refreshUi();
             Toast.makeText(this, "모든 OAuth 토큰이 폐기되었습니다", Toast.LENGTH_SHORT).show();
         });
-
-        return page;
     }
 
     // Tab 3: 권한설정
