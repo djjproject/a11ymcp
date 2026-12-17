@@ -530,6 +530,24 @@ public class MainActivity extends Activity {
         });
         headerTopRow.addView(btnHeaderUpdate);
 
+        if (!McpToolConfig.isLiteFlavor(this)) {
+            btnHeaderShizuku = new android.widget.ImageView(this);
+            btnHeaderShizuku.setContentDescription(getString(R.string.header_shizuku_desc));
+            btnHeaderShizuku.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            GradientDrawable shBg = new GradientDrawable();
+            shBg.setCornerRadius(dp(12));
+            shBg.setColor(colSurface);
+            shBg.setStroke(dp(1), isDark ? 0xFF2B303A : 0xFFE3E7EE);
+            btnHeaderShizuku.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), shBg, shBg));
+            btnHeaderShizuku.setImageResource(R.drawable.ic_shizuku);
+            btnHeaderShizuku.setColorFilter(colTextSecondary);
+            LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+            shLp.leftMargin = dp(8);
+            btnHeaderShizuku.setLayoutParams(shLp);
+            btnHeaderShizuku.setOnClickListener(v -> toggleShizukuFromHeader());
+            headerTopRow.addView(btnHeaderShizuku);
+        }
+
         android.widget.ImageView btnGithub = new android.widget.ImageView(this);
         btnGithub.setContentDescription(getString(R.string.header_github_desc));
         btnGithub.setScaleType(android.widget.ImageView.ScaleType.CENTER);
@@ -551,24 +569,6 @@ public class MainActivity extends Activity {
             }
         });
         headerTopRow.addView(btnGithub);
-
-        if (!McpToolConfig.isLiteFlavor(this)) {
-            btnHeaderShizuku = new android.widget.ImageView(this);
-            btnHeaderShizuku.setContentDescription(getString(R.string.header_shizuku_desc));
-            btnHeaderShizuku.setScaleType(android.widget.ImageView.ScaleType.CENTER);
-            GradientDrawable shBg = new GradientDrawable();
-            shBg.setCornerRadius(dp(12));
-            shBg.setColor(colSurface);
-            shBg.setStroke(dp(1), isDark ? 0xFF2B303A : 0xFFE3E7EE);
-            btnHeaderShizuku.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), shBg, shBg));
-            btnHeaderShizuku.setImageResource(R.drawable.ic_shizuku);
-            btnHeaderShizuku.setColorFilter(colTextSecondary);
-            LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(dp(38), dp(38));
-            shLp.leftMargin = dp(8);
-            btnHeaderShizuku.setLayoutParams(shLp);
-            btnHeaderShizuku.setOnClickListener(v -> toggleShizukuFromHeader());
-            headerTopRow.addView(btnHeaderShizuku);
-        }
 
         // Subtle divider
         View divider = new View(this);
