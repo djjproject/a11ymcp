@@ -4090,6 +4090,21 @@ public class MainActivity extends Activity {
             tvTitle.setOnClickListener(v -> showRenameTaskDialog(t));
             topRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+            if (t.automationId != null && !t.automationId.isEmpty()) {
+                TextView tvTargetId = new TextView(this);
+                tvTargetId.setText("→ " + t.automationId);
+                tvTargetId.setTextSize(10.5f);
+                tvTargetId.setTypeface(Typeface.MONOSPACE);
+                tvTargetId.setTextColor(colTextSecondary);
+                tvTargetId.setSingleLine(true);
+                tvTargetId.setOnClickListener(v -> copyText("automation_id", t.automationId));
+                LinearLayout.LayoutParams tidLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                tidLp.leftMargin = dp(6);
+                tidLp.rightMargin = dp(4);
+                topRow.addView(tvTargetId, tidLp);
+            }
+
             Switch sw = new Switch(this);
             styleMaterialSwitch(sw);
             sw.setChecked(t.enabled);
@@ -4240,6 +4255,21 @@ public class MainActivity extends Activity {
             tvTitle.setTextColor(colTextPrimary);
             tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             topRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            if (t.automationId != null && !t.automationId.isEmpty()) {
+                TextView tvTargetId = new TextView(this);
+                tvTargetId.setText("→ " + t.automationId);
+                tvTargetId.setTextSize(10.5f);
+                tvTargetId.setTypeface(Typeface.MONOSPACE);
+                tvTargetId.setTextColor(colTextSecondary);
+                tvTargetId.setSingleLine(true);
+                tvTargetId.setOnClickListener(v -> copyText("automation_id", t.automationId));
+                LinearLayout.LayoutParams tidLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                tidLp.leftMargin = dp(6);
+                tidLp.rightMargin = dp(4);
+                topRow.addView(tvTargetId, tidLp);
+            }
 
             Switch sw = new Switch(this);
             styleMaterialSwitch(sw);
