@@ -84,7 +84,13 @@ public class MainActivity extends Activity {
     private final List<android.widget.ImageView> navIcons = new ArrayList<>();
     private final List<TextView> navLabels = new ArrayList<>();
     private final List<LinearLayout> tabScrollRoots = new ArrayList<>();
-    private final java.util.Map<Integer, Runnable[]> compositeSubSwitchers = new java.util.HashMap<>();
+    private final List<Integer> tabScrollTopPads = new ArrayList<>();
+    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 1, 1, 1, 2, 2, 3, 4, 4 };
+    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 0, 1, 2, 0, 1, 0, 0, 1 };
+    private int currentPage = 0;
+    private android.widget.FrameLayout topSubTabBar;
+    private final java.util.Map<Integer, Runnable> topSubTabHighlighters = new java.util.HashMap<>();
+    private final java.util.Map<Integer, HorizontalScrollView> topSubTabBars = new java.util.HashMap<>();
     private LinearLayout logsPageRoot;
     private int navBarBottomInset = 0;
     private int activeAutomationSubTab = 0;
@@ -213,6 +219,10 @@ public class MainActivity extends Activity {
 
         int getPageCount() {
             return pagesRow.getChildCount();
+        }
+
+        int getCurrentPage() {
+            return currentPage;
         }
 
         void goToPage(int index, boolean smooth) {
@@ -491,9 +501,8 @@ public class MainActivity extends Activity {
         btnHeaderUpdate.setLayoutParams(updLp);
         btnHeaderUpdate.setVisibility(View.GONE);
         btnHeaderUpdate.setOnClickListener(v -> {
-            pager.goToPage(4, true);
-            updateTabHighlight(4);
-            switchCompositeSubTab(4, 1);
+            pager.goToPage(8, true);
+            updatePageSelection(8);
         });
         headerTopRow.addView(btnHeaderUpdate);
 
@@ -524,29 +533,30 @@ public class MainActivity extends Activity {
         divider.setBackgroundColor(isDark ? 0xFF2B303A : 0xFFE3E7EE);
         shell.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
 
-        // Swipeable 5-Page Pager
+        // Top Sub-Tab Bar (Icon Chips, shown only for composite tab groups)
+        topSubTabBar = buildTopSubTabBar();
+        LinearLayout.LayoutParams topBarLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        topBarLp.topMargin = dp(10);
+        topBarLp.bottomMargin = dp(10);
+        topSubTabBar.setVisibility(View.GONE);
+        shell.addView(topSubTabBar, topBarLp);
+
+        // Swipeable 9-Page Pager (unified continuous swipe across all tabs and sub-tabs)
         pager = new SwipePagerView(this);
-        pager.setOnPageChangedListener(this::updateTabHighlight);
+        pager.setOnPageChangedListener(this::updatePageSelection);
         shell.addView(pager, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        pager.addPage(buildTabStatusAndControl());
-        pager.addPage(buildCompositeTab(
-                1,
-                new String[]{"인증", "Tailscale", "세션목록"},
-                new int[]{R.drawable.ic_sub_auth, R.drawable.ic_sub_tailscale, R.drawable.ic_sub_sessions},
-                new View[]{buildTabAuth(), buildTabTailscale(), buildTabAuthenticatedList()}));
-        pager.addPage(buildCompositeTab(
-                2,
-                new String[]{"루틴", "예약작업"},
-                new int[]{R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule},
-                new View[]{buildTabAutomations(), buildTabScheduledTasks()}));
-        pager.addPage(buildTabLogs());
-        pager.addPage(buildCompositeTab(
-                4,
-                new String[]{"권한·정책", "버전"},
-                new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_version},
-                new View[]{buildTabPermissions(), buildTabVersion()}));
+        pager.addPage(buildTabStatusAndControl());       // 0: 제어/상태
+        pager.addPage(buildTabAuth());                   // 1: 연결 · 인증
+        pager.addPage(buildTabTailscale());              // 2: 연결 · Tailscale
+        pager.addPage(buildTabAuthenticatedList());      // 3: 연결 · 세션목록
+        pager.addPage(buildTabAutomations());            // 4: 자동화 · 루틴
+        pager.addPage(buildTabScheduledTasks());         // 5: 자동화 · 예약작업
+        pager.addPage(buildTabLogs());                   // 6: 로그
+        pager.addPage(buildTabPermissions());            // 7: 설정 · 권한·정책
+        pager.addPage(buildTabVersion());                // 8: 설정 · 버전
 
         // Root FrameLayout with iOS-style Floating Pill Bottom Navigation Bar
         mainShell = shell;
@@ -578,7 +588,7 @@ public class MainActivity extends Activity {
             return insets;
         });
 
-        updateTabHighlight(0);
+        updatePageSelection(0);
         setContentView(rootContainer);
 
         // Run native tsnet load + auto-start off the UI thread so main UI is immediately interactive
@@ -616,13 +626,19 @@ public class MainActivity extends Activity {
     }
 
     private ScrollView makeTabScrollPage(LinearLayout[] outRoot) {
+        return makeTabScrollPage(outRoot, false);
+    }
+
+    private ScrollView makeTabScrollPage(LinearLayout[] outRoot, boolean isCompositeSubPage) {
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(false);
         sv.setClipToPadding(false);
+        int topPad = isCompositeSubPage ? dp(2) : dp(12);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(14), dp(16), dp(96) + navBarBottomInset);
+        root.setPadding(dp(16), topPad, dp(16), dp(96) + navBarBottomInset);
         tabScrollRoots.add(root);
+        tabScrollTopPads.add(topPad);
         sv.addView(root, new android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT));
@@ -631,7 +647,54 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout buildFloatingBottomNav() {
-        LinearLayout bar = new LinearLayout(this);
+        final int slop = ViewConfiguration.get(this).getScaledTouchSlop();
+        LinearLayout bar = new LinearLayout(this) {
+            private float downX, downY;
+            private boolean swiping;
+
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = ev.getX();
+                        downY = ev.getY();
+                        swiping = false;
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = ev.getX() - downX;
+                        float dy = ev.getY() - downY;
+                        if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
+                            swiping = true;
+                            return true;
+                        }
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        swiping = false;
+                        break;
+                }
+                return super.onInterceptTouchEvent(ev);
+            }
+
+            @Override
+            public boolean onTouchEvent(MotionEvent ev) {
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP && swiping) {
+                    float dx = ev.getX() - downX;
+                    swiping = false;
+                    int nextNav = currentTab + (dx < 0 ? 1 : -1);
+                    if (nextNav >= 0 && nextNav < NAV_TITLES.length) {
+                        int target = getTargetPageForNavTab(nextNav);
+                        pager.goToPage(target, true);
+                        updatePageSelection(target);
+                    }
+                    return true;
+                }
+                if (ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    swiping = false;
+                }
+                return super.onTouchEvent(ev) || swiping;
+            }
+        };
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(6), dp(5), dp(6), dp(5));
@@ -676,8 +739,9 @@ public class MainActivity extends Activity {
             item.setOnClickListener(v -> {
                 iv.animate().scaleX(0.92f).scaleY(0.92f).setDuration(70L).withEndAction(() ->
                         iv.animate().scaleX(1f).scaleY(1f).setDuration(70L).start()).start();
-                pager.goToPage(idx, true);
-                updateTabHighlight(idx);
+                int target = getTargetPageForNavTab(idx);
+                pager.goToPage(target, true);
+                updatePageSelection(target);
             });
 
             bar.addView(item);
@@ -688,76 +752,160 @@ public class MainActivity extends Activity {
         return bar;
     }
 
-    private View buildCompositeTab(int pageIdx, String[] subTitles, int[] subIcons, View[] subViews) {
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
+    private android.widget.FrameLayout buildTopSubTabBar() {
+        final int slop = ViewConfiguration.get(this).getScaledTouchSlop();
+        android.widget.FrameLayout barWrap = new android.widget.FrameLayout(this) {
+            private float downX, downY;
+            private boolean swiping;
 
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = ev.getX();
+                        downY = ev.getY();
+                        swiping = false;
+                        break;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = ev.getX() - downX;
+                        float dy = ev.getY() - downY;
+                        if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
+                            int navTab = PAGE_TO_NAV_TAB[currentPage];
+                            HorizontalScrollView activeHsv = topSubTabBars.get(navTab);
+                            if (activeHsv == null || !activeHsv.canScrollHorizontally(dx < 0 ? 1 : -1)) {
+                                swiping = true;
+                                return true;
+                            }
+                        }
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        swiping = false;
+                        break;
+                }
+                return super.onInterceptTouchEvent(ev);
+            }
+
+            @Override
+            public boolean onTouchEvent(MotionEvent ev) {
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP && swiping) {
+                    float dx = ev.getX() - downX;
+                    swiping = false;
+                    int nextPage = currentPage + (dx < 0 ? 1 : -1);
+                    if (nextPage >= 0 && nextPage < PAGE_TO_NAV_TAB.length) {
+                        pager.goToPage(nextPage, true);
+                        updatePageSelection(nextPage);
+                    }
+                    return true;
+                }
+                if (ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    swiping = false;
+                }
+                return super.onTouchEvent(ev) || swiping;
+            }
+        };
+
+        registerSubTabGroup(barWrap, 1, 1,
+                new String[]{"인증", "Tailscale", "세션목록"},
+                new int[]{R.drawable.ic_sub_auth, R.drawable.ic_sub_tailscale, R.drawable.ic_sub_sessions});
+        registerSubTabGroup(barWrap, 2, 4,
+                new String[]{"루틴", "예약작업"},
+                new int[]{R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule});
+        registerSubTabGroup(barWrap, 4, 7,
+                new String[]{"권한·정책", "버전"},
+                new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_version});
+        return barWrap;
+    }
+
+    private void registerSubTabGroup(
+            android.widget.FrameLayout host,
+            int navTabIdx,
+            int startPageIdx,
+            String[] subTitles,
+            int[] subIcons) {
         List<LinearLayout> chips = new ArrayList<>();
         List<android.widget.ImageView> chipIcons = new ArrayList<>();
         List<TextView> chipLabels = new ArrayList<>();
-        Runnable[] switchers = new Runnable[subTitles.length];
 
-        HorizontalScrollView chipBar = makeSubTabChipBar(
+        HorizontalScrollView hsv = makeSubTabChipBar(
                 subTitles, subIcons, chips, chipIcons, chipLabels,
                 sIdx -> {
-                    switchers[sIdx].run();
+                    int target = startPageIdx + sIdx;
+                    pager.goToPage(target, true);
+                    updatePageSelection(target);
                     refreshUi();
                 });
-        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        barLp.topMargin = dp(8);
-        barLp.bottomMargin = dp(2);
-        wrap.addView(chipBar, barLp);
-
-        android.widget.FrameLayout contentFrame = new android.widget.FrameLayout(this);
-        wrap.addView(contentFrame, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        hsv.setVisibility(View.GONE);
+        host.addView(hsv, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT));
+        topSubTabBars.put(navTabIdx, hsv);
 
         final int activeBgColor = isDark ? 0x2438BDF8 : 0x142563EB;
         final int activeStrokeColor = isDark ? 0xFF38BDF8 : 0xFF2563EB;
         final int inactiveBgColor = isDark ? 0x10FFFFFF : 0x080F172A;
         final int inactiveStrokeColor = isDark ? 0x1FFFFFFF : 0x1A0F172A;
 
-        for (int i = 0; i < subTitles.length; i++) {
-            final int sIdx = i;
-            contentFrame.addView(subViews[i], new android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
-            subViews[i].setVisibility(i == 0 ? View.VISIBLE : View.GONE);
+        topSubTabHighlighters.put(navTabIdx, () -> {
+            int activeSub = 0;
+            if (navTabIdx == 1) activeSub = activeConnectSubTab;
+            else if (navTabIdx == 2) activeSub = activeAutomationSubTab;
+            else if (navTabIdx == 4) activeSub = activeSettingsSubTab;
 
-            switchers[i] = () -> {
-                if (pageIdx == 1) activeConnectSubTab = sIdx;
-                else if (pageIdx == 2) activeAutomationSubTab = sIdx;
-                else if (pageIdx == 4) activeSettingsSubTab = sIdx;
-                for (int j = 0; j < subViews.length; j++) {
-                    boolean act = (j == sIdx);
-                    subViews[j].setVisibility(act ? View.VISIBLE : View.GONE);
-                    if (act) {
-                        subViews[j].requestLayout();
-                    }
-                    LinearLayout chip = chips.get(j);
-                    android.widget.ImageView iv = chipIcons.get(j);
-                    TextView tv = chipLabels.get(j);
+            for (int j = 0; j < chips.size(); j++) {
+                boolean act = (j == activeSub);
+                LinearLayout chip = chips.get(j);
+                android.widget.ImageView iv = chipIcons.get(j);
+                TextView tv = chipLabels.get(j);
 
-                    GradientDrawable bg = new GradientDrawable();
-                    bg.setCornerRadius(dp(18));
-                    bg.setColor(act ? activeBgColor : inactiveBgColor);
-                    bg.setStroke(dp(1), act ? activeStrokeColor : inactiveStrokeColor);
-                    chip.setBackground(bg);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(18));
+                bg.setColor(act ? activeBgColor : inactiveBgColor);
+                bg.setStroke(dp(1), act ? activeStrokeColor : inactiveStrokeColor);
+                chip.setBackground(bg);
 
-                    int fgColor = act ? activeStrokeColor : colTextSecondary;
-                    iv.setColorFilter(fgColor);
-                    tv.setTextColor(fgColor);
-                    tv.setTypeface(Typeface.create(act ? "sans-serif-medium" : "sans-serif",
-                            act ? Typeface.BOLD : Typeface.NORMAL));
-                }
-                contentFrame.requestLayout();
-                contentFrame.invalidate();
-            };
+                int fgColor = act ? activeStrokeColor : colTextSecondary;
+                iv.setColorFilter(fgColor);
+                tv.setTextColor(fgColor);
+                tv.setTypeface(Typeface.create(act ? "sans-serif-medium" : "sans-serif",
+                        act ? Typeface.BOLD : Typeface.NORMAL));
+            }
+        });
+    }
+
+    private int getTargetPageForNavTab(int navIdx) {
+        if (navIdx == 1) return 1 + Math.max(0, Math.min(2, activeConnectSubTab));
+        if (navIdx == 2) return 4 + Math.max(0, Math.min(1, activeAutomationSubTab));
+        if (navIdx == 3) return 6;
+        if (navIdx == 4) return 7 + Math.max(0, Math.min(1, activeSettingsSubTab));
+        return 0;
+    }
+
+    private void updatePageSelection(int pageIdx) {
+        int clamped = Math.max(0, Math.min(PAGE_TO_NAV_TAB.length - 1, pageIdx));
+        currentPage = clamped;
+        int navTab = PAGE_TO_NAV_TAB[clamped];
+        int subTab = PAGE_TO_SUB_TAB[clamped];
+        if (navTab == 1) activeConnectSubTab = subTab;
+        else if (navTab == 2) activeAutomationSubTab = subTab;
+        else if (navTab == 4) activeSettingsSubTab = subTab;
+
+        updateTabHighlight(navTab);
+
+        if (topSubTabBar != null) {
+            boolean showTop = (navTab == 1 || navTab == 2 || navTab == 4);
+            topSubTabBar.setVisibility(showTop ? View.VISIBLE : View.GONE);
+            for (java.util.Map.Entry<Integer, HorizontalScrollView> e : topSubTabBars.entrySet()) {
+                e.getValue().setVisibility(showTop && e.getKey() == navTab ? View.VISIBLE : View.GONE);
+            }
+            if (showTop) {
+                Runnable hl = topSubTabHighlighters.get(navTab);
+                if (hl != null) hl.run();
+            }
         }
-        compositeSubSwitchers.put(pageIdx, switchers);
-        switchers[0].run();
-        return wrap;
+        if (clamped == 6 && svLogs != null) {
+            scrollLogsToBottom();
+        }
     }
 
     private interface SubTabSelectListener {
@@ -774,7 +922,7 @@ public class MainActivity extends Activity {
         HorizontalScrollView hsv = new HorizontalScrollView(this);
         hsv.setHorizontalScrollBarEnabled(false);
         hsv.setClipToPadding(false);
-        hsv.setPadding(dp(14), dp(2), dp(14), dp(2));
+        hsv.setPadding(dp(14), 0, dp(14), 0);
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -820,22 +968,17 @@ public class MainActivity extends Activity {
         return hsv;
     }
 
-    private void switchCompositeSubTab(int pageIdx, int subIdx) {
-        Runnable[] sw = compositeSubSwitchers.get(pageIdx);
-        if (sw != null && subIdx >= 0 && subIdx < sw.length) {
-            sw[subIdx].run();
-        }
-    }
-
     private void applyBottomInsetPadding() {
         int padBottom = dp(96) + navBarBottomInset;
-        for (LinearLayout root : tabScrollRoots) {
+        for (int i = 0; i < tabScrollRoots.size(); i++) {
+            LinearLayout root = tabScrollRoots.get(i);
             if (root != null) {
-                root.setPadding(dp(16), dp(14), dp(16), padBottom);
+                int topPad = i < tabScrollTopPads.size() ? tabScrollTopPads.get(i) : dp(12);
+                root.setPadding(dp(16), topPad, dp(16), padBottom);
             }
         }
         if (logsPageRoot != null) {
-            logsPageRoot.setPadding(dp(14), dp(8), dp(14), dp(96) + navBarBottomInset);
+            logsPageRoot.setPadding(dp(14), dp(12), dp(14), dp(96) + navBarBottomInset);
         }
         if (floatingBottomNav != null && floatingBottomNav.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
             android.widget.FrameLayout.LayoutParams lp =
@@ -1177,7 +1320,7 @@ public class MainActivity extends Activity {
     // Tab 2: 인증 (OTP / OAuth 2.0 카드 탭)
     private View buildTabAuth() {
         LinearLayout[] holder = new LinearLayout[1];
-        ScrollView page = makeTabScrollPage(holder);
+        ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
         LinearLayout cardAuthGate = makeCard(root, "공통 인증 게이트");
@@ -1269,7 +1412,7 @@ public class MainActivity extends Activity {
     // Tab 2: Tailscale
     private View buildTabTailscale() {
         LinearLayout[] holder = new LinearLayout[1];
-        ScrollView page = makeTabScrollPage(holder);
+        ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
         LinearLayout cardTsnet = makeCard(root, "내장 Tailscale Funnel (tsnet)");
@@ -1586,7 +1729,7 @@ public class MainActivity extends Activity {
     // Tab 3: 권한설정
     private View buildTabPermissions() {
         LinearLayout[] holder = new LinearLayout[1];
-        ScrollView page = makeTabScrollPage(holder);
+        ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
         LinearLayout cardPerms = makeCard(root, "권한 설정");
@@ -1809,7 +1952,7 @@ public class MainActivity extends Activity {
     // Tab 4: 자동화 루틴
     private View buildTabAutomations() {
         LinearLayout[] holder = new LinearLayout[1];
-        ScrollView page = makeTabScrollPage(holder);
+        ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
         LinearLayout cardAuto = makeCard(root, "자동화 루틴 (AI 없이 단독 실행)");
@@ -1845,7 +1988,7 @@ public class MainActivity extends Activity {
     // Tab 5: 예약작업
     private View buildTabScheduledTasks() {
         LinearLayout[] holder = new LinearLayout[1];
-        ScrollView page = makeTabScrollPage(holder);
+        ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
         LinearLayout cardScheduled = makeCard(root, "예약 자동화 작업");
@@ -1863,7 +2006,7 @@ public class MainActivity extends Activity {
     // Tab 4: 인증된 리스트
     private View buildTabAuthenticatedList() {
         LinearLayout[] holder = new LinearLayout[1];
-        ScrollView page = makeTabScrollPage(holder);
+        ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
         LinearLayout cardSessions = makeCard(root, "인증된 세션 리스트");
@@ -1964,7 +2107,7 @@ public class MainActivity extends Activity {
     // Tab 6: 버전 및 업데이트
     private View buildTabVersion() {
         LinearLayout[] holder = new LinearLayout[1];
-        ScrollView page = makeTabScrollPage(holder);
+        ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
         LinearLayout cardVer = makeCard(root, "버전 및 업데이트");
