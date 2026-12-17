@@ -615,11 +615,11 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
         sv.setClipToPadding(false);
-        sv.setPadding(0, 0, 0, dp(104) + navBarBottomInset);
+        sv.setPadding(0, 0, 0, dp(76) + navBarBottomInset);
         tabScrollViews.add(sv);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(14), dp(16), dp(18));
+        root.setPadding(dp(16), dp(14), dp(16), dp(12));
         sv.addView(root);
         outRoot[0] = root;
         return sv;
@@ -728,6 +728,9 @@ public class MainActivity extends Activity {
                 else if (pageIdx == 4) activeSettingsSubTab = sIdx;
                 for (int j = 0; j < subViews.length; j++) {
                     subViews[j].setVisibility(j == sIdx ? View.VISIBLE : View.GONE);
+                    if (j == sIdx) {
+                        subViews[j].requestLayout();
+                    }
                     TextView tb = btns.get(j);
                     boolean act = (j == sIdx);
                     GradientDrawable bg = new GradientDrawable();
@@ -762,7 +765,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyBottomInsetPadding() {
-        int padBottom = dp(104) + navBarBottomInset;
+        int padBottom = dp(76) + navBarBottomInset;
         for (ScrollView sv : tabScrollViews) {
             if (sv != null) {
                 sv.setPadding(0, 0, 0, padBottom);
@@ -1741,7 +1744,7 @@ public class MainActivity extends Activity {
         logsPageRoot = new LinearLayout(this);
         LinearLayout page = logsPageRoot;
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(14), dp(8), dp(14), dp(96) + navBarBottomInset);
+        page.setPadding(dp(14), dp(8), dp(14), dp(86) + navBarBottomInset);
 
         LinearLayout cardLogs = makeCard(page, "최근 요청 로그");
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
