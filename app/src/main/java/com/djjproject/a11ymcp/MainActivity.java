@@ -762,9 +762,11 @@ public class MainActivity extends Activity {
                     }
                     tb.setBackground(bg);
                 }
-                refreshUi();
             };
-            b.setOnClickListener(v -> switchers[sIdx].run());
+            b.setOnClickListener(v -> {
+                switchers[sIdx].run();
+                refreshUi();
+            });
         }
         compositeSubSwitchers.put(pageIdx, switchers);
         switchers[0].run();
@@ -3290,8 +3292,10 @@ public class MainActivity extends Activity {
     }
 
     private static void setTextIfChanged(TextView tv, String text) {
-        if (!text.equals(tv.getText().toString())) {
-            tv.setText(text);
+        if (tv == null) return;
+        String safe = text != null ? text : "";
+        if (!safe.equals(tv.getText().toString())) {
+            tv.setText(safe);
         }
     }
 
