@@ -75,6 +75,8 @@
     <string name="toast_shizuku_toggling">Shizuku %1$s…</string>
     <string name="toast_shizuku_toggled">Shizuku %1$s</string>
     <string name="toast_shizuku_toggle_fail">Shizuku %1$s failed: %2$s</string>
+    <string name="toast_shizuku_token_empty">Shizuku auth token is empty. Please enter it in Settings → Policy.</string>
+    <string name="toast_shizuku_token_invalid">Shizuku %1$s failed — invalid auth token or Shizuku did not respond.</string>
     <string name="toast_browser_error">Could not open browser</string>
     <string name="btn_copy">Copy</string>
     <string name="btn_close">Close</string>
