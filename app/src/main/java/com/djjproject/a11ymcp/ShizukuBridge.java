@@ -482,7 +482,11 @@ public class ShizukuBridge {
                         break;
                     }
                 }
-                res.put("ok", true);
+                boolean started = isAvailable();
+                res.put("ok", started);
+                if (!started) {
+                    res.put("error", "Shizuku did not start within timeout (invalid auth token or Shizuku busy)");
+                }
                 res.put("broadcast_sent", sendAction);
                 res.put("receiver_component", startRecv.activityInfo.packageName + "/" + startRecv.activityInfo.name);
             }
@@ -523,7 +527,11 @@ public class ShizukuBridge {
                         break;
                     }
                 }
-                res.put("ok", true);
+                boolean stopped = !isAvailable();
+                res.put("ok", stopped);
+                if (!stopped) {
+                    res.put("error", "Shizuku did not stop within timeout (invalid auth token or Shizuku busy)");
+                }
                 res.put("broadcast_sent", sendAction);
                 res.put("receiver_component", stopRecv.activityInfo.packageName + "/" + stopRecv.activityInfo.name);
             }
