@@ -216,68 +216,42 @@ public class ShizukuBridge {
      * unlocking the keyguard so the VirtualDisplay transitions to STATE_ON and AccessibilityService
      * can read/interact with its UI tree.
      */
-    public static boolean isMainScreenStrictlyOn(Context ctx) {
-        if (ctx == null) return false;
+    public static boolean isDisplayStrictlyOn(Context ctx, int displayId) {
+        if (ctx == null || displayId < 0) return false;
         try {
             android.hardware.display.DisplayManager dm =
                     (android.hardware.display.DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
             if (dm != null) {
-                android.view.Display d = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+                android.view.Display d = dm.getDisplay(displayId);
                 if (d != null) {
                     return d.getState() == android.view.Display.STATE_ON;
                 }
             }
-            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
-            return pm != null && pm.isInteractive();
-        } catch (Throwable t) {
-            return false;
+            if (displayId == android.view.Display.DEFAULT_DISPLAY) {
+                android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+                return pm != null && pm.isInteractive();
+            }
+        } catch (Throwable ignored) {
         }
+        return false;
     }
 
-    @SuppressWarnings("deprecation")
+    public static boolean isMainScreenStrictlyOn(Context ctx) {
+        return isDisplayStrictlyOn(ctx, android.view.Display.DEFAULT_DISPLAY);
+    }
+
     public static void ensureDisplayAwakeForVd(Context ctx) {
         if (ctx == null || !isVdScreenOffRun(ctx) || !isUsingVirtualDisplay(ctx)) {
             return;
         }
         try {
-            if (isMainScreenStrictlyOn(ctx)) {
-                return;
-            }
-            // Step 1: Try waking display group via ShizukuControlService first
             int vdId = getVirtualDisplayId();
-            if (vdId > 0 && hasPermission()) {
-                execShell(ctx, "input -d " + vdId + " keyevent 224 >/dev/null 2>&1 || true");
-            }
-            if (isMainScreenStrictlyOn(ctx)) {
+            if (vdId <= 0 || isDisplayStrictlyOn(ctx, vdId)) {
                 return;
             }
-            // Step 2: Fallback to KEYCODE_WAKEUP (224) + dim wakelock + poll Display.STATE_ON up to 700ms
-            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            // Wake ONLY the Virtual Display group without waking Display 0.
             if (hasPermission()) {
-                execShell(ctx, "input keyevent 224");
-            }
-            if (pm != null) {
-                android.os.PowerManager.WakeLock wl = pm.newWakeLock(
-                        android.os.PowerManager.SCREEN_DIM_WAKE_LOCK | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
-                        "a11ymcp:vd_dim_wake");
-                wl.setReferenceCounted(false);
-                wl.acquire(5000L);
-            }
-            for (int i = 0; i < 18; i++) {
-                if (isMainScreenStrictlyOn(ctx)) {
-                    break;
-                }
-                try {
-                    Thread.sleep(40L);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
-            }
-            try {
-                Thread.sleep(200L);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
+                execShell(ctx, "input -d " + vdId + " keyevent 224 >/dev/null 2>&1 || true");
             }
         } catch (Throwable ignored) {
         }

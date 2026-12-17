@@ -618,8 +618,86 @@ public class McpAccessibilityService extends AccessibilityService {
         return null;
     }
 
+    private boolean isMainKeyboardVisible() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
+                if (all != null) {
+                    List<AccessibilityWindowInfo> mainWins = all.get(Display.DEFAULT_DISPLAY);
+                    if (mainWins != null) {
+                        for (AccessibilityWindowInfo w : mainWins) {
+                            if (w != null && w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
+    private boolean shouldBlockLegacyTouchForMainKeyboard(int displayId) {
+        return Build.VERSION.SDK_INT <= 33
+                && displayId > 0
+                && ShizukuBridge.isVdIsolateFocus(this)
+                && isMainKeyboardVisible();
+    }
+
+    private boolean tryAccessibilityActionAt(int displayId, float x, float y, int action) {
+        int ix = Math.round(x);
+        int iy = Math.round(y);
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        for (int i = roots.size() - 1; i >= 0; i--) {
+            AccessibilityNodeInfo hit = findSmallestNodeAt(roots.get(i), ix, iy);
+            AccessibilityNodeInfo cur = hit;
+            for (int depth = 0; depth < 8 && cur != null; depth++) {
+                boolean eligible = (action == AccessibilityNodeInfo.ACTION_LONG_CLICK)
+                        ? cur.isLongClickable()
+                        : cur.isClickable();
+                if (eligible && cur.performAction(action)) {
+                    return true;
+                }
+                cur = cur.getParent();
+            }
+        }
+        return false;
+    }
+
+    private boolean tryAccessibilityScrollForSwipe(int displayId, float x1, float y1, float x2, float y2) {
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        if (Math.abs(dx) < 60f && Math.abs(dy) < 60f) return false;
+        int action = (Math.abs(dy) >= Math.abs(dx))
+                ? (dy < 0 ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                : (dx < 0 ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+        int ix = Math.round(x1);
+        int iy = Math.round(y1);
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        for (int i = roots.size() - 1; i >= 0; i--) {
+            AccessibilityNodeInfo cur = findSmallestNodeAt(roots.get(i), ix, iy);
+            for (int depth = 0; depth < 10 && cur != null; depth++) {
+                if (cur.isScrollable() && cur.performAction(action)) {
+                    return true;
+                }
+                cur = cur.getParent();
+            }
+        }
+        return false;
+    }
+
     public boolean tap(float x, float y) {
         markUiMutated();
+        int displayId = getTargetDisplayId();
+        if (Build.VERSION.SDK_INT <= 33 && displayId > 0) {
+            if (tryAccessibilityActionAt(displayId, x, y, AccessibilityNodeInfo.ACTION_CLICK)) {
+                return true;
+            }
+            if (shouldBlockLegacyTouchForMainKeyboard(displayId)) {
+                return false;
+            }
+        }
         return swipe(x, y, x, y, 50L);
     }
 
@@ -628,6 +706,9 @@ public class McpAccessibilityService extends AccessibilityService {
         if (displayId < 0) return false;
         long gap = Math.max(30L, Math.min(300L, intervalMs > 0 ? intervalMs : 80L));
         if (displayId > 0) {
+            if (shouldBlockLegacyTouchForMainKeyboard(displayId)) {
+                return tryAccessibilityActionAt(displayId, x, y, AccessibilityNodeInfo.ACTION_CLICK);
+            }
             int ix = Math.round(x);
             int iy = Math.round(y);
             String cmd = "input -d " + displayId + " tap " + ix + " " + iy
@@ -656,6 +737,17 @@ public class McpAccessibilityService extends AccessibilityService {
         int n = Math.max(1, Math.min(100, count > 0 ? count : 1));
         long gap = intervalMs < 0 ? 80L : Math.min(2000L, intervalMs);
         if (displayId > 0) {
+            if (Build.VERSION.SDK_INT <= 33 && shouldBlockLegacyTouchForMainKeyboard(displayId)) {
+                int done = 0;
+                for (int i = 0; i < n; i++) {
+                    if (!tryAccessibilityActionAt(displayId, x, y, AccessibilityNodeInfo.ACTION_CLICK)) break;
+                    done++;
+                    if (gap > 0 && i + 1 < n) {
+                        try { Thread.sleep(gap); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
+                    }
+                }
+                return done;
+            }
             int ix = Math.round(x);
             int iy = Math.round(y);
             String sleepPart = gap > 0
@@ -695,6 +787,23 @@ public class McpAccessibilityService extends AccessibilityService {
         int len = Math.min(100, steps.length());
         final long defaultWaitMs = 150L;
         if (displayId > 0) {
+            if (Build.VERSION.SDK_INT <= 33 && shouldBlockLegacyTouchForMainKeyboard(displayId)) {
+                int done = 0;
+                for (int i = 0; i < len; i++) {
+                    JSONObject st = steps.optJSONObject(i);
+                    if (st == null || !st.has("x") || !st.has("y")) continue;
+                    if (!tryAccessibilityActionAt(displayId, (float) st.optDouble("x", 0), (float) st.optDouble("y", 0),
+                            AccessibilityNodeInfo.ACTION_CLICK)) {
+                        break;
+                    }
+                    done++;
+                    long waitMs = st.optLong("wait_ms", defaultWaitMs);
+                    if (waitMs > 0 && i + 1 < len) {
+                        try { Thread.sleep(Math.min(10_000L, waitMs)); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
+                    }
+                }
+                return done;
+            }
             StringBuilder cmd = new StringBuilder();
             int validSteps = 0;
             for (int i = 0; i < len; i++) {
@@ -805,6 +914,14 @@ public class McpAccessibilityService extends AccessibilityService {
             return false;
         }
         if (displayId > 0) {
+            if (Build.VERSION.SDK_INT <= 33) {
+                if (tryAccessibilityActionAt(displayId, x, y, AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
+                    return true;
+                }
+                if (shouldBlockLegacyTouchForMainKeyboard(displayId)) {
+                    return false;
+                }
+            }
             int ix = Math.round(x);
             int iy = Math.round(y);
             String cmd = "input -d " + displayId + " swipe " + ix + " " + iy + " " + ix + " " + iy + " " + dur;
@@ -824,6 +941,14 @@ public class McpAccessibilityService extends AccessibilityService {
             return false;
         }
         if (displayId > 0) {
+            if (Build.VERSION.SDK_INT <= 33) {
+                if (tryAccessibilityScrollForSwipe(displayId, x1, y1, x2, y2)) {
+                    return true;
+                }
+                if (shouldBlockLegacyTouchForMainKeyboard(displayId)) {
+                    return false;
+                }
+            }
             int ix1 = Math.round(x1);
             int iy1 = Math.round(y1);
             int ix2 = Math.round(x2);
