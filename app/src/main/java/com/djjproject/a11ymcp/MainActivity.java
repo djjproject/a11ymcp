@@ -4247,18 +4247,23 @@ public class MainActivity extends Activity {
             SegmentSelectListener onSelect) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
+        boolean hasTitle = title != null && !title.isEmpty();
         LinearLayout.LayoutParams boxLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        boxLp.topMargin = dp(10);
+        if (hasTitle) {
+            boxLp.topMargin = dp(10);
+        }
         parent.addView(box, boxLp);
 
-        TextView tvTitle = new TextView(this);
-        tvTitle.setText(title);
-        tvTitle.setTextSize(12.5f);
-        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        tvTitle.setTextColor(colTextSecondary);
-        tvTitle.setPadding(dp(2), 0, dp(2), dp(5));
-        box.addView(tvTitle);
+        if (hasTitle) {
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(title);
+            tvTitle.setTextSize(12.5f);
+            tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            tvTitle.setTextColor(colTextSecondary);
+            tvTitle.setPadding(dp(2), 0, dp(2), dp(5));
+            box.addView(tvTitle);
+        }
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
