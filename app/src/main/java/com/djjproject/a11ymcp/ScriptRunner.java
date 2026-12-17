@@ -181,6 +181,7 @@ public final class ScriptRunner {
 
         JSONArray globals = new JSONArray();
         globals.put(fnDoc("call(toolName, args?)", "동기 MCP 도구 호출. 파싱된 JSON 결과 객체 반환."));
+        globals.put(fnDoc("runRoutine(idOrName, args?)", "저장된 다른 루틴을 동일 goja 컨텍스트에서 서브루틴으로 즉시 실행(데드락 없음, 최대 깊이 8)."));
         globals.put(fnDoc("sleep(ms)", "밀리초 대기 (중지/VolumePause 시 즉시 깨어남)."));
         globals.put(fnDoc("log(...items)", "실행 로그 기록 (최대 200줄, 앱 로그/루틴에서 확인)."));
         globals.put(fnDoc("getVar(key, defaultVal?)", "영속 KV 저장소에서 값 읽기 (최대 200키/256KB)."));
