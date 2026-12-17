@@ -156,6 +156,9 @@ public class MainActivity extends Activity {
     private TextView tvWebhookStatus;
     private TextView tvAutomationsSummary;
     private EditText etAutomationSearch;
+    private Button btnFilterAllRoutines;
+    private Button btnFilterRunningRoutines;
+    private boolean filterRunningRoutinesOnly = false;
     private Button btnAutomationsStop;
     private LinearLayout automationsContainer;
     private String lastAutomationsSignature = null;
@@ -2111,13 +2114,37 @@ public class MainActivity extends Activity {
                 refreshAutomationsCard();
             }
         });
+        LinearLayout filterRow = new LinearLayout(this);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fLp.topMargin = dp(6);
+        btnFilterAllRoutines = makeCompactPillButton(getString(R.string.btn_filter_all), Style.FILLED);
+        btnFilterRunningRoutines = makeCompactPillButton(getString(R.string.btn_filter_running_only), Style.OUTLINED);
+        LinearLayout.LayoutParams fp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        fp1.rightMargin = dp(6);
+        filterRow.addView(btnFilterAllRoutines, fp1);
+        filterRow.addView(btnFilterRunningRoutines, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnFilterAllRoutines.setOnClickListener(v -> {
+            if (!filterRunningRoutinesOnly) return;
+            filterRunningRoutinesOnly = false;
+            lastAutomationsSignature = null;
+            refreshAutomationsCard();
+        });
+        btnFilterRunningRoutines.setOnClickListener(v -> {
+            if (filterRunningRoutinesOnly) return;
+            filterRunningRoutinesOnly = true;
+            lastAutomationsSignature = null;
+            refreshAutomationsCard();
+        });
+        cardAuto.addView(filterRow, fLp);
+
         btnAutomationsStop = makeMaterialButton(cardAuto, getString(R.string.btn_stop_running_routine), Style.DANGER);
         btnAutomationsStop.setVisibility(View.GONE);
         btnAutomationsStop.setOnClickListener(v -> {
-            ScriptRunner.stopCurrent("stopped_by_user");
-            Toast.makeText(this, getString(R.string.toast_stop_requested), Toast.LENGTH_SHORT).show();
-            lastAutomationsSignature = null;
-            refreshUi();
+            String rid = ScriptRunner.getActiveRoutineId();
+            AutomationStore.Routine activeR = !rid.isEmpty() ? AutomationStore.getById(this, rid) : null;
+            confirmStopRunningRoutine(activeR != null ? activeR.name : "");
         });
 
         automationsContainer = new LinearLayout(this);
@@ -4102,11 +4129,19 @@ public class MainActivity extends Activity {
             btnAutomationsStop.setVisibility(running ? View.VISIBLE : View.GONE);
         }
 
+        if (btnFilterAllRoutines != null && btnFilterRunningRoutines != null) {
+            applyButtonStyle(btnFilterAllRoutines, filterRunningRoutinesOnly ? Style.OUTLINED : Style.FILLED);
+            applyButtonStyle(btnFilterRunningRoutines, filterRunningRoutinesOnly ? Style.FILLED : Style.OUTLINED);
+        }
+
         String q = etAutomationSearch != null && etAutomationSearch.getText() != null
                 ? etAutomationSearch.getText().toString().trim().toLowerCase(Locale.getDefault())
                 : "";
         List<AutomationStore.Routine> filtered = new ArrayList<>();
         for (AutomationStore.Routine r : list) {
+            if (filterRunningRoutinesOnly && !(running && r.id != null && r.id.equals(activeRoutineId))) {
+                continue;
+            }
             if (q.isEmpty()) {
                 filtered.add(r);
             } else {
@@ -4126,6 +4161,7 @@ public class MainActivity extends Activity {
 
         StringBuilder sig = new StringBuilder("n=").append(list.size())
                 .append("|q=").append(q)
+                .append("|ro=").append(filterRunningRoutinesOnly ? "1" : "0")
                 .append("|run=").append(running ? activeId : "0")
                 .append("|rid=").append(activeRoutineId).append('|');
         for (AutomationStore.Routine r : filtered) {
@@ -4145,7 +4181,10 @@ public class MainActivity extends Activity {
         automationsContainer.removeAllViews();
         if (filtered.isEmpty()) {
             TextView empty = makeBodyText(automationsContainer, 12.5f, false);
-            empty.setText(getString(list.isEmpty() ? R.string.routines_empty : R.string.routines_no_match));
+            int emptyRes = list.isEmpty()
+                    ? R.string.routines_empty
+                    : (filterRunningRoutinesOnly ? R.string.routines_no_running : R.string.routines_no_match);
+            empty.setText(getString(emptyRes));
             empty.setTextColor(colTextSecondary);
             return;
         }
@@ -4274,8 +4313,8 @@ public class MainActivity extends Activity {
             Button btnRun = makeCompactPillButton(getString(isThisRunning ? R.string.btn_stop : R.string.btn_run), isThisRunning ? Style.DANGER : Style.FILLED);
             btnRun.setOnClickListener(v -> {
                 if (isThisRunning) {
-                    ScriptRunner.stopCurrent("stopped_by_user");
-                    Toast.makeText(this, getString(R.string.toast_stop_routine_req), Toast.LENGTH_SHORT).show();
+                    confirmStopRunningRoutine(r.name);
+                    return;
                 } else {
                     Intent svc = new Intent(this, McpBridgeService.class);
                     svc.setAction(McpBridgeService.ACTION_RUN_AUTOMATION);
@@ -4643,6 +4682,25 @@ public class MainActivity extends Activity {
         tvMeta.setTextColor(colTextSecondary);
         header.addView(tvMeta, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         return header;
+    }
+
+    private void confirmStopRunningRoutine(String routineName) {
+        String msg = (routineName != null && !routineName.isEmpty())
+                ? getString(R.string.dlg_stop_routine_named_msg, routineName)
+                : getString(R.string.dlg_stop_routine_msg);
+        showCentered(new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.dlg_stop_routine_title))
+                .setMessage(msg)
+                .setPositiveButton(getString(R.string.btn_stop), (d, w) -> {
+                    ScriptRunner.stopCurrent("stopped_by_user");
+                    Toast.makeText(this, getString(R.string.toast_stop_routine_req), Toast.LENGTH_SHORT).show();
+                    lastAutomationsSignature = null;
+                    handler.postDelayed(this::refreshUi, 400L);
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .create());
     }
 
     private String formatTimeoutLabel(int timeoutSec) {

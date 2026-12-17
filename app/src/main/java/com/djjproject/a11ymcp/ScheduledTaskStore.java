@@ -161,7 +161,6 @@ public final class ScheduledTaskStore {
 
     public static synchronized boolean add(Context ctx, Task task) {
         List<Task> all = list(ctx);
-        if (all.size() >= MAX_TASKS) return false;
         all.add(task);
         saveAll(ctx, all);
         return true;
@@ -198,17 +197,16 @@ public final class ScheduledTaskStore {
     public static synchronized void replaceAll(Context ctx, List<Task> items) {
         if (ctx == null) return;
         long now = System.currentTimeMillis();
-        List<Task> capped = new ArrayList<>();
+        List<Task> next = new ArrayList<>();
         if (items != null) {
             for (Task t : items) {
                 if (t != null && !t.id.isEmpty()) {
                     t.nextRunMs = computeNextRunMs(t, now);
-                    capped.add(t);
-                    if (capped.size() >= MAX_TASKS) break;
+                    next.add(t);
                 }
             }
         }
-        saveAll(ctx, capped);
+        saveAll(ctx, next);
     }
 
     /** Returns true if updated an existing task by ID, false if inserted new. */
@@ -223,10 +221,8 @@ public final class ScheduledTaskStore {
                 return true;
             }
         }
-        if (all.size() < MAX_TASKS) {
-            all.add(incoming);
-            saveAll(ctx, all);
-        }
+        all.add(incoming);
+        saveAll(ctx, all);
         return false;
     }
 

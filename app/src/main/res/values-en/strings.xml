@@ -281,6 +281,12 @@
     <string name="state_idle">Idle</string>
     <string name="routines_empty">No saved automation routines. Ask your AI to save a repeatable task as a routine.</string>
     <string name="routines_no_match">No routines match your search.</string>
+    <string name="routines_no_running">No routines are currently running.</string>
+    <string name="btn_filter_all">All</string>
+    <string name="btn_filter_running_only">Running only</string>
+    <string name="dlg_stop_routine_title">Stop routine</string>
+    <string name="dlg_stop_routine_msg">Stop the currently running routine?</string>
+    <string name="dlg_stop_routine_named_msg">Stop running routine \'%1$s\'?</string>
     <string name="btn_logs">Logs</string>
     <string name="btn_script">Script</string>
     <string name="btn_shortcut">Shortcut</string>

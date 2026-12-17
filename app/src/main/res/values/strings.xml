@@ -281,6 +281,12 @@
     <string name="state_idle">대기 중</string>
     <string name="routines_empty">저장된 자동화 루틴이 없습니다. AI에게 반복 작업을 루틴으로 저장해달라고 요청해보세요.</string>
     <string name="routines_no_match">검색어와 일치하는 루틴이 없습니다.</string>
+    <string name="routines_no_running">현재 실행 중인 루틴이 없습니다.</string>
+    <string name="btn_filter_all">전체</string>
+    <string name="btn_filter_running_only">실행 중만</string>
+    <string name="dlg_stop_routine_title">루틴 중지</string>
+    <string name="dlg_stop_routine_msg">현재 실행 중인 루틴을 중지할까요?</string>
+    <string name="dlg_stop_routine_named_msg">\'%1$s\' 루틴 실행을 중지할까요?</string>
     <string name="btn_logs">로그</string>
     <string name="btn_script">스크립트</string>
     <string name="btn_shortcut">바로가기</string>
