@@ -36,6 +36,7 @@ public class McpBridgeService extends Service {
     public static final String ACTION_SYNC_WAKELOCK = "com.djjproject.a11ymcp.SYNC_WAKELOCK";
     public static final String ACTION_RUN_AUTOMATION = "com.djjproject.a11ymcp.RUN_AUTOMATION";
     public static final String EXTRA_AUTOMATION_ID = "extra_automation_id";
+    public static final String EXTRA_MCP_PORT = "mcp_port";
     public static final String EXTRA_HOSTNAME = "hostname";
     public static final String EXTRA_AUTH_KEY = "auth_key";
     public static final String EXTRA_USE_FUNNEL = "use_funnel";
@@ -101,6 +102,7 @@ public class McpBridgeService extends Service {
     private static final long TSNET_RECONNECT_DEBOUNCE_MS = 2000L;
     private static final long TSNET_WATCHDOG_INTERVAL_MS = 60_000L;
     private static final String SVC_PREFS = "a11y_mcp_service";
+    private static final String PREF_MCP_PORT = "mcp_port";
     private static final String PREF_TSNET_DESIRED = "tsnet_desired";
     private static final String PREF_TSNET_HOST = "tsnet_host";
     private static final String PREF_TSNET_FUNNEL = "tsnet_funnel";
@@ -208,6 +210,33 @@ public class McpBridgeService extends Service {
 
     public static boolean isServerRunning() {
         return server != null && server.isRunning();
+    }
+
+    // Zero means allowed. Keep local service defaults unavailable even when no process is listening.
+    static int portErrorRes(int port) {
+        if (port < 1024 || port > 65535) return R.string.mcp_port_invalid;
+        return switch (port) {
+            // Databases, caches and search
+            case 1433, 1521, 3306, 5432, 5984, 6379, 9200, 9300, 11211, 27017,
+                 // Web servers, development tools and proxies
+                 1080, 3000, 3128, 5000, 5173, 8000, 8008, 8080, 8081, 8443, 8888, 9000, 9090,
+                 // Remote access, ADB, containers, orchestration and messaging
+                 2049, 2181, 2375, 2376, 2379, 2380, 3389, 5037, 5555, 5671, 5672, 5900,
+                 6443, 9092, 15672 -> R.string.mcp_port_common;
+            default -> 0;
+        };
+    }
+
+    static int getServerPort(Context ctx) {
+        McpHttpServer current = server;
+        if (current != null && current.isRunning()) return current.getPort();
+        int saved = ctx.getSharedPreferences(SVC_PREFS, MODE_PRIVATE)
+                .getInt(PREF_MCP_PORT, McpHttpServer.DEFAULT_PORT);
+        return portErrorRes(saved) == 0 ? saved : McpHttpServer.DEFAULT_PORT;
+    }
+
+    static String localBaseUrl(Context ctx) {
+        return "http://127.0.0.1:" + getServerPort(ctx);
     }
 
     public static String getLastServerError() {
@@ -325,7 +354,11 @@ public class McpBridgeService extends Service {
 
         activeService = this;
         ensureForeground();
-        if (!ensureHttpServer()) {
+        int port = getServerPort(this);
+        if (ACTION_START.equals(action) && intent != null) {
+            port = intent.getIntExtra(EXTRA_MCP_PORT, port);
+        }
+        if (!ensureHttpServer(port)) {
             if (!TsnetBridge.getStatus().running) {
                 stopForeground(true);
                 stopSelf();
@@ -437,7 +470,7 @@ public class McpBridgeService extends Service {
                 ? "원격 제어가 일시정지되었습니다. 앱에서 재개하세요."
                 : (isControlling
                 ? (who.isEmpty() ? "AI 에이전트가 기기를 조작하고 있습니다" : (who + " 에이전트가 기기를 조작하고 있습니다"))
-                : ("127.0.0.1:" + McpHttpServer.DEFAULT_PORT + " (OTP 인증 보호)"));
+                : ("127.0.0.1:" + getServerPort(this) + " (OTP 인증 보호)"));
 
         Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle(title)
@@ -538,29 +571,39 @@ public class McpBridgeService extends Service {
         }
     }
 
-    private boolean ensureHttpServer() {
-        if (server == null) {
-            server = new McpHttpServer(this, McpHttpServer.DEFAULT_PORT);
-        }
-        if (!server.isRunning()) {
-            try {
-                server.start();
-                lastServerError = "";
-                return true;
-            } catch (BindException e) {
-                lastServerError = "포트 " + McpHttpServer.DEFAULT_PORT
-                        + " 충돌 — 이미 사용 중입니다 (다른 A11yMCP 버전 서버를 먼저 중지하세요)";
-                showErrorToast(lastServerError);
-                return false;
-            } catch (IOException e) {
-                String msg = e.getMessage();
-                lastServerError = "MCP 서버 시작 실패: "
-                        + (msg != null && !msg.isEmpty() ? msg : e.getClass().getSimpleName());
-                showErrorToast(lastServerError);
-                return false;
+    private boolean ensureHttpServer(int port) {
+        if (isServerRunning()) {
+            if (server.getPort() != port) {
+                showErrorToast(AppLanguage.wrap(this).getString(R.string.mcp_port_stop_first));
             }
+            return true;
         }
+        // Reject an invalid explicit request instead of silently starting on the saved port.
+        int errorRes = portErrorRes(port);
+        if (errorRes != 0) {
+            lastServerError = AppLanguage.wrap(this).getString(errorRes, port);
+            showErrorToast(lastServerError);
+            return false;
+        }
+        // A previous bind may have failed. Only publish and remember a working listener.
+        McpHttpServer next = new McpHttpServer(this, port);
+        try {
+            next.start();
+        } catch (BindException e) {
+            lastServerError = AppLanguage.wrap(this).getString(R.string.mcp_port_busy, port);
+            showErrorToast(lastServerError);
+            return false;
+        } catch (IOException e) {
+            String msg = e.getMessage();
+            lastServerError = AppLanguage.wrap(this).getString(R.string.mcp_start_failed, port,
+                    msg != null && !msg.isEmpty() ? msg : e.getClass().getSimpleName());
+            showErrorToast(lastServerError);
+            return false;
+        }
+        server = next;
         lastServerError = "";
+        getSharedPreferences(SVC_PREFS, MODE_PRIVATE).edit().putInt(PREF_MCP_PORT, port).apply();
+        updateNotification();
         return true;
     }
 

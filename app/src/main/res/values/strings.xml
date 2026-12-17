@@ -45,7 +45,16 @@
     <string name="lang_ko">한국어</string>
     <string name="lang_en">English</string>
     <string name="card_server_control">서버 제어</string>
-    <string name="btn_mcp_start">MCP 서버 시작 (127.0.0.1:8765)</string>
+    <string name="btn_mcp_start">MCP 서버 시작 (127.0.0.1:%1$d)</string>
+    <string name="btn_mcp_port">MCP 포트 변경 (%1$d)</string>
+    <string name="title_mcp_port">MCP 서버 포트</string>
+    <string name="mcp_port_hint">1024~65535 중 빈 포트를 입력하세요(기본 %1$d). 3306, 5432, 8080 등 주요 서비스 포트는 제외됩니다. 서버가 시작되면 저장됩니다.</string>
+    <string name="btn_mcp_port_apply">저장 후 시작</string>
+    <string name="mcp_port_invalid">0~1023은 시스템용 포트입니다. 1024~65535 사이의 번호를 입력하세요.</string>
+    <string name="mcp_port_stop_first">MCP 서버를 중지한 후 포트를 변경하세요.</string>
+    <string name="mcp_port_common">다른 서비스에서 흔히 쓰는 포트(%1$d)입니다. 다른 번호를 입력하세요.</string>
+    <string name="mcp_port_busy">이미 사용 중인 포트입니다(%1$d). 서버 제어에서 다른 MCP 포트를 선택하세요.</string>
+    <string name="mcp_start_failed">포트 %1$d에서 MCP 서버를 시작할 수 없습니다. %2$s</string>
     <string name="btn_mcp_stop">MCP 서버 중지</string>
     <string name="btn_pause_remote">원격 제어 일시정지</string>
     <string name="btn_resume_remote">원격 제어 재개 (현재 일시정지됨)</string>
