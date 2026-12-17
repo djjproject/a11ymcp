@@ -983,7 +983,6 @@ public class VirtualDisplayOverlay {
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
                         if (!moved && !isScaling[0]) {
                             if (isBubbleMode) {
                                 exitBubbleMode(appCtx);
@@ -998,6 +997,9 @@ public class VirtualDisplayOverlay {
                                 saveBounds(appCtx, prefPrefix);
                             }
                         }
+                        isScaling[0] = false;
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
                         isScaling[0] = false;
                         return true;
                 }
@@ -1046,6 +1048,10 @@ public class VirtualDisplayOverlay {
     private static void enterBubbleMode(Context appCtx) {
         if (isBubbleMode || lp == null || wm == null || rootView == null) return;
         mainHandler.removeCallbacks(hideControlsRunnable);
+        if (appCtx != null) {
+            ShizukuBridge.setVdShowWindow(appCtx, false);
+        }
+        isHiddenMode = true;
         savedPipX = lp.x;
         savedPipY = lp.y;
         savedPipW = lp.width;
@@ -1095,6 +1101,10 @@ public class VirtualDisplayOverlay {
         savedBubbleX = lp.x;
         savedBubbleY = lp.y;
         isBubbleMode = false;
+        isHiddenMode = false;
+        if (appCtx != null) {
+            ShizukuBridge.setVdShowWindow(appCtx, true);
+        }
 
         if (bubbleView != null) {
             bubbleView.stopGlow();
