@@ -27,6 +27,7 @@ public final class AutomationStore {
         public String description = "";
         public String code = "";
         public int timeoutSec = 60;
+        public String displayMode = "default"; // default | virtual | desktop | main
         public List<String> tags = new ArrayList<>();
         public long createdMs = 0L;
         public long updatedMs = 0L;
@@ -45,6 +46,7 @@ public final class AutomationStore {
                     o.put("code", code != null ? code : "");
                 }
                 o.put("timeout_sec", timeoutSec);
+                o.put("display_mode", normalizeDisplayMode(displayMode));
                 JSONArray tArr = new JSONArray();
                 for (String t : tags) tArr.put(t);
                 o.put("tags", tArr);
@@ -71,6 +73,7 @@ public final class AutomationStore {
             r.description = o.optString("description", "");
             r.code = o.optString("code", "");
             r.timeoutSec = Math.max(5, Math.min(300, o.optInt("timeout_sec", 60)));
+            r.displayMode = normalizeDisplayMode(o.optString("display_mode", "default"));
             JSONArray tArr = o.optJSONArray("tags");
             if (tArr != null) {
                 for (int i = 0; i < tArr.length(); i++) {
@@ -142,9 +145,18 @@ public final class AutomationStore {
         return null;
     }
 
+    public static String normalizeDisplayMode(String mode) {
+        if (mode == null) return "default";
+        String m = mode.trim().toLowerCase(Locale.US);
+        if ("virtual".equals(m) || "desktop".equals(m) || "main".equals(m)) {
+            return m;
+        }
+        return "default";
+    }
+
     public static synchronized JSONObject saveRoutine(
             Context ctx, String id, String name, String description,
-            String code, int timeoutSec, JSONArray tagsArr) throws Exception {
+            String code, int timeoutSec, JSONArray tagsArr, String displayMode) throws Exception {
         JSONObject res = new JSONObject();
         if (name == null || name.trim().isEmpty()) {
             res.put("ok", false);
@@ -190,6 +202,9 @@ public final class AutomationStore {
         target.description = description != null ? description.trim() : "";
         target.code = code;
         target.timeoutSec = timeoutSec <= 0 ? 60 : Math.max(5, Math.min(300, timeoutSec));
+        if (displayMode != null) {
+            target.displayMode = normalizeDisplayMode(displayMode);
+        }
         target.tags.clear();
         if (tagsArr != null) {
             for (int i = 0; i < tagsArr.length(); i++) {
@@ -204,6 +219,21 @@ public final class AutomationStore {
         res.put("created", created);
         res.put("routine", target.toJson(false));
         return res;
+    }
+
+    public static synchronized boolean setDisplayMode(Context ctx, String id, String displayMode) {
+        if (ctx == null || id == null || id.isEmpty()) return false;
+        String norm = normalizeDisplayMode(displayMode);
+        List<Routine> all = list(ctx);
+        for (Routine r : all) {
+            if (id.equals(r.id)) {
+                r.displayMode = norm;
+                r.updatedMs = System.currentTimeMillis();
+                saveAll(ctx, all);
+                return true;
+            }
+        }
+        return false;
     }
 
     public static synchronized boolean delete(Context ctx, String id) {
@@ -251,14 +281,38 @@ public final class AutomationStore {
             out.put("error", "Automation routine not found: " + id);
             return out;
         }
-        JSONObject res = ScriptRunner.run(
-                ctx, McpBridgeService.getServerPort(ctx), r.code, r.timeoutSec, args, source);
+        String mode = normalizeDisplayMode(r.displayMode);
+        String prevMode = null;
+        boolean switched = false;
+        if (!McpToolConfig.isLiteFlavor(ctx) && !"default".equals(mode)) {
+            prevMode = ShizukuBridge.getLaunchMode(ctx);
+            if (!mode.equals(prevMode)) {
+                ShizukuBridge.setLaunchMode(ctx, mode);
+                if (ShizukuBridge.MODE_MAIN.equals(mode) && VirtualDisplayOverlay.isOpen()) {
+                    VirtualDisplayOverlay.close(ctx);
+                }
+                switched = true;
+            }
+        }
+        JSONObject res;
+        try {
+            res = ScriptRunner.run(
+                    ctx, McpBridgeService.getServerPort(ctx), r.code, r.timeoutSec, args, source);
+        } finally {
+            if (switched && prevMode != null) {
+                ShizukuBridge.setLaunchMode(ctx, prevMode);
+                if (ShizukuBridge.MODE_MAIN.equals(prevMode) && VirtualDisplayOverlay.isOpen()) {
+                    VirtualDisplayOverlay.close(ctx);
+                }
+            }
+        }
         boolean ok = res.optBoolean("ok", false);
         long dur = res.optLong("duration_ms", 0L);
         String err = res.optString("error", "");
         recordRun(ctx, r.id, ok, dur, err, res.optJSONArray("logs"));
         res.put("automation_id", r.id);
         res.put("automation_name", r.name);
+        res.put("display_mode", mode);
         return res;
     }
 }

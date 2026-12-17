@@ -11,7 +11,7 @@
   - Full: `com.djjproject.a11ymcp` (`A11yMCP`)
   - Lite: `com.djjproject.a11ymcplite` (`A11yMCP Lite`) — `--rename-manifest-package`로 분리되어 동시 설치 가능
 - **APK 빌드 스크립트**: `build_apk.sh`
-  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 111개 도구, Shizuku 포함)**과 **Lite(`AndroidManifest.lite.xml`, 73개 최소 권한 도구, Shizuku 제외)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
+  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 112개 도구, Shizuku 포함)**과 **Lite(`AndroidManifest.lite.xml`, 73개 최소 권한 도구, Shizuku 제외)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
   - 패키지 버전은 루트의 `VERSION` 파일(또는 `APP_VERSION_NAME`)과 `git rev-list --count HEAD`(또는 `APP_VERSION_CODE`)에서 자동 주입되며, 앱 헤더와 `/health` 응답에 표시됩니다.
 
 ```bash
@@ -30,9 +30,9 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 | `McpBridgeService.java` | `specialUse` 포그라운드 서비스로 `McpHttpServer` · `TsnetBridge` 수명주기 및 `ACTION_RUN_AUTOMATION` WakeLock 실행 관리 (`remote_paused` 영속화 + `ScriptRunner` 즉시 중단, API 36+ `POST_PROMOTED_NOTIFICATIONS` Live Updates 상태바 알약 및 제어 중 알림에 활성 클라이언트명 표시, 15초 헬스체크 & 30초 단선/복구 로컬 알림, Shizuku 재연결 시 Lite 폴백 알림 자동 삭제) |
 | `McpHttpServer.java` | 기본 `127.0.0.1:8765` HTTP/JSON-RPC MCP 서버 (`/health`, `/auth/pair`, `/.well-known/*`, `/register`, `/authorize`, `/token`, `/oauth/device`, `/verify`, `/mcp`, `/api/*`, `/internal/script/call` 루프백 1회용 토큰 RPC), `resources/list`·`resources/read`(`a11ymcp://script-api`), 공통 요청 파이프라인(Bearer/OAuth 인증 → `server_paused` 차단 → `McpScopeConfig` 스코프 검증 → `ScreenLeaseManager` 락 → 툴 실행 → `finish: true` 즉시 완료·해제·큐 재생), `initialize` `clientInfo.name` 자동 세션/토큰 라벨 갱신, `[YYYY-MM-DD HH:mm:ss]` + `[클라이언트명]` 로그 포맷, `a11y_launch_app`/`a11y_open_url` `wait_package`/`timeout_ms` 및 VD 폴백 차단, `a11y_batch` 실행기 및 10MB 로그 로테이션 |
 | `OAuthManager.java` & `OAuthHttpHelper.java` | OAuth 2.0 인가 서버(DCR `/register` 중복 클라이언트 재사용·미사용 자동 정리·전체 정리, `/register` 없이 임의 `client_id`로 `/authorize` 호출 시 HTTPS/loopback URI 검증 후 자동 등록·리다이렉트 URI 추가, Authorization Code + PKCE S256 및 페어링 승인 기반 non-PKCE `/authorize`, `token_endpoint_auth_methods_supported` [`none`·`client_secret_post`·`client_secret_basic`], Device Flow `/oauth/device`·`/verify`, Refresh Token 회전 + 60초 유예, SHA-256 해시 원자적 저장 `oauth_store.json`, Access/Refresh 만료 프리셋 기본 24시간/90일) |
-| `McpToolConfig.java` & `McpScopeConfig.java` | Full **111개**(11개 카테고리) / Lite **73개**(9개 카테고리) 도구 레지스트리(`labelRes`/`descriptionRes`/`categoryRes` 111종 한국어·영어 한 줄 설명 지원), `FULL_ONLY_TOOLS`(38종) 필터링 및 `phone:read`/`phone:control` 스코프 매핑 |
+| `McpToolConfig.java` & `McpScopeConfig.java` | Full **112개**(11개 카테고리) / Lite **73개**(9개 카테고리) 도구 레지스트리(`labelRes`/`descriptionRes`/`categoryRes` 112종 한국어·영어 한 줄 설명 지원), `FULL_ONLY_TOOLS`(39종) 필터링 및 `phone:read`/`phone:control` 스코프 매핑 |
 | `ScriptRunner.java` · `ScriptVarStore.java` · `tsnet_jni/script_engine.go` | 내장 `github.com/dop251/goja` JS 엔진(`call`, `sleep`, `log`, `getVar`, `setVar`, `delVar`, `nowMs`, `waitForText`, `env`), 60~300초 타임아웃·`vm.Interrupt` 강제 중지·`VolumePause` 연동, 재귀 도구 차단, 영속 KV 저장소(200키/256KB) |
-| `AutomationStore.java` & `AutomationShortcutActivity.java` | 단독 실행 JS 루틴 저장소(최대 50개, 최근 50줄 로그) 및 홈 화면 고정 바로가기 투명 런처 |
+| `AutomationStore.java` & `AutomationShortcutActivity.java` | 단독 실행 JS 루틴 저장소(최대 500개, 최근 50줄 로그, 루틴별 `display_mode` [`default`/`virtual`/`desktop`/`main`] 전환·복원) 및 홈 화면 고정 바로가기 투명 런처 |
 | `NetworkAndFileToolsHelper.java` | `a11y_wol`, `a11y_ping`, `a11y_http_request`(Self-SSRF 차단), `a11y_zip`(Zip Slip/200MB·2000파일 가드), `a11y_file_info`(4MB Base64), `a11y_app_info`, `a11y_logcat` |
 | `PureQrEncoder.java` & `VisionAndMediaToolsHelper.java` | 순수 Java QR 생성(`a11y_generate_qr`), 조건부 OCR(`a11y_ocr`, 미번들링 `ocr_model_not_installed`), EXIF/미디어 태그(`a11y_media_tags`), 동영상 녹화(`a11y_record_video`) |
 | `CallAndConnectivityHelper.java` | Full 전용 통화 수신/벨소리 무음(`a11y_answer_call`), 통화 상태(`a11y_call_state`), 오디오 라우팅(`a11y_audio_route`), Wi-Fi 핫스팟(`a11y_tethering`), 데이터 사용량(`a11y_data_usage`) |
@@ -120,7 +120,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 - **인증**:
   - **OAuth 2.0 (PKCE S256 · Device Flow)**: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `POST /register`, `GET/POST /authorize`, `POST /token`, `POST /oauth/device`, `GET/POST /verify` (`phone:read` / `phone:control` 스코프, 기본 Access 1시간 / Refresh 30일)
   - **OTP / Bearer**: `POST /auth/pair` (`{"otp": "<8자리 페어링 OTP>"}`) → Bearer 토큰 발급 (기본 OFF, 1회용 OTP 발급 시 5분간 자동 허용) 또는 `X-OTP` / `Authorization: Bearer <token>` 헤더 전달
-- **주요 MCP 툴 (`POST /mcp`, `tools/call` — 총 111개 / 11개 카테고리, Lite 73개 / 9개 카테고리, `McpToolConfig`로 개별 ON/OFF 및 한 줄 설명 표시 가능)**:
+- **주요 MCP 툴 (`POST /mcp`, `tools/call` — 총 112개 / 11개 카테고리, Lite 73개 / 9개 카테고리, `McpToolConfig`로 개별 ON/OFF 및 한 줄 설명 표시 가능)**:
   - **1. 화면 · UI 조작 (17)**: `a11y_dump`, `a11y_screenshot`, `a11y_read_list`, `a11y_tap`, `a11y_double_tap`, `a11y_multi_tap`, `a11y_tap_sequence`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_wait_for_node`, `a11y_scroll_to`, `a11y_global_action`, `a11y_batch`, `a11y_release`
   - **2. 앱 · 가상 디스플레이 (10)**: `a11y_launch_app`, `a11y_open_url`, `a11y_list_apps`, `a11y_app_info`, `a11y_share_text`, `a11y_virtual_display_visibility`, `a11y_virtual_display_close`, `a11y_force_stop_app`, `a11y_app_usage`, `a11y_inspect_deeplinks`
   - **3. 알림 · 팝업 · 클립보드 (12)**: `a11y_get_notifications`, `a11y_notification_action`, `a11y_cancel_notification`, `a11y_notify`, `a11y_toast`, `a11y_dialog_confirm`, `a11y_dialog_input`, `a11y_dialog_choice`, `a11y_dialog_datetime`, `a11y_dialog_web`, `a11y_clipboard_get`, `a11y_clipboard_set`

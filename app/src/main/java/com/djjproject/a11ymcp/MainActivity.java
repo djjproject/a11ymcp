@@ -3899,6 +3899,7 @@ public class MainActivity extends Activity {
                 .append("|run=").append(running ? activeId : "0").append('|');
         for (AutomationStore.Routine r : filtered) {
             sig.append(r.id).append(':').append(r.updatedMs).append(':')
+                    .append(r.displayMode).append(':')
                     .append(r.lastRunMs).append(':').append(r.lastStatus).append(';');
         }
         setTextIfChanged(tvAutomationsSummary,
@@ -3950,6 +3951,9 @@ public class MainActivity extends Activity {
             meta.append(r.lastStatus != null ? r.lastStatus : getString(R.string.state_idle));
             if (r.lastRunMs > 0) {
                 meta.append(" · ").append(r.lastDurationMs).append("ms · ").append(sdf.format(new Date(r.lastRunMs)));
+            }
+            if (!McpToolConfig.isLiteFlavor(this) && !"default".equals(r.displayMode)) {
+                meta.append(" · ").append(getRoutineDisplayBadge(r.displayMode));
             }
             TextView tvMeta = new TextView(this);
             tvMeta.setText(meta.toString());
@@ -4019,11 +4023,55 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             bRow2Lp.topMargin = dp(4);
             btnRow2.addView(btnPin, blp);
+            if (!McpToolConfig.isLiteFlavor(this)) {
+                Button btnDisp = makeCompactPillButton(getString(R.string.btn_routine_display), Style.OUTLINED);
+                btnDisp.setSingleLine(true);
+                btnDisp.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                btnDisp.setOnClickListener(v -> showRoutineDisplayModeDialog(r));
+                btnRow2.addView(btnDisp, blp);
+            }
             btnRow2.addView(btnDel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(btnRow2, bRow2Lp);
 
             automationsContainer.addView(row);
         }
+    }
+
+    private String getRoutineDisplayBadge(String mode) {
+        if ("virtual".equals(mode)) return getString(R.string.badge_disp_virtual);
+        if ("desktop".equals(mode)) return getString(R.string.badge_disp_desktop);
+        if ("main".equals(mode)) return getString(R.string.badge_disp_main);
+        return "";
+    }
+
+    private void showRoutineDisplayModeDialog(AutomationStore.Routine r) {
+        final String[] modes = new String[]{"default", "virtual", "desktop", "main"};
+        final String[] labels = new String[]{
+                getString(R.string.opt_routine_disp_default),
+                getString(R.string.opt_routine_disp_virtual),
+                getString(R.string.opt_routine_disp_desktop),
+                getString(R.string.opt_routine_disp_main)
+        };
+        int checked = 0;
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i].equals(r.displayMode)) {
+                checked = i;
+                break;
+            }
+        }
+        new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(r.name + " · " + getString(R.string.dlg_routine_display_title))
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    AutomationStore.setDisplayMode(this, r.id, modes[which]);
+                    lastAutomationsSignature = null;
+                    refreshUi();
+                    Toast.makeText(this, getString(R.string.toast_routine_display_set, labels[which]), Toast.LENGTH_SHORT).show();
+                    d.dismiss();
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .show();
     }
 
     private void showAutomationDetailDialog(AutomationStore.Routine r, int initialTab) {
