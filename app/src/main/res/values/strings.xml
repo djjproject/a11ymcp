@@ -75,6 +75,8 @@
     <string name="toast_shizuku_toggling">Shizuku %1$s 중…</string>
     <string name="toast_shizuku_toggled">Shizuku %1$s 완료</string>
     <string name="toast_shizuku_toggle_fail">Shizuku %1$s 실패: %2$s</string>
+    <string name="toast_shizuku_token_empty">Shizuku 인증 토큰이 비어 있습니다. 권한·정책 탭에서 토큰을 입력해 주세요.</string>
+    <string name="toast_shizuku_token_invalid">Shizuku %1$s 실패 — 인증 토큰이 틀렸거나 Shizuku가 응답하지 않습니다.</string>
     <string name="toast_browser_error">브라우저를 열 수 없습니다</string>
     <string name="btn_copy">복사</string>
     <string name="btn_close">닫기</string>

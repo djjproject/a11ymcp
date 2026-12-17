@@ -4706,6 +4706,11 @@ public class MainActivity extends Activity {
     }
 
     private void toggleShizukuFromHeader() {
+        String tok = ShizukuBridge.getShizukuAuthToken(this);
+        if (tok == null || tok.trim().isEmpty()) {
+            Toast.makeText(this, getString(R.string.toast_shizuku_token_empty), Toast.LENGTH_LONG).show();
+            return;
+        }
         final boolean isRunning = ShizukuBridge.isAvailable();
         final String act = isRunning ? "stop" : "start";
         final String actLabel = getString(isRunning ? R.string.btn_stop : R.string.btn_run);
@@ -4726,10 +4731,12 @@ public class MainActivity extends Activity {
             final String finalErr = err;
             runOnUiThread(() -> {
                 if (btnHeaderShizuku != null) btnHeaderShizuku.setEnabled(true);
-                Toast.makeText(this,
-                        finalOk ? getString(R.string.toast_shizuku_toggled, actLabel)
-                                : getString(R.string.toast_shizuku_toggle_fail, actLabel, finalErr),
-                        Toast.LENGTH_SHORT).show();
+                String msg = finalOk
+                        ? getString(R.string.toast_shizuku_toggled, actLabel)
+                        : (finalErr.isEmpty() || "unknown".equals(finalErr) || finalErr.contains("timeout")
+                            ? getString(R.string.toast_shizuku_token_invalid, actLabel)
+                            : getString(R.string.toast_shizuku_toggle_fail, actLabel, finalErr));
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
                 refreshUi();
             });
         }, "header-shizuku-toggle").start();
