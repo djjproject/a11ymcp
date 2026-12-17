@@ -1136,7 +1136,7 @@ public class MainActivity extends Activity {
         srvRowLp.topMargin = dp(6);
         cardControl.addView(srvBtnRow, srvRowLp);
 
-        btnServerToggle = makeMaterialButton(srvBtnRow, getString(R.string.btn_mcp_start, port), Style.FILLED);
+        btnServerToggle = makeMaterialButton(srvBtnRow, getString(R.string.btn_mcp_start), Style.FILLED);
         btnServerToggle.setSingleLine(false);
         btnServerToggle.setMaxLines(2);
         btnServerToggle.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -2984,7 +2984,7 @@ public class MainActivity extends Activity {
             setTextIfChanged(btnAppAccessSettings, getString(R.string.btn_app_access_settings_fmt, AppAccessConfig.getSummaryLabel(this)));
         }
         setTextIfChanged(btnServerToggle, srvOk ? getString(R.string.btn_mcp_stop)
-                : getString(R.string.btn_mcp_start, serverPort));
+                : getString(R.string.btn_mcp_start));
         setTextIfChanged(btnMcpPort, getString(R.string.btn_mcp_port));
         Style desiredSrvStyle = srvOk ? Style.DANGER : Style.FILLED;
         if (lastServerBtnStyle != desiredSrvStyle) {

@@ -90,7 +90,7 @@
     <string name="lang_ko">한국어</string>
     <string name="lang_en">English</string>
     <string name="card_server_control">Server Control</string>
-    <string name="btn_mcp_start">Start MCP server (127.0.0.1:%1$d)</string>
+    <string name="btn_mcp_start">Start MCP server</string>
     <string name="btn_mcp_port">Change MCP port</string>
     <string name="title_mcp_port">MCP server port</string>
     <string name="mcp_port_hint">Choose an unused port from 1024 to 65535 (default %1$d). Common service ports such as 3306, 5432 and 8080 are excluded. The port is saved when the server starts.</string>
