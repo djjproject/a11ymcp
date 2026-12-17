@@ -1243,6 +1243,47 @@ public class McpHttpServer {
         logcatProps.put("query", propDef("string", "Optional case-insensitive substring filter"));
         tools.put(toolDef("a11y_logcat", "Read filtered Android logcat output via Shizuku/WADB.", logcatProps));
 
+        JSONObject qrProps = new JSONObject();
+        qrProps.put("text", propDef("string", "Text or URL to encode (max 512 UTF-8 bytes)"));
+        qrProps.put("size", propDef("integer", "Output PNG pixel size (128-1024, default 512)"));
+        qrProps.put("output_path", propDef("string", "Optional PNG output file path"));
+        qrProps.put("return_base64", propDef("boolean", "Return Base64 PNG string (default true)"));
+        tools.put(toolDef("a11y_generate_qr", "Generate a QR code PNG image in pure Java (file and/or Base64).", qrProps));
+
+        JSONObject ocrProps = new JSONObject();
+        ocrProps.put("path", propDef("string", "Image file path (optional if from_screen=true)"));
+        ocrProps.put("from_screen", propDef("boolean", "Capture current screen and run OCR (default false)"));
+        ocrProps.put("lang", propDef("string", "OCR language (default kor+eng)"));
+        tools.put(toolDef("a11y_ocr", "Run on-device OCR if an external OCR model is installed; returns ocr_model_not_installed otherwise.", ocrProps));
+
+        JSONObject mediaTagsProps = new JSONObject();
+        mediaTagsProps.put("path", propDef("string", "Image, audio, or video file path"));
+        tools.put(toolDef("a11y_media_tags", "Read EXIF metadata from photos or ID3/codec/duration tags from audio/video files.", mediaTagsProps));
+
+        JSONObject recVidProps = new JSONObject();
+        recVidProps.put("action", propDef("string", "start | stop | status"));
+        recVidProps.put("camera", propDef("string", "back | front (default back)"));
+        recVidProps.put("max_duration_sec", propDef("integer", "Max recording seconds (1-120, default 30)"));
+        recVidProps.put("with_audio", propDef("boolean", "Record audio with video (default true)"));
+        recVidProps.put("output_path", propDef("string", "Optional .mp4 output path"));
+        tools.put(toolDef("a11y_record_video", "Start, stop, or check short video recording via Camera2 + MediaRecorder.", recVidProps));
+
+        JSONObject dlgDtProps = new JSONObject();
+        dlgDtProps.put("mode", propDef("string", "date | time | datetime"));
+        dlgDtProps.put("title", propDef("string", "Optional dialog title"));
+        dlgDtProps.put("initial_date", propDef("string", "Initial date YYYY-MM-DD"));
+        dlgDtProps.put("initial_time", propDef("string", "Initial time HH:MM"));
+        dlgDtProps.put("timeout_ms", propDef("integer", "Wait timeout ms (default 60000, max 180000)"));
+        tools.put(toolDef("a11y_dialog_datetime", "Show a date/time picker popup to the user and return the selected value.", dlgDtProps));
+
+        JSONObject dlgWebProps = new JSONObject();
+        dlgWebProps.put("title", propDef("string", "Dialog title (default A11yMCP)"));
+        dlgWebProps.put("html", propDef("string", "HTML content to render in WebView"));
+        dlgWebProps.put("url", propDef("string", "http:// or https:// URL to load"));
+        dlgWebProps.put("wait_close", propDef("boolean", "Wait until user closes the dialog (default false)"));
+        dlgWebProps.put("timeout_ms", propDef("integer", "Wait timeout ms when wait_close=true (default 60000)"));
+        tools.put(toolDef("a11y_dialog_web", "Display an HTML report or web URL in an in-app WebView dialog.", dlgWebProps));
+
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
             JSONObject t = tools.getJSONObject(i);
@@ -2394,6 +2435,74 @@ public class McpHttpServer {
                     args.optString("tag", ""),
                     args.optString("level", "W"),
                     args.optString("query", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_generate_qr".equals(name)) {
+            JSONObject out = VisionAndMediaToolsHelper.generateQr(
+                    args.optString("text", ""),
+                    args.optInt("size", 512),
+                    args.optString("output_path", ""),
+                    args.optBoolean("return_base64", true));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_ocr".equals(name)) {
+            JSONObject out = VisionAndMediaToolsHelper.runOcrIfAvailable(
+                    ctx,
+                    args.optString("path", ""),
+                    args.optBoolean("from_screen", false),
+                    args.optString("lang", "kor+eng"));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_media_tags".equals(name)) {
+            JSONObject out = VisionAndMediaToolsHelper.readMediaTags(args.optString("path", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_record_video".equals(name)) {
+            JSONObject out = VisionAndMediaToolsHelper.recordVideo(
+                    ctx,
+                    args.optString("action", "status"),
+                    args.optString("camera", "back"),
+                    args.optInt("max_duration_sec", 30),
+                    args.optBoolean("with_audio", true),
+                    args.optString("output_path", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_dialog_datetime".equals(name)) {
+            JSONObject out = AutomateToolsHelper.dialogDatetime(
+                    ctx,
+                    args.optString("mode", "date"),
+                    args.optString("title", ""),
+                    args.optString("initial_date", ""),
+                    args.optString("initial_time", ""),
+                    args.optLong("timeout_ms", 60_000L));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_dialog_web".equals(name)) {
+            JSONObject out = AutomateToolsHelper.dialogWeb(
+                    ctx,
+                    args.optString("title", "A11yMCP"),
+                    args.optString("html", ""),
+                    args.optString("url", ""),
+                    args.optBoolean("wait_close", false),
+                    args.optLong("timeout_ms", 60_000L));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);

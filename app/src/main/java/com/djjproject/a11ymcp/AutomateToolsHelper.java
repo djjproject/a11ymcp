@@ -2,6 +2,8 @@ package com.djjproject.a11ymcp;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
@@ -29,6 +31,10 @@ import android.view.ContextThemeWrapper;
 import android.view.KeyEvent;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import java.io.File;
@@ -37,6 +43,7 @@ import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -436,6 +443,222 @@ public class AutomateToolsHelper {
         res.put("status", status);
         res.put("selected_index", idx);
         res.put("selected_item", idx >= 0 && idx < items.length ? items[idx] : "");
+        return res;
+    }
+
+    public static JSONObject dialogDatetime(
+            Context ctx, String mode, String title, String initialDate, String initialTime, long timeoutMs) throws Exception {
+        JSONObject res = new JSONObject();
+        if (!ensureOverlayPermission(ctx)) {
+            res.put("ok", false);
+            res.put("error", "SYSTEM_ALERT_WINDOW permission required for overlay dialog");
+            return res;
+        }
+        String m = (mode != null && !mode.trim().isEmpty()) ? mode.trim().toLowerCase(Locale.US) : "date";
+        if (!"date".equals(m) && !"time".equals(m) && !"datetime".equals(m)) {
+            res.put("ok", false);
+            res.put("error", "Invalid mode (date | time | datetime)");
+            return res;
+        }
+        Calendar cal = Calendar.getInstance();
+        int[] ymd = new int[] { cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH) };
+        if (initialDate != null && initialDate.trim().matches("^\\d{4}-\\d{2}-\\d{2}$")) {
+            String[] p = initialDate.trim().split("-");
+            ymd[0] = Integer.parseInt(p[0]);
+            ymd[1] = Math.max(0, Math.min(11, Integer.parseInt(p[1]) - 1));
+            ymd[2] = Math.max(1, Math.min(31, Integer.parseInt(p[2])));
+        }
+        int[] hm = new int[] { cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE) };
+        if (initialTime != null && initialTime.trim().matches("^\\d{2}:\\d{2}$")) {
+            String[] p = initialTime.trim().split(":");
+            hm[0] = Math.max(0, Math.min(23, Integer.parseInt(p[0])));
+            hm[1] = Math.max(0, Math.min(59, Integer.parseInt(p[1])));
+        }
+
+        long waitMs = Math.max(5_000L, Math.min(180_000L, timeoutMs > 0 ? timeoutMs : 60_000L));
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<String> statusRef = new AtomicReference<>("timeout");
+        AtomicReference<AlertDialog> dlgRef = new AtomicReference<>(null);
+        AtomicReference<String> dateOut = new AtomicReference<>("");
+        AtomicReference<String> timeOut = new AtomicReference<>("");
+
+        Runnable showTimePicker = () -> {
+            try {
+                TimePickerDialog td = new TimePickerDialog(
+                        themedOverlayContext(ctx),
+                        (view, hourOfDay, minute) -> {
+                            timeOut.set(String.format(Locale.US, "%02d:%02d", hourOfDay, minute));
+                            statusRef.set("confirmed");
+                            latch.countDown();
+                        },
+                        hm[0], hm[1], true);
+                if (title != null && !title.isEmpty()) td.setTitle(title);
+                td.setOnCancelListener(d -> {
+                    statusRef.set("canceled");
+                    latch.countDown();
+                });
+                attachOverlayWindowType(td);
+                dlgRef.set(td);
+                td.show();
+            } catch (Throwable t) {
+                statusRef.set("error:" + t.getMessage());
+                latch.countDown();
+            }
+        };
+
+        mainHandler.post(() -> {
+            if ("time".equals(m)) {
+                showTimePicker.run();
+                return;
+            }
+            try {
+                DatePickerDialog dd = new DatePickerDialog(
+                        themedOverlayContext(ctx),
+                        (view, year, month, dayOfMonth) -> {
+                            dateOut.set(String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth));
+                            if ("datetime".equals(m)) {
+                                showTimePicker.run();
+                            } else {
+                                statusRef.set("confirmed");
+                                latch.countDown();
+                            }
+                        },
+                        ymd[0], ymd[1], ymd[2]);
+                if (title != null && !title.isEmpty()) dd.setTitle(title);
+                dd.setOnCancelListener(d -> {
+                    statusRef.set("canceled");
+                    latch.countDown();
+                });
+                attachOverlayWindowType(dd);
+                dlgRef.set(dd);
+                dd.show();
+            } catch (Throwable t) {
+                statusRef.set("error:" + t.getMessage());
+                latch.countDown();
+            }
+        });
+
+        boolean completed = latch.await(waitMs, TimeUnit.MILLISECONDS);
+        if (!completed) {
+            mainHandler.post(() -> {
+                AlertDialog d = dlgRef.get();
+                if (d != null && d.isShowing()) {
+                    try { d.dismiss(); } catch (Throwable ignored) {}
+                }
+            });
+        }
+        String st = statusRef.get();
+        if (st.startsWith("error:")) {
+            res.put("ok", false);
+            res.put("error", st.substring(6));
+            return res;
+        }
+        res.put("ok", true);
+        res.put("confirmed", "confirmed".equals(st));
+        res.put("status", st);
+        if (!dateOut.get().isEmpty()) res.put("date", dateOut.get());
+        if (!timeOut.get().isEmpty()) res.put("time", timeOut.get());
+        return res;
+    }
+
+    public static JSONObject dialogWeb(
+            Context ctx, String title, String html, String url, boolean waitClose, long timeoutMs) throws Exception {
+        JSONObject res = new JSONObject();
+        if (!ensureOverlayPermission(ctx)) {
+            res.put("ok", false);
+            res.put("error", "SYSTEM_ALERT_WINDOW permission required for overlay dialog");
+            return res;
+        }
+        boolean hasHtml = html != null && !html.isEmpty();
+        boolean hasUrl = url != null && !url.trim().isEmpty();
+        if (!hasHtml && !hasUrl) {
+            res.put("ok", false);
+            res.put("error", "Either html or url is required");
+            return res;
+        }
+        String cleanUrl = hasUrl ? url.trim() : "";
+        if (hasUrl) {
+            String low = cleanUrl.toLowerCase(Locale.US);
+            if (!low.startsWith("http://") && !low.startsWith("https://")) {
+                res.put("ok", false);
+                res.put("error", "Only http:// and https:// URLs are allowed");
+                return res;
+            }
+        }
+
+        long waitMs = Math.max(5_000L, Math.min(180_000L, timeoutMs > 0 ? timeoutMs : 60_000L));
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<String> statusRef = new AtomicReference<>("shown");
+        AtomicReference<AlertDialog> dlgRef = new AtomicReference<>(null);
+
+        mainHandler.post(() -> {
+            try {
+                Context themed = themedOverlayContext(ctx);
+                WebView wv = new WebView(themed);
+                WebSettings ws = wv.getSettings();
+                ws.setAllowFileAccess(false);
+                ws.setAllowContentAccess(false);
+                ws.setJavaScriptEnabled(true);
+                ws.setDomStorageEnabled(true);
+                wv.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                        Uri u = request != null ? request.getUrl() : null;
+                        String scheme = u != null && u.getScheme() != null ? u.getScheme().toLowerCase(Locale.US) : "";
+                        return !"http".equals(scheme) && !"https".equals(scheme);
+                    }
+                });
+                if (hasHtml) {
+                    wv.loadDataWithBaseURL("https://localhost/", html, "text/html", "UTF-8", null);
+                } else {
+                    wv.loadUrl(cleanUrl);
+                }
+                int hPx = Math.round(ctx.getResources().getDisplayMetrics().heightPixels * 0.62f);
+                wv.setLayoutParams(new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, hPx));
+
+                AlertDialog dlg = new AlertDialog.Builder(themed)
+                        .setTitle(title != null && !title.isEmpty() ? title : "A11yMCP")
+                        .setView(wv)
+                        .setPositiveButton("닫기", (d, w) -> {
+                            statusRef.set("closed");
+                            latch.countDown();
+                        })
+                        .setOnCancelListener(d -> {
+                            statusRef.set("canceled");
+                            latch.countDown();
+                        })
+                        .create();
+                attachOverlayWindowType(dlg);
+                dlgRef.set(dlg);
+                dlg.show();
+                if (!waitClose) {
+                    latch.countDown();
+                }
+            } catch (Throwable t) {
+                statusRef.set("error:" + t.getMessage());
+                latch.countDown();
+            }
+        });
+
+        boolean completed = latch.await(waitClose ? waitMs : 5_000L, TimeUnit.MILLISECONDS);
+        if (waitClose && !completed) {
+            mainHandler.post(() -> {
+                AlertDialog d = dlgRef.get();
+                if (d != null && d.isShowing()) {
+                    try { d.dismiss(); } catch (Throwable ignored) {}
+                }
+            });
+            statusRef.compareAndSet("shown", "timeout");
+        }
+        String st = statusRef.get();
+        if (st.startsWith("error:")) {
+            res.put("ok", false);
+            res.put("error", st.substring(6));
+            return res;
+        }
+        res.put("ok", true);
+        res.put("status", st);
         return res;
     }
 
