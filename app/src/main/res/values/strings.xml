@@ -71,6 +71,10 @@
     <string name="sub_version">버전</string>
     <string name="header_update_desc">새 업데이트 있음 — 버전 탭으로 이동</string>
     <string name="header_github_desc">GitHub 저장소 열기</string>
+    <string name="header_shizuku_desc">Shizuku 시작/중지</string>
+    <string name="toast_shizuku_toggling">Shizuku %1$s 중…</string>
+    <string name="toast_shizuku_toggled">Shizuku %1$s 완료</string>
+    <string name="toast_shizuku_toggle_fail">Shizuku %1$s 실패: %2$s</string>
     <string name="toast_browser_error">브라우저를 열 수 없습니다</string>
     <string name="btn_copy">복사</string>
     <string name="btn_close">닫기</string>
@@ -98,7 +102,7 @@
     <string name="mcp_start_failed">포트 %1$d에서 MCP 서버를 시작할 수 없습니다. %2$s</string>
     <string name="btn_mcp_stop">MCP 서버 중지</string>
     <string name="btn_pause_remote">원격 제어 일시정지</string>
-    <string name="btn_resume_remote">원격 제어 재개 (현재 일시정지됨)</string>
+    <string name="btn_resume_remote">원격 제어 재개</string>
     <string name="toast_remote_paused">원격 제어가 일시정지되었습니다</string>
     <string name="toast_remote_resumed">원격 제어가 재개되었습니다</string>
     <string name="label_vol_killswitch">볼륨 다운 3회 긴급 정지 (1.2초 내 3연타 시 일시정지)</string>

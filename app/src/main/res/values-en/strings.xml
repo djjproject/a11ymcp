@@ -71,6 +71,10 @@
     <string name="sub_version">Version</string>
     <string name="header_update_desc">New update available — go to Version tab</string>
     <string name="header_github_desc">Open GitHub repository</string>
+    <string name="header_shizuku_desc">Start/stop Shizuku</string>
+    <string name="toast_shizuku_toggling">Shizuku %1$s…</string>
+    <string name="toast_shizuku_toggled">Shizuku %1$s</string>
+    <string name="toast_shizuku_toggle_fail">Shizuku %1$s failed: %2$s</string>
     <string name="toast_browser_error">Could not open browser</string>
     <string name="btn_copy">Copy</string>
     <string name="btn_close">Close</string>
@@ -98,7 +102,7 @@
     <string name="mcp_start_failed">Could not start the MCP server on port %1$d. %2$s</string>
     <string name="btn_mcp_stop">Stop MCP server</string>
     <string name="btn_pause_remote">Pause remote control</string>
-    <string name="btn_resume_remote">Resume remote control (paused)</string>
+    <string name="btn_resume_remote">Resume remote control</string>
     <string name="toast_remote_paused">Remote control paused</string>
     <string name="toast_remote_resumed">Remote control resumed</string>
     <string name="label_vol_killswitch">Volume-down 3x emergency pause (within 1.2s)</string>
