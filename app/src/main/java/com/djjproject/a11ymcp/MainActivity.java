@@ -2695,9 +2695,11 @@ public class MainActivity extends Activity {
                 getString(overlayOk ? R.string.perm_allowed : R.string.perm_denied));
         if (tvWebhookStatus != null) {
             String wUrl = WebhookDispatcher.getUrl(this);
+            String lastWh = WebhookDispatcher.getLastStatusSummary();
+            if ("미전송".equals(lastWh)) lastWh = getString(R.string.webhook_not_sent);
             setTextIfChanged(tvWebhookStatus, getString(R.string.webhook_status_fmt,
                     getString(wUrl.isEmpty() ? R.string.webhook_inactive : R.string.webhook_active),
-                    WebhookDispatcher.getLastStatusSummary()));
+                    lastWh));
         }
         refreshAutomationsCard();
         refreshScheduledTasksCard();

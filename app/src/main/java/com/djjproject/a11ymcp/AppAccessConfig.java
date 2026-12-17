@@ -229,8 +229,8 @@ public class AppAccessConfig {
         String mode = getMode(ctx);
         int count = getSelectedCount(ctx);
         if (MODE_ALLOWLIST.equals(mode)) {
-            return "허용 목록 · " + count + "개 허용";
+            return ctx.getString(R.string.app_access_summary_allow_fmt, count);
         }
-        return "차단 목록 · " + count + "개 차단";
+        return ctx.getString(R.string.app_access_summary_block_fmt, count);
     }
 }
