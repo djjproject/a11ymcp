@@ -268,6 +268,11 @@ public final class OAuthManager {
         if (name.length() > 64) {
             name = name.substring(0, 64) + "…";
         }
+        for (OAuthClient existing : clients.values()) {
+            if (name.equals(existing.clientName) && cleanUris.equals(existing.redirectUris)) {
+                return existing;
+            }
+        }
         String clientId = "cli_" + randomHex(12);
         OAuthClient client = new OAuthClient(clientId, name, cleanUris, System.currentTimeMillis());
         clients.put(clientId, client);
@@ -527,6 +532,7 @@ public final class OAuthManager {
         if (rec.prevRefreshTokenHash != null) {
             tokensByRefreshHash.remove(rec.prevRefreshTokenHash);
         }
+        pruneOrphanClientLocked(rec.clientId);
         saveStore();
         return true;
     }
@@ -535,7 +541,27 @@ public final class OAuthManager {
         tokensById.clear();
         tokensByAccessHash.clear();
         tokensByRefreshHash.clear();
+        clients.clear();
         saveStore();
+    }
+
+    public synchronized int clearAllClients() {
+        int count = clients.size();
+        clients.clear();
+        authRequests.clear();
+        authCodes.clear();
+        saveStore();
+        return count;
+    }
+
+    private void pruneOrphanClientLocked(String clientId) {
+        if (clientId == null || clientId.isEmpty()) return;
+        for (TokenRecord t : tokensById.values()) {
+            if (clientId.equals(t.clientId)) {
+                return;
+            }
+        }
+        clients.remove(clientId);
     }
 
     private TokenPair issueTokenPair(String clientId, String clientName, Set<String> scopes) {
@@ -590,6 +616,23 @@ public final class OAuthManager {
                     tokensByRefreshHash.remove(rec.prevRefreshTokenHash);
                 }
                 changed = true;
+            }
+        }
+        Iterator<Map.Entry<String, OAuthClient>> cit = clients.entrySet().iterator();
+        while (cit.hasNext()) {
+            OAuthClient c = cit.next().getValue();
+            if (now - c.createdAt > AUTH_REQUEST_TTL_MS) {
+                boolean hasToken = false;
+                for (TokenRecord t : tokensById.values()) {
+                    if (c.clientId.equals(t.clientId)) {
+                        hasToken = true;
+                        break;
+                    }
+                }
+                if (!hasToken) {
+                    cit.remove();
+                    changed = true;
+                }
             }
         }
         if (changed) saveStore();
