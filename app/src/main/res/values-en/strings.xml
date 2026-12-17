@@ -29,7 +29,7 @@
     <string name="sub_trigger">Triggers</string>
     <string name="sub_backup">Backup</string>
     <string name="card_backup_status">Backup Summary</string>
-    <string name="backup_summary_fmt">Routines: %1$d · Schedules: %2$d · Script vars: %3$d</string>
+    <string name="backup_summary_fmt">Routines: %1$d · Schedules: %2$d · Triggers: %3$d · Script vars: %4$d</string>
     <string name="card_backup_zip">Full Backup (.zip)</string>
     <string name="label_include_script_vars">Include script variables</string>
     <string name="btn_save_zip">Save ZIP</string>
@@ -59,14 +59,14 @@
     <string name="opt_copy_json_text">Copy text (JSON)</string>
     <string name="chooser_share_a11ymcp">Share automation item</string>
     <string name="dlg_import_confirm_title">Confirm Import</string>
-    <string name="dlg_import_confirm_msg_fmt">• Exported at: %1$s\n• Routines: %2$d\n• Schedules: %3$d\n• Script vars: %4$d\n• Mode: %5$s</string>
+    <string name="dlg_import_confirm_msg_fmt">• Exported at: %1$s\n• Routines: %2$d\n• Schedules: %3$d\n• Triggers: %4$d\n• Script vars: %5$d\n• Mode: %6$s</string>
     <string name="btn_apply_import">Import</string>
     <string name="cb_duplicate_on_conflict">Add as new copy if ID already exists</string>
     <string name="toast_backup_saved">Backup ZIP saved</string>
     <string name="toast_single_saved">File saved</string>
     <string name="toast_backup_failed_fmt">Failed: %1$s</string>
     <string name="toast_clipboard_empty">Clipboard is empty</string>
-    <string name="toast_import_done_fmt">Imported — Routines +%1$d/upd %2$d · Tasks +%3$d/upd %4$d · Vars %5$d</string>
+    <string name="toast_import_done_fmt">Imported — Routines +%1$d/upd %2$d · Tasks +%3$d/upd %4$d · Triggers +%5$d/upd %6$d · Vars %7$d</string>
     <string name="sub_policy">Permissions</string>
     <string name="sub_version">Version</string>
     <string name="header_update_desc">New update available — go to Version tab</string>

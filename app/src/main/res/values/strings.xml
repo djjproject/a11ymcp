@@ -29,7 +29,7 @@
     <string name="sub_trigger">트리거</string>
     <string name="sub_backup">백업·복구</string>
     <string name="card_backup_status">백업 현황</string>
-    <string name="backup_summary_fmt">루틴 %1$d개 · 예약작업 %2$d개 · 스크립트 변수 %3$d개</string>
+    <string name="backup_summary_fmt">루틴 %1$d개 · 예약작업 %2$d개 · 트리거 %3$d개 · 스크립트 변수 %4$d개</string>
     <string name="card_backup_zip">전체 백업 (.zip)</string>
     <string name="label_include_script_vars">스크립트 변수 포함</string>
     <string name="btn_save_zip">ZIP 파일 저장</string>
@@ -59,14 +59,14 @@
     <string name="opt_copy_json_text">텍스트(JSON) 복사</string>
     <string name="chooser_share_a11ymcp">자동화 항목 공유</string>
     <string name="dlg_import_confirm_title">가져오기 확인</string>
-    <string name="dlg_import_confirm_msg_fmt">• 백업 일시: %1$s\n• 루틴: %2$d개\n• 예약작업: %3$d개\n• 스크립트 변수: %4$d개\n• 적용 방식: %5$s</string>
+    <string name="dlg_import_confirm_msg_fmt">• 백업 일시: %1$s\n• 루틴: %2$d개\n• 예약작업: %3$d개\n• 트리거: %4$d개\n• 스크립트 변수: %5$d개\n• 적용 방식: %6$s</string>
     <string name="btn_apply_import">가져오기 실행</string>
     <string name="cb_duplicate_on_conflict">중복 항목이 있으면 새 항목으로 추가 (같은 이름 허용)</string>
     <string name="toast_backup_saved">백업 ZIP이 저장되었습니다</string>
     <string name="toast_single_saved">파일이 저장되었습니다</string>
     <string name="toast_backup_failed_fmt">처리 실패: %1$s</string>
     <string name="toast_clipboard_empty">클립보드가 비어 있습니다</string>
-    <string name="toast_import_done_fmt">가져오기 완료 — 루틴 +%1$d/갱신 %2$d · 예약 +%3$d/갱신 %4$d · 변수 %5$d</string>
+    <string name="toast_import_done_fmt">가져오기 완료 — 루틴 +%1$d/갱신 %2$d · 예약 +%3$d/갱신 %4$d · 트리거 +%5$d/갱신 %6$d · 변수 %7$d</string>
     <string name="sub_policy">권한·정책</string>
     <string name="sub_version">버전</string>
     <string name="header_update_desc">새 업데이트 있음 — 버전 탭으로 이동</string>
