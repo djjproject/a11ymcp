@@ -44,6 +44,7 @@ import java.util.Locale;
 import java.util.Map;
 
 public class MainActivity extends Activity {
+    public static final String EXTRA_RETURN_TAB = "a11ymcp_return_tab";
     private static final String UI_PREFS = "a11y_mcp_ui";
     private static final String PREF_SECURE_SCREEN = "secure_screen_enabled";
     private static final android.util.LruCache<String, android.graphics.drawable.Drawable> APP_ICON_CACHE =
@@ -595,6 +596,7 @@ public class MainActivity extends Activity {
         });
 
         updatePageSelection(0);
+        applyReturnTabExtra(getIntent());
         setContentView(rootContainer);
 
         // Run native tsnet load + auto-start off the UI thread so main UI is immediately interactive
@@ -756,6 +758,61 @@ public class MainActivity extends Activity {
             navLabels.add(tv);
         }
         return bar;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        applyReturnTabExtra(intent);
+    }
+
+    private void applyReturnTabExtra(Intent intent) {
+        if (intent == null || pager == null) return;
+        String tab = intent.getStringExtra(EXTRA_RETURN_TAB);
+        if (tab == null) return;
+        intent.removeExtra(EXTRA_RETURN_TAB);
+        String t = tab.trim().toLowerCase(Locale.US);
+        if (t.isEmpty() || "current".equals(t)) return;
+        int page = -1;
+        switch (t) {
+            case "home":
+            case "control":
+            case "status":
+                page = 0;
+                break;
+            case "connect":
+            case "auth":
+                page = 1;
+                break;
+            case "tailscale":
+                page = 2;
+                break;
+            case "sessions":
+                page = 3;
+                break;
+            case "automation":
+            case "routines":
+                page = 4;
+                break;
+            case "schedules":
+                page = 5;
+                break;
+            case "logs":
+                page = 6;
+                break;
+            case "settings":
+            case "permissions":
+                page = 7;
+                break;
+            case "version":
+                page = 8;
+                break;
+        }
+        if (page >= 0) {
+            pager.goToPage(page, false);
+            updatePageSelection(page);
+        }
     }
 
     private android.widget.FrameLayout buildTopSubTabBar() {

@@ -236,14 +236,49 @@ public class AutomateToolsHelper {
         }
     }
 
+    public static JSONObject bringAppToFront(Context ctx, String tab) throws Exception {
+        JSONObject res = new JSONObject();
+        if (ctx == null) {
+            res.put("ok", false);
+            res.put("error", "context is null");
+            return res;
+        }
+        String normTab = (tab == null || tab.trim().isEmpty())
+                ? "current"
+                : tab.trim().toLowerCase(Locale.US);
+        Intent intent = new Intent(ctx, MainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        if (!"current".equals(normTab)) {
+            intent.putExtra(MainActivity.EXTRA_RETURN_TAB, normTab);
+        }
+        ctx.startActivity(intent);
+        res.put("ok", true);
+        res.put("tab", normTab);
+        return res;
+    }
+
+    private static void maybeBringToFront(Context ctx, boolean bringToFront) {
+        if (!bringToFront || ctx == null) return;
+        try {
+            bringAppToFront(ctx, "current");
+            Thread.sleep(250L);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static JSONObject dialogConfirm(
-            Context ctx, String title, String message, String positiveLabel, String negativeLabel, long timeoutMs) throws Exception {
+            Context ctx, String title, String message, String positiveLabel, String negativeLabel, long timeoutMs, boolean bringToFront) throws Exception {
         JSONObject res = new JSONObject();
         if (!ensureOverlayPermission(ctx)) {
             res.put("ok", false);
             res.put("error", "SYSTEM_ALERT_WINDOW permission required for overlay dialog");
             return res;
         }
+        maybeBringToFront(ctx, bringToFront);
         long waitMs = Math.max(5_000L, Math.min(120_000L, timeoutMs > 0 ? timeoutMs : 60_000L));
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<String> choiceRef = new AtomicReference<>("timeout");
@@ -298,13 +333,14 @@ public class AutomateToolsHelper {
     }
 
     public static JSONObject dialogInput(
-            Context ctx, String title, String message, String hint, String defaultText, long timeoutMs) throws Exception {
+            Context ctx, String title, String message, String hint, String defaultText, long timeoutMs, boolean bringToFront) throws Exception {
         JSONObject res = new JSONObject();
         if (!ensureOverlayPermission(ctx)) {
             res.put("ok", false);
             res.put("error", "SYSTEM_ALERT_WINDOW permission required for overlay dialog");
             return res;
         }
+        maybeBringToFront(ctx, bringToFront);
         long waitMs = Math.max(5_000L, Math.min(120_000L, timeoutMs > 0 ? timeoutMs : 60_000L));
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<String> statusRef = new AtomicReference<>("timeout");
@@ -374,7 +410,7 @@ public class AutomateToolsHelper {
         return res;
     }
 
-    public static JSONObject dialogChoice(Context ctx, String title, JSONArray itemsArr, long timeoutMs) throws Exception {
+    public static JSONObject dialogChoice(Context ctx, String title, JSONArray itemsArr, long timeoutMs, boolean bringToFront) throws Exception {
         JSONObject res = new JSONObject();
         if (itemsArr == null || itemsArr.length() == 0) {
             res.put("ok", false);
@@ -386,6 +422,7 @@ public class AutomateToolsHelper {
             res.put("error", "SYSTEM_ALERT_WINDOW permission required for overlay dialog");
             return res;
         }
+        maybeBringToFront(ctx, bringToFront);
         final String[] items = new String[itemsArr.length()];
         for (int i = 0; i < itemsArr.length(); i++) {
             items[i] = itemsArr.optString(i, "");
@@ -447,13 +484,14 @@ public class AutomateToolsHelper {
     }
 
     public static JSONObject dialogDatetime(
-            Context ctx, String mode, String title, String initialDate, String initialTime, long timeoutMs) throws Exception {
+            Context ctx, String mode, String title, String initialDate, String initialTime, long timeoutMs, boolean bringToFront) throws Exception {
         JSONObject res = new JSONObject();
         if (!ensureOverlayPermission(ctx)) {
             res.put("ok", false);
             res.put("error", "SYSTEM_ALERT_WINDOW permission required for overlay dialog");
             return res;
         }
+        maybeBringToFront(ctx, bringToFront);
         String m = (mode != null && !mode.trim().isEmpty()) ? mode.trim().toLowerCase(Locale.US) : "date";
         if (!"date".equals(m) && !"time".equals(m) && !"datetime".equals(m)) {
             res.put("ok", false);
@@ -562,13 +600,14 @@ public class AutomateToolsHelper {
     }
 
     public static JSONObject dialogWeb(
-            Context ctx, String title, String html, String url, boolean waitClose, long timeoutMs) throws Exception {
+            Context ctx, String title, String html, String url, boolean waitClose, long timeoutMs, boolean bringToFront) throws Exception {
         JSONObject res = new JSONObject();
         if (!ensureOverlayPermission(ctx)) {
             res.put("ok", false);
             res.put("error", "SYSTEM_ALERT_WINDOW permission required for overlay dialog");
             return res;
         }
+        maybeBringToFront(ctx, bringToFront);
         boolean hasHtml = html != null && !html.isEmpty();
         boolean hasUrl = url != null && !url.trim().isEmpty();
         if (!hasHtml && !hasUrl) {

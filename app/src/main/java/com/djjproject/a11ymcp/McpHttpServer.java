@@ -837,6 +837,10 @@ public class McpHttpServer {
         setDispProps.put("close_vd", propDef("boolean", "When switching to main, close any active Virtual Display (default true)"));
         tools.put(toolDef("a11y_set_display_mode", "Get or switch the app launch display mode (virtual, desktop, or main / Display 0) (Full only).", setDispProps));
 
+        JSONObject returnToProps = new JSONObject();
+        returnToProps.put("tab", propDef("string", "Optional target tab: current (default) | home | connect | tailscale | sessions | automation | schedules | logs | settings | version"));
+        tools.put(toolDef("a11y_return_to", "Bring A11yMCP to the foreground and optionally navigate to a specific tab.", returnToProps));
+
         JSONObject notiProps = new JSONObject();
         notiProps.put("package_name", propDef("string", "Optional package name filter"));
         notiProps.put("limit", propDef("integer", "Max notifications to return (default 50)"));
@@ -958,6 +962,7 @@ public class McpHttpServer {
         dlgConfirmProps.put("positive_label", propDef("string", "Confirm button label (default 확인)"));
         dlgConfirmProps.put("negative_label", propDef("string", "Cancel button label (default 취소)"));
         dlgConfirmProps.put("timeout_ms", propDef("integer", "Max wait in ms (default 60000)"));
+        dlgConfirmProps.put("bring_to_front", propDef("boolean", "Bring A11yMCP to front before showing dialog so protected foreground apps cannot hide it (default false)"));
         tools.put(toolDef("a11y_dialog_confirm", "Show an on-screen Yes/No confirmation popup and wait for user approval.", dlgConfirmProps));
 
         JSONObject dlgInputProps = new JSONObject();
@@ -966,6 +971,7 @@ public class McpHttpServer {
         dlgInputProps.put("hint", propDef("string", "Input field hint"));
         dlgInputProps.put("default_text", propDef("string", "Initial input text"));
         dlgInputProps.put("timeout_ms", propDef("integer", "Max wait in ms (default 60000)"));
+        dlgInputProps.put("bring_to_front", propDef("boolean", "Bring A11yMCP to front before showing dialog (default false)"));
         tools.put(toolDef("a11y_dialog_input", "Show an on-screen text input popup and return the user's input.", dlgInputProps));
 
         JSONObject dlgChoiceProps = new JSONObject();
@@ -976,6 +982,7 @@ public class McpHttpServer {
         itemsSchema.put("description", "List of options for the user to pick");
         dlgChoiceProps.put("items", itemsSchema);
         dlgChoiceProps.put("timeout_ms", propDef("integer", "Max wait in ms (default 60000)"));
+        dlgChoiceProps.put("bring_to_front", propDef("boolean", "Bring A11yMCP to front before showing dialog (default false)"));
         tools.put(toolDef("a11y_dialog_choice", "Show an on-screen option list popup and return the user's selected item.", dlgChoiceProps));
 
         JSONObject contactProps = new JSONObject();
@@ -1330,6 +1337,7 @@ public class McpHttpServer {
         dlgDtProps.put("initial_date", propDef("string", "Initial date YYYY-MM-DD"));
         dlgDtProps.put("initial_time", propDef("string", "Initial time HH:MM"));
         dlgDtProps.put("timeout_ms", propDef("integer", "Wait timeout ms (default 60000, max 180000)"));
+        dlgDtProps.put("bring_to_front", propDef("boolean", "Bring A11yMCP to front before showing dialog (default false)"));
         tools.put(toolDef("a11y_dialog_datetime", "Show a date/time picker popup to the user and return the selected value.", dlgDtProps));
 
         JSONObject dlgWebProps = new JSONObject();
@@ -1338,6 +1346,7 @@ public class McpHttpServer {
         dlgWebProps.put("url", propDef("string", "http:// or https:// URL to load"));
         dlgWebProps.put("wait_close", propDef("boolean", "Wait until user closes the dialog (default false)"));
         dlgWebProps.put("timeout_ms", propDef("integer", "Wait timeout ms when wait_close=true (default 60000)"));
+        dlgWebProps.put("bring_to_front", propDef("boolean", "Bring A11yMCP to front before showing dialog so protected foreground apps cannot hide it (default false)"));
         tools.put(toolDef("a11y_dialog_web", "Display an HTML report or web URL in an in-app WebView dialog.", dlgWebProps));
 
         JSONObject ansCallProps = new JSONObject();
@@ -2095,6 +2104,13 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
+        if ("a11y_return_to".equals(name)) {
+            JSONObject out = AutomateToolsHelper.bringAppToFront(ctx, args.optString("tab", "current"));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
         if ("a11y_inspect_deeplinks".equals(name)) {
             String inspectPkg = args.optString("package_name", "").trim();
             if (!inspectPkg.isEmpty() && !AppAccessConfig.isAppAllowed(ctx, inspectPkg)) {
@@ -2504,7 +2520,8 @@ public class McpHttpServer {
                     args.optString("message", ""),
                     args.optString("positive_label", "확인"),
                     args.optString("negative_label", "취소"),
-                    args.optLong("timeout_ms", 60_000L));
+                    args.optLong("timeout_ms", 60_000L),
+                    args.optBoolean("bring_to_front", false));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
@@ -2517,7 +2534,8 @@ public class McpHttpServer {
                     args.optString("message", ""),
                     args.optString("hint", ""),
                     args.optString("default_text", ""),
-                    args.optLong("timeout_ms", 60_000L));
+                    args.optLong("timeout_ms", 60_000L),
+                    args.optBoolean("bring_to_front", false));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
@@ -2528,7 +2546,8 @@ public class McpHttpServer {
                     ctx,
                     args.optString("title", "선택"),
                     args.optJSONArray("items"),
-                    args.optLong("timeout_ms", 60_000L));
+                    args.optLong("timeout_ms", 60_000L),
+                    args.optBoolean("bring_to_front", false));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
@@ -2749,7 +2768,8 @@ public class McpHttpServer {
                     args.optString("title", ""),
                     args.optString("initial_date", ""),
                     args.optString("initial_time", ""),
-                    args.optLong("timeout_ms", 60_000L));
+                    args.optLong("timeout_ms", 60_000L),
+                    args.optBoolean("bring_to_front", false));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
@@ -2762,7 +2782,8 @@ public class McpHttpServer {
                     args.optString("html", ""),
                     args.optString("url", ""),
                     args.optBoolean("wait_close", false),
-                    args.optLong("timeout_ms", 60_000L));
+                    args.optLong("timeout_ms", 60_000L),
+                    args.optBoolean("bring_to_front", false));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
