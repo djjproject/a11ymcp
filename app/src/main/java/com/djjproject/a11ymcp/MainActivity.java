@@ -1697,7 +1697,7 @@ public class MainActivity extends Activity {
         segOAuthTtl = makeSegmentedSection(
                 cardOAuthPolicy,
                 getString(R.string.label_oauth_ttl),
-                new String[]{getString(R.string.opt_ttl_1h_30d), getString(R.string.opt_ttl_24h_30d), getString(R.string.opt_ttl_15m_7d)},
+                new String[]{getString(R.string.opt_ttl_1h_30d), getString(R.string.opt_ttl_24h_90d), getString(R.string.opt_ttl_15m_7d)},
                 new String[]{
                         OAuthManager.PRESET_STANDARD,
                         OAuthManager.PRESET_BALANCED,
