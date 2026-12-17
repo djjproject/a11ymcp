@@ -2779,8 +2779,9 @@ public class MainActivity extends Activity {
             }
         }
         String tsLine = ts.running
-                ? (!ts.funnelUrl.isEmpty() ? ts.state + " (" + ts.funnelUrl + ")" : ts.state)
+                ? ts.state
                 : getString(!TsnetBridge.isLoadAttempted() ? R.string.status_initializing : R.string.status_stopped);
+        String tsUrlLine = (ts.running && !ts.funnelUrl.isEmpty()) ? ts.funnelUrl : "";
         int serverPort = McpBridgeService.getServerPort(this);
         String srvErr = McpBridgeService.getLastServerError();
         String srvLine = srvOk
@@ -2843,7 +2844,20 @@ public class MainActivity extends Activity {
                     authGateLine)
                     + "\n• " + tsLabel + ": " + tsLine;
         }
-        setTextIfChanged(tvTopStatus, statusText);
+        if (tsUrlLine.isEmpty()) {
+            setTextIfChanged(tvTopStatus, statusText);
+        } else {
+            String fullText = statusText + "\n" + tsUrlLine;
+            if (!fullText.equals(tvTopStatus.getText().toString())) {
+                android.text.SpannableStringBuilder ssb = new android.text.SpannableStringBuilder(statusText);
+                int urlStart = ssb.length() + 1;
+                ssb.append('\n').append(tsUrlLine);
+                int indentPx = Math.round(tvTopStatus.getPaint().measureText("• "));
+                ssb.setSpan(new android.text.style.LeadingMarginSpan.Standard(indentPx),
+                        urlStart, ssb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                tvTopStatus.setText(ssb);
+            }
+        }
         setSelectedSegmentByTag(segVdVisibility, vdShow ? "on" : "off");
         setSelectedSegmentByTag(segLaunchMode, launchMode);
         boolean iso = ShizukuBridge.isVdIsolateFocus(this);
