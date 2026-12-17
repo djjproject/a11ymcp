@@ -3430,6 +3430,7 @@ public class MainActivity extends Activity {
         for (ScheduledTaskStore.Task t : tasks) {
             if (t.enabled) enabledCnt++;
             sig.append(t.id).append(':').append(t.enabled ? 1 : 0).append(':')
+                    .append(t.mode).append(':')
                     .append(t.nextRunMs).append(':').append(t.lastRunMs).append(':')
                     .append(t.lastStatus).append(';');
         }
@@ -3529,6 +3530,14 @@ public class MainActivity extends Activity {
                     });
                 }, "sched-run-now").start();
             });
+
+            if ("script".equals(t.mode) || "automation".equals(t.mode)) {
+                Button btnScript = makeMaterialButton(btnRow, "스크립트", Style.OUTLINED);
+                LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                sLp.rightMargin = dp(6);
+                btnScript.setLayoutParams(sLp);
+                btnScript.setOnClickListener(v -> showScheduledTaskScriptDialog(t));
+            }
 
             Button btnDel = makeMaterialButton(btnRow, "삭제", Style.OUTLINED);
             btnDel.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -3673,13 +3682,18 @@ public class MainActivity extends Activity {
             });
 
             Button btnLog = makeCompactPillButton("로그", Style.TONAL);
-            btnLog.setOnClickListener(v -> showAutomationLogDialog(r));
+            btnLog.setOnClickListener(v -> showAutomationDetailDialog(r, 0));
+
+            Button btnScript = makeCompactPillButton("스크립트", Style.OUTLINED);
+            btnScript.setOnClickListener(v -> showAutomationDetailDialog(r, 1));
 
             Button btnPin = makeCompactPillButton("바로가기", Style.OUTLINED);
             btnPin.setOnClickListener(v -> pinAutomationShortcut(r));
 
             Button btnDel = makeCompactPillButton("삭제", Style.DANGER);
-            btnDel.setOnClickListener(v -> new AlertDialog.Builder(this)
+            btnDel.setOnClickListener(v -> new AlertDialog.Builder(this,
+                    isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                            : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                     .setTitle("루틴 삭제")
                     .setMessage("'" + r.name + "' 자동화 루틴을 삭제할까요?")
                     .setPositiveButton("삭제", (d, w) -> {
@@ -3694,41 +3708,234 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             blp.rightMargin = dp(4);
             btnRow.addView(btnRun, blp);
-            btnRow.addView(btnLog, blp);
-            btnRow.addView(btnPin, blp);
-            btnRow.addView(btnDel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            btnRow.addView(btnScript, blp);
+            btnRow.addView(btnLog, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(btnRow, bRowLp);
+
+            LinearLayout btnRow2 = new LinearLayout(this);
+            btnRow2.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams bRow2Lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            bRow2Lp.topMargin = dp(4);
+            btnRow2.addView(btnPin, blp);
+            btnRow2.addView(btnDel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(btnRow2, bRow2Lp);
 
             automationsContainer.addView(row);
         }
     }
 
-    private void showAutomationLogDialog(AutomationStore.Routine r) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("[상태] ").append(r.lastStatus != null ? r.lastStatus : "대기 중")
+    private void showAutomationDetailDialog(AutomationStore.Routine r, int initialTab) {
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(16), dp(10), dp(16), dp(8));
+
+        final int[] currentTab = new int[]{initialTab == 1 ? 1 : 0};
+
+        // Top log pane
+        StringBuilder logSb = new StringBuilder();
+        logSb.append("[상태] ").append(r.lastStatus != null ? r.lastStatus : "대기 중")
                 .append(" (").append(r.lastDurationMs).append("ms)\n\n");
-        sb.append("[최근 로그]\n");
+        logSb.append("[최근 로그]\n");
         if (r.lastLogs == null || r.lastLogs.isEmpty()) {
-            sb.append("(없음)\n");
+            logSb.append("(없음)");
         } else {
             for (String line : r.lastLogs) {
-                sb.append("• ").append(line).append('\n');
+                logSb.append("• ").append(line).append('\n');
             }
         }
-        sb.append("\n[저장된 JS 코드]\n").append(r.code != null ? r.code : "");
-        TextView tv = new TextView(this);
-        tv.setText(sb.toString());
-        tv.setTextSize(11.5f);
-        tv.setTypeface(Typeface.MONOSPACE);
-        tv.setTextIsSelectable(true);
-        tv.setPadding(dp(16), dp(12), dp(16), dp(12));
-        ScrollView sv = new ScrollView(this);
-        sv.addView(tv);
-        new AlertDialog.Builder(this)
+        String logText = logSb.toString();
+        View logPane = buildCodeScrollBox(logText, null);
+
+        // Script pane with timeout + last updated metadata
+        LinearLayout scriptPane = new LinearLayout(this);
+        scriptPane.setOrientation(LinearLayout.VERTICAL);
+        SimpleDateFormat sdfFull = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
+        String updatedStr = r.updatedMs > 0 ? sdfFull.format(new Date(r.updatedMs)) : "-";
+        String metaStr = "타임아웃: " + r.timeoutSec + "초 · 최근 수정: " + updatedStr;
+        String rawCode = r.code != null ? r.code : "";
+        LinearLayout scriptHeader = buildScriptMetaHeader(metaStr);
+        scriptPane.addView(scriptHeader);
+        View codeBox = buildCodeScrollBox(rawCode, scriptHeader);
+        scriptPane.addView(codeBox, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout segWrap = new LinearLayout(this);
+        segWrap.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams segLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        segLp.bottomMargin = dp(8);
+        Runnable[] syncTabs = new Runnable[1];
+        Button tabLog = makeCompactPillButton("로그", Style.TONAL);
+        Button tabScript = makeCompactPillButton("스크립트", Style.OUTLINED);
+        LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tabLp.rightMargin = dp(6);
+        segWrap.addView(tabLog, tabLp);
+        segWrap.addView(tabScript, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        container.addView(segWrap, segLp);
+
+        container.addView(logPane, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        container.addView(scriptPane, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        syncTabs[0] = () -> {
+            boolean isScript = currentTab[0] == 1;
+            logPane.setVisibility(isScript ? View.GONE : View.VISIBLE);
+            scriptPane.setVisibility(isScript ? View.VISIBLE : View.GONE);
+            applyButtonStyle(tabLog, isScript ? Style.OUTLINED : Style.FILLED);
+            applyButtonStyle(tabScript, isScript ? Style.FILLED : Style.OUTLINED);
+        };
+        tabLog.setOnClickListener(v -> {
+            currentTab[0] = 0;
+            syncTabs[0].run();
+        });
+        tabScript.setOnClickListener(v -> {
+            currentTab[0] = 1;
+            syncTabs[0].run();
+        });
+        syncTabs[0].run();
+
+        new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle(r.name)
-                .setView(sv)
+                .setView(container)
+                .setNeutralButton("복사", (d, w) -> {
+                    if (currentTab[0] == 1) {
+                        copyText(r.name + " 스크립트", rawCode);
+                    } else {
+                        copyText(r.name + " 로그", logText);
+                    }
+                })
                 .setPositiveButton("닫기", null)
                 .show();
+    }
+
+    private void showScheduledTaskScriptDialog(ScheduledTaskStore.Task t) {
+        String title = t.name != null ? t.name : "예약 작업";
+        if ("automation".equals(t.mode)) {
+            AutomationStore.Routine linked = AutomationStore.getById(this, t.automationId);
+            if (linked == null) {
+                new AlertDialog.Builder(this,
+                        isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                        .setTitle(title + " · 스크립트")
+                        .setMessage("연결된 자동화 루틴이 삭제되었습니다 (ID: "
+                                + (t.automationId != null && !t.automationId.isEmpty() ? t.automationId : "-") + ")")
+                        .setPositiveButton("닫기", null)
+                        .show();
+                return;
+            }
+            SimpleDateFormat sdfFull = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
+            String updatedStr = linked.updatedMs > 0 ? sdfFull.format(new Date(linked.updatedMs)) : "-";
+            String meta = "연결 루틴: " + linked.name + "\n타임아웃: " + linked.timeoutSec + "초 · 최근 수정: " + updatedStr;
+            showScriptPreviewDialog(title + " · " + linked.name, meta, linked.code != null ? linked.code : "");
+            return;
+        }
+        String meta = "모드: 인라인 스크립트 (script)";
+        showScriptPreviewDialog(title + " · 스크립트", meta, t.scriptCode != null ? t.scriptCode : "");
+    }
+
+    private void showScriptPreviewDialog(String title, String metaText, String rawCode) {
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(16), dp(10), dp(16), dp(8));
+
+        LinearLayout header = buildScriptMetaHeader(metaText);
+        container.addView(header);
+        View codeBox = buildCodeScrollBox(rawCode != null ? rawCode : "", header);
+        container.addView(codeBox, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(title)
+                .setView(container)
+                .setNeutralButton("복사", (d, w) -> copyText(title, rawCode != null ? rawCode : ""))
+                .setPositiveButton("닫기", null)
+                .show();
+    }
+
+    private LinearLayout buildScriptMetaHeader(String metaText) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hLp.bottomMargin = dp(8);
+        header.setLayoutParams(hLp);
+
+        TextView tvMeta = new TextView(this);
+        tvMeta.setText(metaText);
+        tvMeta.setTextSize(11.5f);
+        tvMeta.setTextColor(colTextSecondary);
+        header.addView(tvMeta, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        return header;
+    }
+
+    private View buildCodeScrollBox(String rawCode, LinearLayout headerWithLineNumberToggle) {
+        String safeCode = rawCode != null ? rawCode : "";
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(colBg);
+        bg.setCornerRadius(dp(10));
+        bg.setStroke(dp(1), colOutline);
+        box.setBackground(bg);
+
+        ScrollView vScroll = new ScrollView(this);
+        vScroll.setFillViewport(true);
+        HorizontalScrollView hScroll = new HorizontalScrollView(this);
+        hScroll.setFillViewport(true);
+
+        TextView tv = new TextView(this);
+        tv.setText(safeCode.isEmpty() ? "(코드 없음)" : safeCode);
+        tv.setTextSize(11.5f);
+        tv.setTypeface(Typeface.MONOSPACE);
+        tv.setTextColor(colTextPrimary);
+        tv.setTextIsSelectable(true);
+        tv.setHorizontallyScrolling(true);
+        tv.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+        hScroll.addView(tv, new HorizontalScrollView.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        vScroll.addView(hScroll, new ScrollView.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        box.addView(vScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(320)));
+
+        if (headerWithLineNumberToggle != null && !safeCode.isEmpty()) {
+            android.widget.CheckBox cbLine = new android.widget.CheckBox(this);
+            cbLine.setText("줄번호");
+            cbLine.setTextSize(11.5f);
+            cbLine.setTextColor(colTextSecondary);
+            cbLine.setButtonTintList(ColorStateList.valueOf(colPrimary));
+            cbLine.setChecked(false);
+            cbLine.setOnCheckedChangeListener((b, checked) -> {
+                if (!checked) {
+                    tv.setText(safeCode);
+                } else {
+                    tv.setText(formatWithLineNumbers(safeCode));
+                }
+            });
+            headerWithLineNumberToggle.addView(cbLine);
+        }
+        return box;
+    }
+
+    private static String formatWithLineNumbers(String code) {
+        String[] lines = code.split("\n", -1);
+        int width = Math.max(2, String.valueOf(lines.length).length());
+        StringBuilder sb = new StringBuilder(code.length() + lines.length * (width + 4));
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0) sb.append('\n');
+            String num = String.valueOf(i + 1);
+            for (int p = num.length(); p < width; p++) sb.append(' ');
+            sb.append(num).append(" | ").append(lines[i]);
+        }
+        return sb.toString();
     }
 
     private void pinAutomationShortcut(AutomationStore.Routine r) {
