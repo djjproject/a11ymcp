@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
     private final List<LinearLayout> navItems = new ArrayList<>();
     private final List<android.widget.ImageView> navIcons = new ArrayList<>();
     private final List<TextView> navLabels = new ArrayList<>();
-    private final List<ScrollView> tabScrollViews = new ArrayList<>();
+    private final List<LinearLayout> tabScrollRoots = new ArrayList<>();
     private final java.util.Map<Integer, Runnable[]> compositeSubSwitchers = new java.util.HashMap<>();
     private LinearLayout logsPageRoot;
     private int navBarBottomInset = 0;
@@ -613,14 +613,15 @@ public class MainActivity extends Activity {
 
     private ScrollView makeTabScrollPage(LinearLayout[] outRoot) {
         ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(true);
+        sv.setFillViewport(false);
         sv.setClipToPadding(false);
-        sv.setPadding(0, 0, 0, dp(88) + navBarBottomInset);
-        tabScrollViews.add(sv);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(14), dp(16), dp(8));
-        sv.addView(root);
+        root.setPadding(dp(16), dp(14), dp(16), dp(96) + navBarBottomInset);
+        tabScrollRoots.add(root);
+        sv.addView(root, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT));
         outRoot[0] = root;
         return sv;
     }
@@ -767,10 +768,10 @@ public class MainActivity extends Activity {
     }
 
     private void applyBottomInsetPadding() {
-        int padBottom = dp(88) + navBarBottomInset;
-        for (ScrollView sv : tabScrollViews) {
-            if (sv != null) {
-                sv.setPadding(0, 0, 0, padBottom);
+        int padBottom = dp(96) + navBarBottomInset;
+        for (LinearLayout root : tabScrollRoots) {
+            if (root != null) {
+                root.setPadding(dp(16), dp(14), dp(16), padBottom);
             }
         }
         if (logsPageRoot != null) {
