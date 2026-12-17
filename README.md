@@ -70,7 +70,7 @@
 - **OAuth 2.0 (PKCE S256 & Device Flow)**: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `POST /register`(DCR, 동일 클라이언트 재사용 및 미사용 클라이언트 자동 정리 + 전체 정리 지원), `GET/POST /authorize`(PKCE S256 필수), `POST /token`(Refresh 회전 + 60초 유예), `POST /oauth/device` & `GET/POST /verify` 지원. 스코프는 `phone:read`(조회 전용) / `phone:control`(전체 제어)로 분리되며, 만료 정책(`1시간/30일` 표준 기본, `24시간/30일`, `15분/7일`)을 `인증(OAuth)` 탭에서 선택할 수 있습니다.
 - **Bearer 세션 토큰 (24시간 / 무제한)**: `POST /auth/pair`로 256-bit Bearer 토큰 발급. `인증목록` 탭에서 OTP/OAuth 세션을 개별/전체 만료 가능.
 - **MCP 기능 개별 ON/OFF**: `권한설정` 탭의 **`MCP 기능 ON/OFF 설정`** 에서 도구별·카테고리별 스위치를 끌 수 있으며, 끈 도구는 `tools/list`에서 즉시 숨겨지고 호출 시 차단됩니다.
-- **앱 화면 캡처 방지 (`ON` 기본)**: `상태·제어` 탭의 `안전 가드 · 보안 · 알림` 카드에서 `FLAG_SECURE` 및 최근 앱 미리보기 차단(`setRecentsScreenshotEnabled(false)`)을 켜거나 끌 수 있습니다. (OTP·토큰 등 민감 정보 노출 방지용 기본 `ON`)
+- **앱 화면 캡처 방지 (`OFF` 기본)**: `상태·제어` 탭의 `안전 가드 · 보안 · 알림` 카드에서 `FLAG_SECURE` 및 최근 앱 미리보기 차단(`setRecentsScreenshotEnabled(false)`)을 켜거나 끌 수 있습니다. (OTP·토큰 등 민감 정보 노출 방지가 필요할 때 `ON`으로 전환 가능)
 
 ---
 

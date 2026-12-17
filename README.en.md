@@ -70,7 +70,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 - **OAuth 2.0 (PKCE S256 & Device Flow)**: Supports `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `POST /register` (DCR with client deduplication, auto-pruning, and clear-all action), `GET/POST /authorize` (PKCE S256 required), `POST /token` (Refresh rotation with 60s grace), `POST /oauth/device` & `GET/POST /verify`. Scopes are separated into `phone:read` (read-only) and `phone:control` (full control), with selectable TTL presets (`1h/30d` standard default, `24h/30d`, `15m/7d`) in the `Auth(OAuth)` tab.
 - **Bearer Session Tokens (24h / Unlimited)**: Issued via `POST /auth/pair` (256-bit token). Revoke individual or all OTP/OAuth sessions in the `Sessions` tab.
 - **Per-Tool ON/OFF Toggles**: Toggle individual tools or categories under `Permissions` → **`MCP Tool ON/OFF Settings`**. Disabled tools are hidden from `tools/list` and blocked at invocation.
-- **App Screen Capture Protection (`ON` by default)**: Toggle `FLAG_SECURE` and Android Recents preview hiding (`setRecentsScreenshotEnabled(false)`) under `Status & Control` → `Safety Guard · Security · Alerts` to protect OTPs and tokens while allowing manual screenshots when switched `OFF`.
+- **App Screen Capture Protection (`OFF` by default)**: Toggle `FLAG_SECURE` and Android Recents preview hiding (`setRecentsScreenshotEnabled(false)`) under `Status & Control` → `Safety Guard · Security · Alerts` to protect OTPs and tokens when needed.
 
 ---
 

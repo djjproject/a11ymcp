@@ -26,7 +26,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 
 | 파일 | 역할 |
 |---|---|
-| `MainActivity.java` | 7개 탭 UI(`상태·제어` · `인증` · `Tailscale` · `권한설정` · `인증목록` · `로그` · `버전`), `SwipePagerView`, `FLAG_SECURE`·`setRecentsScreenshotEnabled`(API 33+) 토글(기본 ON, `secure_screen_enabled`), `인증` 탭 내 공통 인증 게이트 + `OTP 페어링`/`OAuth 2.0` 카드 전환(만료 프리셋 선택·프롬프트 복사), `상태·제어` 기능별 4카드(`서버 제어`·`디스플레이`·`화면 오버레이`·`안전 가드·보안·알림`), `권한설정` 2×2 권한 그리드·정책·Shizuku Auth Token·WADB 페어링·알림 Webhook 설정 |
+| `MainActivity.java` | 7개 탭 UI(`상태·제어` · `인증` · `Tailscale` · `권한설정` · `인증목록` · `로그` · `버전`), `SwipePagerView`, `FLAG_SECURE`·`setRecentsScreenshotEnabled`(API 33+) 토글(기본 OFF, `secure_screen_enabled`), `인증` 탭 내 공통 인증 게이트 + `OTP 페어링`/`OAuth 2.0` 카드 전환(만료 프리셋 선택·프롬프트 복사), `상태·제어` 기능별 4카드(`서버 제어`·`디스플레이`·`화면 오버레이`·`안전 가드·보안·알림`), `권한설정` 2×2 권한 그리드·정책·Shizuku Auth Token·WADB 페어링·알림 Webhook 설정 |
 | `McpBridgeService.java` | `specialUse` 포그라운드 서비스로 `McpHttpServer` 및 `TsnetBridge` 수명주기 관리 (`remote_paused` 영속화, 15초 헬스체크 & 30초 단선/복구 로컬 알림 `a11ymcp_alerts`, Shizuku 단절 시 2.5초 재연결 및 경고 알림, `GRANTED_UNBOUND` 알림 리스너 Shizuku 자동 재바인딩, `WadbWatchdog` 연동) |
 | `McpHttpServer.java` | `127.0.0.1:8765` HTTP/JSON-RPC MCP 서버 (`/health`, `/auth/pair`, `/.well-known/*`, `/register`, `/authorize`, `/token`, `/oauth/device`, `/verify`, `/mcp`, `/api/*`), 공통 요청 파이프라인(Bearer/OAuth 인증 → `server_paused` 차단 → `McpScopeConfig` 스코프 검증 → `ScreenLeaseManager` 락 → 툴 실행), `a11y_batch` 실행기 및 10MB 로그 로테이션 |
 | `OAuthManager.java` & `OAuthHttpHelper.java` | OAuth 2.0 인가 서버(DCR `/register` 중복 클라이언트 재사용·미사용 자동 정리·전체 정리, Authorization Code + PKCE S256 `/authorize`, Device Flow `/oauth/device`·`/verify`, Refresh Token 회전 + 60초 유예, SHA-256 해시 원자적 저장 `oauth_store.json`, Access/Refresh 만료 프리셋 기본 1시간/30일) |
