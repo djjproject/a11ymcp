@@ -827,6 +827,11 @@ public class McpHttpServer {
 
         tools.put(toolDef("a11y_virtual_display_close", "Close and destroy the active Virtual Display (PiP window, floating bubble, and headless display) (Full only).", new JSONObject()));
 
+        JSONObject setDispProps = new JSONObject();
+        setDispProps.put("mode", propDef("string", "Launch display mode: virtual, desktop, or main (omit to query current mode)"));
+        setDispProps.put("close_vd", propDef("boolean", "When switching to main, close any active Virtual Display (default true)"));
+        tools.put(toolDef("a11y_set_display_mode", "Get or switch the app launch display mode (virtual, desktop, or main / Display 0) (Full only).", setDispProps));
+
         JSONObject notiProps = new JSONObject();
         notiProps.put("package_name", propDef("string", "Optional package name filter"));
         notiProps.put("limit", propDef("integer", "Max notifications to return (default 50)"));
@@ -1376,6 +1381,7 @@ public class McpHttpServer {
         autoTagsArr.put("items", propDef("string", "Tag name"));
         autoTagsArr.put("description", "Optional tags array");
         autoSaveProps.put("tags", autoTagsArr);
+        autoSaveProps.put("display_mode", propDef("string", "Optional per-routine launch display mode: default (app setting), virtual, desktop, or main (restores after run)"));
         tools.put(toolDef("a11y_automation_save", "Save or update a reusable JS automation routine so the user can run it standalone without AI.", autoSaveProps));
 
         JSONObject autoIdProps = new JSONObject();
@@ -2032,6 +2038,49 @@ public class McpHttpServer {
                 out.put("previous_display_id", prevDisplayId);
                 out.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
                 out.put("overlay_open", VirtualDisplayOverlay.isOpen());
+            }
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_set_display_mode".equals(name)) {
+            JSONObject out = new JSONObject();
+            if (McpToolConfig.isLiteFlavor(ctx)) {
+                out.put("ok", false);
+                out.put("error", "Display mode switching is only supported in Full build");
+            } else {
+                String prevMode = ShizukuBridge.getLaunchMode(ctx);
+                String reqMode = args.has("mode") && !args.isNull("mode")
+                        ? args.optString("mode", "").trim().toLowerCase(Locale.US)
+                        : "";
+                if (reqMode.isEmpty()) {
+                    out.put("ok", true);
+                    out.put("mode", prevMode);
+                    out.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
+                    out.put("overlay_open", VirtualDisplayOverlay.isOpen());
+                } else if (!ShizukuBridge.MODE_VIRTUAL.equals(reqMode)
+                        && !ShizukuBridge.MODE_DESKTOP.equals(reqMode)
+                        && !ShizukuBridge.MODE_MAIN.equals(reqMode)) {
+                    out.put("ok", false);
+                    out.put("error", "Invalid mode: " + reqMode + " (expected virtual, desktop, or main)");
+                } else {
+                    ShizukuBridge.setLaunchMode(ctx, reqMode);
+                    boolean closeVd = !args.has("close_vd") || args.optBoolean("close_vd", true);
+                    if (ShizukuBridge.MODE_MAIN.equals(reqMode) && closeVd && VirtualDisplayOverlay.isOpen()) {
+                        VirtualDisplayOverlay.close(ctx);
+                        try {
+                            Thread.sleep(150);
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    out.put("ok", true);
+                    out.put("previous_mode", prevMode);
+                    out.put("mode", reqMode);
+                    out.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
+                    out.put("overlay_open", VirtualDisplayOverlay.isOpen());
+                }
             }
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
@@ -2788,6 +2837,9 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_automation_save".equals(name)) {
+            String dispMode = args.has("display_mode") && !args.isNull("display_mode")
+                    ? args.optString("display_mode", "default")
+                    : null;
             JSONObject out = AutomationStore.saveRoutine(
                     ctx,
                     args.optString("id", ""),
@@ -2795,7 +2847,8 @@ public class McpHttpServer {
                     args.optString("description", ""),
                     args.optString("code", ""),
                     args.optInt("timeout_sec", 60),
-                    args.optJSONArray("tags"));
+                    args.optJSONArray("tags"),
+                    dispMode);
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
