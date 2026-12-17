@@ -1118,15 +1118,14 @@ public class MainActivity extends Activity {
         srvLp1.rightMargin = dp(6);
         btnServerToggle.setLayoutParams(srvLp1);
         btnServerToggle.setOnClickListener(v -> {
-            Intent svc = new Intent(this, McpBridgeService.class);
-            boolean running = McpBridgeService.isServerRunning();
-            svc.setAction(running ? McpBridgeService.ACTION_STOP : McpBridgeService.ACTION_START);
-            if (running) {
+            if (McpBridgeService.isServerRunning()) {
+                Intent svc = new Intent(this, McpBridgeService.class);
+                svc.setAction(McpBridgeService.ACTION_STOP);
                 startService(svc);
+                handler.postDelayed(this::refreshUi, 200L);
             } else {
-                startForegroundService(svc);
+                autoStartServerAndFunnel();
             }
-            handler.postDelayed(this::refreshUi, 200L);
         });
 
         btnMcpPort = makeMaterialButton(srvBtnRow, getString(R.string.btn_mcp_port, port), Style.TONAL);
