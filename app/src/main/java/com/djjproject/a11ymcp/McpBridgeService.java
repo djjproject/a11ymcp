@@ -143,6 +143,10 @@ public class McpBridgeService extends Service {
         public void run() {
             if (!tsnetDesired) return;
             try {
+                if (ShizukuBridge.getRemoteBinder() != null || ShizukuBridge.hasPermission()
+                        || ShellBackendRegistry.get().hasPermission()) {
+                    cancelShizukuDisconnectNotification();
+                }
                 if (!McpAccessibilityService.isRunning() && ShizukuBridge.hasPermission()) {
                     new Thread(() -> ShizukuBridge.ensureAccessibilityEnabled(getApplicationContext()),
                             "a11y-watchdog-restore").start();
@@ -241,12 +245,18 @@ public class McpBridgeService extends Service {
                 new Thread(() -> {
                     boolean recovered = ShellBackendRegistry.get().ensureBoundBeforeAction(
                             getApplicationContext(), 2500L);
-                    if (!recovered) {
+                    if (recovered || ShellBackendRegistry.get().hasPermission()) {
+                        cancelShizukuDisconnectNotification();
+                    } else {
                         postShizukuDisconnectNotification();
                     }
                 }, "shizuku-reconnect").start();
             }
         });
+        if (ShizukuBridge.getRemoteBinder() != null || ShizukuBridge.hasPermission()
+                || ShellBackendRegistry.get().hasPermission()) {
+            cancelShizukuDisconnectNotification();
+        }
         if (!McpAccessibilityService.isRunning() && ShizukuBridge.hasPermission()) {
             new Thread(() -> ShizukuBridge.ensureAccessibilityEnabled(getApplicationContext()),
                     "a11y-start-restore").start();

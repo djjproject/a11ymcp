@@ -312,6 +312,14 @@ public class ShizukuBridge {
         synchronized (INIT_LOCK) {
             if (initialized) return;
             initialized = true;
+            Shizuku.addBinderReceivedListener(() -> {
+                if (hasPermission()) {
+                    ShellListener sl = shellListener;
+                    if (sl != null) {
+                        sl.onShizukuConnected();
+                    }
+                }
+            });
             Shizuku.addBinderDeadListener(() -> {
                 remoteBinder = null;
                 ShellListener sl = shellListener;
