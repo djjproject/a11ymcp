@@ -55,6 +55,8 @@ public class TsnetBridge {
 
     public static native void nativeStop();
 
+    public static native void nativeSetSystemDns(String dnsCsv);
+
     public static native String nativeGetStatus();
 
     public static native String nativeSendWebhook(String url, String body, String headersJson);
@@ -70,10 +72,39 @@ public class TsnetBridge {
         }
     }
 
+    public static void updateSystemDns(Context ctx) {
+        if (ctx == null || !loaded) return;
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    ctx.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            android.net.Network net = cm.getActiveNetwork();
+            if (net == null) return;
+            android.net.LinkProperties lp = cm.getLinkProperties(net);
+            if (lp == null || lp.getDnsServers() == null) return;
+            StringBuilder sb = new StringBuilder();
+            int count = 0;
+            for (java.net.InetAddress addr : lp.getDnsServers()) {
+                if (addr == null) continue;
+                String host = addr.getHostAddress();
+                if (host == null || host.isEmpty()) continue;
+                int pct = host.indexOf('%');
+                if (pct > 0) host = host.substring(0, pct);
+                if (sb.length() > 0) sb.append(',');
+                sb.append(host);
+                count++;
+                if (count >= 6) break;
+            }
+            nativeSetSystemDns(sb.toString());
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static String start(Context ctx, String hostname, String authKey, boolean useFunnel) {
         if (!ensureLoaded()) {
             return "libtsnet.so load failed: " + loadError;
         }
+        updateSystemDns(ctx);
         File dir = new File(ctx.getFilesDir(), "tsnet_state");
         if (!dir.exists()) {
             dir.mkdirs();
@@ -86,6 +117,48 @@ public class TsnetBridge {
         if (loaded) {
             nativeStop();
         }
+    }
+
+    public static void resetNodeState(Context ctx) {
+        if (ctx == null) return;
+        Context appCtx = ctx.getApplicationContext();
+        stop();
+        File dir = new File(appCtx.getFilesDir(), "tsnet_state");
+        deleteRecursive(dir);
+        appCtx.getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .remove("tsnet_auth_key")
+                .putBoolean("tsnet_desired", false)
+                .apply();
+    }
+
+    private static void deleteRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] children = f.listFiles();
+            if (children != null) {
+                for (File c : children) {
+                    deleteRecursive(c);
+                }
+            }
+        }
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+    }
+
+    public static String formatStartError(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return "";
+        String lower = raw.toLowerCase(java.util.Locale.US);
+        if (lower.contains("ipv6") || lower.contains("no ip") || lower.contains("address not available")) {
+            return "IPv6/Tailnet 주소 할당 실패 — Tailscale 관리 콘솔에서 기기 승인 상태를 확인하거나 노드를 초기화하세요. (" + raw + ")";
+        }
+        if (lower.contains("acme") || lower.contains("certificate") || lower.contains("timeout") || lower.contains("dns")) {
+            return "HTTPS 인증서 발급 지연/실패 — Tailscale 콘솔의 HTTPS·MagicDNS 활성화 및 네트워크 상태를 확인하세요. (" + raw + ")";
+        }
+        if (lower.contains("unauthorized") || lower.contains("auth") || lower.contains("expired")) {
+            return "Tailscale 인증 만료 — 노드를 초기화하고 다시 로그인하세요. (" + raw + ")";
+        }
+        return raw;
     }
 
     public static Status getStatus() {
@@ -105,7 +178,7 @@ public class TsnetBridge {
             st.state = obj.optString("state", "Stopped");
             st.authUrl = obj.optString("auth_url", "");
             st.funnelUrl = obj.optString("funnel_url", "");
-            st.error = obj.optString("error", "");
+            st.error = formatStartError(obj.optString("error", ""));
         } catch (Exception e) {
             st.error = e.getMessage();
         }

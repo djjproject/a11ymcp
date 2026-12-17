@@ -4,6 +4,7 @@
 
 extern char* tsnetStart(const char* stateDir, const char* hostname, const char* authKey, const char* targetUrl, int useFunnel);
 extern void tsnetStop(void);
+extern void tsnetSetSystemDns(const char* dnsCsv);
 extern char* tsnetGetStatus(void);
 extern char* tsnetSendWebhook(const char* url, const char* body, const char* headersJson);
 extern char* wadbPair(const char* keyDir, const char* host, int port, const char* code);
@@ -40,6 +41,14 @@ Java_com_djjproject_a11ymcp_TsnetBridge_nativeStop(JNIEnv* env, jclass clazz) {
     (void)env;
     (void)clazz;
     tsnetStop();
+}
+
+JNIEXPORT void JNICALL
+Java_com_djjproject_a11ymcp_TsnetBridge_nativeSetSystemDns(JNIEnv* env, jclass clazz, jstring jDnsCsv) {
+    (void)clazz;
+    const char* csv = jDnsCsv ? (*env)->GetStringUTFChars(env, jDnsCsv, NULL) : "";
+    tsnetSetSystemDns(csv);
+    if (jDnsCsv) (*env)->ReleaseStringUTFChars(env, jDnsCsv, csv);
 }
 
 JNIEXPORT jstring JNICALL

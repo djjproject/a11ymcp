@@ -38,11 +38,13 @@ type bridgeStatus struct {
 }
 
 var (
-	mu        sync.Mutex
-	srv       *tsnet.Server
-	httpSrv   *http.Server
-	cancelFn  context.CancelFunc
-	curStatus = bridgeStatus{State: "Stopped"}
+	mu           sync.Mutex
+	srv          *tsnet.Server
+	httpSrv      *http.Server
+	cancelFn     context.CancelFunc
+	curStatus    = bridgeStatus{State: "Stopped"}
+	sysDnsMu     sync.RWMutex
+	sysDnsAddrs  []string
 )
 
 func alog(format string, args ...any) {
@@ -68,16 +70,133 @@ func init() {
 		net.DefaultResolver = &net.Resolver{
 			PreferGo: true,
 			Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
-				d := net.Dialer{Timeout: 5 * time.Second}
-				return d.DialContext(ctx, "udp", "1.1.1.1:53")
+				isTcp := strings.HasPrefix(network, "tcp")
+				// Stage 1: Android system/carrier DNS servers (UDP -> TCP)
+				sysDnsMu.RLock()
+				sys := append([]string(nil), sysDnsAddrs...)
+				sysDnsMu.RUnlock()
+				for _, ip := range sys {
+					target := net.JoinHostPort(ip, "53")
+					d := net.Dialer{Timeout: 2 * time.Second}
+					if !isTcp {
+						if c, err := d.DialContext(ctx, "udp", target); err == nil {
+							return c, nil
+						}
+					}
+					if c, err := d.DialContext(ctx, "tcp", target); err == nil {
+						return c, nil
+					}
+				}
+				// Stage 2: Public DNS IPv4/IPv6 (UDP -> TCP)
+				publicDns := []string{"8.8.8.8", "1.1.1.1", "2001:4860:4860::8888", "2606:4700:4700::1111"}
+				for _, ip := range publicDns {
+					target := net.JoinHostPort(ip, "53")
+					d := net.Dialer{Timeout: 2 * time.Second}
+					if !isTcp {
+						if c, err := d.DialContext(ctx, "udp", target); err == nil {
+							return c, nil
+						}
+					}
+					if c, err := d.DialContext(ctx, "tcp", target); err == nil {
+						return c, nil
+					}
+				}
+				// Stage 3: DoH (DNS-over-HTTPS) pipe fallback
+				clientConn, serverConn := net.Pipe()
+				go serveDohPipe(serverConn, isTcp)
+				return clientConn, nil
 			},
 		}
 	}
 }
 
+func serveDohPipe(conn net.Conn, isTcp bool) {
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(8 * time.Second))
+	var query []byte
+	if isTcp {
+		var lenBuf [2]byte
+		if _, err := io.ReadFull(conn, lenBuf[:]); err != nil {
+			return
+		}
+		qLen := int(lenBuf[0])<<8 | int(lenBuf[1])
+		if qLen <= 0 || qLen > 4096 {
+			return
+		}
+		query = make([]byte, qLen)
+		if _, err := io.ReadFull(conn, query); err != nil {
+			return
+		}
+	} else {
+		buf := make([]byte, 4096)
+		n, err := conn.Read(buf)
+		if err != nil || n <= 0 {
+			return
+		}
+		query = buf[:n]
+	}
+
+	endpoints := []struct {
+		ip   string
+		host string
+	}{
+		{"8.8.8.8", "dns.google"},
+		{"1.1.1.1", "cloudflare-dns.com"},
+	}
+	for _, ep := range endpoints {
+		tr := &http.Transport{
+			DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+				return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(ep.ip, "443"))
+			},
+			TLSClientConfig: &tls.Config{ServerName: ep.host},
+		}
+		hc := &http.Client{Transport: tr, Timeout: 4 * time.Second}
+		req, err := http.NewRequest("POST", "https://"+ep.host+"/dns-query", bytes.NewReader(query))
+		if err != nil {
+			continue
+		}
+		req.Header.Set("Content-Type", "application/dns-message")
+		req.Header.Set("Accept", "application/dns-message")
+		resp, err := hc.Do(req)
+		if err != nil {
+			continue
+		}
+		respBody, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+		if err == nil && resp.StatusCode == 200 && len(respBody) > 0 {
+			if isTcp {
+				out := make([]byte, 2+len(respBody))
+				out[0] = byte(len(respBody) >> 8)
+				out[1] = byte(len(respBody))
+				copy(out[2:], respBody)
+				_, _ = conn.Write(out)
+			} else {
+				_, _ = conn.Write(respBody)
+			}
+			return
+		}
+	}
+}
+
+//export tsnetSetSystemDns
+func tsnetSetSystemDns(cDnsCsv *C.char) {
+	raw := C.GoString(cDnsCsv)
+	var clean []string
+	for _, part := range strings.Split(raw, ",") {
+		ip := strings.TrimSpace(part)
+		if net.ParseIP(ip) != nil {
+			clean = append(clean, ip)
+		}
+	}
+	sysDnsMu.Lock()
+	sysDnsAddrs = clean
+	sysDnsMu.Unlock()
+	alog("System DNS updated (%d servers)", len(clean))
+}
+
 func setErr(err error) {
 	if err != nil {
-		alog("ERR: %v", err)
+		alog("TS_START_ERROR=%v", err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
