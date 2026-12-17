@@ -4895,14 +4895,37 @@ public class MainActivity extends Activity {
                 bundle.scheduledTasks.size(),
                 varsCnt,
                 modeLabel);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), dp(4));
+        TextView tvMsg = new TextView(this);
+        tvMsg.setText(msg);
+        tvMsg.setTextSize(13.5f);
+        tvMsg.setTextColor(colTextPrimary);
+        box.addView(tvMsg);
+
+        final android.widget.CheckBox cbDup = new android.widget.CheckBox(this);
+        if (!replace) {
+            cbDup.setText(getString(R.string.cb_duplicate_on_conflict));
+            cbDup.setTextSize(12.5f);
+            cbDup.setTextColor(colTextSecondary);
+            cbDup.setButtonTintList(ColorStateList.valueOf(colPrimary));
+            cbDup.setChecked(!bundle.isFullZip);
+            LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            cbLp.topMargin = dp(8);
+            box.addView(cbDup, cbLp);
+        }
+
         new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle(getString(R.string.dlg_import_confirm_title))
-                .setMessage(msg)
+                .setView(box)
                 .setPositiveButton(getString(R.string.btn_apply_import), (d, w) -> {
+                    boolean dupOnConflict = !replace && cbDup.isChecked();
                     AutomationBackupHelper.ImportResult res =
-                            AutomationBackupHelper.importBundle(this, bundle, replace);
+                            AutomationBackupHelper.importBundle(this, bundle, replace, dupOnConflict);
                     lastAutomationsSignature = null;
                     lastScheduledTasksSignature = null;
                     refreshUi();

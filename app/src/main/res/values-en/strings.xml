@@ -53,6 +53,7 @@
     <string name="dlg_import_confirm_title">Confirm Import</string>
     <string name="dlg_import_confirm_msg_fmt">• Exported at: %1$s\n• Routines: %2$d\n• Schedules: %3$d\n• Script vars: %4$d\n• Mode: %5$s</string>
     <string name="btn_apply_import">Import</string>
+    <string name="cb_duplicate_on_conflict">Add as new copy if ID already exists</string>
     <string name="toast_backup_saved">Backup ZIP saved</string>
     <string name="toast_single_saved">File saved</string>
     <string name="toast_backup_failed_fmt">Failed: %1$s</string>
