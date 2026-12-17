@@ -167,6 +167,21 @@ public final class ScheduledTaskStore {
         return true;
     }
 
+    public static synchronized boolean rename(Context ctx, String id, String name) {
+        if (ctx == null || id == null || id.isEmpty()) return false;
+        String cleanName = name != null ? name.trim() : "";
+        if (cleanName.isEmpty()) return false;
+        List<Task> all = list(ctx);
+        for (Task t : all) {
+            if (id.equals(t.id)) {
+                t.name = cleanName;
+                saveAll(ctx, all);
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static synchronized boolean update(Context ctx, Task updated) {
         if (updated == null || updated.id.isEmpty()) return false;
         List<Task> all = list(ctx);
