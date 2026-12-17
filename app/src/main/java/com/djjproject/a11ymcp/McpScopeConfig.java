@@ -56,6 +56,8 @@ public final class McpScopeConfig {
         m.put("a11y_file_info", Scope.READ);
         m.put("a11y_app_info", Scope.READ);
         m.put("a11y_logcat", Scope.READ);
+        m.put("a11y_ocr", Scope.READ);
+        m.put("a11y_media_tags", Scope.READ);
         TOOL_SCOPES = Collections.unmodifiableMap(m);
     }
 

@@ -53,7 +53,8 @@ public class McpToolConfig {
             "a11y_set_connectivity",
             "a11y_wifi_connect",
             "a11y_power_save",
-            "a11y_logcat"
+            "a11y_logcat",
+            "a11y_record_video"
     ));
 
     public static boolean isLiteFlavor(Context ctx) {
@@ -201,6 +202,14 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_zip", "ZIP 압축 · 해제 · 목록 조회", catNetFile));
         list.add(new ToolInfo("a11y_file_info", "파일 정보 · SHA-256 · Base64 읽기", catNetFile));
         list.add(new ToolInfo("a11y_app_info", "앱 패키지 상세 정보 조회", catNetFile));
+
+        String catVisMedia = "비전 · QR · 미디어 · 확장 팝업";
+        list.add(new ToolInfo("a11y_generate_qr", "QR 코드 PNG 생성", catVisMedia));
+        list.add(new ToolInfo("a11y_ocr", "조건부 온디바이스 OCR 텍스트 추출", catVisMedia));
+        list.add(new ToolInfo("a11y_media_tags", "사진 EXIF · 미디어 태그 조회", catVisMedia));
+        list.add(new ToolInfo("a11y_record_video", "카메라 동영상 녹화 시작/중지", catVisMedia));
+        list.add(new ToolInfo("a11y_dialog_datetime", "날짜/시간 선택 팝업", catVisMedia));
+        list.add(new ToolInfo("a11y_dialog_web", "인앱 WebView 리포트/웹 팝업", catVisMedia));
 
         ALL_TOOLS = Collections.unmodifiableList(list);
     }
