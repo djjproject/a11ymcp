@@ -331,6 +331,11 @@ public final class AutomationBackupHelper {
     }
 
     public static ImportResult importBundle(Context ctx, ParsedBundle bundle, boolean replaceAll) {
+        return importBundle(ctx, bundle, replaceAll, false);
+    }
+
+    public static ImportResult importBundle(
+            Context ctx, ParsedBundle bundle, boolean replaceAll, boolean duplicateOnConflict) {
         ImportResult res = new ImportResult();
         if (ctx == null || bundle == null) return res;
 
@@ -351,15 +356,31 @@ public final class AutomationBackupHelper {
                 res.varsCount = bundle.scriptVars.length();
             }
         } else {
+            Map<String, String> remappedRoutineIds = new LinkedHashMap<>();
             for (AutomationStore.Routine r : bundle.routines) {
-                if (AutomationStore.upsertImported(ctx, r)) {
+                AutomationStore.Routine copy = AutomationStore.Routine.fromJson(r.toJson(true));
+                if (copy == null) continue;
+                if (duplicateOnConflict && AutomationStore.getById(ctx, copy.id) != null) {
+                    String oldId = copy.id;
+                    copy.id = AutomationStore.newRoutineId();
+                    remappedRoutineIds.put(oldId, copy.id);
+                }
+                if (AutomationStore.upsertImported(ctx, copy)) {
                     res.routinesUpdated++;
                 } else {
                     res.routinesAdded++;
                 }
             }
             for (ScheduledTaskStore.Task t : bundle.scheduledTasks) {
-                if (ScheduledTaskStore.upsertImported(ctx, t)) {
+                ScheduledTaskStore.Task copy = ScheduledTaskStore.Task.fromJson(t.toJson());
+                if (copy == null) continue;
+                if (remappedRoutineIds.containsKey(copy.automationId)) {
+                    copy.automationId = remappedRoutineIds.get(copy.automationId);
+                }
+                if (duplicateOnConflict && ScheduledTaskStore.getById(ctx, copy.id) != null) {
+                    copy.id = ScheduledTaskStore.newTaskId();
+                }
+                if (ScheduledTaskStore.upsertImported(ctx, copy)) {
                     res.tasksUpdated++;
                 } else {
                     res.tasksAdded++;

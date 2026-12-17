@@ -53,6 +53,7 @@
     <string name="dlg_import_confirm_title">가져오기 확인</string>
     <string name="dlg_import_confirm_msg_fmt">• 백업 일시: %1$s\n• 루틴: %2$d개\n• 예약작업: %3$d개\n• 스크립트 변수: %4$d개\n• 적용 방식: %5$s</string>
     <string name="btn_apply_import">가져오기 실행</string>
+    <string name="cb_duplicate_on_conflict">중복 항목이 있으면 새 항목으로 추가 (같은 이름 허용)</string>
     <string name="toast_backup_saved">백업 ZIP이 저장되었습니다</string>
     <string name="toast_single_saved">파일이 저장되었습니다</string>
     <string name="toast_backup_failed_fmt">처리 실패: %1$s</string>
