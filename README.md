@@ -192,7 +192,7 @@
 ## 3. 가상 디스플레이 PiP & 포커스 격리
 
 - **디스플레이 모드 (`Full` 전용)**: 앱 UI에서 `자체 디스플레이` / `가상 디스플레이 (기기 해상도 PiP)` / `데스크탑 디스플레이 (1920x1080 PiP)` 중 선택하며, MCP 도구는 항상 앱이 선택한 디스플레이에서만 동작합니다. **Shizuku가 미실행·미승인 상태이면 자동으로 자체 디스플레이(Lite 폴백 모드)로 동작**하며, Shizuku가 다시 연결되면 원래 설정한 가상 디스플레이 모드로 자동 복귀합니다.
-- **가상 디스플레이 창 표시/숨김 (`ON` 기본) 및 닫기**: `상태·제어` 탭 토글이나 MCP 도구(`a11y_virtual_display_visibility`, `a11y_launch_app`/`a11y_open_url`의 `show_window`)로 실행 중인 앱을 종료하지 않고 PiP 팝업을 켜거나 버블로 최소화할 수 있습니다. (`OFF` 시에도 52dp 버블이 남아 실행 상태를 알 수 있고, 버블을 탭하면 즉시 PiP 창이 열립니다.) 가상 디스플레이를 완전히 종료하려면 `a11y_virtual_display_close`를 호출하세요.
+- **가상 디스플레이 창 표시/숨김 (`ON` 기본) 및 닫기**: `상태·제어` 탭 토글이나 MCP 도구(`a11y_virtual_display_visibility`, `a11y_launch_app`/`a11y_open_url`의 `show_window`)로 실행 중인 앱을 종료하지 않고 PiP 팝업을 켜거나 **Dynamic Island 알약**으로 최소화할 수 있습니다. (`OFF` 시에도 상단 중앙에 회전 Gemini 글로우 알약이 남아 현재 단계·대상 앱을 표시하고, 탭하면 즉시 PiP 창이 열립니다.) VD 모드에서 Shizuku/WADB 권한이 없거나 VD 생성에 실패하면 Display 0으로 무음 폴백하지 않고 `virtual_display_unavailable`을 반환합니다. 가상 디스플레이를 완전히 종료하려면 `a11y_virtual_display_close`를 호출하세요.
 - **가상 포커스 격리 (`ON` 기본)**: `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED` + `IWindowManager.setDontMoveToTop`/`setCanStealTopFocus`를 적용해 메인 디스플레이의 포커스 및 키보드 입력을 보호합니다. (일부 앱의 딥링크 호환이 필요할 때만 `OFF` 전환)
 - **화면 꺼짐/잠금 시 실행 가이드 (자체 디스플레이 vs 가상 디스플레이)**:
   - **자체 디스플레이 (Display 0, Lite / Full)**:
@@ -204,7 +204,9 @@
 - **장시간 백그라운드 연결 유지**: `McpBridgeService`는 `specialUse` 포그라운드 서비스(Android 15+ `dataSync` 6시간 제한 없음)로 동작하며, Funnel 실행 중 `PARTIAL_WAKE_LOCK` + `WifiLock` 유지, 시스템 재시작(`START_STICKY`) 시 Funnel 자동 복구, 60초 주기 Watchdog 자동 재연결을 지원합니다. (장시간 무인 운영 시 기기 설정에서 `A11yMCP` 배터리 **제한 없음** 및 Wi-Fi 절전 모드 해제를 함께 권장합니다.)
 - **가상 디스플레이 백엔드 · 이탈 자동 복구 (`Full`)**: `디스플레이` 카드에서 **가상 디스플레이 백엔드**(`자동` 기본: Android 14+ VDM 우선 후 Legacy 폴백 / `Legacy` / `VDM` 강제)와 **메인 화면 이탈 자동 복구**(`ON` 기본, 3초 주기 `VdDriftWatchdog`가 Display 0으로 튕긴 VD 앱을 자동 복귀)를 설정할 수 있습니다.
 - **가상 제어 중 자동 음소거 (`Full`)**: `디스플레이` 카드의 **가상 제어 중 자동 음소거**(`OFF` 기본)를 켜면 시스템 볼륨을 건드리지 않고 VD에서 실행 중인 앱만 `PLAY_AUDIO` AppOp으로 음소거하며, 앱 전환·VD 종료·강제 종료 후 재실행 시 직전 원래 오디오 상태로 자동 복구합니다.
-- **플로팅 버블 최소화**: PiP 상단 `—` 버튼으로 52dp 원형 버블로 접어두고, 탭하면 원래 크기·위치로 복원됩니다.
+- **플로팅 Dynamic Island 알약 & 검은 프레임 필터링 (`Full`)**: PiP 상단 `—` 버튼으로 216×36dp Gemini 글로우 알약(현재 단계 · 대상 앱 표시, 완료 시 3회 점멸)으로 접어두고 탭 시 원래 크기·위치로 복원됩니다. 화면 전환 중 400ms 이하의 일시적인 검은 프레임은 직전 정상 프레임으로 프리즈 커버해 깜빡임을 줄입니다.
+- **작업 완료 알림음·햅틱 & `finish: true` (`Full` / `Lite`)**: 모든 MCP 도구에서 마지막 단계 호출 시 `finish: true`를 전달하면 `a11y_release`를 따로 부르지 않아도 즉시 화면 락 해제 · 엣지라이팅 종료 · Dynamic Island 3회 점멸 · 완료 햅틱/알림음(`화면 오버레이` 카드 `작업 완료 알림음 · 햅틱`, ON 기본)을 한 번에 수행합니다.
+- **WebView/Compose 호환성 · 앱 실행 대기 · 한국 금융앱 프리셋 (`Full` / `Lite`)**: Compose `AndroidView` 투명 래퍼를 자동 통과해 내부 WebView를 덤프/터치하며, `a11y_set_text(ime_fallback: true)`는 `offset == -1` 환경에서도 `commit_mode`를 반환합니다. `a11y_launch_app`/`a11y_open_url`은 `wait_package`/`timeout_ms`로 앱 진입 확인을 지원하고, `권한설정` 탭에 **한국 금융·인증 앱 일괄 차단(26종)** 프리셋을 제공합니다. 드래그 잠금은 `requestDismissKeyguard`로 해제하며 보안 잠금 기기에서는 `credential_required`를 반환합니다.
 - **제어 중 엣지라이팅 & Android 16 Live Updates 알림 (`Full` / `Lite` 공통)**: `자체 디스플레이(Display 0)` 풀화면 제어 중일 때 화면 테두리에 Google AI 스타일의 회전 멀티컬러 엣지 글로우와 하단 **`A11yMCP 제어 중`** 라벨을 표시합니다(가상 디스플레이 모드에서는 자동 제외, 마지막 제어 후 5초 유휴 또는 `lock_screen` 시 자동 종료, `상태·제어` 탭에서 ON/OFF 가능). 제어 중/일시정지 시 상단 알림에도 실시간 상태가 표시되며, Android 16(API 36)+에서는 **Live Updates 상태바 알약(`제어 중` / `일시정지`)**으로 자동 승격됩니다.
 - **화면 꺼짐 방지**: MCP 요청 수신 시 화면 꺼짐 타이머를 자동 초기화합니다.
 
@@ -285,7 +287,7 @@
 1. **`Tailscale` 탭**에서 노드 이름(예: `a11y-mcp`)과 연결 모드(**`Funnel (외부 인터넷 공개)`** 또는 **`Tailnet 전용 (내부망만 연결)`**)를 선택한 뒤 시작 버튼을 누릅니다. (Tailnet 전용 모드는 같은 Tailnet 기기에서만 접속할 수 있어 Funnel ACL 설정이 필요 없습니다.)
 2. Auth Key를 비워두면 로그인 URL이 생성되므로 브라우저에서 승인합니다.
 3. 연결 완료 후 **Funnel URL 복사** 버튼으로 `https://<node>.<tailnet>.ts.net` 주소를 복사합니다.
-4. Wi-Fi↔모바일 전환이나 VPN 연결/해제(IPv6 라우트 변경 포함)가 감지되면 내장 Funnel이 자동으로 재연결됩니다.
+4. Wi-Fi↔모바일 전환이나 VPN 연결/해제(IPv6 라우트 변경 포함)가 감지되면 내장 Funnel이 자동으로 재연결됩니다. 또한 안드로이드 `DnsManager` + Public DNS + DoH 다층 폴백을 지원하며, 연결이 꼬였을 때는 `Tailscale` 탭의 **Tailscale 노드 초기화** 버튼으로 노드 상태를 깔끔하게 리셋할 수 있습니다.
 
 <p align="center">
   <img src="./docs/screenshots/03_tailscale_funnel.png" width="280" alt="Tailscale Funnel 탭" /><br />

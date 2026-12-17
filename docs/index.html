@@ -486,7 +486,7 @@
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-emerald-400">3-9단계 · 다른 앱 위에 표시(PiP) 권한 열기</div>
               <p>A11yMCP로 돌아와 <strong>다른 앱 위에 표시(PiP) 권한 열기</strong>를 누릅니다.</p>
-              <p class="text-xs text-slate-400">가상 디스플레이 PiP 창과 52dp 플로팅 버블 표시에 필요합니다.</p>
+              <p class="text-xs text-slate-400">가상 디스플레이 PiP 창과 Dynamic Island 알약 표시에 필요합니다.</p>
             </div>
           </li>
           <li class="flex flex-col sm:flex-row gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
@@ -768,8 +768,8 @@
               <p class="text-xs sm:text-sm text-slate-400 mt-1">인증 탭에서 5분 유효 8자리 코드를 생성합니다(1회 사용 시 즉시 폐기). 검증 5회 연속 실패 시 지수 백오프(30초→최대 15분, <code class="text-rose-300 font-mono">HTTP 429</code>)로 자동 잠금되며 새 OTP 생성 시 즉시 해제됩니다.</p>
             </div>
             <div class="glass-card rounded-xl p-4">
-              <h3 class="font-semibold text-white text-sm">Screen Lease · RiskGuard · 킬스위치</h3>
-              <p class="text-xs sm:text-sm text-slate-400 mt-1">멀티 에이전트 화면 점유 락(읽기 10초/제어 30초 + <code class="text-cyan-300 font-mono">a11y_release</code>), 보이지 않는 유니코드 제거 및 송금/이체 차단(<code class="font-mono text-slate-200">RiskGuard</code>), 앱 화면 캡처 방지(<code class="font-mono text-slate-200">FLAG_SECURE</code> 기본 OFF · 선택 가능), 볼륨 다운 3연타 긴급 일시정지를 지원합니다.</p>
+              <h3 class="font-semibold text-white text-sm">Screen Lease · RiskGuard · 킬스위치 · 한국 금융앱 프리셋</h3>
+              <p class="text-xs sm:text-sm text-slate-400 mt-1">멀티 에이전트 화면 점유 락(읽기 10초/제어 30초 + <code class="text-cyan-300 font-mono">a11y_release</code> · <code class="text-cyan-300 font-mono">finish: true</code>), 보이지 않는 유니코드 제거 및 송금/이체 차단(<code class="font-mono text-slate-200">RiskGuard</code>), 한국 금융·인증 앱 26종 일괄 차단 프리셋, 앱 화면 캡처 방지(<code class="font-mono text-slate-200">FLAG_SECURE</code> 기본 OFF), 볼륨 다운 3연타 긴급 일시정지, 완료 알림음·햅틱을 지원합니다.</p>
             </div>
           </div>
         </div>
@@ -785,8 +785,8 @@
               <p class="text-xs sm:text-sm text-slate-400 mt-1"><strong>자체</strong> · <strong>가상 (1440×3120 PiP)</strong> · <strong>데스크탑 (1920×1080 PiP)</strong> 중 선택하며, Android 14+ VDM/Legacy 백엔드 선택(<code class="font-mono text-slate-200">자동</code> 기본), 3초 주기 Display 0 이탈 자동 복구, VD 앱 전용 <code class="font-mono text-slate-200">PLAY_AUDIO</code> 자동 음소거(기본 OFF)를 지원합니다.</p>
             </div>
             <div class="glass-card rounded-xl p-4">
-              <h3 class="font-semibold text-white text-sm">가상 포커스 격리 (ON 기본)</h3>
-              <p class="text-xs sm:text-sm text-slate-400 mt-1"><code class="font-mono text-xs text-cyan-300">VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED</code>와 <code class="font-mono text-xs text-cyan-300">IWindowManager</code> 플래그를 적용해 메인 화면 포커스와 키보드 입력을 보호합니다. PiP 상단 <code class="font-mono">—</code> 버튼으로 <strong>52dp 원형 버블</strong>로 최소화할 수 있습니다.</p>
+              <h3 class="font-semibold text-white text-sm">가상 포커스 격리 · Dynamic Island 알약 · 검은 프레임 필터링</h3>
+              <p class="text-xs sm:text-sm text-slate-400 mt-1"><code class="font-mono text-xs text-cyan-300">VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED</code>와 <code class="font-mono text-xs text-cyan-300">IWindowManager</code> 플래그로 메인 화면 포커스와 키보드를 보호합니다. PiP 상단 <code class="font-mono">—</code> 버튼으로 <strong>Dynamic Island Gemini 글로우 알약</strong>(단계·앱 표시, 완료 시 3회 점멸)으로 최소화하며, 전환 중 400ms 검은 프레임 프리즈 커버 및 VD 생성 실패 시 Display 0 폴백 차단을 지원합니다.</p>
             </div>
             <div class="glass-card rounded-xl p-4">
               <h3 class="font-semibold text-white text-sm">화면 꺼짐/잠금 시 가상 실행</h3>
