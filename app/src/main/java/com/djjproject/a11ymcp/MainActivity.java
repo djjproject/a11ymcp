@@ -2963,7 +2963,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean isSecureScreenEnabled() {
-        return uiPrefs == null || uiPrefs.getBoolean(PREF_SECURE_SCREEN, true);
+        return uiPrefs != null && uiPrefs.getBoolean(PREF_SECURE_SCREEN, false);
     }
 
     private void applySecureScreenFlag(boolean secure) {
