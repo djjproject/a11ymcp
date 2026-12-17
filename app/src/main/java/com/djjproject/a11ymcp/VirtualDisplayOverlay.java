@@ -83,6 +83,7 @@ public class VirtualDisplayOverlay {
     private static long blackFrameStartMs = 0L;
     private static final long BLACK_FREEZE_MAX_MS = 400L;
     private static volatile String currentIslandStep = "대기";
+    private static volatile String currentIslandClient = "";
     private static volatile String currentIslandApp = "VD";
     private static volatile android.os.IBinder ownerBinder = null;
     private static volatile Context appContextRef = null;
@@ -506,6 +507,7 @@ public class VirtualDisplayOverlay {
         isHiddenMode = false;
         blackFrameStartMs = 0L;
         lastGoodFrameMs = 0L;
+        currentIslandClient = "";
         if (lastGoodFrame != null && !lastGoodFrame.isRecycled()) {
             lastGoodFrame.recycle();
         }
@@ -1236,8 +1238,19 @@ public class VirtualDisplayOverlay {
 
     /** Updates the Dynamic Island pill's left step slot (and refreshes target app name if known). */
     public static void notifyStep(Context rawCtx, String stepLabel) {
+        notifyStep(rawCtx, stepLabel, null);
+    }
+
+    /** Updates the Dynamic Island pill with optional client name + step label and target app name. */
+    public static void notifyStep(Context rawCtx, String stepLabel, String clientName) {
         if (stepLabel != null && !stepLabel.trim().isEmpty()) {
             currentIslandStep = stepLabel.trim();
+        }
+        if (clientName != null && !clientName.trim().isEmpty()) {
+            String formatted = OtpAuthManager.formatFriendlyClientName(clientName);
+            if (!"MCP Client".equals(formatted)) {
+                currentIslandClient = formatted;
+            }
         }
         if (rawCtx != null) {
             try {
@@ -1251,9 +1264,12 @@ public class VirtualDisplayOverlay {
             } catch (Throwable ignored) {
             }
         }
+        final String leftText = currentIslandClient.isEmpty()
+                ? currentIslandStep
+                : (currentIslandClient + " · " + currentIslandStep);
         mainHandler.post(() -> {
             if (islandStepTv != null) {
-                islandStepTv.setText(currentIslandStep);
+                islandStepTv.setText(leftText);
             }
             if (islandAppTv != null) {
                 islandAppTv.setText(currentIslandApp);
