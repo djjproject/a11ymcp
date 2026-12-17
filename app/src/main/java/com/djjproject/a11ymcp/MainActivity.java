@@ -45,6 +45,7 @@ import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final String UI_PREFS = "a11y_mcp_ui";
+    private static final String PREF_SECURE_SCREEN = "secure_screen_enabled";
     private static final String[] TAB_TITLES = new String[] {
             "상태·제어", "인증", "Tailscale", "권한설정", "인증목록", "로그", "버전"
     };
@@ -109,6 +110,7 @@ public class MainActivity extends Activity {
     private Button btnPauseToggle;
     private LinearLayout segVolumeKillswitch;
     private LinearLayout segRiskGuard;
+    private LinearLayout segSecureScreen;
     private LinearLayout segDisconnectAlert;
     private TextView tvWebhookStatus;
     private TextView tvWadbStatus;
@@ -368,7 +370,6 @@ public class MainActivity extends Activity {
 
         Window win = getWindow();
         if (win != null) {
-            win.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
             win.setStatusBarColor(colBg);
             win.setNavigationBarColor(colBg);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -382,8 +383,8 @@ public class MainActivity extends Activity {
                 decor.setSystemUiVisibility(flags);
             }
         }
+        applySecureScreenFlag(isSecureScreenEnabled());
         if (Build.VERSION.SDK_INT >= 33) {
-            setRecentsScreenshotEnabled(false);
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                     != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 202);
@@ -896,7 +897,7 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
-        LinearLayout cardSafety = makeCard(root, "안전 가드 · 연결 알림");
+        LinearLayout cardSafety = makeCard(root, "안전 가드 · 보안 · 알림");
         segRiskGuard = makeSegmentedSection(
                 cardSafety,
                 "위험 액션 가드 (송금·이체·출금 자동 차단)",
@@ -907,6 +908,21 @@ public class MainActivity extends Activity {
                     RiskGuard.setEnabled(this, next);
                     Toast.makeText(this,
                             "위험 액션 가드: " + (next ? "ON" : "OFF"),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        segSecureScreen = makeSegmentedSection(
+                cardSafety,
+                "앱 화면 캡처 방지 (OTP·토큰 보호)",
+                new String[]{"ON (차단)", "OFF (허용)"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    uiPrefs.edit().putBoolean(PREF_SECURE_SCREEN, next).apply();
+                    applySecureScreenFlag(next);
+                    Toast.makeText(this,
+                            "앱 화면 캡처 방지: " + (next ? "ON (차단)" : "OFF (허용)"),
                             Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
@@ -2016,6 +2032,10 @@ public class MainActivity extends Activity {
             setSelectedSegmentByTag(segRiskGuard,
                     RiskGuard.isEnabled(this) ? "on" : "off");
         }
+        if (segSecureScreen != null) {
+            setSelectedSegmentByTag(segSecureScreen,
+                    isSecureScreenEnabled() ? "on" : "off");
+        }
         if (segDisconnectAlert != null) {
             setSelectedSegmentByTag(segDisconnectAlert,
                     McpBridgeService.isDisconnectAlertEnabled(this) ? "on" : "off");
@@ -2932,6 +2952,24 @@ public class MainActivity extends Activity {
     private static void setTextIfChanged(TextView tv, String text) {
         if (!text.equals(tv.getText().toString())) {
             tv.setText(text);
+        }
+    }
+
+    private boolean isSecureScreenEnabled() {
+        return uiPrefs == null || uiPrefs.getBoolean(PREF_SECURE_SCREEN, true);
+    }
+
+    private void applySecureScreenFlag(boolean secure) {
+        Window win = getWindow();
+        if (win != null) {
+            if (secure) {
+                win.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            } else {
+                win.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            setRecentsScreenshotEnabled(!secure);
         }
     }
 
