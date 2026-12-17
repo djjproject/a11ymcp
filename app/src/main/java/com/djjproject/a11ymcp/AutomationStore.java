@@ -221,6 +221,24 @@ public final class AutomationStore {
         return res;
     }
 
+    public static synchronized boolean updateMeta(Context ctx, String id, String name, String description) {
+        if (ctx == null || id == null || id.isEmpty()) return false;
+        String cleanName = name != null ? name.trim() : "";
+        if (cleanName.isEmpty()) return false;
+        String cleanDesc = description != null ? description.trim() : "";
+        List<Routine> all = list(ctx);
+        for (Routine r : all) {
+            if (id.equals(r.id)) {
+                r.name = cleanName;
+                r.description = cleanDesc;
+                r.updatedMs = System.currentTimeMillis();
+                saveAll(ctx, all);
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static synchronized boolean setDisplayMode(Context ctx, String id, String displayMode) {
         if (ctx == null || id == null || id.isEmpty()) return false;
         String norm = normalizeDisplayMode(displayMode);

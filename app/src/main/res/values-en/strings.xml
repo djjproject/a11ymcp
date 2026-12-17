@@ -41,6 +41,13 @@
     <string name="btn_open_file">Open file</string>
     <string name="btn_import_clipboard">Import clipboard</string>
     <string name="btn_import_short">Import</string>
+    <string name="btn_edit_short">Edit</string>
+    <string name="dlg_edit_routine_title">Edit Routine</string>
+    <string name="hint_routine_name">Routine name</string>
+    <string name="hint_routine_desc">Description (optional)</string>
+    <string name="toast_routine_updated">Routine updated</string>
+    <string name="toast_name_required">Name is required</string>
+    <string name="dlg_rename_task_title">Rename Scheduled Task</string>
     <string name="btn_share_short">Share</string>
     <string name="dlg_import_source_title">Import Source</string>
     <string name="opt_import_file">Open file (.a11ymcp / .zip)</string>

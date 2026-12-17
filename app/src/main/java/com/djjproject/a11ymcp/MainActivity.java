@@ -3937,7 +3937,7 @@ public class MainActivity extends Activity {
         StringBuilder sig = new StringBuilder("n=").append(tasks.size()).append('|');
         for (ScheduledTaskStore.Task t : tasks) {
             if (t.enabled) enabledCnt++;
-            sig.append(t.id).append(':').append(t.enabled ? 1 : 0).append(':')
+            sig.append(t.id).append(':').append(t.name).append(':').append(t.enabled ? 1 : 0).append(':')
                     .append(t.mode).append(':')
                     .append(t.nextRunMs).append(':').append(t.lastRunMs).append(':')
                     .append(t.lastStatus).append(';');
@@ -3983,6 +3983,7 @@ public class MainActivity extends Activity {
             tvTitle.setTextSize(13f);
             tvTitle.setTextColor(colTextPrimary);
             tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            tvTitle.setOnClickListener(v -> showRenameTaskDialog(t));
             topRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             Switch sw = new Switch(this);
@@ -4205,10 +4206,22 @@ public class MainActivity extends Activity {
                 handler.postDelayed(this::refreshUi, 400L);
             });
 
+            Button btnEdit = makeCompactPillButton(getString(R.string.btn_edit_short), Style.OUTLINED);
+            btnEdit.setSingleLine(true);
+            btnEdit.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            btnEdit.setPadding(dp(6), dp(6), dp(6), dp(6));
+            btnEdit.setOnClickListener(v -> showEditRoutineDialog(r));
+
             Button btnLog = makeCompactPillButton(getString(R.string.btn_logs), Style.TONAL);
+            btnLog.setSingleLine(true);
+            btnLog.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            btnLog.setPadding(dp(6), dp(6), dp(6), dp(6));
             btnLog.setOnClickListener(v -> showAutomationDetailDialog(r, 0));
 
             Button btnScript = makeCompactPillButton(getString(R.string.btn_script), Style.OUTLINED);
+            btnScript.setSingleLine(true);
+            btnScript.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            btnScript.setPadding(dp(6), dp(6), dp(6), dp(6));
             btnScript.setOnClickListener(v -> showAutomationDetailDialog(r, 1));
 
             Button btnPin = makeCompactPillButton(getString(R.string.btn_shortcut), Style.OUTLINED);
@@ -4231,7 +4244,11 @@ public class MainActivity extends Activity {
 
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             blp.rightMargin = dp(4);
+            btnRun.setSingleLine(true);
+            btnRun.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            btnRun.setPadding(dp(6), dp(6), dp(6), dp(6));
             btnRow.addView(btnRun, blp);
+            btnRow.addView(btnEdit, blp);
             btnRow.addView(btnScript, blp);
             btnRow.addView(btnLog, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(btnRow, bRowLp);
@@ -4274,6 +4291,53 @@ public class MainActivity extends Activity {
         if ("desktop".equals(mode)) return getString(R.string.badge_disp_desktop);
         if ("main".equals(mode)) return getString(R.string.badge_disp_main);
         return "";
+    }
+
+    private void showEditRoutineDialog(AutomationStore.Routine r) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(10), dp(18), dp(4));
+
+        EditText etName = makeOutlinedInput(box, getString(R.string.hint_routine_name), false);
+        etName.setText(r.name != null ? r.name : "");
+        if (etName.getText() != null) etName.setSelection(etName.getText().length());
+
+        EditText etDesc = makeOutlinedInput(box, getString(R.string.hint_routine_desc), false);
+        etDesc.setSingleLine(false);
+        etDesc.setMaxLines(4);
+        etDesc.setText(r.description != null ? r.description : "");
+
+        new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.dlg_edit_routine_title))
+                .setView(box)
+                .setPositiveButton(getString(R.string.btn_save), (d, w) -> {
+                    String newName = etName.getText() != null ? etName.getText().toString().trim() : "";
+                    String newDesc = etDesc.getText() != null ? etDesc.getText().toString().trim() : "";
+                    if (newName.isEmpty()) {
+                        Toast.makeText(this, getString(R.string.toast_name_required), Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    AutomationStore.updateMeta(this, r.id, newName, newDesc);
+                    lastAutomationsSignature = null;
+                    refreshUi();
+                    Toast.makeText(this, getString(R.string.toast_routine_updated), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .show();
+    }
+
+    private void showRenameTaskDialog(ScheduledTaskStore.Task t) {
+        showSessionRenameDialog(getString(R.string.dlg_rename_task_title), t.name, newName -> {
+            if (newName.isEmpty()) {
+                Toast.makeText(this, getString(R.string.toast_name_required), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ScheduledTaskStore.rename(this, t.id, newName);
+            lastScheduledTasksSignature = null;
+            refreshUi();
+        });
     }
 
     private void showRoutineDisplayModeDialog(AutomationStore.Routine r) {
