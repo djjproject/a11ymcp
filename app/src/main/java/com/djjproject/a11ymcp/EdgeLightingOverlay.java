@@ -119,8 +119,18 @@ public final class EdgeLightingOverlay {
         }
     }
 
+    private static volatile String activeClientLabel = "";
+
     public static void pulse(AccessibilityService svc, boolean isAction) {
+        pulse(svc, isAction, null);
+    }
+
+    public static void pulse(AccessibilityService svc, boolean isAction, String clientName) {
         if (svc == null) return;
+        final String formatted = clientName != null ? OtpAuthManager.formatFriendlyClientName(clientName) : "";
+        if (!formatted.isEmpty() && !"MCP Client".equals(formatted)) {
+            activeClientLabel = formatted.length() > 16 ? formatted.substring(0, 16) + "…" : formatted;
+        }
         final Context ctx = svc.getApplicationContext();
         final boolean edgeOn = isEnabled(ctx);
         final boolean blackOn = isBlackModeEnabled(ctx);
@@ -297,7 +307,10 @@ public final class EdgeLightingOverlay {
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint labelPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF pillRect = new RectF();
-        private final String labelText = "A11yMCP 제어 중";
+        private String getStatusLabel() {
+            String c = activeClientLabel;
+            return (c == null || c.isEmpty()) ? "A11yMCP 제어 중" : ("A11yMCP 제어 중 · " + c);
+        }
 
         EdgeView(Context ctx) {
             super(ctx);
@@ -445,8 +458,9 @@ public final class EdgeLightingOverlay {
             corePaint.setAlpha(Math.min(255, Math.round(255 * masterAlpha)));
             canvas.drawPath(outlinePath, corePaint);
 
-            // 3. Solid, high-contrast bottom status pill ("A11yMCP 제어 중")
-            float textW = labelPaint.measureText(labelText);
+            // 3. Solid, high-contrast bottom status pill ("A11yMCP 제어 중 · <client>")
+            String statusLabel = getStatusLabel();
+            float textW = labelPaint.measureText(statusLabel);
             Paint.FontMetrics fm = labelPaint.getFontMetrics();
             float textH = fm.descent - fm.ascent;
             float dotR = 5f * density;
@@ -472,7 +486,7 @@ public final class EdgeLightingOverlay {
 
             labelPaint.setAlpha(Math.round(255 * masterAlpha));
             float textY = pillRect.centerY() - (fm.ascent + fm.descent) * 0.5f;
-            canvas.drawText(labelText, pillRect.left + padX + dotR * 2 + gap, textY, labelPaint);
+            canvas.drawText(statusLabel, pillRect.left + padX + dotR * 2 + gap, textY, labelPaint);
         }
     }
 }
