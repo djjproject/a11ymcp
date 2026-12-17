@@ -233,6 +233,16 @@
     <string name="btn_logs">Logs</string>
     <string name="btn_script">Script</string>
     <string name="btn_shortcut">Shortcut</string>
+    <string name="btn_routine_display">Display</string>
+    <string name="dlg_routine_display_title">Launch Display Mode</string>
+    <string name="opt_routine_disp_default">Follow app setting (Default)</string>
+    <string name="opt_routine_disp_virtual">Virtual display</string>
+    <string name="opt_routine_disp_desktop">Desktop (1920×1080)</string>
+    <string name="opt_routine_disp_main">Own (Display 0)</string>
+    <string name="badge_disp_virtual">[Virtual]</string>
+    <string name="badge_disp_desktop">[Desktop]</string>
+    <string name="badge_disp_main">[Own (Display 0)]</string>
+    <string name="toast_routine_display_set">Display mode saved: %1$s</string>
     <string name="toast_stop_routine_req">Stop requested</string>
     <string name="toast_routine_started">Started automation: %1$s</string>
     <string name="dlg_delete_routine_title">Delete Routine</string>
@@ -446,6 +456,8 @@
     <string name="tool_a11y_virtual_display_visibility_desc">Toggles between PiP window and bubble mode while keeping the VD app alive.</string>
     <string name="tool_a11y_virtual_display_close_label">Close virtual display</string>
     <string name="tool_a11y_virtual_display_close_desc">Closes the active virtual display and PiP/headless session.</string>
+    <string name="tool_a11y_set_display_mode_label">Set launch display mode</string>
+    <string name="tool_a11y_set_display_mode_desc">Switches the app launch display mode between virtual, desktop, and main (Display 0).</string>
     <string name="tool_a11y_force_stop_app_label">Force-stop app</string>
     <string name="tool_a11y_force_stop_app_desc">Force-stops the specified app process via Shizuku/WADB.</string>
     <string name="tool_a11y_app_usage_label">App usage stats</string>
