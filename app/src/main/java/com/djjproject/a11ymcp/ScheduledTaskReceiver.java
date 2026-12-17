@@ -18,6 +18,9 @@ public class ScheduledTaskReceiver extends BroadcastReceiver {
                 || Intent.ACTION_TIME_CHANGED.equals(action)
                 || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
             ScheduledTaskScheduler.syncAll(appCtx);
+            if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
+                McpBridgeService.startOnBootIfDesired(appCtx);
+            }
             return;
         }
 

@@ -103,6 +103,7 @@ public class McpBridgeService extends Service {
     private static final long TSNET_WATCHDOG_INTERVAL_MS = 60_000L;
     private static final String SVC_PREFS = "a11y_mcp_service";
     private static final String PREF_MCP_PORT = "mcp_port";
+    private static final String PREF_SERVER_DESIRED = "server_desired";
     private static final String PREF_TSNET_DESIRED = "tsnet_desired";
     private static final String PREF_TSNET_HOST = "tsnet_host";
     private static final String PREF_TSNET_FUNNEL = "tsnet_funnel";
@@ -324,6 +325,7 @@ public class McpBridgeService extends Service {
             tsnetDesired = false;
             isControlling = false;
             mainHandler.removeCallbacks(controlExpiryTask);
+            saveServerDesired(false);
             saveTsnetPrefs(false, tsnetHost, tsnetFunnel);
             mainHandler.removeCallbacks(tsnetReconnectTask);
             mainHandler.removeCallbacks(tsnetWatchdogTask);
@@ -342,6 +344,7 @@ public class McpBridgeService extends Service {
         }
         if (ACTION_STOP_TSNET.equals(action)) {
             tsnetDesired = false;
+            saveServerDesired(false);
             saveTsnetPrefs(false, tsnetHost, tsnetFunnel);
             mainHandler.removeCallbacks(tsnetReconnectTask);
             mainHandler.removeCallbacks(tsnetWatchdogTask);
@@ -365,6 +368,7 @@ public class McpBridgeService extends Service {
             }
             return START_NOT_STICKY;
         }
+        saveServerDesired(true);
 
         if (ACTION_START_TSNET.equals(action) && intent != null) {
             String host = intent.getStringExtra(EXTRA_HOSTNAME);
@@ -610,6 +614,46 @@ public class McpBridgeService extends Service {
     private void showErrorToast(String msg) {
         new Handler(Looper.getMainLooper()).post(() ->
                 Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_LONG).show());
+    }
+
+    private void saveServerDesired(boolean desired) {
+        try {
+            getSharedPreferences(SVC_PREFS, MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(PREF_SERVER_DESIRED, desired)
+                    .apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void startOnBootIfDesired(Context ctx) {
+        if (ctx == null) return;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(SVC_PREFS, MODE_PRIVATE);
+            boolean serverDesired = sp.getBoolean(PREF_SERVER_DESIRED, false);
+            boolean tsnetDesired = sp.getBoolean(PREF_TSNET_DESIRED, false);
+            if (!serverDesired && !tsnetDesired) return;
+
+            Intent svc = new Intent(ctx, McpBridgeService.class);
+            if (tsnetDesired) {
+                String host = sp.getString(PREF_TSNET_HOST, "a11y-mcp");
+                boolean funnel = sp.getBoolean(PREF_TSNET_FUNNEL, true);
+                svc.setAction(ACTION_START_TSNET);
+                svc.putExtra(EXTRA_HOSTNAME, (host != null && !host.isEmpty()) ? host : "a11y-mcp");
+                svc.putExtra(EXTRA_AUTH_KEY, "");
+                svc.putExtra(EXTRA_USE_FUNNEL, funnel);
+            } else {
+                svc.setAction(ACTION_START);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ctx.startForegroundService(svc);
+            } else {
+                ctx.startService(svc);
+            }
+            Log.i(TAG, "Boot auto-start triggered (server=" + serverDesired + ", tsnet=" + tsnetDesired + ")");
+        } catch (Throwable t) {
+            Log.w(TAG, "Boot auto-start failed: " + t.getMessage());
+        }
     }
 
     private void saveTsnetPrefs(boolean desired, String host, boolean funnel) {
