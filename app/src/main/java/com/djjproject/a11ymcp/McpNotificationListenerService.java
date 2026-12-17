@@ -30,6 +30,9 @@ public class McpNotificationListenerService extends NotificationListenerService 
 
     private static volatile McpNotificationListenerService instance;
     private static volatile boolean listenerConnected = false;
+    private static final Object NOTIFY_LOCK = new Object();
+    private static volatile StatusBarNotification lastPostedSbn = null;
+    private static volatile long postSeq = 0L;
 
     public static McpNotificationListenerService getInstance() {
         return instance;
@@ -95,7 +98,122 @@ public class McpNotificationListenerService extends NotificationListenerService 
         super.onNotificationPosted(sbn);
         if (sbn != null) {
             WebhookDispatcher.enqueueNotification(this, sbn);
+            synchronized (NOTIFY_LOCK) {
+                lastPostedSbn = sbn;
+                postSeq++;
+                NOTIFY_LOCK.notifyAll();
+            }
         }
+    }
+
+    private JSONObject sbnToJson(StatusBarNotification sbn) throws Exception {
+        String pkg = sbn.getPackageName() != null ? sbn.getPackageName() : "";
+        Notification n = sbn.getNotification();
+        Bundle extras = n != null ? n.extras : null;
+        JSONObject obj = new JSONObject();
+        obj.put("key", sbn.getKey() != null ? sbn.getKey() : "");
+        obj.put("package", pkg);
+        obj.put("post_time", sbn.getPostTime());
+        obj.put("title", charSeq(extras, Notification.EXTRA_TITLE));
+        obj.put("text", charSeq(extras, Notification.EXTRA_TEXT));
+        obj.put("big_text", charSeq(extras, Notification.EXTRA_BIG_TEXT));
+        obj.put("sub_text", charSeq(extras, Notification.EXTRA_SUB_TEXT));
+        obj.put("category", n != null && n.category != null ? n.category : "");
+        obj.put("is_ongoing", sbn.isOngoing());
+        obj.put("is_clearable", sbn.isClearable());
+        JSONArray actionsArr = new JSONArray();
+        if (n != null && n.actions != null) {
+            for (int i = 0; i < n.actions.length; i++) {
+                Notification.Action a = n.actions[i];
+                if (a == null) continue;
+                JSONObject ao = new JSONObject();
+                ao.put("index", i);
+                ao.put("title", a.title != null ? a.title.toString() : "");
+                RemoteInput[] ris = a.getRemoteInputs();
+                ao.put("has_remote_input", ris != null && ris.length > 0);
+                actionsArr.put(ao);
+            }
+        }
+        obj.put("actions", actionsArr);
+        return obj;
+    }
+
+    private static boolean matchesNotification(
+            JSONObject obj, String pkgFilter, String titleFilter, String textFilter) {
+        if (obj == null) return false;
+        if (!pkgFilter.isEmpty() && !pkgFilter.equals(obj.optString("package", ""))) {
+            return false;
+        }
+        if (!titleFilter.isEmpty()) {
+            String title = obj.optString("title", "").toLowerCase(java.util.Locale.ROOT);
+            if (!title.contains(titleFilter)) return false;
+        }
+        if (!textFilter.isEmpty()) {
+            String title = obj.optString("title", "").toLowerCase(java.util.Locale.ROOT);
+            String text = obj.optString("text", "").toLowerCase(java.util.Locale.ROOT);
+            String big = obj.optString("big_text", "").toLowerCase(java.util.Locale.ROOT);
+            if (!title.contains(textFilter) && !text.contains(textFilter) && !big.contains(textFilter)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public JSONObject waitForNotification(
+            String packageFilter,
+            String textFilter,
+            String titleFilter,
+            long timeoutMs,
+            boolean includeExisting) throws Exception {
+        String pkg = packageFilter != null ? packageFilter.trim() : "";
+        String txt = textFilter != null ? textFilter.trim().toLowerCase(java.util.Locale.ROOT) : "";
+        String ttl = titleFilter != null ? titleFilter.trim().toLowerCase(java.util.Locale.ROOT) : "";
+        long clampedTimeout = Math.max(500L, Math.min(300_000L, timeoutMs > 0 ? timeoutMs : 10_000L));
+
+        if (includeExisting) {
+            JSONArray active = getActiveNotificationsJson(pkg, 50);
+            for (int i = 0; i < active.length(); i++) {
+                JSONObject item = active.optJSONObject(i);
+                if (matchesNotification(item, pkg, ttl, txt)) {
+                    JSONObject res = new JSONObject();
+                    res.put("found", true);
+                    res.put("matched_existing", true);
+                    res.put("notification", item);
+                    return res;
+                }
+            }
+        }
+
+        long deadline = System.currentTimeMillis() + clampedTimeout;
+        synchronized (NOTIFY_LOCK) {
+            long seenSeq = postSeq;
+            while (true) {
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining <= 0L) {
+                    break;
+                }
+                NOTIFY_LOCK.wait(remaining);
+                if (postSeq != seenSeq) {
+                    seenSeq = postSeq;
+                    StatusBarNotification sbn = lastPostedSbn;
+                    if (sbn != null) {
+                        JSONObject item = sbnToJson(sbn);
+                        if (matchesNotification(item, pkg, ttl, txt)) {
+                            JSONObject res = new JSONObject();
+                            res.put("found", true);
+                            res.put("matched_existing", false);
+                            res.put("notification", item);
+                            return res;
+                        }
+                    }
+                }
+            }
+        }
+
+        JSONObject res = new JSONObject();
+        res.put("found", false);
+        res.put("timeout_ms", clampedTimeout);
+        return res;
     }
 
     public JSONArray getActiveNotificationsJson(String packageFilter, int limit) throws Exception {
@@ -116,34 +234,7 @@ public class McpNotificationListenerService extends NotificationListenerService 
             if (!pkgFilter.isEmpty() && !pkg.equals(pkgFilter)) {
                 continue;
             }
-            Notification n = sbn.getNotification();
-            Bundle extras = n != null ? n.extras : null;
-            JSONObject obj = new JSONObject();
-            obj.put("key", sbn.getKey() != null ? sbn.getKey() : "");
-            obj.put("package", pkg);
-            obj.put("post_time", sbn.getPostTime());
-            obj.put("title", charSeq(extras, Notification.EXTRA_TITLE));
-            obj.put("text", charSeq(extras, Notification.EXTRA_TEXT));
-            obj.put("big_text", charSeq(extras, Notification.EXTRA_BIG_TEXT));
-            obj.put("sub_text", charSeq(extras, Notification.EXTRA_SUB_TEXT));
-            obj.put("category", n != null && n.category != null ? n.category : "");
-            obj.put("is_ongoing", sbn.isOngoing());
-            obj.put("is_clearable", sbn.isClearable());
-            JSONArray actionsArr = new JSONArray();
-            if (n != null && n.actions != null) {
-                for (int i = 0; i < n.actions.length; i++) {
-                    Notification.Action a = n.actions[i];
-                    if (a == null) continue;
-                    JSONObject ao = new JSONObject();
-                    ao.put("index", i);
-                    ao.put("title", a.title != null ? a.title.toString() : "");
-                    RemoteInput[] ris = a.getRemoteInputs();
-                    ao.put("has_remote_input", ris != null && ris.length > 0);
-                    actionsArr.put(ao);
-                }
-            }
-            obj.put("actions", actionsArr);
-            arr.put(obj);
+            arr.put(sbnToJson(sbn));
         }
         return arr;
     }
