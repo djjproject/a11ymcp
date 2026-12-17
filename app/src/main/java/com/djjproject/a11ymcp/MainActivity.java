@@ -1571,7 +1571,7 @@ public class MainActivity extends Activity {
         });
 
         Button btnResetTsnetNode = makeMaterialButton(cardTsnet, getString(R.string.btn_ts_reset), Style.OUTLINED);
-        btnResetTsnetNode.setOnClickListener(v -> new AlertDialog.Builder(this,
+        btnResetTsnetNode.setOnClickListener(v -> showCentered(new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle(getString(R.string.dlg_ts_reset_title))
@@ -1586,7 +1586,7 @@ public class MainActivity extends Activity {
                     refreshUi();
                 })
                 .setNegativeButton(getString(R.string.btn_cancel), null)
-                .show());
+                .create()));
 
         TextView tvFunnelGuide = makeBodyText(cardTsnet, 11.5f, true);
         tvFunnelGuide.setTextColor(colTextSecondary);
@@ -1648,7 +1648,8 @@ public class MainActivity extends Activity {
                 .setView(box)
                 .setPositiveButton(R.string.btn_mcp_port_apply, null)
                 .setNegativeButton(R.string.btn_cancel, null)
-                .show();
+                .create();
+        showCentered(dialog);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             int port;
             try {
@@ -1735,12 +1736,12 @@ public class MainActivity extends Activity {
             uLp.topMargin = dp(12);
             box.addView(tvUrl, uLp);
 
-            new AlertDialog.Builder(this)
+            showCentered(new AlertDialog.Builder(this)
                     .setTitle(title)
                     .setView(box)
                     .setPositiveButton(getString(R.string.btn_copy), (d, w) -> copyText("oauth_mcp_url", content))
                     .setNegativeButton(getString(R.string.btn_close), null)
-                    .show();
+                    .create());
         } catch (Exception e) {
             Toast.makeText(this, getString(R.string.toast_qr_fail, e.getMessage()), Toast.LENGTH_SHORT).show();
         }
@@ -3251,7 +3252,7 @@ public class MainActivity extends Activity {
         android.widget.FrameLayout box = new android.widget.FrameLayout(this);
         box.setPadding(pad, dp(8), pad, 0);
         box.addView(input);
-        new AlertDialog.Builder(this)
+        showCentered(new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setView(box)
                 .setPositiveButton(getString(R.string.btn_save), (d, w) -> {
@@ -3261,7 +3262,7 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton(getString(R.string.btn_cancel), null)
-                .show();
+                .create());
     }
 
     private void showAppAccessDialog() {
@@ -3513,7 +3514,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton(getString(R.string.btn_close), (d, w) -> refreshUi())
                 .create();
         appAccessDlg.setOnDismissListener(d -> iconExec.shutdownNow());
-        appAccessDlg.show();
+        showCentered(appAccessDlg);
 
         new Thread(() -> {
             List<String[]> loaded = new ArrayList<>();
@@ -3704,7 +3705,7 @@ public class MainActivity extends Activity {
                 .setView(sv)
                 .setPositiveButton(getString(R.string.btn_close), (d, w) -> refreshUi())
                 .create();
-        dialog.show();
+        showCentered(dialog);
     }
 
     private void styleMaterialSwitch(Switch sw) {
@@ -4065,7 +4066,7 @@ public class MainActivity extends Activity {
             btnDel.setEllipsize(android.text.TextUtils.TruncateAt.END);
             btnDel.setPadding(dp(6), 0, dp(6), 0);
             btnDel.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            btnDel.setOnClickListener(v -> new AlertDialog.Builder(this,
+            btnDel.setOnClickListener(v -> showCentered(new AlertDialog.Builder(this,
                     isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                             : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                     .setTitle(getString(R.string.dlg_delete_sched_title))
@@ -4077,7 +4078,7 @@ public class MainActivity extends Activity {
                         refreshUi();
                     })
                     .setNegativeButton(getString(R.string.btn_cancel), null)
-                    .show());
+                    .create()));
             row.addView(btnRow);
             scheduledTasksContainer.addView(row);
         }
@@ -4228,7 +4229,7 @@ public class MainActivity extends Activity {
             btnPin.setOnClickListener(v -> pinAutomationShortcut(r));
 
             Button btnDel = makeCompactPillButton(getString(R.string.btn_delete), Style.DANGER);
-            btnDel.setOnClickListener(v -> new AlertDialog.Builder(this,
+            btnDel.setOnClickListener(v -> showCentered(new AlertDialog.Builder(this,
                     isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                             : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                     .setTitle(getString(R.string.dlg_delete_routine_title))
@@ -4240,7 +4241,7 @@ public class MainActivity extends Activity {
                         Toast.makeText(this, getString(R.string.toast_deleted), Toast.LENGTH_SHORT).show();
                     })
                     .setNegativeButton(getString(R.string.btn_cancel), null)
-                    .show());
+                    .create()));
 
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             blp.rightMargin = dp(4);
@@ -4307,7 +4308,7 @@ public class MainActivity extends Activity {
         etDesc.setMaxLines(4);
         etDesc.setText(r.description != null ? r.description : "");
 
-        new AlertDialog.Builder(this,
+        showCentered(new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle(getString(R.string.dlg_edit_routine_title))
@@ -4325,7 +4326,7 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, getString(R.string.toast_routine_updated), Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton(getString(R.string.btn_cancel), null)
-                .show();
+                .create());
     }
 
     private void showRenameTaskDialog(ScheduledTaskStore.Task t) {
@@ -4355,7 +4356,7 @@ public class MainActivity extends Activity {
                 break;
             }
         }
-        new AlertDialog.Builder(this,
+        AlertDialog dlg = new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle(r.name + " · " + getString(R.string.dlg_routine_display_title))
@@ -4367,15 +4368,40 @@ public class MainActivity extends Activity {
                     d.dismiss();
                 })
                 .setNegativeButton(getString(R.string.btn_cancel), null)
-                .show();
+                .create();
+        showCentered(dlg);
+    }
+
+    private void showCentered(AlertDialog dlg) {
+        if (dlg == null) return;
+        dlg.show();
+        Window win = dlg.getWindow();
+        if (win != null) {
+            win.setGravity(Gravity.CENTER);
+        }
     }
 
     private void showAutomationDetailDialog(AutomationStore.Routine r, int initialTab) {
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(dp(16), dp(10), dp(16), dp(8));
+        android.app.Dialog dlg = new android.app.Dialog(this,
+                isDark ? android.R.style.Theme_DeviceDefault_NoActionBar
+                        : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(colBg);
+        root.setFitsSystemWindows(true);
+        root.setPadding(dp(16), dp(12), dp(16), dp(12));
 
         final int[] currentTab = new int[]{initialTab == 1 ? 1 : 0};
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(r.name);
+        tvTitle.setTextSize(17f);
+        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tvTitle.setTextColor(colTextPrimary);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tLp.bottomMargin = dp(10);
+        root.addView(tvTitle, tLp);
 
         // Top log pane
         StringBuilder logSb = new StringBuilder();
@@ -4402,13 +4428,13 @@ public class MainActivity extends Activity {
         scriptPane.addView(scriptHeader);
         View codeBox = buildCodeScrollBox(rawCode, scriptHeader);
         scriptPane.addView(codeBox, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout segWrap = new LinearLayout(this);
         segWrap.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams segLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        segLp.bottomMargin = dp(8);
+        segLp.bottomMargin = dp(10);
         Runnable[] syncTabs = new Runnable[1];
         Button tabLog = makeCompactPillButton(getString(R.string.btn_logs), Style.TONAL);
         Button tabScript = makeCompactPillButton(getString(R.string.btn_script), Style.OUTLINED);
@@ -4416,12 +4442,12 @@ public class MainActivity extends Activity {
         tabLp.rightMargin = dp(6);
         segWrap.addView(tabLog, tabLp);
         segWrap.addView(tabScript, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        container.addView(segWrap, segLp);
+        root.addView(segWrap, segLp);
 
-        container.addView(logPane, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        container.addView(scriptPane, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(logPane, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(scriptPane, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         syncTabs[0] = () -> {
             boolean isScript = currentTab[0] == 1;
@@ -4440,20 +4466,34 @@ public class MainActivity extends Activity {
         });
         syncTabs[0].run();
 
-        new AlertDialog.Builder(this,
-                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                .setTitle(r.name)
-                .setView(container)
-                .setNeutralButton(getString(R.string.btn_copy), (d, w) -> {
-                    if (currentTab[0] == 1) {
-                        copyText(getString(R.string.copy_label_script_fmt, r.name), rawCode);
-                    } else {
-                        copyText(getString(R.string.copy_label_log_fmt, r.name), logText);
-                    }
-                })
-                .setPositiveButton(getString(R.string.btn_close), null)
-                .show();
+        LinearLayout bottomRow = new LinearLayout(this);
+        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams botLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        botLp.topMargin = dp(10);
+        Button btnCopy = makeMaterialButton(bottomRow, getString(R.string.btn_copy), Style.OUTLINED);
+        LinearLayout.LayoutParams bHalf = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        bHalf.rightMargin = dp(8);
+        btnCopy.setLayoutParams(bHalf);
+        btnCopy.setOnClickListener(v -> {
+            if (currentTab[0] == 1) {
+                copyText(getString(R.string.copy_label_script_fmt, r.name), rawCode);
+            } else {
+                copyText(getString(R.string.copy_label_log_fmt, r.name), logText);
+            }
+        });
+        Button btnClose = makeMaterialButton(bottomRow, getString(R.string.btn_close), Style.FILLED);
+        btnClose.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnClose.setOnClickListener(v -> dlg.dismiss());
+        root.addView(bottomRow, botLp);
+
+        dlg.setContentView(root);
+        dlg.show();
+        Window win = dlg.getWindow();
+        if (win != null) {
+            win.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+        }
     }
 
     private void showScheduledTaskScriptDialog(ScheduledTaskStore.Task t) {
@@ -4461,13 +4501,13 @@ public class MainActivity extends Activity {
         if ("automation".equals(t.mode)) {
             AutomationStore.Routine linked = AutomationStore.getById(this, t.automationId);
             if (linked == null) {
-                new AlertDialog.Builder(this,
+                showCentered(new AlertDialog.Builder(this,
                         isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                                 : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                         .setTitle(getString(R.string.dlg_title_script_fmt, title))
                         .setMessage(getString(R.string.dlg_linked_routine_deleted_fmt, t.automationId != null && !t.automationId.isEmpty() ? t.automationId : "-"))
                         .setPositiveButton(getString(R.string.btn_close), null)
-                        .show();
+                        .create());
                 return;
             }
             SimpleDateFormat sdfFull = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
@@ -4481,24 +4521,53 @@ public class MainActivity extends Activity {
     }
 
     private void showScriptPreviewDialog(String title, String metaText, String rawCode) {
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(dp(16), dp(10), dp(16), dp(8));
+        android.app.Dialog dlg = new android.app.Dialog(this,
+                isDark ? android.R.style.Theme_DeviceDefault_NoActionBar
+                        : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(colBg);
+        root.setFitsSystemWindows(true);
+        root.setPadding(dp(16), dp(12), dp(16), dp(12));
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(title);
+        tvTitle.setTextSize(17f);
+        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tvTitle.setTextColor(colTextPrimary);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tLp.bottomMargin = dp(8);
+        root.addView(tvTitle, tLp);
 
         LinearLayout header = buildScriptMetaHeader(metaText);
-        container.addView(header);
+        root.addView(header);
         View codeBox = buildCodeScrollBox(rawCode != null ? rawCode : "", header);
-        container.addView(codeBox, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(codeBox, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        new AlertDialog.Builder(this,
-                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                .setTitle(title)
-                .setView(container)
-                .setNeutralButton(getString(R.string.btn_copy), (d, w) -> copyText(title, rawCode != null ? rawCode : ""))
-                .setPositiveButton(getString(R.string.btn_close), null)
-                .show();
+        LinearLayout bottomRow = new LinearLayout(this);
+        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams botLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        botLp.topMargin = dp(10);
+        Button btnCopy = makeMaterialButton(bottomRow, getString(R.string.btn_copy), Style.OUTLINED);
+        LinearLayout.LayoutParams bHalf = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        bHalf.rightMargin = dp(8);
+        btnCopy.setLayoutParams(bHalf);
+        btnCopy.setOnClickListener(v -> copyText(title, rawCode != null ? rawCode : ""));
+        Button btnClose = makeMaterialButton(bottomRow, getString(R.string.btn_close), Style.FILLED);
+        btnClose.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnClose.setOnClickListener(v -> dlg.dismiss());
+        root.addView(bottomRow, botLp);
+
+        dlg.setContentView(root);
+        dlg.show();
+        Window win = dlg.getWindow();
+        if (win != null) {
+            win.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+        }
     }
 
     private LinearLayout buildScriptMetaHeader(String metaText) {
@@ -4547,7 +4616,7 @@ public class MainActivity extends Activity {
         vScroll.addView(hScroll, new ScrollView.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         box.addView(vScroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(320)));
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         if (headerWithLineNumberToggle != null && !safeCode.isEmpty()) {
             android.widget.CheckBox cbLine = new android.widget.CheckBox(this);
@@ -4822,7 +4891,7 @@ public class MainActivity extends Activity {
                 getString(R.string.opt_import_file),
                 getString(R.string.opt_import_clipboard)
         };
-        new AlertDialog.Builder(this,
+        showCentered(new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle(getString(R.string.dlg_import_source_title))
@@ -4838,7 +4907,7 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton(getString(R.string.btn_cancel), null)
-                .show();
+                .create());
     }
 
     private void showShareSingleRoutineDialog(AutomationStore.Routine r) {
@@ -4867,7 +4936,7 @@ public class MainActivity extends Activity {
                 getString(R.string.opt_save_a11ymcp_file),
                 getString(R.string.opt_copy_json_text)
         };
-        new AlertDialog.Builder(this,
+        showCentered(new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle(title + " · " + getString(R.string.dlg_share_single_title))
@@ -4906,7 +4975,7 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton(getString(R.string.btn_cancel), null)
-                .show();
+                .create());
     }
 
     private void importFromClipboard(boolean allowReplace) {
@@ -4981,7 +5050,7 @@ public class MainActivity extends Activity {
             box.addView(cbDup, cbLp);
         }
 
-        new AlertDialog.Builder(this,
+        showCentered(new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle(getString(R.string.dlg_import_confirm_title))
@@ -5000,7 +5069,7 @@ public class MainActivity extends Activity {
                             Toast.LENGTH_LONG).show();
                 })
                 .setNegativeButton(getString(R.string.btn_cancel), null)
-                .show();
+                .create());
     }
 
     private byte[] readUriBytes(Uri uri, int maxBytes) throws Exception {

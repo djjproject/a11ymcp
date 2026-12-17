@@ -233,6 +233,7 @@ public class AutomateToolsHelper {
                     ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                     : WindowManager.LayoutParams.TYPE_PHONE;
             win.setType(type);
+            win.setGravity(android.view.Gravity.CENTER);
         }
     }
 
