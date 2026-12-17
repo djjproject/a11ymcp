@@ -22,6 +22,7 @@ public final class NotificationTriggerStore {
     public static final class Trigger {
         public String id = "";
         public String name = "";
+        public String description = "";
         public String automationId = "";
         public String packageName = "";
         public String titleFilter = "";
@@ -37,6 +38,7 @@ public final class NotificationTriggerStore {
             try {
                 o.put("id", id);
                 o.put("name", name);
+                o.put("description", description != null ? description : "");
                 o.put("automation_id", automationId);
                 o.put("package_name", packageName);
                 o.put("title", titleFilter);
@@ -56,6 +58,7 @@ public final class NotificationTriggerStore {
             Trigger t = new Trigger();
             t.id = o.optString("id", "");
             t.name = o.optString("name", "");
+            t.description = o.optString("description", "");
             t.automationId = o.optString("automation_id", "");
             t.packageName = o.optString("package_name", "");
             t.titleFilter = o.optString("title", "");
@@ -163,6 +166,51 @@ public final class NotificationTriggerStore {
                 return true;
             }
         }
+        return false;
+    }
+
+    public static synchronized boolean updateMeta(Context ctx, String id, String name, String description) {
+        if (ctx == null || id == null || id.isEmpty()) return false;
+        String cleanName = name != null ? name.trim() : "";
+        if (cleanName.isEmpty()) return false;
+        String cleanDesc = description != null ? description.trim() : "";
+        List<Trigger> all = list(ctx);
+        for (Trigger t : all) {
+            if (id.equals(t.id)) {
+                t.name = cleanName;
+                t.description = cleanDesc;
+                saveAll(ctx, all);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static synchronized void replaceAll(Context ctx, List<Trigger> items) {
+        if (ctx == null) return;
+        List<Trigger> next = new ArrayList<>();
+        if (items != null) {
+            for (Trigger t : items) {
+                if (t != null && !t.id.isEmpty()) {
+                    next.add(t);
+                }
+            }
+        }
+        saveAll(ctx, next);
+    }
+
+    public static synchronized boolean upsertImported(Context ctx, Trigger incoming) {
+        if (ctx == null || incoming == null || incoming.id.isEmpty()) return false;
+        List<Trigger> all = list(ctx);
+        for (int i = 0; i < all.size(); i++) {
+            if (incoming.id.equals(all.get(i).id)) {
+                all.set(i, incoming);
+                saveAll(ctx, all);
+                return true;
+            }
+        }
+        all.add(0, incoming);
+        saveAll(ctx, all);
         return false;
     }
 
