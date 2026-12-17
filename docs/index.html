@@ -119,7 +119,7 @@
         <div class="lg:col-span-6 space-y-6">
           <div class="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
             <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            On-Device Android MCP Server · 127.0.0.1:8765
+            On-Device Android MCP Server · 기본 127.0.0.1:8765
           </div>
           <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white leading-tight">
             안드로이드 기기를 위한<br/>
@@ -419,7 +419,7 @@
     <div id="step-panel-3" class="step-panel hidden glass-card rounded-2xl p-5 sm:p-7 space-y-6">
       <div class="border-b border-slate-800 pb-4">
         <h3 class="text-lg sm:text-xl font-bold text-white">3단계: A11yMCP 설정</h3>
-        <p class="text-xs sm:text-sm text-slate-400 mt-1">A11yMCP 앱에서 접근성·알림·PiP·Shizuku 권한을 승인하고 MCP 서버(<code class="font-mono text-emerald-300">127.0.0.1:8765</code>)를 시작합니다.</p>
+        <p class="text-xs sm:text-sm text-slate-400 mt-1">A11yMCP 앱에서 접근성·알림·PiP·Shizuku 권한을 승인하고 MCP 서버(기본 <code class="font-mono text-emerald-300">127.0.0.1:8765</code>)를 시작합니다.</p>
       </div>
 
       <ol id="step3-list" class="space-y-3">
@@ -539,7 +539,7 @@
             <div class="space-y-1.5 text-xs sm:text-sm text-slate-300">
               <div class="font-bold text-emerald-400">3-16단계 · 모든 권한 허용 완료 확인</div>
               <p>상단 요약에 <strong>접근성·알림·오버레이·Shizuku: 허용됨</strong>과 <strong>위치/캘린더/SMS/통화: O/O/O/O</strong>가 표시되면 3단계 완료입니다.</p>
-              <p class="text-xs text-slate-400">MCP HTTP 서버(127.0.0.1:8765)와 가상 디스플레이(1440x3120 PiP)도 자동 활성화됩니다.</p>
+              <p class="text-xs text-slate-400">MCP HTTP 서버(기본 127.0.0.1:8765)와 가상 디스플레이(1440x3120 PiP)도 자동 활성화됩니다.</p>
             </div>
           </li>
       </ol>
@@ -697,7 +697,7 @@
     <div class="mb-8 space-y-2">
       <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Editions</span>
       <h2 class="text-2xl sm:text-3xl font-bold text-white">Lite vs Full 버전 비교</h2>
-      <p class="text-sm sm:text-base text-slate-400">패키지명이 달라 한 기기에 두 버전을 동시에 설치할 수 있으며, 로컬 포트 <code class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-xs text-emerald-300">8765</code>를 공유하므로 서버는 한쪽씩 실행합니다.</p>
+      <p class="text-sm sm:text-base text-slate-400">두 버전을 한 기기에 설치해 함께 실행하려면 서로 다른 포트를 지정하세요. 기본 포트 8765가 사용 중이면 서버가 중지된 상태에서 <strong>제어/상태 → 서버 제어 → MCP 포트 변경</strong>을 열고 빈 포트(예: 8766)를 입력한 뒤 <strong>저장 후 시작</strong>을 누르세요. 시스템 포트(0~1023)와 주요 서비스 포트(3306, 5432, 8080 등)는 선택할 수 없습니다.</p>
     </div>
 
     <div class="grid gap-6 md:grid-cols-2">

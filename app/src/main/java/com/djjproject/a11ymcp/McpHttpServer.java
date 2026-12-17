@@ -80,7 +80,6 @@ public class McpHttpServer {
         this.oauth = OAuthManager.getInstance(this.ctx);
         this.leaseManager = ScreenLeaseManager.getInstance();
         this.port = port;
-        activeInstance = this;
         serverPaused = McpBridgeService.isPaused(this.ctx);
         loadRecentLogsFromDisk();
     }
@@ -99,13 +98,15 @@ public class McpHttpServer {
 
     public synchronized void start() throws IOException {
         if (running) return;
-        serverSocket = new ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"));
+        ServerSocket listener = new ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"));
+        serverSocket = listener;
         running = true;
+        activeInstance = this;
         log("Server started on 127.0.0.1:" + port);
         acceptThread = new Thread(() -> {
             while (running) {
                 try {
-                    Socket sock = serverSocket.accept();
+                    Socket sock = listener.accept();
                     pool.execute(() -> handleClient(sock));
                 } catch (IOException e) {
                     if (running) {
@@ -127,6 +128,10 @@ public class McpHttpServer {
             serverSocket = null;
         }
         log("Server stopped");
+    }
+
+    int getPort() {
+        return port;
     }
 
     public boolean isRunning() {
@@ -1599,7 +1604,10 @@ public class McpHttpServer {
     public static JSONObject runInternalBatch(Context ctx, JSONObject batchArgs) {
         JSONObject out = new JSONObject();
         try {
-            McpHttpServer srv = activeInstance != null ? activeInstance : new McpHttpServer(ctx, DEFAULT_PORT);
+            McpHttpServer srv = activeInstance;
+            if (srv == null || !srv.isRunning()) {
+                srv = new McpHttpServer(ctx, McpBridgeService.getServerPort(ctx));
+            }
             Set<String> fullScopes = new HashSet<>(Arrays.asList(
                     McpScopeConfig.SCOPE_READ, McpScopeConfig.SCOPE_CONTROL));
             AuthContext internalAuth = new AuthContext("scheduler", "Scheduler", fullScopes, false);
@@ -3694,7 +3702,7 @@ public class McpHttpServer {
         try {
             String fwdHost = headers.get("x-forwarded-host");
             String host = (fwdHost != null && !fwdHost.isEmpty()) ? fwdHost : headers.get("host");
-            if (host == null || host.isEmpty()) host = "127.0.0.1:" + DEFAULT_PORT;
+            if (host == null || host.isEmpty()) host = "127.0.0.1:" + sock.getLocalPort();
             String fwdProto = headers.get("x-forwarded-proto");
             String scheme = (fwdProto != null && !fwdProto.isEmpty())
                     ? fwdProto

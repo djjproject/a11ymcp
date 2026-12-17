@@ -23,7 +23,7 @@
 - **A11yMCP Full (All 111 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
   - Recommended Shizuku for Full: [Shizuku-Next `v14.0.43-next` (Download `shizuku-next.apk`)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk)
 
-Control your Android device safely from external AI agents via a local HTTP/MCP server (`127.0.0.1:8765`) and built-in **Tailscale Funnel (`tsnet`)**.  
+Control your Android device safely from external AI agents via a local HTTP/MCP server (default `127.0.0.1:8765`) and built-in **Tailscale Funnel (`tsnet`)**.\
 Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)** and **per-tool ON/OFF toggles**.
 
 | Feature | **A11yMCP Lite** *(Recommended)* | **A11yMCP (Full)** |
@@ -34,7 +34,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | Shizuku / Virtual Display | Not required (Main display only) | Supported (PiP · Bubble · Focus/IME Isolation) |
 | Highlights | Minimal permissions to avoid Play Protect warnings | Full device control + background virtual screen |
 
-> Because the package names are separate, **Full and Lite can be installed side-by-side on the same device**. They share local port `8765`, so run one server at a time (port conflicts are shown via toast and status error).
+> Because the package names are separate, **Full and Lite can be installed side-by-side on the same device**. Both default to port `8765`. To run both servers at once, choose a different port such as `8766` in one app.
 
 ---
 
@@ -286,9 +286,11 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 ---
 
-### Step 2) Start MCP Server (`Status & Control`) & Generate OTP (`Auth` Tab)
+### Step 2) Start MCP Server (`Control`) & Generate OTP (`Auth` Tab)
 
-1. Launching the app **automatically starts the MCP Server (`127.0.0.1:8765`) and Built-in Tailscale Funnel**. (If stopped manually, tap **Start MCP Server** in **`Status & Control`**.)
+1. Launching the app automatically starts the **MCP server (default `127.0.0.1:8765`) and built-in Tailscale Funnel**.
+   - If the port is busy, go to **Control → Server Control → Change MCP port**, enter an unused port (1024–65535), and tap **Save and start**. Stop the server first if it is running. System ports (`0–1023`) and [common service ports](app/src/main/java/com/djjproject/a11ymcp/McpBridgeService.java) such as `3306`, `5432` and `8080` are excluded even when free. The app saves the new port only after the server starts.
+   - For example, selecting `8766` changes the local MCP URL to `http://127.0.0.1:8766/mcp`. For the Python bridge, set `A11Y_MCP_URL=http://127.0.0.1:8766`. If you stopped Tailscale, restart it from the Tailscale tab.
 2. *(Full only)* Configure display mode (default `Virtual · Device Resolution PiP`, window visible `ON`), virtual focus isolation (default `ON`), screen-off/locked execution (default `ON`), and edge lighting (default `ON`) if needed.
 3. In the **`Auth`** tab, choose session expiration (`24h` or `Unlimited`) and tap **Generate One-Time Pairing OTP (valid 5m)** to copy the 8-digit code, or tap **AI용 MCP 연결 프롬프트 복사** right below to generate a fresh 1-time 8-digit OTP and copy the concise connection prompt (`README.md` link + current Tailscale URL + OTP).
 

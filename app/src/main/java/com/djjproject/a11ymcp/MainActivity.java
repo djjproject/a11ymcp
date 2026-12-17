@@ -156,6 +156,7 @@ public class MainActivity extends Activity {
     private Button btnToolSettings;
     private Button btnAppAccessSettings;
     private Button btnServerToggle;
+    private Button btnMcpPort;
     private Style lastServerBtnStyle = null;
     private LinearLayout segAuthAccept;
     private TextView tvAuthAcceptNote;
@@ -1022,7 +1023,8 @@ public class MainActivity extends Activity {
 
         LinearLayout cardControl = makeCard(root, getString(R.string.card_server_control));
 
-        btnServerToggle = makeMaterialButton(cardControl, getString(R.string.btn_mcp_start), Style.FILLED);
+        int port = McpBridgeService.getServerPort(this);
+        btnServerToggle = makeMaterialButton(cardControl, getString(R.string.btn_mcp_start, port), Style.FILLED);
         btnServerToggle.setOnClickListener(v -> {
             Intent svc = new Intent(this, McpBridgeService.class);
             boolean running = McpBridgeService.isServerRunning();
@@ -1034,6 +1036,9 @@ public class MainActivity extends Activity {
             }
             handler.postDelayed(this::refreshUi, 200L);
         });
+
+        btnMcpPort = makeMaterialButton(cardControl, getString(R.string.btn_mcp_port, port), Style.TONAL);
+        btnMcpPort.setOnClickListener(v -> showMcpPortDialog());
 
         btnPauseToggle = makeMaterialButton(cardControl, getString(R.string.btn_pause_remote), Style.TONAL);
         btnPauseToggle.setOnClickListener(v -> {
@@ -1552,15 +1557,59 @@ public class MainActivity extends Activity {
         return page;
     }
 
+    private void showMcpPortDialog() {
+        if (McpBridgeService.isServerRunning()) {
+            Toast.makeText(this, R.string.mcp_port_stop_first, Toast.LENGTH_LONG).show();
+            return;
+        }
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);
+        input.setText(Integer.toString(McpBridgeService.getServerPort(this)));
+        input.selectAll();
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(input);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.title_mcp_port)
+                .setMessage(getString(R.string.mcp_port_hint, McpHttpServer.DEFAULT_PORT))
+                .setView(box)
+                .setPositiveButton(R.string.btn_mcp_port_apply, null)
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            int port;
+            try {
+                port = Integer.parseInt(input.getText().toString().trim());
+            } catch (NumberFormatException e) {
+                port = -1;
+            }
+            int errorRes = McpBridgeService.portErrorRes(port);
+            if (errorRes != 0) {
+                input.setError(getString(errorRes, port));
+                input.requestFocus();
+                return;
+            }
+            startForegroundService(new Intent(this, McpBridgeService.class)
+                    .setAction(McpBridgeService.ACTION_START)
+                    .putExtra(McpBridgeService.EXTRA_MCP_PORT, port));
+            dialog.dismiss();
+            handler.postDelayed(this::refreshUi, 200L);
+        });
+    }
+
     private String resolveCurrentMcpUrl() {
-        TsnetBridge.Status ts = TsnetBridge.getStatus();
+        return resolveBaseUrl(TsnetBridge.getStatus()) + "/mcp";
+    }
+
+    private String resolveBaseUrl(TsnetBridge.Status ts) {
         String baseUrl = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
                 ? ts.funnelUrl.trim()
-                : "http://127.0.0.1:" + McpHttpServer.DEFAULT_PORT;
+                : McpBridgeService.localBaseUrl(this);
         while (baseUrl.endsWith("/")) {
             baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
         }
-        return baseUrl + "/mcp";
+        return baseUrl;
     }
 
     private void showQrCodeDialog(String title, String content) {
@@ -1658,13 +1707,7 @@ public class MainActivity extends Activity {
 
         Button btnOpenVerify = makeMaterialButton(cardOAuth, getString(R.string.btn_open_verify), Style.TONAL);
         btnOpenVerify.setOnClickListener(v -> {
-            TsnetBridge.Status ts = TsnetBridge.getStatus();
-            String baseUrl = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
-                    ? ts.funnelUrl.trim()
-                    : "http://127.0.0.1:" + McpHttpServer.DEFAULT_PORT;
-            while (baseUrl.endsWith("/")) {
-                baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
-            }
+            String baseUrl = resolveBaseUrl(TsnetBridge.getStatus());
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(baseUrl + "/verify")));
             } catch (Throwable t) {
@@ -2480,9 +2523,10 @@ public class MainActivity extends Activity {
         String tsLine = ts.running
                 ? (!ts.funnelUrl.isEmpty() ? ts.state + " (" + ts.funnelUrl + ")" : ts.state)
                 : getString(!TsnetBridge.isLoadAttempted() ? R.string.status_initializing : R.string.status_stopped);
+        int serverPort = McpBridgeService.getServerPort(this);
         String srvErr = McpBridgeService.getLastServerError();
         String srvLine = srvOk
-                ? getString(R.string.status_running_port, McpHttpServer.DEFAULT_PORT)
+                ? getString(R.string.status_running_port, serverPort)
                 : (!srvErr.isEmpty() ? getString(R.string.status_error_fmt, srvErr) : getString(R.string.status_stopped));
         boolean authAlways = auth.isAuthAlwaysEnabled();
         boolean authWindow = auth.isAuthWindowActive();
@@ -2611,7 +2655,9 @@ public class MainActivity extends Activity {
         if (btnAppAccessSettings != null) {
             setTextIfChanged(btnAppAccessSettings, getString(R.string.btn_app_access_settings_fmt, AppAccessConfig.getSummaryLabel(this)));
         }
-        setTextIfChanged(btnServerToggle, getString(srvOk ? R.string.btn_mcp_stop : R.string.btn_mcp_start));
+        setTextIfChanged(btnServerToggle, srvOk ? getString(R.string.btn_mcp_stop)
+                : getString(R.string.btn_mcp_start, serverPort));
+        setTextIfChanged(btnMcpPort, getString(R.string.btn_mcp_port, serverPort));
         Style desiredSrvStyle = srvOk ? Style.DANGER : Style.FILLED;
         if (lastServerBtnStyle != desiredSrvStyle) {
             lastServerBtnStyle = desiredSrvStyle;
@@ -2641,12 +2687,7 @@ public class MainActivity extends Activity {
         }
         if (tvOAuthInfo != null) {
             OAuthManager oauthMgr = OAuthManager.getInstance(this);
-            String base = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
-                    ? ts.funnelUrl.trim()
-                    : "http://127.0.0.1:" + McpHttpServer.DEFAULT_PORT;
-            while (base.endsWith("/")) {
-                base = base.substring(0, base.length() - 1);
-            }
+            String base = resolveBaseUrl(ts);
             String authReady = auth.isAuthAcceptingRequests()
                     ? getString(R.string.oauth_ready_fmt, pair != null ? getString(R.string.oauth_current_otp_fmt, pair) : "")
                     : getString(R.string.oauth_not_ready);
