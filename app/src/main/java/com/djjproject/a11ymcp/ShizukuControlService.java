@@ -1072,6 +1072,9 @@ public class ShizukuControlService extends Binder {
             if (curDisplay == displayId && curStack > 0) {
                 Matcher tm = taskPat.matcher(line);
                 if (tm.find()) {
+                    if (displayId == 0 && line.contains("visible=false")) {
+                        continue;
+                    }
                     StackTarget st = new StackTarget();
                     st.stackId = curStack;
                     st.taskId = Integer.parseInt(tm.group(1));
