@@ -615,11 +615,11 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
         sv.setClipToPadding(false);
-        sv.setPadding(0, 0, 0, dp(76) + navBarBottomInset);
+        sv.setPadding(0, 0, 0, dp(88) + navBarBottomInset);
         tabScrollViews.add(sv);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(14), dp(16), dp(12));
+        root.setPadding(dp(16), dp(14), dp(16), dp(8));
         sv.addView(root);
         outRoot[0] = root;
         return sv;
@@ -746,6 +746,8 @@ public class MainActivity extends Activity {
                     }
                     tb.setBackground(bg);
                 }
+                contentFrame.requestLayout();
+                contentFrame.invalidate();
             };
             b.setOnClickListener(v -> {
                 switchers[sIdx].run();
@@ -765,7 +767,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyBottomInsetPadding() {
-        int padBottom = dp(76) + navBarBottomInset;
+        int padBottom = dp(88) + navBarBottomInset;
         for (ScrollView sv : tabScrollViews) {
             if (sv != null) {
                 sv.setPadding(0, 0, 0, padBottom);
