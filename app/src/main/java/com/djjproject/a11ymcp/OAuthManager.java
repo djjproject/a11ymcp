@@ -293,22 +293,35 @@ public final class OAuthManager {
             String clientId, String redirectUri, String scope, String state,
             String codeChallenge, String codeChallengeMethod) {
         pruneTransient();
-        OAuthClient client = clients.get(clientId);
+        if (clientId == null || clientId.trim().isEmpty() || !isAllowedRedirectUri(redirectUri)) {
+            return null;
+        }
+        String cleanClientId = clientId.trim();
+        OAuthClient client = clients.get(cleanClientId);
         if (client == null) {
+            List<String> uris = new ArrayList<>();
+            uris.add(redirectUri);
+            client = new OAuthClient(cleanClientId, cleanClientId, uris, System.currentTimeMillis());
+            clients.put(cleanClientId, client);
+            saveStore();
+        } else if (!client.redirectUris.contains(redirectUri)) {
+            client.redirectUris.add(redirectUri);
+            saveStore();
+        }
+        String cleanChallenge = codeChallenge != null ? codeChallenge.trim() : "";
+        String cleanMethod = codeChallengeMethod != null ? codeChallengeMethod.trim() : "";
+        if (!cleanMethod.isEmpty() && (!"S256".equals(cleanMethod) || cleanChallenge.isEmpty())) {
             return null;
         }
-        if (redirectUri == null || !client.redirectUris.contains(redirectUri)) {
-            return null;
-        }
-        if (!"S256".equals(codeChallengeMethod) || codeChallenge == null || codeChallenge.trim().isEmpty()) {
+        if (cleanMethod.isEmpty() && !cleanChallenge.isEmpty()) {
             return null;
         }
         Set<String> scopes = McpScopeConfig.parseScopes(scope);
         String reqId = randomHex(16);
         String csrf = randomHex(16);
         AuthRequest req = new AuthRequest(
-                reqId, clientId, client.clientName, redirectUri, scopes,
-                state != null ? state : "", codeChallenge.trim(), csrf,
+                reqId, cleanClientId, client.clientName, redirectUri, scopes,
+                state != null ? state : "", cleanChallenge, csrf,
                 System.currentTimeMillis() + AUTH_REQUEST_TTL_MS);
         authRequests.put(reqId, req);
         return req;
@@ -350,7 +363,7 @@ public final class OAuthManager {
     public synchronized TokenPair exchangeAuthCode(
             String rawCode, String clientId, String redirectUri, String codeVerifier) {
         pruneTransient();
-        if (rawCode == null || rawCode.isEmpty() || codeVerifier == null || codeVerifier.isEmpty()) {
+        if (rawCode == null || rawCode.isEmpty()) {
             return null;
         }
         String codeHash = sha256Hex(rawCode);
@@ -364,9 +377,14 @@ public final class OAuthManager {
         if (redirectUri == null || !ac.redirectUri.equals(redirectUri)) {
             return null;
         }
-        String expectedChallenge = computeS256Challenge(codeVerifier);
-        if (!OtpAuthManager.constantTimeEquals(expectedChallenge, ac.codeChallenge)) {
-            return null;
+        if (ac.codeChallenge != null && !ac.codeChallenge.isEmpty()) {
+            if (codeVerifier == null || codeVerifier.isEmpty()) {
+                return null;
+            }
+            String expectedChallenge = computeS256Challenge(codeVerifier);
+            if (!OtpAuthManager.constantTimeEquals(expectedChallenge, ac.codeChallenge)) {
+                return null;
+            }
         }
         OAuthClient client = clients.get(ac.clientId);
         String clientName = client != null ? client.clientName : ac.clientId;
