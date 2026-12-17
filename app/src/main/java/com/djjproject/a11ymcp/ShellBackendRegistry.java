@@ -52,6 +52,21 @@ public final class ShellBackendRegistry {
         public void ensureDisplayAwakeForVd(Context ctx) {
             ShizukuBridge.ensureDisplayAwakeForVd(ctx);
         }
+
+        @Override
+        public String moveTaskToVirtualDisplay(Context ctx, String pkgFilter, int targetDisplayId) {
+            return ShizukuBridge.moveTaskToVirtualDisplay(ctx, pkgFilter, targetDisplayId);
+        }
+
+        @Override
+        public String getPlayAudioOpMode(Context ctx, String packageName) {
+            return ShizukuBridge.getPlayAudioOpMode(ctx, packageName);
+        }
+
+        @Override
+        public boolean setPlayAudioOpMode(Context ctx, String packageName, String mode) {
+            return ShizukuBridge.setPlayAudioOpMode(ctx, packageName, mode);
+        }
     };
 
     private static final ShellBackend WADB_BACKEND = new EmbeddedWadbBackend();

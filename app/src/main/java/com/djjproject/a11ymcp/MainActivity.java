@@ -46,8 +46,10 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private static final String UI_PREFS = "a11y_mcp_ui";
     private static final String PREF_SECURE_SCREEN = "secure_screen_enabled";
+    private static final android.util.LruCache<String, android.graphics.drawable.Drawable> APP_ICON_CACHE =
+            new android.util.LruCache<>(120);
     private static final String[] TAB_TITLES = new String[] {
-            "상태·제어", "인증", "Tailscale", "권한설정", "인증목록", "로그", "버전"
+            "상태·제어", "인증", "Tailscale", "권한설정", "예약작업", "인증목록", "로그", "버전"
     };
 
     private OtpAuthManager auth;
@@ -105,6 +107,9 @@ public class MainActivity extends Activity {
     private LinearLayout segLaunchMode;
     private LinearLayout segFocusIsolate;
     private LinearLayout segScreenOffVd;
+    private LinearLayout segVdBackend;
+    private LinearLayout segDriftRecovery;
+    private LinearLayout segAutoMute;
     private LinearLayout segEdgeGlow;
     private LinearLayout segBlackOverlay;
     private Button btnPauseToggle;
@@ -113,6 +118,9 @@ public class MainActivity extends Activity {
     private LinearLayout segSecureScreen;
     private LinearLayout segDisconnectAlert;
     private TextView tvWebhookStatus;
+    private TextView tvScheduledTasksSummary;
+    private LinearLayout scheduledTasksContainer;
+    private String lastScheduledTasksSignature = null;
     private TextView tvWadbStatus;
     private Button btnToolSettings;
     private Button btnAppAccessSettings;
@@ -367,6 +375,8 @@ public class MainActivity extends Activity {
         ShellBackendRegistry.setLiteMode(isLiteFlavor);
         auth = OtpAuthManager.getInstance(this);
         uiPrefs = getSharedPreferences(UI_PREFS, MODE_PRIVATE);
+        AppUpdateHelper.cleanupStaleUpdateApk(this);
+        BackgroundMuteManager.getInstance().restoreAllIfVdClosed(this);
 
         Window win = getWindow();
         if (win != null) {
@@ -592,6 +602,7 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabAuth());
         pager.addPage(buildTabTailscale());
         pager.addPage(buildTabPermissions());
+        pager.addPage(buildTabScheduledTasks());
         pager.addPage(buildTabAuthenticatedList());
         pager.addPage(buildTabLogs());
         pager.addPage(buildTabVersion());
@@ -767,6 +778,30 @@ public class MainActivity extends Activity {
                 });
 
         LinearLayout cardVd = makeCard(root, "디스플레이");
+        final String phoneResLabel = getPhoneResolutionLabel();
+        segLaunchMode = makeSegmentedSection(
+                cardVd,
+                "앱 실행 디스플레이",
+                new String[]{
+                        "가상\n(" + phoneResLabel + ")",
+                        "데스크탑\n(1920×1080)",
+                        "자체\n(Display 0)"
+                },
+                new String[]{ShizukuBridge.MODE_VIRTUAL, ShizukuBridge.MODE_DESKTOP, ShizukuBridge.MODE_MAIN},
+                next -> {
+                    ShizukuBridge.setLaunchMode(this, next);
+                    if (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0) {
+                        VirtualDisplayOverlay.close(this);
+                    }
+                    String msg = ShizukuBridge.MODE_MAIN.equals(next)
+                            ? "자체 디스플레이 (Display 0)"
+                            : (ShizukuBridge.MODE_DESKTOP.equals(next)
+                            ? "데스크탑 디스플레이 (1920x1080 PiP)"
+                            : "가상 디스플레이 (" + phoneResLabel + " PiP)");
+                    Toast.makeText(this, "앱 실행 디스플레이: " + msg, Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
         btnVdPip = makeMaterialButton(cardVd, "가상 디스플레이 (PiP) 열기", Style.TONAL);
         btnVdPip.setOnClickListener(v -> {
             if (!ShizukuBridge.hasPermission()) {
@@ -792,27 +827,22 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
-        final String phoneResLabel = getPhoneResolutionLabel();
-        segLaunchMode = makeSegmentedSection(
+        segVdBackend = makeSegmentedSection(
                 cardVd,
-                "앱 실행 디스플레이",
-                new String[]{
-                        "가상\n(" + phoneResLabel + ")",
-                        "데스크탑\n(1920×1080)",
-                        "자체\n(Display 0)"
-                },
-                new String[]{ShizukuBridge.MODE_VIRTUAL, ShizukuBridge.MODE_DESKTOP, ShizukuBridge.MODE_MAIN},
-                next -> {
-                    ShizukuBridge.setLaunchMode(this, next);
+                "가상 디스플레이 백엔드",
+                new String[]{"자동", "Legacy", "VDM\n(Android 14+)"},
+                new String[]{ShizukuBridge.VD_BACKEND_AUTO, ShizukuBridge.VD_BACKEND_LEGACY, ShizukuBridge.VD_BACKEND_VDM},
+                tag -> {
+                    if (ShizukuBridge.VD_BACKEND_VDM.equals(tag) && Build.VERSION.SDK_INT < 34) {
+                        Toast.makeText(this, "VDM 백엔드는 Android 14 이상에서 지원됩니다.", Toast.LENGTH_SHORT).show();
+                        refreshUi();
+                        return;
+                    }
+                    ShizukuBridge.setVdBackendMode(this, tag);
                     if (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0) {
                         VirtualDisplayOverlay.close(this);
                     }
-                    String msg = ShizukuBridge.MODE_MAIN.equals(next)
-                            ? "자체 디스플레이 (Display 0)"
-                            : (ShizukuBridge.MODE_DESKTOP.equals(next)
-                            ? "데스크탑 디스플레이 (1920x1080 PiP)"
-                            : "가상 디스플레이 (" + phoneResLabel + " PiP)");
-                    Toast.makeText(this, "앱 실행 디스플레이: " + msg, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, "가상 디스플레이 백엔드: " + tag, Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
 
@@ -828,6 +858,29 @@ public class MainActivity extends Activity {
                         VirtualDisplayOverlay.close(this);
                     }
                     Toast.makeText(this, "가상 포커스 격리: " + (next ? "ON (메인 포커스·키보드 보호)" : "OFF (딥링크 호환 · 키보드 간섭 가능)"), Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        segDriftRecovery = makeSegmentedSection(
+                cardVd,
+                "메인 화면 이탈 자동 복구",
+                new String[]{"ON (3초 감시)", "OFF"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    ShizukuBridge.setVdDriftRecoveryEnabled(this, next);
+                    if (!next) {
+                        VdDriftWatchdog.getInstance().stop();
+                    } else {
+                        int curVd = ShizukuBridge.getVirtualDisplayId();
+                        String curPkg = ShizukuBridge.getActiveVdPackage();
+                        if (VirtualDisplayOverlay.isOpen() && curVd > 0 && curPkg != null && !curPkg.isEmpty()) {
+                            VdDriftWatchdog.getInstance().start(this, curVd, curPkg);
+                        }
+                    }
+                    Toast.makeText(this,
+                            "메인 화면 이탈 자동 복구: " + (next ? "ON (3초 감시)" : "OFF"),
+                            Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
 
@@ -850,6 +903,31 @@ public class MainActivity extends Activity {
                     Toast.makeText(this,
                             "화면 꺼짐/잠금 시 가상 실행: " + (next ? "ON (ALWAYS_UNLOCKED · WakeLock)" : "OFF"),
                             Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        segAutoMute = makeSegmentedSection(
+                cardVd,
+                "가상 제어 중 자동 음소거",
+                new String[]{"OFF", "ON (VD 앱만 음소거)"},
+                new String[]{"off", "on"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    BackgroundMuteManager.setEnabled(this, next);
+                    if (!next) {
+                        BackgroundMuteManager.getInstance().restoreAll(this);
+                        Toast.makeText(this,
+                                "가상 제어 중 자동 음소거: OFF (원래 오디오 상태 복구)",
+                                Toast.LENGTH_SHORT).show();
+                    } else {
+                        String curPkg = ShizukuBridge.getActiveVdPackage();
+                        if (VirtualDisplayOverlay.isOpen() && curPkg != null && !curPkg.isEmpty()) {
+                            BackgroundMuteManager.getInstance().onActiveVdPackageChanged(this, curPkg);
+                        }
+                        Toast.makeText(this,
+                                "가상 제어 중 자동 음소거: ON (VD 실행 앱만 음소거 · 전환/종료 시 원복)",
+                                Toast.LENGTH_SHORT).show();
+                    }
                     refreshUi();
                 });
         if (McpToolConfig.isLiteFlavor(this)) {
@@ -1470,6 +1548,24 @@ public class MainActivity extends Activity {
         return page;
     }
 
+    // Tab 4: 예약작업
+    private View buildTabScheduledTasks() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder);
+        LinearLayout root = holder[0];
+
+        LinearLayout cardScheduled = makeCard(root, "예약 자동화 작업");
+        tvScheduledTasksSummary = makeBodyText(cardScheduled, 12.5f, false);
+        scheduledTasksContainer = new LinearLayout(this);
+        scheduledTasksContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams schedLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        schedLp.topMargin = dp(8);
+        cardScheduled.addView(scheduledTasksContainer, schedLp);
+
+        return page;
+    }
+
     // Tab 4: 인증된 리스트
     private View buildTabAuthenticatedList() {
         LinearLayout[] holder = new LinearLayout[1];
@@ -2018,13 +2114,38 @@ public class MainActivity extends Activity {
         setSelectedSegmentByTag(segFocusIsolate, iso ? "on" : "off");
         boolean screenOffRun = ShizukuBridge.isVdScreenOffRun(this);
         setSelectedSegmentByTag(segScreenOffVd, screenOffRun ? "on" : "off");
+        if (segVdBackend != null) {
+            setSelectedSegmentByTag(segVdBackend, ShizukuBridge.getVdBackendMode(this));
+        }
+        if (segDriftRecovery != null) {
+            setSelectedSegmentByTag(segDriftRecovery,
+                    ShizukuBridge.isVdDriftRecoveryEnabled(this) ? "on" : "off");
+        }
+        if (segAutoMute != null) {
+            setSelectedSegmentByTag(segAutoMute,
+                    BackgroundMuteManager.isEnabled(this) ? "on" : "off");
+        }
+        boolean vdEnabled = !ShizukuBridge.MODE_MAIN.equals(launchMode);
+        if (btnVdPip != null) {
+            btnVdPip.setEnabled(vdEnabled);
+            btnVdPip.setAlpha(vdEnabled ? 1.0f : 0.42f);
+        }
+        setSegmentEnabled(segVdVisibility, vdEnabled);
+        setSegmentEnabled(segVdBackend, vdEnabled);
+        setSegmentEnabled(segFocusIsolate, vdEnabled);
+        setSegmentEnabled(segDriftRecovery, vdEnabled);
+        setSegmentEnabled(segScreenOffVd, vdEnabled);
+        setSegmentEnabled(segAutoMute, vdEnabled);
+        boolean mainOverlayEnabled = ShizukuBridge.MODE_MAIN.equals(launchMode);
         if (segEdgeGlow != null) {
             boolean edgeOn = EdgeLightingOverlay.isEnabled(this);
             setSelectedSegmentByTag(segEdgeGlow, edgeOn ? "on" : "off");
+            setSegmentEnabled(segEdgeGlow, mainOverlayEnabled);
         }
         if (segBlackOverlay != null) {
             boolean blackOn = EdgeLightingOverlay.isBlackModeEnabled(this);
             setSelectedSegmentByTag(segBlackOverlay, blackOn ? "on" : "off");
+            setSegmentEnabled(segBlackOverlay, mainOverlayEnabled);
         }
         if (btnPauseToggle != null) {
             boolean paused = McpBridgeService.isPaused(this);
@@ -2143,6 +2264,7 @@ public class MainActivity extends Activity {
             setTextIfChanged(tvWebhookStatus, "• 상태: " + (wUrl.isEmpty() ? "비활성 (URL 미설정)" : "활성")
                     + " · 최근 전송: " + WebhookDispatcher.getLastStatusSummary());
         }
+        refreshScheduledTasksCard();
         if (tvWadbStatus != null) {
             boolean wPaired = WadbClient.isPaired(this);
             int wPort = WadbClient.getConnectPort(this);
@@ -2500,6 +2622,9 @@ public class MainActivity extends Activity {
         tvLoading.setPadding(dp(4), dp(12), dp(4), dp(12));
         listContainer.addView(tvLoading);
 
+        final java.util.concurrent.ExecutorService iconExec =
+                java.util.concurrent.Executors.newFixedThreadPool(2);
+
         renderListRef[0] = () -> {
             String curMode = modeRef[0];
             boolean allowMode = AppAccessConfig.MODE_ALLOWLIST.equals(curMode);
@@ -2544,6 +2669,35 @@ public class MainActivity extends Activity {
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(4), dp(8), dp(4), dp(8));
+
+                android.widget.ImageView ivIcon = new android.widget.ImageView(this);
+                ivIcon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+                iconLp.rightMargin = dp(10);
+                ivIcon.setTag(pkg);
+                android.graphics.drawable.Drawable cachedIcon = APP_ICON_CACHE.get(pkg);
+                if (cachedIcon != null) {
+                    ivIcon.setImageDrawable(cachedIcon);
+                } else {
+                    ivIcon.setImageResource(android.R.drawable.sym_def_app_icon);
+                    if (!iconExec.isShutdown()) {
+                        iconExec.execute(() -> {
+                            try {
+                                android.graphics.drawable.Drawable loaded = getPackageManager().getApplicationIcon(pkg);
+                                if (loaded != null) {
+                                    APP_ICON_CACHE.put(pkg, loaded);
+                                    runOnUiThread(() -> {
+                                        if (pkg.equals(ivIcon.getTag())) {
+                                            ivIcon.setImageDrawable(loaded);
+                                        }
+                                    });
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        });
+                    }
+                }
+                row.addView(ivIcon, iconLp);
 
                 LinearLayout txtCol = new LinearLayout(this);
                 txtCol.setOrientation(LinearLayout.VERTICAL);
@@ -2601,13 +2755,15 @@ public class MainActivity extends Activity {
             }
         });
 
-        new AlertDialog.Builder(this,
+        AlertDialog appAccessDlg = new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle("앱별 A11y 제어 설정")
                 .setView(root)
                 .setPositiveButton("닫기", (d, w) -> refreshUi())
-                .show();
+                .create();
+        appAccessDlg.setOnDismissListener(d -> iconExec.shutdownNow());
+        appAccessDlg.show();
 
         new Thread(() -> {
             List<String[]> loaded = new ArrayList<>();
@@ -2980,6 +3136,132 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void refreshScheduledTasksCard() {
+        if (tvScheduledTasksSummary == null || scheduledTasksContainer == null) return;
+        List<ScheduledTaskStore.Task> tasks = ScheduledTaskStore.list(this);
+        int enabledCnt = 0;
+        StringBuilder sig = new StringBuilder("n=").append(tasks.size()).append('|');
+        for (ScheduledTaskStore.Task t : tasks) {
+            if (t.enabled) enabledCnt++;
+            sig.append(t.id).append(':').append(t.enabled ? 1 : 0).append(':')
+                    .append(t.nextRunMs).append(':').append(t.lastRunMs).append(':')
+                    .append(t.lastStatus).append(';');
+        }
+        setTextIfChanged(tvScheduledTasksSummary,
+                "활성 작업 " + enabledCnt + "개 / 전체 " + tasks.size() + "개 (등록·수정은 AI MCP 도구로 수행)");
+        String curSig = sig.toString();
+        if (curSig.equals(lastScheduledTasksSignature)) return;
+        lastScheduledTasksSignature = curSig;
+
+        scheduledTasksContainer.removeAllViews();
+        if (tasks.isEmpty()) {
+            TextView empty = makeBodyText(scheduledTasksContainer, 12.5f, false);
+            empty.setText("등록된 예약 작업이 없습니다. AI에게 예약 자동화를 요청해 추가할 수 있습니다.");
+            empty.setTextColor(colTextSecondary);
+            return;
+        }
+        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
+        for (ScheduledTaskStore.Task t : tasks) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(10), dp(8), dp(10), dp(8));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(10));
+            bg.setColor(colBg);
+            row.setBackground(bg);
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rLp.topMargin = dp(6);
+            row.setLayoutParams(rLp);
+
+            LinearLayout topRow = new LinearLayout(this);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            String badge = "webhook".equals(t.mode)
+                    ? "[Webhook]"
+                    : ("[배치 · " + (t.batchSteps != null ? t.batchSteps.length() : 0) + "스텝]");
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(t.name + "  " + badge);
+            tvTitle.setTextSize(13f);
+            tvTitle.setTextColor(colTextPrimary);
+            tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            topRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            Switch sw = new Switch(this);
+            styleMaterialSwitch(sw);
+            sw.setChecked(t.enabled);
+            sw.setOnCheckedChangeListener((bv, isChecked) -> {
+                t.enabled = isChecked;
+                t.nextRunMs = ScheduledTaskStore.computeNextRunMs(t, System.currentTimeMillis());
+                ScheduledTaskStore.update(this, t);
+                ScheduledTaskScheduler.schedule(this, t);
+                lastScheduledTasksSignature = null;
+                refreshUi();
+            });
+            topRow.addView(sw);
+            row.addView(topRow);
+
+            String schedDesc;
+            if ("once".equals(t.scheduleType)) {
+                schedDesc = "1회 " + (t.runAtMs > 0 ? sdf.format(new java.util.Date(t.runAtMs)) : "-");
+            } else if ("interval_min".equals(t.scheduleType)) {
+                schedDesc = "매 " + Math.max(15, t.intervalMinutes) + "분";
+            } else if ("weekly".equals(t.scheduleType)) {
+                schedDesc = String.format(Locale.US, "매주 %s %02d:%02d", t.daysOfWeek.toString(), t.hour, t.minute);
+            } else {
+                schedDesc = String.format(Locale.US, "매일 %02d:%02d", t.hour, t.minute);
+            }
+            String nextStr = t.nextRunMs > 0 ? (" · 다음 실행 " + sdf.format(new java.util.Date(t.nextRunMs))) : " · 비활성";
+            TextView tvMeta = new TextView(this);
+            tvMeta.setText(schedDesc + nextStr + "\n최근: " + t.lastStatus);
+            tvMeta.setTextSize(11.5f);
+            tvMeta.setTextColor(colTextSecondary);
+            tvMeta.setPadding(0, dp(2), 0, dp(6));
+            row.addView(tvMeta);
+
+            LinearLayout btnRow = new LinearLayout(this);
+            btnRow.setOrientation(LinearLayout.HORIZONTAL);
+            Button btnRunNow = makeMaterialButton(btnRow, "실행", Style.TONAL);
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            bLp.rightMargin = dp(6);
+            btnRunNow.setLayoutParams(bLp);
+            btnRunNow.setOnClickListener(v -> {
+                btnRunNow.setEnabled(false);
+                Toast.makeText(this, "예약 작업 실행 중: " + t.name, Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    org.json.JSONObject out = ScheduledTaskExecutor.runTaskById(this, t.id, true);
+                    runOnUiThread(() -> {
+                        btnRunNow.setEnabled(true);
+                        lastScheduledTasksSignature = null;
+                        refreshUi();
+                        Toast.makeText(this,
+                                t.name + ": " + out.optString("status", out.optBoolean("ok", false) ? "완료" : "실패"),
+                                Toast.LENGTH_SHORT).show();
+                    });
+                }, "sched-run-now").start();
+            });
+
+            Button btnDel = makeMaterialButton(btnRow, "삭제", Style.OUTLINED);
+            btnDel.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            btnDel.setOnClickListener(v -> new AlertDialog.Builder(this,
+                    isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                            : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setTitle("예약 작업 삭제")
+                    .setMessage("'" + t.name + "' 작업을 삭제할까요?")
+                    .setPositiveButton("삭제", (d, w) -> {
+                        ScheduledTaskScheduler.cancel(this, t.id);
+                        ScheduledTaskStore.delete(this, t.id);
+                        lastScheduledTasksSignature = null;
+                        refreshUi();
+                    })
+                    .setNegativeButton("취소", null)
+                    .show());
+            row.addView(btnRow);
+            scheduledTasksContainer.addView(row);
+        }
+    }
+
     private void copyText(String label, String value) {
         ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (cm != null) {
@@ -3066,6 +3348,21 @@ public class MainActivity extends Activity {
         box.addView(bar, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return bar;
+    }
+
+    private void setSegmentEnabled(LinearLayout bar, boolean enabled) {
+        if (bar == null) return;
+        bar.setEnabled(enabled);
+        if (bar.getParent() instanceof View) {
+            ((View) bar.getParent()).setAlpha(enabled ? 1.0f : 0.42f);
+        } else {
+            bar.setAlpha(enabled ? 1.0f : 0.42f);
+        }
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            View child = bar.getChildAt(i);
+            child.setEnabled(enabled);
+            child.setClickable(enabled);
+        }
     }
 
     private void setSelectedSegmentByTag(LinearLayout bar, String tag) {

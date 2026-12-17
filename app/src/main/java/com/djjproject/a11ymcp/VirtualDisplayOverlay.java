@@ -398,9 +398,18 @@ public class VirtualDisplayOverlay {
                 headlessActive = ok;
                 if (ok) {
                     ownerBinder = ShizukuBridge.getRemoteBinder();
+                    int createdId = obj.optInt("display_id", ShizukuBridge.getVirtualDisplayId());
                     if (launchPkg != null && !launchPkg.isEmpty()) {
                         ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
+                    } else if (createdId > 0) {
+                        String curPkg = ShizukuBridge.getActiveVdPackage();
+                        if (curPkg != null && !curPkg.isEmpty()) {
+                            VdDriftWatchdog.getInstance().start(appCtx, createdId, curPkg);
+                        }
                     }
+                } else {
+                    String err = obj.optString("error", "가상 디스플레이 생성 실패");
+                    mainHandler.post(() -> Toast.makeText(appCtx, err, Toast.LENGTH_LONG).show());
                 }
             } catch (Exception ignored) {
                 headlessActive = false;
@@ -447,6 +456,12 @@ public class VirtualDisplayOverlay {
 
     private static void removeOverlayOnMain(Context appCtx, boolean destroyVd) {
         mainHandler.removeCallbacks(hideControlsRunnable);
+        if (destroyVd) {
+            VdDriftWatchdog.getInstance().stop();
+            if (appCtx != null) {
+                BackgroundMuteManager.getInstance().restoreAll(appCtx);
+            }
+        }
         if (rootView != null && wm != null) {
             try {
                 wm.removeViewImmediate(rootView);
@@ -710,9 +725,21 @@ public class VirtualDisplayOverlay {
                         boolean ok = obj.optBoolean("ok", false);
                         if (ok) {
                             ownerBinder = ShizukuBridge.getRemoteBinder();
+                            int createdId = obj.optInt("display_id", ShizukuBridge.getVirtualDisplayId());
                             if (launchPkg != null && !launchPkg.isEmpty()) {
                                 ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
+                            } else if (createdId > 0) {
+                                String curPkg = ShizukuBridge.getActiveVdPackage();
+                                if (curPkg != null && !curPkg.isEmpty()) {
+                                    VdDriftWatchdog.getInstance().start(appCtx, createdId, curPkg);
+                                }
                             }
+                        } else {
+                            String err = obj.optString("error", "가상 디스플레이 생성 실패");
+                            mainHandler.post(() -> {
+                                Toast.makeText(appCtx, err, Toast.LENGTH_LONG).show();
+                                removeOverlayOnMain(appCtx, false);
+                            });
                         }
                     } catch (Exception ignored) {
                     }

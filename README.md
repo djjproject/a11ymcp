@@ -19,8 +19,8 @@
 </p>
 
 - **⭐ 추천 설치: [USB 기기 연결하기로 한 번에 설치](https://djjproject.github.io/a11ymcp/#installer)** — PC 브라우저(Chrome/Edge)에서 USB로 폰을 연결하면 **A11yMCP Full + Shizuku를 함께 설치**합니다. (별도 adb/PC 프로그램 불필요)
-- **A11yMCP Lite (일반 설치 권장 · 50개 도구 · Shizuku 불필요)**: [a11ymcp-lite.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
-- **A11yMCP Full (전체 81개 도구 · Shizuku 가상 디스플레이 PiP 포함)**: [a11ymcp-full.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
+- **A11yMCP Lite (일반 설치 권장 · 55개 도구 · Shizuku 불필요)**: [a11ymcp-lite.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
+- **A11yMCP Full (전체 86개 도구 · Shizuku 가상 디스플레이 PiP 포함)**: [a11ymcp-full.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
   - Full 버전용 추천 Shizuku: [Shizuku-Next `v14.0.43-next` (`shizuku-next.apk` 다운로드)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk)
 
 로컬 HTTP/MCP 서버(`127.0.0.1:8765`)와 내장 **Tailscale Funnel (`tsnet`)** 을 통해 외부 AI 에이전트가 안드로이드 기기를 안전하게 제어할 수 있습니다.  
@@ -30,7 +30,7 @@
 | :--- | :--- | :--- |
 | APK 파일 | `a11ymcp-lite.apk` | `a11ymcp-full.apk` |
 | 패키지명 | `com.djjproject.a11ymcplite` | `com.djjproject.a11ymcp` |
-| 제공 도구 수 | **50개** (접근성·알림 중심) | **81개 전체** (Shizuku·확장 권한 포함) |
+| 제공 도구 수 | **55개** (접근성·알림 중심) | **86개 전체** (Shizuku·확장 권한 포함) |
 | Shizuku / 가상 디스플레이 | 불필요 (자체 디스플레이 전용) | 지원 (PiP · 버블 · 포커스/키보드 격리) |
 | 특징 | 민감 권한 제거로 Play 프로텍트 오탐 최소화 | 전체 기기 제어 + 백그라운드 가상 화면 |
 
@@ -41,7 +41,7 @@
 ## 목차
 0. [동작 영상](#0-동작-영상)
 1. [인증 및 보안](#1-인증-및-보안)
-2. [81개 MCP 도구 목록](#2-81개-mcp-도구-목록)
+2. [86개 MCP 도구 목록](#2-86개-mcp-도구-목록)
 3. [가상 디스플레이 PiP & 포커스 격리](#3-가상-디스플레이-pip--포커스-격리)
 4. [사전 준비 (단계별 설정 가이드)](#4-사전-준비-단계별-설정-가이드)
 5. [MCP 연결 가이드 (일반 클라이언트)](#5-mcp-연결-가이드-일반-클라이언트)
@@ -74,7 +74,7 @@
 
 ---
 
-## 2. 81개 MCP 도구 목록
+## 2. 86개 MCP 도구 목록
 
 ### UI 조작 · 앱 실행 (26개)
 
@@ -106,6 +106,16 @@
 | `a11y_release` | 현재 클라이언트의 화면 점유(Screen Lease) 즉시 반납 | O |
 | `a11y_batch` | 최대 20개 UI 제어·대기·조회 액션을 1회 호출로 일괄 실행 (`return_final_tree` 지원) | O |
 | `a11y_read_list` | 스크롤 가능한 목록을 자동 스크롤·위치 기반 중복 병합하여 수집 | O |
+
+### 예약 자동화 작업 (5개)
+
+| 도구명 | 기능 설명 | Lite 지원 |
+| :--- | :--- | :---: |
+| `a11y_schedule_list` | 등록된 예약 자동화 작업 목록·다음 실행·최근 상태 조회 | O |
+| `a11y_schedule_create` | 새 예약 작업 생성 (`batch` 로컬 배치 / `webhook` 외부 AI 트리거) | O |
+| `a11y_schedule_update` | 기존 예약 작업 수정 및 알람 재동기화 (`enabled`·시간·스텝 등) | O |
+| `a11y_schedule_delete` | 예약 작업 삭제 및 알람 취소 | O |
+| `a11y_schedule_run_now` | 예약 작업 즉시 1회 테스트 실행 및 결과 반환 | O |
 
 ### 알림 · 대화상자(HITL) · 클립보드 (10개)
 
@@ -192,8 +202,10 @@
   - **가상 디스플레이 (Full 전용, `화면 꺼짐/잠금 시 가상 실행` ON)**:
     - PIN/비밀번호 잠금을 유지해야 하는 기기에서도 Full 빌드 기본값(`ON`)으로 동작하며 `상태·제어` 탭의 **화면 꺼짐/잠금 시 가상 실행**에서 ON/OFF할 수 있습니다. `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + 헤드리스 `ImageReader` Surface + `PARTIAL_WAKE_LOCK`(Doze 예외 포함)을 적용해, **메인 화면의 잠금은 풀지 않은 채** 가상 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`까지 정상 수행합니다.
 - **장시간 백그라운드 연결 유지**: `McpBridgeService`는 `specialUse` 포그라운드 서비스(Android 15+ `dataSync` 6시간 제한 없음)로 동작하며, Funnel 실행 중 `PARTIAL_WAKE_LOCK` + `WifiLock` 유지, 시스템 재시작(`START_STICKY`) 시 Funnel 자동 복구, 60초 주기 Watchdog 자동 재연결을 지원합니다. (장시간 무인 운영 시 기기 설정에서 `A11yMCP` 배터리 **제한 없음** 및 Wi-Fi 절전 모드 해제를 함께 권장합니다.)
+- **가상 디스플레이 백엔드 · 이탈 자동 복구 (`Full`)**: `디스플레이` 카드에서 **가상 디스플레이 백엔드**(`자동` 기본: Android 14+ VDM 우선 후 Legacy 폴백 / `Legacy` / `VDM` 강제)와 **메인 화면 이탈 자동 복구**(`ON` 기본, 3초 주기 `VdDriftWatchdog`가 Display 0으로 튕긴 VD 앱을 자동 복귀)를 설정할 수 있습니다.
+- **가상 제어 중 자동 음소거 (`Full`)**: `디스플레이` 카드의 **가상 제어 중 자동 음소거**(`OFF` 기본)를 켜면 시스템 볼륨을 건드리지 않고 VD에서 실행 중인 앱만 `PLAY_AUDIO` AppOp으로 음소거하며, 앱 전환·VD 종료·강제 종료 후 재실행 시 직전 원래 오디오 상태로 자동 복구합니다.
 - **플로팅 버블 최소화**: PiP 상단 `—` 버튼으로 52dp 원형 버블로 접어두고, 탭하면 원래 크기·위치로 복원됩니다.
-- **제어 중 엣지라이팅 & 진행 중 알림 (`Full` / `Lite` 공통)**: `자체 디스플레이(Display 0)` 풀화면 제어 중일 때 화면 테두리에 Google AI 스타일의 회전 멀티컬러 엣지 글로우와 하단 **`A11yMCP 제어 중`** 라벨을 표시합니다(가상 디스플레이 모드에서는 자동 제외, 마지막 제어 후 5초 유휴 또는 `lock_screen` 시 자동 종료, `상태·제어` 탭에서 ON/OFF 가능). 또한 모든 제어 요청 중에는 상단 진행 중 알림에도 **`A11yMCP 제어 중`** 상태가 실시간으로 표시됩니다.
+- **제어 중 엣지라이팅 & Android 16 Live Updates 알림 (`Full` / `Lite` 공통)**: `자체 디스플레이(Display 0)` 풀화면 제어 중일 때 화면 테두리에 Google AI 스타일의 회전 멀티컬러 엣지 글로우와 하단 **`A11yMCP 제어 중`** 라벨을 표시합니다(가상 디스플레이 모드에서는 자동 제외, 마지막 제어 후 5초 유휴 또는 `lock_screen` 시 자동 종료, `상태·제어` 탭에서 ON/OFF 가능). 제어 중/일시정지 시 상단 알림에도 실시간 상태가 표시되며, Android 16(API 36)+에서는 **Live Updates 상태바 알약(`제어 중` / `일시정지`)**으로 자동 승격됩니다.
 - **화면 꺼짐 방지**: MCP 요청 수신 시 화면 꺼짐 타이머를 자동 초기화합니다.
 
 <table>
@@ -225,8 +237,8 @@
    - **알림 접근 설정 열기** → `A11yMCP Notifications` ON
    - *(Full 전용)* **다른 앱 위에 표시(PiP)** · **Shizuku 권한 요청** · **확장 권한 일괄 승인**
      - **추천 Shizuku 버전**: [Shizuku-Next `v14.0.43-next` (`shizuku-next.apk` 다운로드)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk) (최신 Android / 무선 디버깅 호환 권장)
-3. **`MCP 기능 ON/OFF 설정`** 에서 AI에게 허용할 도구만 켜두고, **`앱별 A11y 제어 설정`** 에서 특정 앱을 차단(**차단 목록 모드**, 기기에 설치된 `A11yMCP` 패키지만 기본 자동 차단)하거나 허용할 앱만 지정(**허용 목록 모드**)할 수 있습니다. 차단된 앱은 다른 런처·알림·딥링크로 실행되어도 UI 읽기(`a11y_dump`)·터치·스크린샷이 모두 차단됩니다.
-4. *(인앱 업데이트 · 빠른 메뉴 · 링크)* 앱에 진입할 때마다 GitHub Releases 최신 버전을 자동 확인해 상단 헤더에 버전·`(최신버전)` 또는 `(업데이트 있음)` 배지와 업데이트 아이콘 버튼(누르면 `버전` 탭으로 바로 이동)으로 표시하며, 우측 상단의 GitHub 아이콘 버튼으로 저장소를 바로 열고 타일 버튼으로 오른쪽 사이드바를 열어 7개 메뉴를 한눈에 이동할 수 있습니다. **`버전` 탭**에서 마크다운 릴리즈 노트 확인, 업데이트(Full: Shizuku 원터치 자동 설치 / Lite: 앱 내 실시간 진행률로 최신 APK 다운로드 후 시스템 설치 화면 자동 실행), **이전 릴리즈 이력 조회(5개씩 더 보기 및 아코디언 노트)**가 가능하며, 상단 상태 카드 및 `Tailscale` 탭의 주소는 터치 시 바로 열리도록 하이퍼링크가 적용되어 있습니다.
+3. **`MCP 기능 ON/OFF 설정`** 에서 AI에게 허용할 도구만 켜두고, **`앱별 A11y 제어 설정`** 에서 앱 아이콘과 함께 특정 앱을 차단(**차단 목록 모드**, 기기에 설치된 `A11yMCP` 패키지만 기본 자동 차단)하거나 허용할 앱만 지정(**허용 목록 모드**)할 수 있습니다. 차단된 앱은 다른 런처·알림·딥링크로 실행되어도 UI 읽기(`a11y_dump`)·터치·스크린샷이 모두 차단됩니다.
+4. *(인앱 업데이트 · 잔여 APK 정리 · 빠른 메뉴)* 앱에 진입할 때마다 GitHub Releases 최신 버전을 자동 확인하고 구버전/설치 완료된 `a11ymcp-update.apk` 캐시를 자동 정리합니다. 상단 헤더에 버전·`(최신버전)` 또는 `(업데이트 있음)` 배지와 업데이트 아이콘 버튼(누르면 `버전` 탭으로 바로 이동)이 표시되며, 우측 상단의 GitHub 아이콘 버튼으로 저장소를 바로 열고 타일 버튼으로 오른쪽 사이드바를 열어 8개 메뉴(`상태·제어`, `인증`, `Tailscale`, `권한설정`, `예약작업`, `인증목록`, `로그`, `버전`)를 한눈에 이동할 수 있습니다. **`버전` 탭**에서 마크다운 릴리즈 노트 확인, 업데이트(Full: Shizuku 원터치 자동 설치 / Lite: 앱 내 실시간 진행률로 최신 APK 다운로드 후 시스템 설치 화면 자동 실행), **이전 릴리즈 이력 조회(5개씩 더 보기 및 아코디언 노트)**가 가능하며, 상단 상태 카드 및 `Tailscale` 탭의 주소는 터치 시 바로 열리도록 하이퍼링크가 적용되어 있습니다.
 
 <table>
   <tr>
@@ -468,8 +480,8 @@ n8n, Make, 단축어, 쉘 스크립트 등에서는 `/api/*` REST 엔드포인�
 cd ~/a11ymcp
 bash build_apk.sh
 # 출력:
-#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — 81개 전체 도구 (Shizuku 포함)
-#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 50개 최소 권한 도구 (Shizuku 제외)
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — 86개 전체 도구 (Shizuku 포함)
+#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 55개 최소 권한 도구 (Shizuku 제외)
 adb install -r a11ymcp-lite.apk
 ```
 - `tsnet_jni/`를 NDK/clang(`arm64-v8a`)으로 `libtsnet.so`로 빌드한 뒤 `bash build_apk.sh`를 실행하면 Full/Lite 2종의 서명 APK가 한 번에 생성됩니다.

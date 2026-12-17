@@ -28,6 +28,7 @@ public final class WadbWatchdog {
             WadbClient.saveConnectEndpoint(appCtx, host, port);
             if (!ShizukuBridge.hasPermission() && WadbClient.isPaired(appCtx)) {
                 ShellBackendRegistry.set(new EmbeddedWadbBackend());
+                BackgroundMuteManager.getInstance().restoreAllIfVdClosed(appCtx);
             }
         });
     }

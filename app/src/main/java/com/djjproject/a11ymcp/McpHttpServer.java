@@ -40,6 +40,7 @@ public class McpHttpServer {
     private static final int MAX_MEMORY_LOG_LINES = 200;
     private static final Object LOG_FILE_LOCK = new Object();
     private static volatile boolean serverPaused = false;
+    private static volatile McpHttpServer activeInstance = null;
 
     public static final class AuthContext {
         public final String clientId;
@@ -73,6 +74,7 @@ public class McpHttpServer {
         this.oauth = OAuthManager.getInstance(this.ctx);
         this.leaseManager = ScreenLeaseManager.getInstance();
         this.port = port;
+        activeInstance = this;
         serverPaused = McpBridgeService.isPaused(this.ctx);
         loadRecentLogsFromDisk();
     }
@@ -394,6 +396,8 @@ public class McpHttpServer {
                 res.put("lite_fallback", !McpToolConfig.isLiteFlavor(ctx) && !ShizukuBridge.hasPermission());
                 res.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
                 res.put("vd_show_window", ShizukuBridge.isVdShowWindow(ctx));
+                res.put("vd_backend", ShizukuBridge.getLastVdBackendActive());
+                res.put("drift_recoveries", VdDriftWatchdog.getInstance().getRecoveryCount());
                 res.put("vd_window_visible", VirtualDisplayOverlay.isWindowVisible());
                 res.put("auth_accepting", auth.isAuthAcceptingRequests());
                 res.put("auth_mode", auth.getAuthAcceptMode());
@@ -1109,6 +1113,55 @@ public class McpHttpServer {
         readListProps.put("stop_regex", propDef("string", "Stop collecting when a row matches this regex"));
         readListProps.put("group_selector", propDef("string", "Optional header resId/text to attach as group field on following rows"));
         tools.put(toolDef("a11y_read_list", "Automatically scroll a list and collect deduplicated merged items in one call.", readListProps));
+
+        tools.put(toolDef("a11y_schedule_list", "List all registered scheduled automation tasks with next/last run times and status.", new JSONObject()));
+
+        JSONObject schedCreateProps = new JSONObject();
+        schedCreateProps.put("name", propDef("string", "Task display name"));
+        schedCreateProps.put("mode", propDef("string", "batch (local a11y_batch steps) | webhook (trigger external AI via Webhook)"));
+        schedCreateProps.put("schedule_type", propDef("string", "once | daily | weekly | interval_min"));
+        schedCreateProps.put("hour", propDef("integer", "Hour 0..23 (for daily/weekly)"));
+        schedCreateProps.put("minute", propDef("integer", "Minute 0..59 (for daily/weekly)"));
+        JSONObject daysSchema = new JSONObject();
+        daysSchema.put("type", "array");
+        daysSchema.put("items", propDef("integer", "Day of week (1=Mon..7=Sun)"));
+        daysSchema.put("description", "Days of week for weekly schedule (1=Mon..7=Sun)");
+        schedCreateProps.put("days_of_week", daysSchema);
+        schedCreateProps.put("interval_minutes", propDef("integer", "Repeat interval in minutes (>= 15, for interval_min)"));
+        schedCreateProps.put("run_at_ms", propDef("integer", "Epoch millis for once schedule"));
+        JSONObject batchStepsSchema = new JSONObject();
+        batchStepsSchema.put("type", "array");
+        batchStepsSchema.put("description", "Array of 1..20 batch step objects {tool, args} (for mode=batch)");
+        schedCreateProps.put("batch_steps", batchStepsSchema);
+        schedCreateProps.put("stop_on_error", propDef("boolean", "Stop batch on first error (default true)"));
+        schedCreateProps.put("webhook_url", propDef("string", "Optional override Webhook URL (defaults to app Webhook URL)"));
+        schedCreateProps.put("webhook_prompt", propDef("string", "Prompt text sent in scheduled_trigger webhook payload"));
+        schedCreateProps.put("webhook_payload", propDef("object", "Optional JSON object included in webhook payload"));
+        schedCreateProps.put("enabled", propDef("boolean", "Enable task immediately (default true)"));
+        tools.put(toolDef("a11y_schedule_create", "Create a new scheduled local batch or AI webhook automation task.", schedCreateProps));
+
+        JSONObject schedUpdateProps = new JSONObject();
+        schedUpdateProps.put("id", propDef("string", "Task ID (e.g. sched_a1b2c3d4)"));
+        schedUpdateProps.put("name", propDef("string", "Updated task name"));
+        schedUpdateProps.put("enabled", propDef("boolean", "Enable or disable task"));
+        schedUpdateProps.put("schedule_type", propDef("string", "once | daily | weekly | interval_min"));
+        schedUpdateProps.put("hour", propDef("integer", "Hour 0..23"));
+        schedUpdateProps.put("minute", propDef("integer", "Minute 0..59"));
+        schedUpdateProps.put("days_of_week", daysSchema);
+        schedUpdateProps.put("interval_minutes", propDef("integer", "Repeat interval in minutes (>= 15)"));
+        schedUpdateProps.put("run_at_ms", propDef("integer", "Epoch millis for once schedule"));
+        schedUpdateProps.put("batch_steps", batchStepsSchema);
+        schedUpdateProps.put("stop_on_error", propDef("boolean", "Stop batch on first error"));
+        schedUpdateProps.put("webhook_url", propDef("string", "Override Webhook URL"));
+        schedUpdateProps.put("webhook_prompt", propDef("string", "Webhook prompt"));
+        schedUpdateProps.put("webhook_payload", propDef("object", "Webhook payload object"));
+        tools.put(toolDef("a11y_schedule_update", "Update an existing scheduled task and reschedule its alarm.", schedUpdateProps));
+
+        JSONObject schedIdProps = new JSONObject();
+        schedIdProps.put("id", propDef("string", "Task ID (e.g. sched_a1b2c3d4)"));
+        tools.put(toolDef("a11y_schedule_delete", "Delete a scheduled task and cancel its alarm.", schedIdProps));
+        tools.put(toolDef("a11y_schedule_run_now", "Run a scheduled task immediately once for testing.", schedIdProps));
+
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
             JSONObject t = tools.getJSONObject(i);
@@ -1206,6 +1259,30 @@ public class McpHttpServer {
             "a11y_launch_app", "a11y_open_url", "a11y_dump", "a11y_screenshot",
             "a11y_sleep"
     ));
+
+    public static JSONObject runInternalBatch(Context ctx, JSONObject batchArgs) {
+        JSONObject out = new JSONObject();
+        try {
+            McpHttpServer srv = activeInstance != null ? activeInstance : new McpHttpServer(ctx, DEFAULT_PORT);
+            Set<String> fullScopes = new HashSet<>(Arrays.asList(
+                    McpScopeConfig.SCOPE_READ, McpScopeConfig.SCOPE_CONTROL));
+            AuthContext internalAuth = new AuthContext("scheduler", "Scheduler", fullScopes, false);
+            JSONObject toolRes = srv.executeBatch(batchArgs, internalAuth);
+            JSONArray content = toolRes.optJSONArray("content");
+            if (content != null && content.length() > 0) {
+                String txt = content.getJSONObject(0).optString("text", "{}");
+                return new JSONObject(txt);
+            }
+            out.put("ok", !toolRes.optBoolean("isError", true));
+        } catch (Exception e) {
+            try {
+                out.put("ok", false);
+                out.put("error", e.toString());
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
 
     private JSONObject executeBatch(JSONObject args, AuthContext authCtx) throws Exception {
         JSONArray steps = args.optJSONArray("steps");
@@ -1571,6 +1648,152 @@ public class McpHttpServer {
                     args.optString("package_name", ""),
                     args.optBoolean("include_schemes", true),
                     args.optBoolean("include_recent_starts", true));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_schedule_list".equals(name)) {
+            JSONObject out = new JSONObject();
+            JSONArray arr = new JSONArray();
+            for (ScheduledTaskStore.Task t : ScheduledTaskStore.list(ctx)) {
+                arr.put(t.toJson());
+            }
+            out.put("ok", true);
+            out.put("count", arr.length());
+            out.put("tasks", arr);
+            content.put(textContent(out.toString()));
+            res.put("isError", false);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_schedule_create".equals(name)) {
+            JSONObject out = new JSONObject();
+            ScheduledTaskStore.Task t = new ScheduledTaskStore.Task();
+            t.id = ScheduledTaskStore.newTaskId();
+            t.name = args.optString("name", "예약 작업").trim();
+            if (t.name.isEmpty()) t.name = "예약 작업";
+            t.enabled = args.optBoolean("enabled", true);
+            t.mode = "webhook".equals(args.optString("mode")) ? "webhook" : "batch";
+            String st = args.optString("schedule_type", "daily");
+            t.scheduleType = ("once".equals(st) || "weekly".equals(st) || "interval_min".equals(st)) ? st : "daily";
+            t.hour = Math.max(0, Math.min(23, args.optInt("hour", 9)));
+            t.minute = Math.max(0, Math.min(59, args.optInt("minute", 0)));
+            JSONArray dArr = args.optJSONArray("days_of_week");
+            if (dArr != null) {
+                for (int i = 0; i < dArr.length(); i++) {
+                    int d = dArr.optInt(i, 0);
+                    if (d >= 1 && d <= 7 && !t.daysOfWeek.contains(d)) t.daysOfWeek.add(d);
+                }
+            }
+            t.intervalMinutes = "interval_min".equals(t.scheduleType)
+                    ? Math.max(15, args.optInt("interval_minutes", 15)) : 0;
+            t.runAtMs = Math.max(0L, args.optLong("run_at_ms", 0L));
+            JSONArray steps = args.optJSONArray("batch_steps");
+            if ("batch".equals(t.mode) && (steps == null || steps.length() == 0)) {
+                out.put("ok", false);
+                out.put("error", "batch_steps (1..20) is required for mode=batch");
+                content.put(textContent(out.toString()));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
+            t.batchSteps = steps != null ? steps : new JSONArray();
+            t.stopOnError = args.optBoolean("stop_on_error", true);
+            t.webhookUrl = args.optString("webhook_url", "");
+            t.webhookPrompt = args.optString("webhook_prompt", "");
+            JSONObject wp = args.optJSONObject("webhook_payload");
+            t.webhookPayload = wp != null ? wp : new JSONObject();
+            t.nextRunMs = ScheduledTaskStore.computeNextRunMs(t, System.currentTimeMillis());
+            if (!ScheduledTaskStore.add(ctx, t)) {
+                out.put("ok", false);
+                out.put("error", "Maximum scheduled tasks (" + ScheduledTaskStore.MAX_TASKS + ") reached");
+                content.put(textContent(out.toString()));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
+            ScheduledTaskScheduler.schedule(ctx, t);
+            out.put("ok", true);
+            out.put("task", t.toJson());
+            content.put(textContent(out.toString()));
+            res.put("isError", false);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_schedule_update".equals(name)) {
+            JSONObject out = new JSONObject();
+            String id = args.optString("id", "").trim();
+            ScheduledTaskStore.Task t = ScheduledTaskStore.getById(ctx, id);
+            if (t == null) {
+                out.put("ok", false);
+                out.put("error", "Task not found: " + id);
+                content.put(textContent(out.toString()));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
+            if (args.has("name")) t.name = args.optString("name", t.name).trim();
+            if (args.has("enabled")) t.enabled = args.optBoolean("enabled", t.enabled);
+            if (args.has("schedule_type")) {
+                String st = args.optString("schedule_type", t.scheduleType);
+                if ("once".equals(st) || "daily".equals(st) || "weekly".equals(st) || "interval_min".equals(st)) {
+                    t.scheduleType = st;
+                }
+            }
+            if (args.has("hour")) t.hour = Math.max(0, Math.min(23, args.optInt("hour", t.hour)));
+            if (args.has("minute")) t.minute = Math.max(0, Math.min(59, args.optInt("minute", t.minute)));
+            if (args.has("days_of_week")) {
+                t.daysOfWeek.clear();
+                JSONArray dArr = args.optJSONArray("days_of_week");
+                if (dArr != null) {
+                    for (int i = 0; i < dArr.length(); i++) {
+                        int d = dArr.optInt(i, 0);
+                        if (d >= 1 && d <= 7 && !t.daysOfWeek.contains(d)) t.daysOfWeek.add(d);
+                    }
+                }
+            }
+            if (args.has("interval_minutes")) {
+                t.intervalMinutes = Math.max(15, args.optInt("interval_minutes", 15));
+            }
+            if (args.has("run_at_ms")) t.runAtMs = Math.max(0L, args.optLong("run_at_ms", t.runAtMs));
+            if (args.has("batch_steps")) {
+                JSONArray steps = args.optJSONArray("batch_steps");
+                if (steps != null) t.batchSteps = steps;
+            }
+            if (args.has("stop_on_error")) t.stopOnError = args.optBoolean("stop_on_error", t.stopOnError);
+            if (args.has("webhook_url")) t.webhookUrl = args.optString("webhook_url", t.webhookUrl);
+            if (args.has("webhook_prompt")) t.webhookPrompt = args.optString("webhook_prompt", t.webhookPrompt);
+            if (args.has("webhook_payload")) {
+                JSONObject wp = args.optJSONObject("webhook_payload");
+                if (wp != null) t.webhookPayload = wp;
+            }
+            t.nextRunMs = ScheduledTaskStore.computeNextRunMs(t, System.currentTimeMillis());
+            ScheduledTaskStore.update(ctx, t);
+            ScheduledTaskScheduler.schedule(ctx, t);
+            out.put("ok", true);
+            out.put("task", t.toJson());
+            content.put(textContent(out.toString()));
+            res.put("isError", false);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_schedule_delete".equals(name)) {
+            JSONObject out = new JSONObject();
+            String id = args.optString("id", "").trim();
+            ScheduledTaskScheduler.cancel(ctx, id);
+            boolean deleted = ScheduledTaskStore.delete(ctx, id);
+            out.put("ok", deleted);
+            out.put("id", id);
+            if (!deleted) out.put("error", "Task not found: " + id);
+            content.put(textContent(out.toString()));
+            res.put("isError", !deleted);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_schedule_run_now".equals(name)) {
+            String id = args.optString("id", "").trim();
+            JSONObject out = ScheduledTaskExecutor.runTaskById(ctx, id, true);
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);

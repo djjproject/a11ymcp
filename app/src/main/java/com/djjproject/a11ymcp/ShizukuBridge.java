@@ -24,10 +24,16 @@ public class ShizukuBridge {
     public static final String PREF_VD_ISOLATE_FOCUS = "vd_isolate_focus";
     public static final String PREF_VD_SCREEN_OFF_RUN = "vd_screen_off_run";
     public static final String PREF_VD_SHOW_WINDOW = "vd_show_window";
+    public static final String PREF_VD_BACKEND = "vd_backend_mode";
+    public static final String PREF_VD_DRIFT_RECOVERY = "vd_drift_recovery_enabled";
     public static final String PREF_SHIZUKU_AUTH_TOKEN = "shizuku_auth_token";
     public static final String MODE_MAIN = "main";
     public static final String MODE_VIRTUAL = "virtual";
     public static final String MODE_DESKTOP = "desktop";
+    public static final String VD_BACKEND_AUTO = "auto";
+    public static final String VD_BACKEND_LEGACY = "legacy";
+    public static final String VD_BACKEND_VDM = "vdm";
+    private static volatile String lastVdBackendActive = VD_BACKEND_LEGACY;
     private static volatile boolean initialized = false;
     private static final Object INIT_LOCK = new Object();
     private static final Object BIND_LOCK = new Object();
@@ -148,6 +154,44 @@ public class ShizukuBridge {
         ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(PREF_VD_SHOW_WINDOW, show)
+                .apply();
+    }
+
+    public static String getVdBackendMode(Context ctx) {
+        if (ctx == null) return VD_BACKEND_AUTO;
+        String m = ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .getString(PREF_VD_BACKEND, VD_BACKEND_AUTO);
+        if (VD_BACKEND_LEGACY.equals(m) || VD_BACKEND_VDM.equals(m)) {
+            return m;
+        }
+        return VD_BACKEND_AUTO;
+    }
+
+    public static void setVdBackendMode(Context ctx, String mode) {
+        if (ctx == null) return;
+        String norm = VD_BACKEND_LEGACY.equals(mode) ? VD_BACKEND_LEGACY
+                : (VD_BACKEND_VDM.equals(mode) ? VD_BACKEND_VDM : VD_BACKEND_AUTO);
+        ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(PREF_VD_BACKEND, norm)
+                .apply();
+    }
+
+    public static String getLastVdBackendActive() {
+        return lastVdBackendActive;
+    }
+
+    public static boolean isVdDriftRecoveryEnabled(Context ctx) {
+        if (ctx == null || McpToolConfig.isLiteFlavor(ctx)) return false;
+        return ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_VD_DRIFT_RECOVERY, true);
+    }
+
+    public static void setVdDriftRecoveryEnabled(Context ctx, boolean enabled) {
+        if (ctx == null) return;
+        ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_VD_DRIFT_RECOVERY, enabled)
                 .apply();
     }
 
@@ -620,9 +664,19 @@ public class ShizukuBridge {
             }
             data.writeInt(isVdIsolateFocus(ctx) ? 1 : 0);
             data.writeInt(isVdScreenOffRun(ctx) ? 1 : 0);
+            data.writeString(getVdBackendMode(ctx));
             b.transact(ShizukuControlService.TX_CREATE_VD, data, reply, 0);
             reply.readException();
-            return reply.readString();
+            String res = reply.readString();
+            try {
+                JSONObject jo = new JSONObject(res);
+                String bName = jo.optString("backend", "");
+                if (!bName.isEmpty()) {
+                    lastVdBackendActive = bName;
+                }
+            } catch (Exception ignored) {
+            }
+            return res;
         } catch (Exception e) {
             return "{\"ok\":false,\"error\":\"" + e.toString().replace("\"", "'") + "\"}";
         } finally {
@@ -692,6 +746,8 @@ public class ShizukuBridge {
 
     public static String moveToMainDisplay(Context ctx, String pkgFilter) {
         clearActiveVdPackage();
+        VdDriftWatchdog.getInstance().clearTargetPackage();
+        BackgroundMuteManager.getInstance().restoreAll(ctx);
         IBinder b = ensureService(ctx);
         if (b == null) return "{\"ok\":false,\"error\":\"Shizuku unavailable\"}";
         Parcel data = Parcel.obtain();
@@ -704,6 +760,66 @@ public class ShizukuBridge {
             return reply.readString();
         } catch (Exception e) {
             return "{\"ok\":false,\"error\":\"" + e.toString().replace("\"", "'") + "\"}";
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    public static String moveTaskToVirtualDisplay(Context ctx, String pkgFilter, int targetDisplayId) {
+        IBinder b = ensureService(ctx);
+        if (b == null) return "{\"ok\":false,\"error\":\"Shizuku unavailable\"}";
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeString(pkgFilter != null ? pkgFilter : "");
+            data.writeInt(targetDisplayId);
+            b.transact(ShizukuControlService.TX_MOVE_TO_VD, data, reply, 0);
+            reply.readException();
+            return reply.readString();
+        } catch (Exception e) {
+            return "{\"ok\":false,\"error\":\"" + e.toString().replace("\"", "'") + "\"}";
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    public static String getPlayAudioOpMode(Context ctx, String packageName) {
+        IBinder b = ensureService(ctx);
+        if (b == null || packageName == null || packageName.trim().isEmpty()) return "unknown";
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeString(packageName.trim());
+            b.transact(ShizukuControlService.TX_GET_PLAY_AUDIO_OP, data, reply, 0);
+            reply.readException();
+            String res = reply.readString();
+            return res != null ? res : "unknown";
+        } catch (Exception e) {
+            return "unknown";
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    public static boolean setPlayAudioOpMode(Context ctx, String packageName, String mode) {
+        IBinder b = ensureService(ctx);
+        if (b == null || packageName == null || packageName.trim().isEmpty() || mode == null) return false;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeString(packageName.trim());
+            data.writeString(mode);
+            b.transact(ShizukuControlService.TX_SET_PLAY_AUDIO_OP, data, reply, 0);
+            reply.readException();
+            return reply.readInt() != 0;
+        } catch (Exception e) {
+            return false;
         } finally {
             data.recycle();
             reply.recycle();
@@ -777,6 +893,8 @@ public class ShizukuBridge {
         if (vd <= 0 || pkg == null || pkg.trim().isEmpty()) return false;
         String cleanPkg = pkg.trim();
         activeVdPackage = cleanPkg;
+        VdDriftWatchdog.getInstance().start(ctx, vd, cleanPkg);
+        BackgroundMuteManager.getInstance().onActiveVdPackageChanged(ctx, cleanPkg);
 
         // 1. If pkg already has a stack on another display (e.g. Display 0), move it straight to vd.
         if (movePkgStackToDisplay(ctx, cleanPkg, vd)) {
