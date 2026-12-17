@@ -3,6 +3,7 @@
 새로운 세션을 시작할 때는 작업 전에 반드시 이 파일(`AGENTS.md`)과 `ARCHITECTURE_AND_HANDOFF.md`를 먼저 읽고 규칙을 따릅니다.
 
 ## 1. 커밋 · 문서 · Lite 동기화 (반복 요청 규칙)
+- **기능 단위 커밋**: 하나의 기능이나 수정을 구현·검증할 때마다 기능 단위로 바로 커밋합니다(여러 기능을 한꺼번에 몰아서 커밋하지 않음).
 - **Lite 동시 반영**: Full 버전에 기능을 추가하거나 수정할 때 Lite 버전(`AndroidManifest.lite.xml`, `McpToolConfig.isLiteFlavor()`)에도 반영 가능한 내용은 누락 없이 함께 반영합니다.
 - **문서 동시 업데이트**: 기능·UI·권한·도구가 변경되면 `README.md`, `README.en.md`, `ARCHITECTURE_AND_HANDOFF.md`, `docs/index.html`을 함께 최신화합니다.
 - **MCP 도구 수 일치**: 문서 내 MCP 도구 수 표기는 실제 코드(`McpHttpServer.java` / `McpToolConfig.java`)와 반드시 일치시킵니다 (현재 Full **86개** / Lite **55개**).
