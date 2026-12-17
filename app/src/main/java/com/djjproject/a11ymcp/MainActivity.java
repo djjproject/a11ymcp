@@ -1230,6 +1230,13 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
+        Button btnClearOAuthClients = makeMaterialButton(cardOAuthPolicy, "등록 클라이언트 전체 정리", Style.TONAL);
+        btnClearOAuthClients.setOnClickListener(v -> {
+            int removed = OAuthManager.getInstance(this).clearAllClients();
+            refreshUi();
+            Toast.makeText(this, "등록된 OAuth 클라이언트 " + removed + "개를 정리했습니다", Toast.LENGTH_SHORT).show();
+        });
+
         Button btnRevokeOAuth = makeMaterialButton(cardOAuthPolicy, "OAuth 토큰 모두 폐기", Style.DANGER);
         btnRevokeOAuth.setOnClickListener(v -> {
             OAuthManager.getInstance(this).revokeAllTokens();
