@@ -110,6 +110,7 @@ public class MainActivity extends Activity {
     private ScrollView svLogs;
     private TextView tvVersionInfo;
     private TextView tvReleaseNotes;
+    private View versionNotesDivider;
     private String lastRenderedReleaseNotes = null;
     private TextView tvUpdateProgress;
     private Button btnCheckUpdate;
@@ -1968,15 +1969,25 @@ public class MainActivity extends Activity {
 
         LinearLayout cardVer = makeCard(root, "버전 및 업데이트");
         tvVersionInfo = makeBodyText(cardVer, 13.5f, true);
-        tvReleaseNotes = makeBodyText(cardVer, 12.5f, true);
-        LinearLayout.LayoutParams rnLp = (LinearLayout.LayoutParams) tvReleaseNotes.getLayoutParams();
-        if (rnLp != null) {
-            rnLp.topMargin = dp(10);
-            tvReleaseNotes.setLayoutParams(rnLp);
-        }
-        tvReleaseNotes.setVisibility(View.GONE);
 
-        btnCheckUpdate = makeMaterialButton(cardVer, "최신 버전 확인", Style.OUTLINED);
+        LinearLayout verBtnRow = new LinearLayout(this);
+        verBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        verBtnRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams verRowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        verRowLp.topMargin = dp(10);
+        cardVer.addView(verBtnRow, verRowLp);
+
+        btnCheckUpdate = makeMaterialButton(verBtnRow, "최신버전 확인", Style.OUTLINED);
+        btnCheckUpdate.setSingleLine(true);
+        btnCheckUpdate.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        btnCheckUpdate.setTextSize(11.5f);
+        btnCheckUpdate.setPadding(dp(6), 0, dp(6), 0);
+        btnCheckUpdate.setMinHeight(dp(40));
+        btnCheckUpdate.setMinimumHeight(dp(40));
+        LinearLayout.LayoutParams chkLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.35f);
+        chkLp.rightMargin = dp(6);
+        btnCheckUpdate.setLayoutParams(chkLp);
         btnCheckUpdate.setOnClickListener(v -> {
             tvUpdateProgress.setVisibility(View.GONE);
             Toast.makeText(this, "최신 버전 확인 중…", Toast.LENGTH_SHORT).show();
@@ -1994,7 +2005,16 @@ public class MainActivity extends Activity {
             });
         });
 
-        btnDoUpdate = makeMaterialButton(cardVer, "최신 버전 업데이트", Style.FILLED);
+        btnDoUpdate = makeMaterialButton(verBtnRow, "업데이트", Style.FILLED);
+        btnDoUpdate.setSingleLine(true);
+        btnDoUpdate.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        btnDoUpdate.setTextSize(11.5f);
+        btnDoUpdate.setPadding(dp(6), 0, dp(6), 0);
+        btnDoUpdate.setMinHeight(dp(40));
+        btnDoUpdate.setMinimumHeight(dp(40));
+        LinearLayout.LayoutParams updLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        updLp.rightMargin = dp(6);
+        btnDoUpdate.setLayoutParams(updLp);
         btnDoUpdate.setOnClickListener(v -> {
             AppUpdateHelper.UpdateInfo info = AppUpdateHelper.getCachedInfo(this);
             boolean isLite = McpToolConfig.isLiteFlavor(this);
@@ -2003,13 +2023,14 @@ public class MainActivity extends Activity {
                     ? info.downloadUrl
                     : ("https://github.com/" + AppUpdateHelper.REPO + "/releases/latest/download/" + assetName);
             btnDoUpdate.setEnabled(false);
-            btnDoUpdate.setText("업데이트 준비 중…");
+            btnDoUpdate.setText("준비 중…");
             tvUpdateProgress.setVisibility(View.VISIBLE);
-            tvUpdateProgress.setText("업데이트 준비 중…");
+            tvUpdateProgress.setText((!isLite && ShizukuBridge.hasPermission()
+                    ? "[Shizuku 자동 설치] " : "[APK 다운로드] ") + "업데이트 준비 중…");
             AppUpdateHelper.InstallCallback installCb = new AppUpdateHelper.InstallCallback() {
                 @Override
                 public void onProgress(String message) {
-                    btnDoUpdate.setText(message);
+                    btnDoUpdate.setText("진행 중…");
                     tvUpdateProgress.setVisibility(View.VISIBLE);
                     tvUpdateProgress.setText(message);
                 }
@@ -2030,16 +2051,14 @@ public class MainActivity extends Activity {
             }
         });
 
-        tvUpdateProgress = makeBodyText(cardVer, 12.5f, false);
-        tvUpdateProgress.setTextColor(colTextSecondary);
-        LinearLayout.LayoutParams upLp = (LinearLayout.LayoutParams) tvUpdateProgress.getLayoutParams();
-        if (upLp != null) {
-            upLp.topMargin = dp(6);
-            tvUpdateProgress.setLayoutParams(upLp);
-        }
-        tvUpdateProgress.setVisibility(View.GONE);
-
-        Button btnOpenReleases = makeMaterialButton(cardVer, "GitHub 릴리즈 페이지 열기", Style.TONAL);
+        Button btnOpenReleases = makeMaterialButton(verBtnRow, "릴리즈", Style.TONAL);
+        btnOpenReleases.setSingleLine(true);
+        btnOpenReleases.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        btnOpenReleases.setTextSize(11.5f);
+        btnOpenReleases.setPadding(dp(6), 0, dp(6), 0);
+        btnOpenReleases.setMinHeight(dp(40));
+        btnOpenReleases.setMinimumHeight(dp(40));
+        btnOpenReleases.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f));
         btnOpenReleases.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(AppUpdateHelper.RELEASE_PAGE_URL)));
@@ -2047,6 +2066,31 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "브라우저를 열 수 없습니다", Toast.LENGTH_SHORT).show();
             }
         });
+
+        tvUpdateProgress = makeBodyText(cardVer, 12.5f, false);
+        tvUpdateProgress.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams upLp = (LinearLayout.LayoutParams) tvUpdateProgress.getLayoutParams();
+        if (upLp != null) {
+            upLp.topMargin = dp(8);
+            tvUpdateProgress.setLayoutParams(upLp);
+        }
+        tvUpdateProgress.setVisibility(View.GONE);
+
+        versionNotesDivider = new View(this);
+        versionNotesDivider.setBackgroundColor(colOutline);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+        divLp.topMargin = dp(12);
+        cardVer.addView(versionNotesDivider, divLp);
+        versionNotesDivider.setVisibility(View.GONE);
+
+        tvReleaseNotes = makeBodyText(cardVer, 12.5f, true);
+        LinearLayout.LayoutParams rnLp = (LinearLayout.LayoutParams) tvReleaseNotes.getLayoutParams();
+        if (rnLp != null) {
+            rnLp.topMargin = dp(10);
+            tvReleaseNotes.setLayoutParams(rnLp);
+        }
+        tvReleaseNotes.setVisibility(View.GONE);
 
         LinearLayout cardHistory = makeCard(root, "이전 릴리즈 이력");
         TextView tvHistoryHint = makeBodyText(cardHistory, 12.5f, false);
@@ -2604,12 +2648,13 @@ public class MainActivity extends Activity {
                         tvReleaseNotes.setText(AppUpdateHelper.renderMarkdown(uinfo.releaseNotes, isDark));
                     }
                     tvReleaseNotes.setVisibility(View.VISIBLE);
+                    if (versionNotesDivider != null) versionNotesDivider.setVisibility(View.VISIBLE);
                 } else {
                     tvReleaseNotes.setVisibility(View.GONE);
+                    if (versionNotesDivider != null) versionNotesDivider.setVisibility(View.GONE);
                 }
             }
 
-            boolean canShizukuUpdate = !isLite && shizukuPerm;
             if (btnDoUpdate != null) {
                 if (AppUpdateHelper.isInstallRunning()) {
                     if (btnDoUpdate.isEnabled()) {
@@ -2619,16 +2664,7 @@ public class MainActivity extends Activity {
                     if (!btnDoUpdate.isEnabled()) {
                         btnDoUpdate.setEnabled(true);
                     }
-                    String targetText;
-                    if (canShizukuUpdate) {
-                        targetText = uinfo.updateAvailable
-                                ? ("Shizuku로 최신 버전 업데이트 (" + uinfo.latestTag + ")")
-                                : "Shizuku로 최신 APK 재설치";
-                    } else {
-                        targetText = uinfo.updateAvailable
-                                ? ("최신 APK 다운로드 · 설치 (" + uinfo.latestTag + ")")
-                                : "최신 APK 다운로드";
-                    }
+                    String targetText = uinfo.updateAvailable ? "업데이트" : "재설치";
                     setTextIfChanged(btnDoUpdate, targetText);
                     Style desiredStyle = uinfo.updateAvailable ? Style.FILLED : Style.TONAL;
                     if (lastUpdateBtnStyle != desiredStyle) {
