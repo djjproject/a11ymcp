@@ -9,7 +9,7 @@
 
 ## 2. 빌드 · 설치 · 릴리즈 규칙
 - **온디바이스 빌드**: APK 빌드는 Termux에서 `bash build_apk.sh`를 실행해 서명된 Full(`a11ymcp-full.apk`)과 Lite(`a11ymcp-lite.apk`)를 함께 생성합니다.
-- **릴리즈 버전·태그**: `VERSION`은 KST 기준 `YYYY.MM.DD-NN` 형식을 사용하고, `vYYYY.MM.DD-NN` 태그 푸시로 `.github/workflows/release.yml`을 트리거합니다.
+- **릴리즈 버전·태그**: `VERSION`은 KST 기준 `YYYY.MM.DD-NN` 형식을 사용하고, 릴리즈 시 반드시 annotated tag(`git tag -a vYYYY.MM.DD-NN -m "- 주요 변경사항..."`)로 **한글 주요 변경사항**을 작성해 푸시합니다(`.github/workflows/release.yml`이 태그 메시지를 릴리즈 노트의 `### 주요 변경사항`에 반영함).
 - **요청 범위 준수**: 사용자가 "빌드만", "설치만", "어멘드", "새 커밋·릴리즈"를 구분해 요청하면 지시한 범위만 정확히 수행합니다.
 - **기기 설치 주의**: 폰(`127.0.0.1:5555`)에 APK를 재설치하면 앱 프로세스가 재시작되어 실행 중인 가상 디스플레이(PiP) 작업이 끊기므로, 작업 중일 때는 확인 후 설치합니다.
 
