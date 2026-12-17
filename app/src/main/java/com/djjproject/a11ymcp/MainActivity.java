@@ -117,6 +117,7 @@ public class MainActivity extends Activity {
     private TextView tvHeaderSubtitle;
     private android.widget.ProgressBar pbStartup;
     private android.widget.ImageView btnHeaderUpdate;
+    private android.widget.ImageView btnHeaderShizuku;
     private TextView tvTopStatus;
     private TextView tvTsnet;
     private TextView tvPairing;
@@ -550,6 +551,24 @@ public class MainActivity extends Activity {
             }
         });
         headerTopRow.addView(btnGithub);
+
+        if (!McpToolConfig.isLiteFlavor(this)) {
+            btnHeaderShizuku = new android.widget.ImageView(this);
+            btnHeaderShizuku.setContentDescription(getString(R.string.header_shizuku_desc));
+            btnHeaderShizuku.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            GradientDrawable shBg = new GradientDrawable();
+            shBg.setCornerRadius(dp(12));
+            shBg.setColor(colSurface);
+            shBg.setStroke(dp(1), isDark ? 0xFF2B303A : 0xFFE3E7EE);
+            btnHeaderShizuku.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), shBg, shBg));
+            btnHeaderShizuku.setImageResource(R.drawable.ic_shizuku);
+            btnHeaderShizuku.setColorFilter(colTextSecondary);
+            LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+            shLp.leftMargin = dp(8);
+            btnHeaderShizuku.setLayoutParams(shLp);
+            btnHeaderShizuku.setOnClickListener(v -> toggleShizukuFromHeader());
+            headerTopRow.addView(btnHeaderShizuku);
+        }
 
         // Subtle divider
         View divider = new View(this);
@@ -2782,6 +2801,9 @@ public class MainActivity extends Activity {
         boolean a11yOk = McpAccessibilityService.isRunning();
         boolean notiOk = McpNotificationListenerService.isRunning();
         boolean shizukuAvail = ShizukuBridge.isAvailable();
+        if (btnHeaderShizuku != null) {
+            btnHeaderShizuku.setColorFilter(shizukuAvail ? colPrimary : colTextSecondary);
+        }
         boolean shizukuPerm = shizukuAvail && ShizukuBridge.hasPermission();
         boolean overlayOk = Settings.canDrawOverlays(this);
         int vdId = ShizukuBridge.getVirtualDisplayId();
@@ -4681,6 +4703,36 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton(getString(R.string.btn_cancel), null)
                 .create());
+    }
+
+    private void toggleShizukuFromHeader() {
+        final boolean isRunning = ShizukuBridge.isAvailable();
+        final String act = isRunning ? "stop" : "start";
+        final String actLabel = getString(isRunning ? R.string.btn_stop : R.string.btn_run);
+        Toast.makeText(this, getString(R.string.toast_shizuku_toggling, actLabel), Toast.LENGTH_SHORT).show();
+        if (btnHeaderShizuku != null) btnHeaderShizuku.setEnabled(false);
+        new Thread(() -> {
+            boolean ok = false;
+            String err = "unknown";
+            try {
+                org.json.JSONObject out = ShizukuBridge.controlShizuku(
+                        getApplicationContext(), act, isRunning ? 0 : 5000, !isRunning, "");
+                ok = out != null && out.optBoolean("ok", false);
+                err = out != null ? out.optString("error", "") : "unknown";
+            } catch (Exception e) {
+                err = e.getMessage() != null ? e.getMessage() : "error";
+            }
+            final boolean finalOk = ok;
+            final String finalErr = err;
+            runOnUiThread(() -> {
+                if (btnHeaderShizuku != null) btnHeaderShizuku.setEnabled(true);
+                Toast.makeText(this,
+                        finalOk ? getString(R.string.toast_shizuku_toggled, actLabel)
+                                : getString(R.string.toast_shizuku_toggle_fail, actLabel, finalErr),
+                        Toast.LENGTH_SHORT).show();
+                refreshUi();
+            });
+        }, "header-shizuku-toggle").start();
     }
 
     private void showEditTriggerDialog(NotificationTriggerStore.Trigger t) {
