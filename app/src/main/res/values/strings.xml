@@ -552,6 +552,8 @@
     <string name="trigger_meta_fmt">루틴: %1$s · 패키지: %2$s\n조건: %3$s · 실행 %4$d회 (최근: %5$s)</string>
     <string name="dlg_delete_trigger_title">트리거 삭제</string>
     <string name="dlg_delete_trigger_msg">\'%1$s\' 알림 트리거를 삭제할까요?</string>
+    <string name="dlg_edit_trigger_title">트리거 이름 · 설명 편집</string>
+    <string name="toast_trigger_updated">트리거 정보가 수정되었습니다.</string>
     <string name="tool_a11y_notification_action_label">알림 버튼 클릭 / 인라인 답장</string>
     <string name="tool_a11y_notification_action_desc">알림의 액션 버튼을 누르거나 인라인 답장을 전송합니다.</string>
     <string name="tool_a11y_cancel_notification_label">알림 지우기</string>

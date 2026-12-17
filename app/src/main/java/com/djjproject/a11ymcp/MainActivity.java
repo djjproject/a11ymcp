@@ -4283,9 +4283,13 @@ public class MainActivity extends Activity {
 
             android.widget.ImageButton btnMore = makeMoreOverflowButton(v -> {
                 android.widget.PopupMenu popup = createThemedPopupMenu(v);
-                popup.getMenu().add(0, 1, 0, makeDangerMenuTitle(getString(R.string.btn_delete)));
+                popup.getMenu().add(0, 1, 0, getString(R.string.btn_edit_short));
+                popup.getMenu().add(0, 2, 1, makeDangerMenuTitle(getString(R.string.btn_delete)));
                 popup.setOnMenuItemClickListener(item -> {
                     if (item.getItemId() == 1) {
+                        showEditTriggerDialog(t);
+                        return true;
+                    } else if (item.getItemId() == 2) {
                         showCentered(new AlertDialog.Builder(this,
                                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
@@ -4308,6 +4312,16 @@ public class MainActivity extends Activity {
             tmLp.leftMargin = dp(4);
             topRow.addView(btnMore, tmLp);
             row.addView(topRow);
+
+            if (t.description != null && !t.description.isEmpty()) {
+                TextView tvDesc = new TextView(this);
+                tvDesc.setText(t.description);
+                tvDesc.setTextSize(12f);
+                tvDesc.setTextColor(colTextSecondary);
+                tvDesc.setMaxLines(2);
+                tvDesc.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                row.addView(tvDesc);
+            }
 
             AutomationStore.Routine linked = AutomationStore.getById(this, t.automationId);
             String routineName = linked != null ? linked.name : t.automationId;
@@ -4651,6 +4665,42 @@ public class MainActivity extends Activity {
                     lastAutomationsSignature = null;
                     refreshUi();
                     Toast.makeText(this, getString(R.string.toast_routine_updated), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .create());
+    }
+
+    private void showEditTriggerDialog(NotificationTriggerStore.Trigger t) {
+        if (t == null) return;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(10), dp(18), dp(4));
+
+        EditText etName = makeOutlinedInput(box, getString(R.string.hint_routine_name), false);
+        etName.setSingleLine(true);
+        etName.setText(t.name != null ? t.name : "");
+
+        EditText etDesc = makeOutlinedInput(box, getString(R.string.hint_routine_desc), false);
+        etDesc.setSingleLine(false);
+        etDesc.setMaxLines(4);
+        etDesc.setText(t.description != null ? t.description : "");
+
+        showCentered(new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.dlg_edit_trigger_title))
+                .setView(box)
+                .setPositiveButton(getString(R.string.btn_save), (d, w) -> {
+                    String newName = etName.getText() != null ? etName.getText().toString().trim() : "";
+                    String newDesc = etDesc.getText() != null ? etDesc.getText().toString().trim() : "";
+                    if (newName.isEmpty()) {
+                        Toast.makeText(this, getString(R.string.toast_name_required), Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    NotificationTriggerStore.updateMeta(this, t.id, newName, newDesc);
+                    lastNotificationTriggersSignature = null;
+                    refreshUi();
+                    Toast.makeText(this, getString(R.string.toast_trigger_updated), Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton(getString(R.string.btn_cancel), null)
                 .create());

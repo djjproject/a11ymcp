@@ -37,6 +37,7 @@ public final class AutomationBackupHelper {
         public String appVersion = "";
         public List<AutomationStore.Routine> routines = new ArrayList<>();
         public List<ScheduledTaskStore.Task> scheduledTasks = new ArrayList<>();
+        public List<NotificationTriggerStore.Trigger> notificationTriggers = new ArrayList<>();
         public JSONObject scriptVars = null;
     }
 
@@ -45,6 +46,8 @@ public final class AutomationBackupHelper {
         public int routinesUpdated = 0;
         public int tasksAdded = 0;
         public int tasksUpdated = 0;
+        public int triggersAdded = 0;
+        public int triggersUpdated = 0;
         public int varsCount = 0;
     }
 
@@ -210,6 +213,14 @@ public final class AutomationBackupHelper {
             if (includeScriptVars && vars != null) {
                 writeZipEntry(zos, "script_vars.json", vars.toString(2).getBytes(StandardCharsets.UTF_8));
             }
+            List<NotificationTriggerStore.Trigger> triggers = NotificationTriggerStore.list(ctx);
+            if (!triggers.isEmpty()) {
+                JSONArray trigArr = new JSONArray();
+                for (NotificationTriggerStore.Trigger tr : triggers) {
+                    trigArr.put(tr.toJson());
+                }
+                writeZipEntry(zos, "notification_triggers.json", trigArr.toString(2).getBytes(StandardCharsets.UTF_8));
+            }
             zos.finish();
         }
     }
@@ -285,6 +296,16 @@ public final class AutomationBackupHelper {
                     if (!content.isEmpty()) {
                         bundle.scriptVars = new JSONObject(content);
                     }
+                } else if ("notification_triggers.json".equals(name)) {
+                    if (!content.isEmpty()) {
+                        JSONArray tArr = new JSONArray(content);
+                        for (int i = 0; i < tArr.length(); i++) {
+                            NotificationTriggerStore.Trigger tr = NotificationTriggerStore.Trigger.fromJson(tArr.optJSONObject(i));
+                            if (tr != null && !tr.id.isEmpty()) {
+                                bundle.notificationTriggers.add(tr);
+                            }
+                        }
+                    }
                 } else if ((name.startsWith("routines/") || name.startsWith("scheduled_tasks/"))
                         && name.endsWith(".a11ymcp")) {
                     JSONObject obj = new JSONObject(content);
@@ -350,6 +371,9 @@ public final class AutomationBackupHelper {
             ScheduledTaskStore.replaceAll(ctx, bundle.scheduledTasks);
             res.tasksAdded = bundle.scheduledTasks.size();
 
+            NotificationTriggerStore.replaceAll(ctx, bundle.notificationTriggers);
+            res.triggersAdded = bundle.notificationTriggers.size();
+
             if (bundle.scriptVars != null) {
                 ScriptVarStore.clearAll(ctx);
                 ScriptVarStore.applyPatch(ctx, bundle.scriptVars);
@@ -384,6 +408,26 @@ public final class AutomationBackupHelper {
                     res.tasksUpdated++;
                 } else {
                     res.tasksAdded++;
+                }
+            }
+            for (NotificationTriggerStore.Trigger tr : bundle.notificationTriggers) {
+                NotificationTriggerStore.Trigger copy = NotificationTriggerStore.Trigger.fromJson(tr.toJson());
+                if (copy == null) continue;
+                if (remappedRoutineIds.containsKey(copy.automationId)) {
+                    copy.automationId = remappedRoutineIds.get(copy.automationId);
+                }
+                if (duplicateOnConflict) {
+                    for (NotificationTriggerStore.Trigger existing : NotificationTriggerStore.list(ctx)) {
+                        if (copy.id.equals(existing.id)) {
+                            copy.id = "ntrig_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+                            break;
+                        }
+                    }
+                }
+                if (NotificationTriggerStore.upsertImported(ctx, copy)) {
+                    res.triggersUpdated++;
+                } else {
+                    res.triggersAdded++;
                 }
             }
             if (bundle.scriptVars != null) {
