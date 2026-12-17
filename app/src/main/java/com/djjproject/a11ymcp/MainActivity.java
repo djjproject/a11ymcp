@@ -78,6 +78,7 @@ public class MainActivity extends Activity {
     private int colTextSecondary;
     private int colRipple;
 
+    private LinearLayout mainShell;
     private LinearLayout floatingBottomNav;
     private final List<LinearLayout> navItems = new ArrayList<>();
     private final List<android.widget.ImageView> navIcons = new ArrayList<>();
@@ -544,6 +545,8 @@ public class MainActivity extends Activity {
                 new View[]{buildTabPermissions(), buildTabVersion()}));
 
         // Root FrameLayout with iOS-style Floating Pill Bottom Navigation Bar
+        mainShell = shell;
+        mainShell.setPadding(0, 0, 0, dp(84) + navBarBottomInset);
         android.widget.FrameLayout rootContainer = new android.widget.FrameLayout(this);
         rootContainer.addView(shell, new android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
@@ -613,11 +616,10 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
         sv.setClipToPadding(false);
-        sv.setPadding(0, 0, 0, dp(96) + navBarBottomInset);
         tabScrollViews.add(sv);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(14), dp(16), dp(24));
+        root.setPadding(dp(16), dp(14), dp(16), dp(18));
         sv.addView(root);
         outRoot[0] = root;
         return sv;
@@ -760,14 +762,8 @@ public class MainActivity extends Activity {
     }
 
     private void applyBottomInsetPadding() {
-        int padBottom = dp(96) + navBarBottomInset;
-        for (ScrollView sv : tabScrollViews) {
-            if (sv != null) {
-                sv.setPadding(0, 0, 0, padBottom);
-            }
-        }
-        if (logsPageRoot != null) {
-            logsPageRoot.setPadding(dp(14), dp(8), dp(14), dp(96) + navBarBottomInset);
+        if (mainShell != null) {
+            mainShell.setPadding(0, 0, 0, dp(84) + navBarBottomInset);
         }
         if (floatingBottomNav != null && floatingBottomNav.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
             android.widget.FrameLayout.LayoutParams lp =
@@ -1739,7 +1735,7 @@ public class MainActivity extends Activity {
         logsPageRoot = new LinearLayout(this);
         LinearLayout page = logsPageRoot;
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(14), dp(8), dp(14), dp(96) + navBarBottomInset);
+        page.setPadding(dp(14), dp(8), dp(14), dp(12));
 
         LinearLayout cardLogs = makeCard(page, "최근 요청 로그");
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
