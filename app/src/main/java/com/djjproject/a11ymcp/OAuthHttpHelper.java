@@ -84,6 +84,7 @@ final class OAuthHttpHelper {
         JSONArray authMethods = new JSONArray();
         authMethods.put("none");
         authMethods.put("client_secret_post");
+        authMethods.put("client_secret_basic");
         res.put("token_endpoint_auth_methods_supported", authMethods);
         sendJson(out, 200, res.toString());
     }
@@ -128,7 +129,7 @@ final class OAuthHttpHelper {
             sendOAuthError(out, 400, "unsupported_response_type", "response_type must be code");
             return;
         }
-        if (!"S256".equals(codeChallengeMethod)) {
+        if (codeChallengeMethod != null && !codeChallengeMethod.isEmpty() && !"S256".equals(codeChallengeMethod)) {
             sendOAuthError(out, 400, "invalid_request", "code_challenge_method=S256 is required");
             return;
         }
