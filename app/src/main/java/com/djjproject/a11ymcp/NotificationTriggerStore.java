@@ -153,6 +153,19 @@ public final class NotificationTriggerStore {
         return res;
     }
 
+    public static synchronized boolean setEnabled(Context ctx, String id, boolean enabled) {
+        if (ctx == null || id == null || id.isEmpty()) return false;
+        List<Trigger> all = list(ctx);
+        for (Trigger t : all) {
+            if (id.equals(t.id)) {
+                t.enabled = enabled;
+                saveAll(ctx, all);
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static synchronized boolean delete(Context ctx, String id) {
         if (ctx == null || id == null || id.isEmpty()) return false;
         List<Trigger> all = list(ctx);
