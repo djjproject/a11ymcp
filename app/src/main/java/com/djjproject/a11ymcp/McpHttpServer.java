@@ -1188,6 +1188,61 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_schedule_delete", "Delete a scheduled task and cancel its alarm.", schedIdProps));
         tools.put(toolDef("a11y_schedule_run_now", "Run a scheduled task immediately once for testing.", schedIdProps));
 
+        JSONObject wolProps = new JSONObject();
+        wolProps.put("mac", propDef("string", "Target MAC address (AA:BB:CC:DD:EE:FF)"));
+        wolProps.put("broadcast_ip", propDef("string", "Broadcast IP (default 255.255.255.255)"));
+        wolProps.put("port", propDef("integer", "UDP port (default 9)"));
+        tools.put(toolDef("a11y_wol", "Send a Wake-on-LAN magic packet over LAN.", wolProps));
+
+        JSONObject pingProps = new JSONObject();
+        pingProps.put("host", propDef("string", "Target host or IP"));
+        pingProps.put("port", propDef("integer", "Optional TCP port for TCP connect ping"));
+        pingProps.put("count", propDef("integer", "Ping count (1-10, default 3)"));
+        pingProps.put("timeout_ms", propDef("integer", "Timeout ms (300-10000, default 3000)"));
+        tools.put(toolDef("a11y_ping", "Check host reachability and round-trip latency (ICMP or TCP).", pingProps));
+
+        JSONObject httpProps = new JSONObject();
+        httpProps.put("url", propDef("string", "http:// or https:// URL"));
+        httpProps.put("method", propDef("string", "GET | POST | PUT | PATCH | DELETE | HEAD"));
+        JSONObject hdrObj = new JSONObject();
+        hdrObj.put("type", "object");
+        hdrObj.put("description", "Optional HTTP request headers map");
+        httpProps.put("headers", hdrObj);
+        httpProps.put("body", propDef("string", "Optional UTF-8 request body"));
+        httpProps.put("timeout_ms", propDef("integer", "Timeout ms (500-30000, default 10000)"));
+        httpProps.put("max_response_bytes", propDef("integer", "Max response bytes (1024-524288, default 131072)"));
+        tools.put(toolDef("a11y_http_request", "Perform HTTP/HTTPS request via the device network (blocks self loopback MCP port).", httpProps));
+
+        JSONObject zipProps = new JSONObject();
+        zipProps.put("action", propDef("string", "list | compress | extract"));
+        zipProps.put("zip_path", propDef("string", "Target .zip file path"));
+        JSONObject srcArr = new JSONObject();
+        srcArr.put("type", "array");
+        srcArr.put("items", propDef("string", "File or directory path"));
+        srcArr.put("description", "Source paths for compress");
+        zipProps.put("source_paths", srcArr);
+        zipProps.put("dest_dir", propDef("string", "Destination directory for extract"));
+        zipProps.put("overwrite", propDef("boolean", "Overwrite existing files (default false)"));
+        tools.put(toolDef("a11y_zip", "List, compress, or extract ZIP archives with Zip Slip/Bomb protection.", zipProps));
+
+        JSONObject fileInfoProps = new JSONObject();
+        fileInfoProps.put("path", propDef("string", "Target file or directory path"));
+        fileInfoProps.put("include_sha256", propDef("boolean", "Compute SHA-256 digest (default false)"));
+        fileInfoProps.put("read_base64", propDef("boolean", "Read file as Base64 (max 4MB)"));
+        tools.put(toolDef("a11y_file_info", "Get file metadata, SHA-256 hash, or Base64 content (up to 4MB).", fileInfoProps));
+
+        JSONObject appInfoProps = new JSONObject();
+        appInfoProps.put("package", propDef("string", "Android package name"));
+        appInfoProps.put("include_permissions", propDef("boolean", "Include granted permissions list (default true)"));
+        tools.put(toolDef("a11y_app_info", "Inspect installed app version, SDK, timestamps, and granted permissions.", appInfoProps));
+
+        JSONObject logcatProps = new JSONObject();
+        logcatProps.put("lines", propDef("integer", "Number of log lines (1-500, default 100)"));
+        logcatProps.put("tag", propDef("string", "Optional logcat tag filter"));
+        logcatProps.put("level", propDef("string", "V | D | I | W | E | F (default W)"));
+        logcatProps.put("query", propDef("string", "Optional case-insensitive substring filter"));
+        tools.put(toolDef("a11y_logcat", "Read filtered Android logcat output via Shizuku/WADB.", logcatProps));
+
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
             JSONObject t = tools.getJSONObject(i);
@@ -2260,6 +2315,85 @@ public class McpHttpServer {
         }
         if ("a11y_file_list".equals(name)) {
             JSONObject out = AutomateToolsHelper.fileList(ctx, args.optString("path", "/sdcard/Download"), args.optInt("limit", 100));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_wol".equals(name)) {
+            JSONObject out = NetworkAndFileToolsHelper.wol(
+                    args.optString("mac", ""),
+                    args.optString("broadcast_ip", "255.255.255.255"),
+                    args.optInt("port", 9));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_ping".equals(name)) {
+            JSONObject out = NetworkAndFileToolsHelper.ping(
+                    args.optString("host", ""),
+                    args.optInt("port", 0),
+                    args.optInt("count", 3),
+                    args.optInt("timeout_ms", 3000));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_http_request".equals(name)) {
+            JSONObject out = NetworkAndFileToolsHelper.httpRequest(
+                    port,
+                    args.optString("url", ""),
+                    args.optString("method", "GET"),
+                    args.optJSONObject("headers"),
+                    args.has("body") && !args.isNull("body") ? args.optString("body", "") : null,
+                    args.optInt("timeout_ms", 10_000),
+                    args.optInt("max_response_bytes", 131_072));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_zip".equals(name)) {
+            JSONObject out = NetworkAndFileToolsHelper.zipAction(
+                    args.optString("action", ""),
+                    args.optString("zip_path", ""),
+                    args.optJSONArray("source_paths"),
+                    args.optString("dest_dir", ""),
+                    args.optBoolean("overwrite", false));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_file_info".equals(name)) {
+            JSONObject out = NetworkAndFileToolsHelper.fileInfo(
+                    args.optString("path", ""),
+                    args.optBoolean("include_sha256", false),
+                    args.optBoolean("read_base64", false));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_app_info".equals(name)) {
+            JSONObject out = NetworkAndFileToolsHelper.appInfo(
+                    ctx,
+                    args.optString("package", ""),
+                    args.optBoolean("include_permissions", true));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_logcat".equals(name)) {
+            JSONObject out = NetworkAndFileToolsHelper.logcat(
+                    ctx,
+                    args.optInt("lines", 100),
+                    args.optString("tag", ""),
+                    args.optString("level", "W"),
+                    args.optString("query", ""));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);

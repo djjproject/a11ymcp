@@ -52,6 +52,10 @@ public final class McpScopeConfig {
         m.put("a11y_clipboard_get", Scope.READ);
         m.put("a11y_inspect_deeplinks", Scope.READ);
         m.put("a11y_schedule_list", Scope.READ);
+        m.put("a11y_ping", Scope.READ);
+        m.put("a11y_file_info", Scope.READ);
+        m.put("a11y_app_info", Scope.READ);
+        m.put("a11y_logcat", Scope.READ);
         TOOL_SCOPES = Collections.unmodifiableMap(m);
     }
 

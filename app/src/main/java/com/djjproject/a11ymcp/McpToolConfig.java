@@ -52,7 +52,8 @@ public class McpToolConfig {
             "a11y_inspect_deeplinks",
             "a11y_set_connectivity",
             "a11y_wifi_connect",
-            "a11y_power_save"
+            "a11y_power_save",
+            "a11y_logcat"
     ));
 
     public static boolean isLiteFlavor(Context ctx) {
@@ -191,6 +192,15 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_send_broadcast", "브로드캐스트 인텐트 전송", catPriv));
         list.add(new ToolInfo("shizuku_exec", "Shizuku 쉘 명령 실행", catPriv));
         list.add(new ToolInfo("a11y_shizuku_control", "Shizuku 시작 · 중지 · 상태 확인", catPriv));
+        list.add(new ToolInfo("a11y_logcat", "Android logcat 원격 조회", catPriv));
+
+        String catNetFile = "네트워크 · 파일 · 앱 정보";
+        list.add(new ToolInfo("a11y_wol", "Wake-on-LAN 매직 패킷 전송", catNetFile));
+        list.add(new ToolInfo("a11y_ping", "호스트/IP 핑 및 지연시간 측정", catNetFile));
+        list.add(new ToolInfo("a11y_http_request", "단말 네트워크 HTTP/HTTPS 요청", catNetFile));
+        list.add(new ToolInfo("a11y_zip", "ZIP 압축 · 해제 · 목록 조회", catNetFile));
+        list.add(new ToolInfo("a11y_file_info", "파일 정보 · SHA-256 · Base64 읽기", catNetFile));
+        list.add(new ToolInfo("a11y_app_info", "앱 패키지 상세 정보 조회", catNetFile));
 
         ALL_TOOLS = Collections.unmodifiableList(list);
     }
