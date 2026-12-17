@@ -156,7 +156,7 @@ func tsnetRunScript(
 		if ms <= 0 {
 			return goja.Undefined()
 		}
-		if ms > tmoMs {
+		if tmoMs > 0 && ms > tmoMs {
 			ms = tmoMs
 		}
 		select {
@@ -261,6 +261,48 @@ func tsnetRunScript(
 		}
 		res := invokeTool(toolName, argsObj)
 		return vm.ToValue(res)
+	})
+
+	subroutineDepth := 0
+	_ = vm.Set("runRoutine", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) == 0 {
+			panic(vm.NewTypeError("runRoutine(idOrName, args?) requires routine id or name"))
+		}
+		if subroutineDepth >= 8 {
+			panic(vm.NewTypeError("subroutine_max_depth_exceeded (max 8)"))
+		}
+		idOrName := strings.TrimSpace(call.Arguments[0].String())
+		if idOrName == "" {
+			panic(vm.NewTypeError("runRoutine: idOrName is empty"))
+		}
+		subArgs := map[string]any{}
+		if len(call.Arguments) > 1 && !goja.IsUndefined(call.Arguments[1]) && !goja.IsNull(call.Arguments[1]) {
+			if m, ok := call.Arguments[1].Export().(map[string]any); ok {
+				subArgs = m
+			}
+		}
+		fetched := invokeTool("__subroutine_fetch__", map[string]any{"id": idOrName})
+		okVal, _ := fetched["ok"].(bool)
+		if !okVal {
+			errMsg, _ := fetched["error"].(string)
+			if errMsg == "" {
+				errMsg = "routine_not_found: " + idOrName
+			}
+			panic(vm.NewTypeError(errMsg))
+		}
+		subCode, _ := fetched["code"].(string)
+		prevArgs := envMap["args"]
+		envMap["args"] = subArgs
+		subroutineDepth++
+		defer func() {
+			subroutineDepth--
+			envMap["args"] = prevArgs
+		}()
+		val, err := vm.RunString("(function(){\n" + subCode + "\n})()")
+		if err != nil {
+			panic(err)
+		}
+		return val
 	})
 
 	_ = vm.Set("waitForText", func(call goja.FunctionCall) goja.Value {

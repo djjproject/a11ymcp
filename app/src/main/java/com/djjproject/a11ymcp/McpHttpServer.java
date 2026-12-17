@@ -1511,6 +1511,29 @@ public class McpHttpServer {
             return err;
         }
         String cleanTool = toolName.trim();
+        if ("__subroutine_fetch__".equals(cleanTool)) {
+            String idOrName = args != null ? args.optString("id", "").trim() : "";
+            AutomationStore.Routine r = AutomationStore.getById(ctx, idOrName);
+            if (r == null && !idOrName.isEmpty()) {
+                for (AutomationStore.Routine item : AutomationStore.list(ctx)) {
+                    if (idOrName.equals(item.name)) {
+                        r = item;
+                        break;
+                    }
+                }
+            }
+            JSONObject out = new JSONObject();
+            if (r == null) {
+                out.put("ok", false);
+                out.put("error", "routine_not_found: " + idOrName);
+            } else {
+                out.put("ok", true);
+                out.put("id", r.id);
+                out.put("name", r.name);
+                out.put("code", r.code != null ? r.code : "");
+            }
+            return out;
+        }
         if (SCRIPT_BLOCKED_TOOLS.contains(cleanTool)) {
             err.put("ok", false);
             err.put("isError", true);
