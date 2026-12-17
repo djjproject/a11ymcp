@@ -348,7 +348,7 @@ public final class AutomationStore {
         JSONObject res;
         try {
             res = ScriptRunner.run(
-                    ctx, McpBridgeService.getServerPort(ctx), r.code, r.timeoutSec, args, source);
+                    ctx, McpBridgeService.getServerPort(ctx), r.code, r.timeoutSec, args, source, r.id);
         } finally {
             if (switched && prevMode != null) {
                 ShizukuBridge.setLaunchMode(ctx, prevMode);

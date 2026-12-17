@@ -4095,7 +4095,9 @@ public class MainActivity extends Activity {
         if (tvAutomationsSummary == null || automationsContainer == null) return;
         List<AutomationStore.Routine> list = AutomationStore.list(this);
         boolean running = ScriptRunner.isRunning();
+        int runningCount = ScriptRunner.getRunningCount();
         String activeId = ScriptRunner.getActiveRunId() != null ? ScriptRunner.getActiveRunId() : "";
+        String activeRoutineId = ScriptRunner.getActiveRoutineId();
         if (btnAutomationsStop != null) {
             btnAutomationsStop.setVisibility(running ? View.VISIBLE : View.GONE);
         }
@@ -4124,14 +4126,18 @@ public class MainActivity extends Activity {
 
         StringBuilder sig = new StringBuilder("n=").append(list.size())
                 .append("|q=").append(q)
-                .append("|run=").append(running ? activeId : "0").append('|');
+                .append("|run=").append(running ? activeId : "0")
+                .append("|rid=").append(activeRoutineId).append('|');
         for (AutomationStore.Routine r : filtered) {
             sig.append(r.id).append(':').append(r.updatedMs).append(':')
                     .append(r.displayMode).append(':')
                     .append(r.lastRunMs).append(':').append(r.lastStatus).append(';');
         }
+        String statusStr = running
+                ? getString(R.string.state_running_cnt_fmt, runningCount)
+                : getString(R.string.state_idle_cnt);
         setTextIfChanged(tvAutomationsSummary,
-                getString(R.string.routines_summary_fmt, list.size(), q.isEmpty() ? "" : getString(R.string.routines_search_cnt_fmt, filtered.size()), getString(running ? R.string.state_running : R.string.state_idle)));
+                getString(R.string.routines_summary_fmt, list.size(), q.isEmpty() ? "" : getString(R.string.routines_search_cnt_fmt, filtered.size()), statusStr));
         String curSig = sig.toString();
         if (curSig.equals(lastAutomationsSignature)) return;
         lastAutomationsSignature = curSig;
@@ -4264,9 +4270,10 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             bRowLp.topMargin = dp(6);
 
-            Button btnRun = makeCompactPillButton(getString(running ? R.string.btn_stop : R.string.btn_run), running ? Style.DANGER : Style.FILLED);
+            boolean isThisRunning = running && r.id != null && r.id.equals(activeRoutineId);
+            Button btnRun = makeCompactPillButton(getString(isThisRunning ? R.string.btn_stop : R.string.btn_run), isThisRunning ? Style.DANGER : Style.FILLED);
             btnRun.setOnClickListener(v -> {
-                if (ScriptRunner.isRunning()) {
+                if (isThisRunning) {
                     ScriptRunner.stopCurrent("stopped_by_user");
                     Toast.makeText(this, getString(R.string.toast_stop_routine_req), Toast.LENGTH_SHORT).show();
                 } else {
