@@ -4399,6 +4399,20 @@ public class MainActivity extends Activity {
             tvTitle.setTextColor(colTextPrimary);
             titleRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+            if (r.id != null && !r.id.isEmpty()) {
+                TextView tvId = new TextView(this);
+                tvId.setText(r.id);
+                tvId.setTextSize(10.5f);
+                tvId.setTypeface(Typeface.MONOSPACE);
+                tvId.setTextColor(colTextSecondary);
+                tvId.setSingleLine(true);
+                tvId.setOnClickListener(v -> copyText("routine_id", r.id));
+                LinearLayout.LayoutParams idLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                idLp.leftMargin = dp(6);
+                titleRow.addView(tvId, idLp);
+            }
+
             android.widget.ImageButton btnMore = makeMoreOverflowButton(v -> {
                 android.widget.PopupMenu popup = createThemedPopupMenu(v);
                 android.view.Menu menu = popup.getMenu();
