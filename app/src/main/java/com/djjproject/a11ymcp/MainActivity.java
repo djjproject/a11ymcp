@@ -546,7 +546,6 @@ public class MainActivity extends Activity {
 
         // Root FrameLayout with iOS-style Floating Pill Bottom Navigation Bar
         mainShell = shell;
-        mainShell.setPadding(0, 0, 0, dp(84) + navBarBottomInset);
         android.widget.FrameLayout rootContainer = new android.widget.FrameLayout(this);
         rootContainer.addView(shell, new android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
@@ -616,6 +615,7 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
         sv.setClipToPadding(false);
+        sv.setPadding(0, 0, 0, dp(104) + navBarBottomInset);
         tabScrollViews.add(sv);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -762,8 +762,14 @@ public class MainActivity extends Activity {
     }
 
     private void applyBottomInsetPadding() {
-        if (mainShell != null) {
-            mainShell.setPadding(0, 0, 0, dp(84) + navBarBottomInset);
+        int padBottom = dp(104) + navBarBottomInset;
+        for (ScrollView sv : tabScrollViews) {
+            if (sv != null) {
+                sv.setPadding(0, 0, 0, padBottom);
+            }
+        }
+        if (logsPageRoot != null) {
+            logsPageRoot.setPadding(dp(14), dp(8), dp(14), dp(96) + navBarBottomInset);
         }
         if (floatingBottomNav != null && floatingBottomNav.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
             android.widget.FrameLayout.LayoutParams lp =
@@ -1735,7 +1741,7 @@ public class MainActivity extends Activity {
         logsPageRoot = new LinearLayout(this);
         LinearLayout page = logsPageRoot;
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(14), dp(8), dp(14), dp(12));
+        page.setPadding(dp(14), dp(8), dp(14), dp(96) + navBarBottomInset);
 
         LinearLayout cardLogs = makeCard(page, "최근 요청 로그");
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
