@@ -736,6 +736,8 @@ public class McpHttpServer {
         JSONObject openUrlProps = new JSONObject();
         openUrlProps.put("url", propDef("string", "URL or deep link URI (e.g. https://..., naverpay://..., tel:...)"));
         openUrlProps.put("package_name", propDef("string", "Optional target package name to handle the URI"));
+        openUrlProps.put("wait_package", propDef("string", "Optional target package name to wait for after redirect"));
+        openUrlProps.put("timeout_ms", propDef("integer", "Wait timeout in ms when wait_package is set (default 3000, max 10000)"));
         openUrlProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
         tools.put(toolDef("a11y_open_url", "Open a URL or deep link on the display mode configured in the app UI.", openUrlProps));
 
@@ -748,6 +750,7 @@ public class McpHttpServer {
         JSONObject launchProps = new JSONObject();
         launchProps.put("package_name", propDef("string", "Target Android package name (e.g. com.ehyundai.greenfood)"));
         launchProps.put("activity", propDef("string", "Optional explicit activity class name"));
+        launchProps.put("timeout_ms", propDef("integer", "Optional max wait ms for target package to appear (default 3000, max 10000)"));
         launchProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
         tools.put(toolDef("a11y_launch_app", "Launch an Android app by package name on the display mode configured in the app UI.", launchProps));
 
@@ -1174,6 +1177,37 @@ public class McpHttpServer {
         return enabled;
     }
 
+    private static JSONObject waitForPackageArrival(
+            McpAccessibilityService a11y, String waitPkg, int timeoutMs) throws Exception {
+        JSONObject res = new JSONObject();
+        long start = System.currentTimeMillis();
+        long deadline = start + timeoutMs;
+        boolean launched = false;
+        String fgPkg = "";
+        if (a11y != null && waitPkg != null && !waitPkg.isEmpty()) {
+            while (System.currentTimeMillis() <= deadline) {
+                java.util.Set<String> pkgs = a11y.getActivePackagesOnTargetDisplay();
+                if (pkgs != null && !pkgs.isEmpty()) {
+                    fgPkg = pkgs.iterator().next();
+                    if (pkgs.contains(waitPkg)) {
+                        launched = true;
+                        break;
+                    }
+                }
+                try {
+                    Thread.sleep(200L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        res.put("launched", launched);
+        res.put("foreground_package", fgPkg);
+        res.put("elapsed_ms", System.currentTimeMillis() - start);
+        return res;
+    }
+
     private static JSONObject buildToolError(String msg) throws Exception {
         JSONObject res = new JSONObject();
         JSONArray content = new JSONArray();
@@ -1551,6 +1585,14 @@ public class McpHttpServer {
                 }
             }
             String pkg = args.optString("package_name", "");
+            String waitPkg = args.optString("wait_package", "").trim();
+            int timeoutMs = Math.max(500, Math.min(10_000, args.optInt("timeout_ms", 3000)));
+            if (!waitPkg.isEmpty() && !AppAccessConfig.isAppAllowed(ctx, waitPkg)) {
+                content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, waitPkg, false)));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
             String resolvedPkg = AppAccessConfig.resolveUrlTargetPackage(ctx, url, pkg);
             if (!resolvedPkg.isEmpty() && !AppAccessConfig.isAppAllowed(ctx, resolvedPkg)) {
                 content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, resolvedPkg, false)));
@@ -1564,16 +1606,26 @@ public class McpHttpServer {
                 VirtualDisplayOverlay.setWindowVisible(ctx, args.optBoolean("show_window", true));
             }
             boolean ok = openUrlOnConfiguredDisplay(url, pkg);
+            McpAccessibilityService a11y = McpAccessibilityService.getInstance();
             if (ok) {
                 McpBridgeService.pulseControlling(ctx);
-                McpAccessibilityService a11y = McpAccessibilityService.getInstance();
                 if (a11y != null && !useVd) {
                     EdgeLightingOverlay.pulse(a11y, true);
                 }
             }
             int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
-            content.put(textContent("{\"ok\":" + ok + ",\"display_id\":" + targetDid + ",\"mode\":\"" + mode
-                    + "\",\"show_window\":" + ShizukuBridge.isVdShowWindow(ctx) + "}"));
+            JSONObject out = new JSONObject();
+            out.put("ok", ok);
+            out.put("display_id", targetDid);
+            out.put("mode", mode);
+            out.put("show_window", ShizukuBridge.isVdShowWindow(ctx));
+            if (ok && !waitPkg.isEmpty()) {
+                JSONObject wRes = waitForPackageArrival(a11y, waitPkg, timeoutMs);
+                out.put("launched", wRes.optBoolean("launched", false));
+                out.put("foreground_package", wRes.optString("foreground_package", ""));
+                out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
+            }
+            content.put(textContent(out.toString()));
             res.put("isError", !ok);
             res.put("content", content);
             return res;
@@ -2334,20 +2386,31 @@ public class McpHttpServer {
             }
             String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
+            int timeoutMs = Math.max(500, Math.min(10_000, args.optInt("timeout_ms", 3000)));
             if (useVd && args.has("show_window") && !args.isNull("show_window")) {
                 VirtualDisplayOverlay.setWindowVisible(ctx, args.optBoolean("show_window", true));
             }
             boolean ok = launchOnConfiguredDisplay(pkg, act);
+            McpAccessibilityService a11y = McpAccessibilityService.getInstance();
             if (ok) {
                 McpBridgeService.pulseControlling(ctx);
-                McpAccessibilityService a11y = McpAccessibilityService.getInstance();
                 if (a11y != null && !useVd) {
                     EdgeLightingOverlay.pulse(a11y, true);
                 }
             }
             int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
-            content.put(textContent("{\"ok\":" + ok + ",\"display_id\":" + targetDid + ",\"mode\":\"" + mode
-                    + "\",\"show_window\":" + ShizukuBridge.isVdShowWindow(ctx) + "}"));
+            JSONObject out = new JSONObject();
+            out.put("ok", ok);
+            out.put("display_id", targetDid);
+            out.put("mode", mode);
+            out.put("show_window", ShizukuBridge.isVdShowWindow(ctx));
+            if (ok && !pkg.trim().isEmpty()) {
+                JSONObject wRes = waitForPackageArrival(a11y, pkg.trim(), timeoutMs);
+                out.put("launched", wRes.optBoolean("launched", false));
+                out.put("foreground_package", wRes.optString("foreground_package", ""));
+                out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
+            }
+            content.put(textContent(out.toString()));
             res.put("isError", !ok);
             res.put("content", content);
             return res;

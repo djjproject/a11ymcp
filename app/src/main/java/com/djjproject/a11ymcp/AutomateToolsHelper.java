@@ -188,6 +188,7 @@ public class AutomateToolsHelper {
         res.put("method", method);
         res.put("keyguard_locked", keyguardLocked);
         res.put("keyguard_secure", keyguardSecure);
+        res.put("credential_required", km != null && km.isDeviceLocked());
         if (dismissKeyguard) {
             res.put("dismiss_attempted", dismissAttempted);
             if (!dismissMethod.isEmpty()) {

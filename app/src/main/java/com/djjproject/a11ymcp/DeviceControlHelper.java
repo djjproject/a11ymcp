@@ -234,6 +234,7 @@ public class DeviceControlHelper {
         KeyguardManager km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
         scr.put("interactive", pm != null && pm.isInteractive());
         scr.put("locked", km != null && km.isKeyguardLocked());
+        scr.put("credential_required", km != null && km.isDeviceLocked());
         try {
             scr.put("brightness", Settings.System.getInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS));
             scr.put("auto_brightness", Settings.System.getInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC);

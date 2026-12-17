@@ -2620,6 +2620,26 @@ public class MainActivity extends Activity {
         Button btnClearAll = makeCompactPillButton("전체 해제", Style.DANGER);
         filterRow.addView(btnClearAll);
 
+        Button btnKrPreset = makeCompactPillButton("한국 금융·인증 앱 일괄 차단", Style.TONAL);
+        LinearLayout.LayoutParams krLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        krLp.bottomMargin = dp(8);
+        root.addView(btnKrPreset, krLp);
+        btnKrPreset.setOnClickListener(v -> {
+            if (AppAccessConfig.MODE_ALLOWLIST.equals(modeRef[0])) {
+                Toast.makeText(this, "차단 목록(블랙리스트) 모드에서 사용할 수 있습니다.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            int added = AppAccessConfig.addKoreaSensitivePreset(this);
+            if (added <= 0) {
+                Toast.makeText(this, "설치된 프리셋 대상 앱이 없습니다.", Toast.LENGTH_SHORT).show();
+            } else {
+                renderListRef[0].run();
+                refreshUi();
+                Toast.makeText(this, "한국 금융·인증 앱 " + added + "개 추가됨 (개별 해제 가능)", Toast.LENGTH_SHORT).show();
+            }
+        });
+
         TextView tvCount = new TextView(this);
         tvCount.setTextSize(12f);
         tvCount.setTextColor(colTextSecondary);

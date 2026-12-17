@@ -27,6 +27,40 @@ public class AppAccessConfig {
             "com.djjproject.a11ymcplite"
     };
 
+    public static final String[] KOREA_SENSITIVE_PACKAGES = new String[]{
+            // 본인인증 / 인증서 / OTP (6)
+            "com.sktelecom.tauth",
+            "kr.go.mobileid",
+            "com.sci.siren24.ipin",
+            "com.kjbank.smart.airbank",
+            "com.dreammirae.nh.android",
+            "com.softforum.xecureanysign",
+            // 결제 / 간편결제 (7)
+            "com.naverfin.payapp",
+            "com.nhnent.payapp",
+            "com.mysmilepay.app",
+            "com.lotte.lpay",
+            "com.elevenst.skpay",
+            "kvp.jjy.MispAndroid320",
+            "com.finnq.f1",
+            // 카드사 (6)
+            "com.shcard.smartpay",
+            "com.shinhancard.localpayplatform",
+            "com.hanaskcard.paycla",
+            "com.hyundaicard.appcard",
+            "kr.co.samsungcard.mpocket",
+            "com.lcacApp",
+            // 은행 / 증권 (3)
+            "kr.co.busanbank.mbp",
+            "com.wr.biz.sb",
+            "com.truefriend.smartnewa",
+            // 계좌통합 / 세무 (4)
+            "com.kftc.payinfo.android",
+            "kr.go.nts.android",
+            "kr.go.wetax.android",
+            "kr.or.giro.android"
+    };
+
     public static final String MODE_BLOCKLIST = "blocklist";
     public static final String MODE_ALLOWLIST = "allowlist";
 
@@ -105,6 +139,22 @@ public class AppAccessConfig {
         if (ctx == null) return;
         String key = MODE_ALLOWLIST.equals(mode) ? KEY_ALLOWED : KEY_BLOCKED;
         prefs(ctx).edit().putStringSet(key, new HashSet<>()).apply();
+    }
+
+    public static int addKoreaSensitivePreset(Context ctx) {
+        if (ctx == null) return -1;
+        Set<String> cur = getSelectedPackages(ctx, MODE_BLOCKLIST);
+        int installedCount = 0;
+        for (String pkg : KOREA_SENSITIVE_PACKAGES) {
+            if (isPackageInstalled(ctx, pkg)) {
+                installedCount++;
+                cur.add(pkg);
+            }
+        }
+        if (installedCount > 0) {
+            prefs(ctx).edit().putStringSet(KEY_BLOCKED, cur).apply();
+        }
+        return installedCount;
     }
 
     public static int getSelectedCount(Context ctx) {
