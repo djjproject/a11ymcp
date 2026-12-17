@@ -1,0 +1,203 @@
+package com.djjproject.a11ymcp;
+
+import android.content.Context;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Coordinates serialized Go goja script execution, one-time loopback tokens,
+ * execution logs, and immediate interrupt/VolumePause stopping.
+ */
+public final class ScriptRunner {
+    private static final int MAX_RECENT_LOGS = 50;
+    private static final Object EXEC_LOCK = new Object();
+    private static final SecureRandom RNG = new SecureRandom();
+
+    private static volatile String activeRunId = null;
+    private static volatile String activeToken = null;
+    private static volatile String activeSource = "";
+    private static final Deque<String> recentLogs = new ArrayDeque<>();
+
+    private ScriptRunner() {
+    }
+
+    public static boolean isRunning() {
+        return activeRunId != null;
+    }
+
+    public static String getActiveRunId() {
+        return activeRunId;
+    }
+
+    public static boolean verifyInternalToken(String token) {
+        String cur = activeToken;
+        if (cur == null || cur.isEmpty() || token == null || token.isEmpty()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                cur.getBytes(StandardCharsets.UTF_8),
+                token.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public static boolean stopCurrent(String reason) {
+        String rid = activeRunId;
+        if (rid == null || rid.isEmpty()) {
+            return false;
+        }
+        TsnetBridge.interruptScript(rid, reason != null ? reason : "stopped_by_user");
+        return true;
+    }
+
+    public static List<String> getRecentLogs() {
+        synchronized (recentLogs) {
+            return new ArrayList<>(recentLogs);
+        }
+    }
+
+    private static void appendRecentLogs(JSONArray arr) {
+        if (arr == null) return;
+        synchronized (recentLogs) {
+            for (int i = 0; i < arr.length(); i++) {
+                String line = arr.optString(i, "");
+                if (!line.isEmpty()) {
+                    recentLogs.addLast(line);
+                    while (recentLogs.size() > MAX_RECENT_LOGS) {
+                        recentLogs.removeFirst();
+                    }
+                }
+            }
+        }
+    }
+
+    public static JSONObject run(
+            Context ctx,
+            int serverPort,
+            String code,
+            int timeoutSec,
+            JSONObject initialArgs,
+            String source) throws Exception {
+        JSONObject res = new JSONObject();
+        if (code == null || code.trim().isEmpty()) {
+            res.put("ok", false);
+            res.put("error", "code is required");
+            return res;
+        }
+        if (code.getBytes(StandardCharsets.UTF_8).length > 64 * 1024) {
+            res.put("ok", false);
+            res.put("error", "code exceeds 64KB limit");
+            return res;
+        }
+        if (McpHttpServer.isPaused()) {
+            res.put("ok", false);
+            res.put("error", "paused");
+            return res;
+        }
+
+        int sec = timeoutSec <= 0 ? 60 : Math.max(5, Math.min(300, timeoutSec));
+        long timeoutMs = sec * 1000L;
+
+        synchronized (EXEC_LOCK) {
+            String runId = "run_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+            byte[] tokBytes = new byte[32];
+            RNG.nextBytes(tokBytes);
+            StringBuilder tokSb = new StringBuilder(64);
+            for (byte b : tokBytes) {
+                tokSb.append(String.format(Locale.US, "%02x", b & 0xff));
+            }
+            String token = tokSb.toString();
+
+            activeRunId = runId;
+            activeToken = token;
+            activeSource = source != null ? source : "ai";
+            try {
+                JSONObject vars = ScriptVarStore.loadAll(ctx);
+                JSONObject env = new JSONObject();
+                env.put("flavor", McpToolConfig.isLiteFlavor(ctx) ? "lite" : "full");
+                env.put("run_id", runId);
+                env.put("source", activeSource);
+                env.put("display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
+                env.put("args", initialArgs != null ? initialArgs : new JSONObject());
+
+                String rpcUrl = "http://127.0.0.1:" + (serverPort > 0 ? serverPort : McpHttpServer.DEFAULT_PORT)
+                        + "/internal/script/call";
+                String raw = TsnetBridge.runScript(
+                        runId, code, timeoutMs, rpcUrl, token, vars.toString(), env.toString());
+                if (raw == null || raw.isEmpty()) {
+                    res.put("ok", false);
+                    res.put("error", "Script engine unavailable (libtsnet.so)");
+                    return res;
+                }
+                JSONObject out = new JSONObject(raw);
+                JSONObject patch = out.optJSONObject("vars_patch");
+                if (patch != null) {
+                    ScriptVarStore.applyPatch(ctx, patch);
+                    out.remove("vars_patch");
+                }
+                appendRecentLogs(out.optJSONArray("logs"));
+                return out;
+            } finally {
+                activeToken = null;
+                activeRunId = null;
+                activeSource = "";
+            }
+        }
+    }
+
+    public static JSONObject getScriptApiSpec() throws Exception {
+        JSONObject api = new JSONObject();
+        api.put("engine", "goja (ES5.1/ES6+ JavaScript)");
+        api.put("timeout_sec", "default 60, range 5..300");
+
+        JSONArray globals = new JSONArray();
+        globals.put(fnDoc("call(toolName, args?)", "동기 MCP 도구 호출. 파싱된 JSON 결과 객체 반환."));
+        globals.put(fnDoc("sleep(ms)", "밀리초 대기 (중지/VolumePause 시 즉시 깨어남)."));
+        globals.put(fnDoc("log(...items)", "실행 로그 기록 (최대 200줄, 앱 로그/루틴에서 확인)."));
+        globals.put(fnDoc("getVar(key, defaultVal?)", "영속 KV 저장소에서 값 읽기 (최대 200키/256KB)."));
+        globals.put(fnDoc("setVar(key, value)", "영속 KV 저장소에 JSON 값 저장."));
+        globals.put(fnDoc("delVar(key)", "영속 KV 저장소에서 키 삭제."));
+        globals.put(fnDoc("nowMs()", "현재 Unix Epoch 밀리초 반환."));
+        globals.put(fnDoc("waitForText(text, timeoutMs?)", "a11y_wait_for_node 축약 헬퍼."));
+        globals.put(fnDoc("env", "읽기 전용 메타 객체: { flavor, run_id, source, display_mode, args }."));
+        api.put("globals", globals);
+
+        JSONArray blocked = new JSONArray(Collections.unmodifiableList(java.util.Arrays.asList(
+                "a11y_script_run", "a11y_automation_run", "a11y_automation_save",
+                "a11y_automation_delete", "a11y_schedule_run_now", "a11y_schedule_create",
+                "a11y_schedule_update", "a11y_schedule_delete")));
+        api.put("blocked_recursive_tools", blocked);
+
+        JSONObject examples = new JSONObject();
+        examples.put("daily_attendance",
+                "const today = new Date().toISOString().slice(0, 10);\n"
+                + "if (getVar('last_checkin') === today) { log('이미 완료됨'); return { skipped: true }; }\n"
+                + "call('a11y_launch_app', { package_name: 'com.example.app', wait_package: 'com.example.app' });\n"
+                + "sleep(1200);\n"
+                + "const r = call('a11y_click_node', { text: '출석체크' });\n"
+                + "if (r && !r.isError) setVar('last_checkin', today);\n"
+                + "return r;");
+        examples.put("battery_guard",
+                "const st = call('a11y_device_status', {});\n"
+                + "log('배터리:', st.battery_pct);\n"
+                + "if (st.battery_pct < 20) call('a11y_power_save', { enabled: true });\n"
+                + "return st;");
+        api.put("examples", examples);
+        return api;
+    }
+
+    private static JSONObject fnDoc(String signature, String desc) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("signature", signature);
+        o.put("description", desc);
+        return o;
+    }
+}

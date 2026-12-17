@@ -9,6 +9,10 @@ extern char* tsnetGetStatus(void);
 extern char* tsnetSendWebhook(const char* url, const char* body, const char* headersJson);
 extern char* wadbPair(const char* keyDir, const char* host, int port, const char* code);
 extern char* wadbExec(const char* keyDir, const char* host, int port, const char* cmd);
+extern char* tsnetRunScript(const char* runId, const char* code, long long timeoutMs,
+                            const char* rpcUrl, const char* internalToken,
+                            const char* initialVarsJson, const char* envJson);
+extern void tsnetInterruptScript(const char* runId, const char* reason);
 
 void androidLog(const char* msg) {
     if (msg) {
@@ -112,4 +116,42 @@ Java_com_djjproject_a11ymcp_WadbClient_nativeExec(JNIEnv* env, jclass clazz, jst
     jstring out = (*env)->NewStringUTF(env, res ? res : "{\"exit\":-1,\"stderr\":\"null\"}");
     free(res);
     return out;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_djjproject_a11ymcp_TsnetBridge_nativeRunScript(
+        JNIEnv* env, jclass clazz,
+        jstring jRunId, jstring jCode, jlong jTimeoutMs,
+        jstring jRpcUrl, jstring jToken, jstring jVarsJson, jstring jEnvJson) {
+    (void)clazz;
+    const char* runId = jRunId ? (*env)->GetStringUTFChars(env, jRunId, NULL) : "";
+    const char* code = jCode ? (*env)->GetStringUTFChars(env, jCode, NULL) : "";
+    const char* rpcUrl = jRpcUrl ? (*env)->GetStringUTFChars(env, jRpcUrl, NULL) : "";
+    const char* tok = jToken ? (*env)->GetStringUTFChars(env, jToken, NULL) : "";
+    const char* vars = jVarsJson ? (*env)->GetStringUTFChars(env, jVarsJson, NULL) : "{}";
+    const char* envJ = jEnvJson ? (*env)->GetStringUTFChars(env, jEnvJson, NULL) : "{}";
+
+    char* res = tsnetRunScript(runId, code, (long long)jTimeoutMs, rpcUrl, tok, vars, envJ);
+
+    if (jRunId) (*env)->ReleaseStringUTFChars(env, jRunId, runId);
+    if (jCode) (*env)->ReleaseStringUTFChars(env, jCode, code);
+    if (jRpcUrl) (*env)->ReleaseStringUTFChars(env, jRpcUrl, rpcUrl);
+    if (jToken) (*env)->ReleaseStringUTFChars(env, jToken, tok);
+    if (jVarsJson) (*env)->ReleaseStringUTFChars(env, jVarsJson, vars);
+    if (jEnvJson) (*env)->ReleaseStringUTFChars(env, jEnvJson, envJ);
+
+    jstring out = (*env)->NewStringUTF(env, res ? res : "{\"ok\":false,\"error\":\"null\"}");
+    free(res);
+    return out;
+}
+
+JNIEXPORT void JNICALL
+Java_com_djjproject_a11ymcp_TsnetBridge_nativeInterruptScript(
+        JNIEnv* env, jclass clazz, jstring jRunId, jstring jReason) {
+    (void)clazz;
+    const char* runId = jRunId ? (*env)->GetStringUTFChars(env, jRunId, NULL) : "";
+    const char* reason = jReason ? (*env)->GetStringUTFChars(env, jReason, NULL) : "stopped_by_user";
+    tsnetInterruptScript(runId, reason);
+    if (jRunId) (*env)->ReleaseStringUTFChars(env, jRunId, runId);
+    if (jReason) (*env)->ReleaseStringUTFChars(env, jReason, reason);
 }

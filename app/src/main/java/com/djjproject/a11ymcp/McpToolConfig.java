@@ -156,6 +156,11 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_schedule_delete", "예약 작업 삭제", catSched, "등록된 예약 작업을 삭제하고 예약 알람을 취소합니다."));
         list.add(new ToolInfo("a11y_schedule_run_now", "예약 작업 즉시 실행", catSched, "예약 작업을 기다리지 않고 즉시 1회 테스트 실행합니다."));
 
+        // 4-2. 자동화 · 스크립트
+        String catAutoScript = "자동화 · 스크립트";
+        list.add(new ToolInfo("a11y_script_api", "스크립트 내장 API 명세 조회", catAutoScript, "goja JavaScript 스크립트 전역 함수·변수·예제를 조회합니다."));
+        list.add(new ToolInfo("a11y_script_run", "JavaScript 스크립트 즉시 실행", catAutoScript, "goja 엔진으로 조건문·반복문·call() 자동화 스크립트를 실행합니다."));
+
         // 5. 기기 제어 · 알람 · 센서 (12개)
         String catDev = "기기 제어 · 알람 · 센서";
         list.add(new ToolInfo("a11y_device_status", "기기 상태 조회", catDev, "배터리, 충전, 화면 잠금, 볼륨, 네트워크 상태를 조회합니다."));
