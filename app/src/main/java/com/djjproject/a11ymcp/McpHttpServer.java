@@ -1284,6 +1284,26 @@ public class McpHttpServer {
         dlgWebProps.put("timeout_ms", propDef("integer", "Wait timeout ms when wait_close=true (default 60000)"));
         tools.put(toolDef("a11y_dialog_web", "Display an HTML report or web URL in an in-app WebView dialog.", dlgWebProps));
 
+        JSONObject ansCallProps = new JSONObject();
+        ansCallProps.put("action", propDef("string", "answer | silence_ringer (default answer)"));
+        tools.put(toolDef("a11y_answer_call", "Answer an incoming ringing call or silence the ringer.", ansCallProps));
+
+        tools.put(toolDef("a11y_call_state", "Query current phone call state (IDLE | RINGING | OFFHOOK) and audio mode.", new JSONObject()));
+
+        JSONObject audioRouteProps = new JSONObject();
+        audioRouteProps.put("action", propDef("string", "get | set (default get)"));
+        audioRouteProps.put("speakerphone", propDef("boolean", "Enable/disable speakerphone when action=set"));
+        audioRouteProps.put("mic_mute", propDef("boolean", "Mute/unmute microphone when action=set"));
+        tools.put(toolDef("a11y_audio_route", "Inspect connected audio output devices or toggle speakerphone and mic mute.", audioRouteProps));
+
+        JSONObject tetherProps = new JSONObject();
+        tetherProps.put("action", propDef("string", "status | on | off (Wi-Fi hotspot only)"));
+        tools.put(toolDef("a11y_tethering", "Check or toggle Wi-Fi hotspot state via WifiManager/shell.", tetherProps));
+
+        JSONObject dataUsageProps = new JSONObject();
+        dataUsageProps.put("period", propDef("string", "today | month | 7d (default month)"));
+        tools.put(toolDef("a11y_data_usage", "Query mobile/Wi-Fi data usage, carrier, network type (5G/LTE), and signal level.", dataUsageProps));
+
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
             JSONObject t = tools.getJSONObject(i);
@@ -2503,6 +2523,46 @@ public class McpHttpServer {
                     args.optString("url", ""),
                     args.optBoolean("wait_close", false),
                     args.optLong("timeout_ms", 60_000L));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_answer_call".equals(name)) {
+            JSONObject out = CallAndConnectivityHelper.answerCall(ctx, args.optString("action", "answer"));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_call_state".equals(name)) {
+            JSONObject out = CallAndConnectivityHelper.getCallState(ctx);
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_audio_route".equals(name)) {
+            Boolean spk = args.has("speakerphone") && !args.isNull("speakerphone")
+                    ? args.optBoolean("speakerphone") : null;
+            Boolean mute = args.has("mic_mute") && !args.isNull("mic_mute")
+                    ? args.optBoolean("mic_mute") : null;
+            JSONObject out = CallAndConnectivityHelper.controlAudioRoute(
+                    ctx, args.optString("action", "get"), spk, mute);
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_tethering".equals(name)) {
+            JSONObject out = CallAndConnectivityHelper.controlHotspot(ctx, args.optString("action", "status"));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_data_usage".equals(name)) {
+            JSONObject out = CallAndConnectivityHelper.getDataUsage(ctx, args.optString("period", "month"));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);

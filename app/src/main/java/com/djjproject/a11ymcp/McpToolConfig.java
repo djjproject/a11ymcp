@@ -54,7 +54,12 @@ public class McpToolConfig {
             "a11y_wifi_connect",
             "a11y_power_save",
             "a11y_logcat",
-            "a11y_record_video"
+            "a11y_record_video",
+            "a11y_answer_call",
+            "a11y_call_state",
+            "a11y_audio_route",
+            "a11y_tethering",
+            "a11y_data_usage"
     ));
 
     public static boolean isLiteFlavor(Context ctx) {
@@ -82,11 +87,13 @@ public class McpToolConfig {
         public final String name;
         public final String label;
         public final String category;
+        public final String description;
 
-        public ToolInfo(String name, String label, String category) {
+        public ToolInfo(String name, String label, String category, String description) {
             this.name = name;
             this.label = label;
             this.category = category;
+            this.description = description;
         }
     }
 
@@ -95,121 +102,131 @@ public class McpToolConfig {
         List<ToolInfo> list = new ArrayList<>();
         // 1. UI 조작 · 앱 실행
         String catUi = "UI 조작 · 앱 실행";
-        list.add(new ToolInfo("a11y_dump", "UI 트리 덤프", catUi));
-        list.add(new ToolInfo("a11y_tap", "좌표 탭", catUi));
-        list.add(new ToolInfo("a11y_double_tap", "더블 탭 (빠른 2회 탭)", catUi));
-        list.add(new ToolInfo("a11y_multi_tap", "연타 탭 (같은 좌표 연속 N회 탭)", catUi));
-        list.add(new ToolInfo("a11y_tap_sequence", "연속 좌표 탭 (여러 좌표 순차 클릭)", catUi));
-        list.add(new ToolInfo("a11y_long_press", "길게 누르기 (롱클릭)", catUi));
-        list.add(new ToolInfo("a11y_swipe", "스와이프", catUi));
-        list.add(new ToolInfo("a11y_pinch_zoom", "2손가락 핀치 줌 (확대/축소)", catUi));
-        list.add(new ToolInfo("a11y_click_node", "노드 클릭", catUi));
-        list.add(new ToolInfo("a11y_set_text", "텍스트 입력", catUi));
-        list.add(new ToolInfo("a11y_wait_for_node", "노드 출현 대기", catUi));
-        list.add(new ToolInfo("a11y_scroll_to", "노드까지 자동 스크롤", catUi));
-        list.add(new ToolInfo("a11y_global_action", "글로벌 키 (뒤로·홈·엔터·잠금)", catUi));
-        list.add(new ToolInfo("a11y_launch_app", "앱 실행", catUi));
-        list.add(new ToolInfo("a11y_virtual_display_visibility", "가상 디스플레이 창 표시/숨김", catUi));
-        list.add(new ToolInfo("a11y_virtual_display_close", "가상 디스플레이 닫기/종료", catUi));
-        list.add(new ToolInfo("a11y_force_stop_app", "앱 강제 종료", catUi));
-        list.add(new ToolInfo("a11y_list_apps", "설치된 앱 검색", catUi));
-        list.add(new ToolInfo("a11y_app_usage", "앱 사용 시간 통계 조회", catUi));
-        list.add(new ToolInfo("a11y_open_url", "URL / 딥링크 열기", catUi));
-        list.add(new ToolInfo("a11y_inspect_deeplinks", "딥링크·인텐트 URI 추출", catUi));
-        list.add(new ToolInfo("a11y_share_text", "타 앱으로 텍스트 공유", catUi));
-        list.add(new ToolInfo("a11y_screenshot", "스크린샷 캡처", catUi));
-        list.add(new ToolInfo("a11y_release", "화면 제어권(Lease) 즉시 반납", catUi));
-        list.add(new ToolInfo("a11y_batch", "다단계 UI 액션 일괄 실행", catUi));
-        list.add(new ToolInfo("a11y_read_list", "스크롤 목록 자동 수집", catUi));
+        list.add(new ToolInfo("a11y_dump", "UI 트리 덤프", catUi, "현재 화면의 버튼·텍스트 구조를 읽어 AI가 화면을 파악합니다."));
+        list.add(new ToolInfo("a11y_tap", "좌표 탭", catUi, "지정한 화면 좌표(x, y)를 1회 터치합니다."));
+        list.add(new ToolInfo("a11y_double_tap", "더블 탭 (빠른 2회 탭)", catUi, "지정한 좌표를 짧은 간격으로 빠르게 두 번 탭합니다."));
+        list.add(new ToolInfo("a11y_multi_tap", "연타 탭 (같은 좌표 연속 N회 탭)", catUi, "같은 좌표를 지정한 횟수만큼 연속으로 빠르게 탭합니다."));
+        list.add(new ToolInfo("a11y_tap_sequence", "연속 좌표 탭 (여러 좌표 순차 클릭)", catUi, "여러 좌표를 지정한 순서·간격대로 한 번에 탭합니다."));
+        list.add(new ToolInfo("a11y_long_press", "길게 누르기 (롱클릭)", catUi, "지정한 좌표를 길게 눌러 컨텍스트 메뉴 등을 엽니다."));
+        list.add(new ToolInfo("a11y_swipe", "스와이프", catUi, "시작 좌표에서 끝 좌표로 화면을 드래그·스크롤합니다."));
+        list.add(new ToolInfo("a11y_pinch_zoom", "2손가락 핀치 줌 (확대/축소)", catUi, "두 손가락 제스처로 지도·사진 등을 확대하거나 축소합니다."));
+        list.add(new ToolInfo("a11y_click_node", "노드 클릭", catUi, "node_id나 텍스트·ID로 UI 요소를 찾아 직접 클릭합니다."));
+        list.add(new ToolInfo("a11y_set_text", "텍스트 입력", catUi, "입력창에 문자열을 입력하고 필요 시 엔터 전송까지 수행합니다."));
+        list.add(new ToolInfo("a11y_wait_for_node", "노드 출현 대기", catUi, "원하는 UI 요소가 화면에 나타날 때까지 대기합니다."));
+        list.add(new ToolInfo("a11y_scroll_to", "노드까지 자동 스크롤", catUi, "목표 요소가 보일 때까지 화면을 반복 스크롤해 찾습니다."));
+        list.add(new ToolInfo("a11y_global_action", "글로벌 키 (뒤로·홈·엔터·잠금)", catUi, "뒤로가기, 홈, 최근 앱, 알림창, 화면 잠금 등을 실행합니다."));
+        list.add(new ToolInfo("a11y_launch_app", "앱 실행", catUi, "패키지명으로 앱을 실행하고 진입 여부를 확인합니다."));
+        list.add(new ToolInfo("a11y_virtual_display_visibility", "가상 디스플레이 창 표시/숨김", catUi, "가상 디스플레이 앱을 유지한 채 PiP 창과 알약 모드를 전환합니다."));
+        list.add(new ToolInfo("a11y_virtual_display_close", "가상 디스플레이 닫기/종료", catUi, "실행 중인 가상 디스플레이와 PiP/헤드리스 세션을 종료합니다."));
+        list.add(new ToolInfo("a11y_force_stop_app", "앱 강제 종료", catUi, "Shizuku/WADB 권한으로 지정한 앱 프로세스를 강제 종료합니다."));
+        list.add(new ToolInfo("a11y_list_apps", "설치된 앱 검색", catUi, "기기에 설치된 앱 이름과 패키지명 목록을 검색합니다."));
+        list.add(new ToolInfo("a11y_app_usage", "앱 사용 시간 통계 조회", catUi, "일/주간 단위 앱별 화면 사용 시간 통계를 조회합니다."));
+        list.add(new ToolInfo("a11y_open_url", "URL / 딥링크 열기", catUi, "웹 URL 또는 앱 딥링크 스킴을 지정 디스플레이에서 엽니다."));
+        list.add(new ToolInfo("a11y_inspect_deeplinks", "딥링크·인텐트 URI 추출", catUi, "설치된 앱이 지원하는 딥링크·스킴 정보를 분석합니다."));
+        list.add(new ToolInfo("a11y_share_text", "타 앱으로 텍스트 공유", catUi, "Android 공유 시트(ACTION_SEND)로 텍스트를 전달합니다."));
+        list.add(new ToolInfo("a11y_screenshot", "스크린샷 캡처", catUi, "현재 화면 이미지를 캡처해 좌표 그리드·크롭과 함께 반환합니다."));
+        list.add(new ToolInfo("a11y_release", "화면 제어권(Lease) 즉시 반납", catUi, "점유 중인 화면 제어 락과 엣지라이팅을 즉시 해제합니다."));
+        list.add(new ToolInfo("a11y_batch", "다단계 UI 액션 일괄 실행", catUi, "여러 UI 동작을 한 번의 요청으로 순차 실행해 왕복을 줄입니다."));
+        list.add(new ToolInfo("a11y_read_list", "스크롤 목록 자동 수집", catUi, "긴 목록을 자동 스크롤하며 중복 없는 항목 데이터를 수집합니다."));
 
         // 예약 자동화 작업
         String catSched = "예약 자동화";
-        list.add(new ToolInfo("a11y_schedule_list", "예약 작업 목록 조회", catSched));
-        list.add(new ToolInfo("a11y_schedule_create", "예약 작업 생성 (로컬 배치 / Webhook)", catSched));
-        list.add(new ToolInfo("a11y_schedule_update", "예약 작업 수정 / ON·OFF", catSched));
-        list.add(new ToolInfo("a11y_schedule_delete", "예약 작업 삭제", catSched));
-        list.add(new ToolInfo("a11y_schedule_run_now", "예약 작업 즉시 실행", catSched));
+        list.add(new ToolInfo("a11y_schedule_list", "예약 작업 목록 조회", catSched, "등록된 예약·반복 자동화 작업 목록과 상태를 조회합니다."));
+        list.add(new ToolInfo("a11y_schedule_create", "예약 작업 생성 (로컬 배치 / Webhook)", catSched, "지정 시각·주기로 실행할 로컬 배치 또는 Webhook 작업을 등록합니다."));
+        list.add(new ToolInfo("a11y_schedule_update", "예약 작업 수정 / ON·OFF", catSched, "기존 예약 작업의 시간·동작·활성화 여부를 수정합니다."));
+        list.add(new ToolInfo("a11y_schedule_delete", "예약 작업 삭제", catSched, "등록된 예약 작업을 삭제하고 예약 알람을 취소합니다."));
+        list.add(new ToolInfo("a11y_schedule_run_now", "예약 작업 즉시 실행", catSched, "예약 작업을 기다리지 않고 즉시 1회 테스트 실행합니다."));
 
         // 2. 알림 · 대화상자 · 클립보드
         String catNoti = "알림 · 대화상자 · 클립보드";
-        list.add(new ToolInfo("a11y_get_notifications", "활성 알림 읽기", catNoti));
-        list.add(new ToolInfo("a11y_notification_action", "알림 버튼 클릭 / 인라인 답장", catNoti));
-        list.add(new ToolInfo("a11y_cancel_notification", "알림 지우기", catNoti));
-        list.add(new ToolInfo("a11y_dialog_confirm", "사용자 확인 팝업 (예/아니오)", catNoti));
-        list.add(new ToolInfo("a11y_dialog_input", "사용자 텍스트 입력 팝업", catNoti));
-        list.add(new ToolInfo("a11y_dialog_choice", "사용자 선택 목록 팝업", catNoti));
-        list.add(new ToolInfo("a11y_clipboard_get", "클립보드 읽기", catNoti));
-        list.add(new ToolInfo("a11y_clipboard_set", "클립보드 쓰기", catNoti));
-        list.add(new ToolInfo("a11y_toast", "토스트 메시지 표시", catNoti));
-        list.add(new ToolInfo("a11y_notify", "로컬 상태바 알림 발송", catNoti));
+        list.add(new ToolInfo("a11y_get_notifications", "활성 알림 읽기", catNoti, "상태바에 표시 중인 알림 제목·본문·패키지를 읽어옵니다."));
+        list.add(new ToolInfo("a11y_notification_action", "알림 버튼 클릭 / 인라인 답장", catNoti, "알림의 액션 버튼을 누르거나 인라인 답장을 전송합니다."));
+        list.add(new ToolInfo("a11y_cancel_notification", "알림 지우기", catNoti, "지정한 키의 상태바 알림을 닫아 제거합니다."));
+        list.add(new ToolInfo("a11y_dialog_confirm", "사용자 확인 팝업 (예/아니오)", catNoti, "화면에 예/아니오 확인 팝업을 띄워 사용자 응답을 받습니다."));
+        list.add(new ToolInfo("a11y_dialog_input", "사용자 텍스트 입력 팝업", catNoti, "사용자에게 텍스트 입력을 요청하는 팝업을 표시합니다."));
+        list.add(new ToolInfo("a11y_dialog_choice", "사용자 선택 목록 팝업", catNoti, "여러 선택지 중 하나를 고르게 하는 팝업을 표시합니다."));
+        list.add(new ToolInfo("a11y_clipboard_get", "클립보드 읽기", catNoti, "기기의 현재 클립보드 텍스트를 읽어옵니다."));
+        list.add(new ToolInfo("a11y_clipboard_set", "클립보드 쓰기", catNoti, "지정한 텍스트를 기기 클립보드에 복사합니다."));
+        list.add(new ToolInfo("a11y_toast", "토스트 메시지 표시", catNoti, "폰 화면 하단에 짧은 안내 토스트 메시지를 띄웁니다."));
+        list.add(new ToolInfo("a11y_notify", "로컬 상태바 알림 발송", catNoti, "AI가 사용자에게 전달할 로컬 알림을 상태바에 띄웁니다."));
 
         // 3. 기기 제어 · 미디어 · 알람
         String catDev = "기기 제어 · 미디어 · 알람";
-        list.add(new ToolInfo("a11y_device_status", "기기 상태 조회", catDev));
-        list.add(new ToolInfo("a11y_wake_screen", "꺼진 화면 깨우기", catDev));
-        list.add(new ToolInfo("a11y_set_volume", "볼륨 / 벨소리 모드 제어", catDev));
-        list.add(new ToolInfo("a11y_set_brightness", "화면 밝기 제어", catDev));
-        list.add(new ToolInfo("a11y_set_screen_timeout", "화면 꺼짐 시간 설정", catDev));
-        list.add(new ToolInfo("a11y_power_save", "절전 모드 ON/OFF", catDev));
-        list.add(new ToolInfo("a11y_set_rotation", "화면 회전/고정 제어", catDev));
-        list.add(new ToolInfo("a11y_flashlight", "손전등 (플래시) ON/OFF", catDev));
-        list.add(new ToolInfo("a11y_set_connectivity", "Wi-Fi·블루투스·NFC·데이터·DND 제어", catDev));
-        list.add(new ToolInfo("a11y_wifi_info", "Wi-Fi 연결 정보 / 주변 스캔", catDev));
-        list.add(new ToolInfo("a11y_wifi_connect", "Wi-Fi 연결·저장목록·삭제", catDev));
-        list.add(new ToolInfo("a11y_bluetooth_devices", "블루투스 기기 조회 / 주변 스캔", catDev));
-        list.add(new ToolInfo("a11y_bluetooth_action", "블루투스 페어링·연결·해제", catDev));
-        list.add(new ToolInfo("a11y_media_control", "미디어 재생 제어 (재생/다음곡)", catDev));
-        list.add(new ToolInfo("a11y_play_sound", "알림음/벨소리/오디오 재생", catDev));
-        list.add(new ToolInfo("a11y_record_audio", "음성 녹음 시작/중지", catDev));
-        list.add(new ToolInfo("a11y_take_photo", "카메라 사진 촬영", catDev));
-        list.add(new ToolInfo("a11y_sensors", "센서 조회 (만보기·조도·근접)", catDev));
-        list.add(new ToolInfo("a11y_set_alarm", "알람 설정", catDev));
-        list.add(new ToolInfo("a11y_set_timer", "타이머 설정", catDev));
-        list.add(new ToolInfo("a11y_vibrate", "진동 울리기", catDev));
-        list.add(new ToolInfo("a11y_speak", "TTS 음성 읽기", catDev));
+        list.add(new ToolInfo("a11y_device_status", "기기 상태 조회", catDev, "배터리, 충전, 화면 잠금, 볼륨, 네트워크 상태를 조회합니다."));
+        list.add(new ToolInfo("a11y_wake_screen", "꺼진 화면 깨우기", catDev, "꺼진 화면을 켜고 필요 시 비보안 잠금 화면을 해제합니다."));
+        list.add(new ToolInfo("a11y_set_volume", "볼륨 / 벨소리 모드 제어", catDev, "미디어·벨소리·알람 음량과 진동/무음 모드를 변경합니다."));
+        list.add(new ToolInfo("a11y_set_brightness", "화면 밝기 제어", catDev, "화면 밝기 수준 또는 자동 밝기 모드를 설정합니다."));
+        list.add(new ToolInfo("a11y_set_screen_timeout", "화면 꺼짐 시간 설정", catDev, "화면 자동 꺼짐 대기 시간(초)을 설정합니다."));
+        list.add(new ToolInfo("a11y_power_save", "절전 모드 ON/OFF", catDev, "시스템 배터리 절전 모드를 켜거나 끕니다."));
+        list.add(new ToolInfo("a11y_set_rotation", "화면 회전/고정 제어", catDev, "자동 회전 또는 세로·가로 화면 방향을 고정합니다."));
+        list.add(new ToolInfo("a11y_flashlight", "손전등 (플래시) ON/OFF", catDev, "카메라 후면 손전등 플래시를 켜거나 끕니다."));
+        list.add(new ToolInfo("a11y_set_connectivity", "Wi-Fi·블루투스·NFC·데이터·DND 제어", catDev, "무선 연결 및 방해 금지 모드를 켜거나 끕니다."));
+        list.add(new ToolInfo("a11y_wifi_info", "Wi-Fi 연결 정보 / 주변 스캔", catDev, "현재 연결된 Wi-Fi 정보와 주변 AP 목록을 조회합니다."));
+        list.add(new ToolInfo("a11y_wifi_connect", "Wi-Fi 연결·저장목록·삭제", catDev, "Wi-Fi 네트워크 연결, 저장된 목록 조회·삭제를 수행합니다."));
+        list.add(new ToolInfo("a11y_bluetooth_devices", "블루투스 기기 조회 / 주변 스캔", catDev, "페어링된 블루투스 기기와 주변 기기를 조회합니다."));
+        list.add(new ToolInfo("a11y_bluetooth_action", "블루투스 페어링·연결·해제", catDev, "블루투스 기기 페어링 또는 오디오 연결·해제를 수행합니다."));
+        list.add(new ToolInfo("a11y_media_control", "미디어 재생 제어 (재생/다음곡)", catDev, "재생, 일시정지, 다음 곡, 이전 곡 미디어 키를 전송합니다."));
+        list.add(new ToolInfo("a11y_play_sound", "알림음/벨소리/오디오 재생", catDev, "지정한 오디오 파일이나 기본 알림·벨소리를 재생합니다."));
+        list.add(new ToolInfo("a11y_record_audio", "음성 녹음 시작/중지", catDev, "마이크로 주변 음성을 녹음해 파일로 저장합니다."));
+        list.add(new ToolInfo("a11y_take_photo", "카메라 사진 촬영", catDev, "전면·후면 카메라로 사진을 촬영해 파일로 저장합니다."));
+        list.add(new ToolInfo("a11y_sensors", "센서 조회 (만보기·조도·근접)", catDev, "가속도, 조도, 근접, 걸음 수 등 기기 센서 값을 읽습니다."));
+        list.add(new ToolInfo("a11y_set_alarm", "알람 설정", catDev, "지정한 시각에 울리는 시계 앱 알람을 등록합니다."));
+        list.add(new ToolInfo("a11y_set_timer", "타이머 설정", catDev, "지정한 시간(초) 뒤에 울리는 타이머를 시작합니다."));
+        list.add(new ToolInfo("a11y_vibrate", "진동 울리기", catDev, "지정한 길이(ms)만큼 기기 진동을 울립니다."));
+        list.add(new ToolInfo("a11y_speak", "TTS 음성 읽기", catDev, "지정한 문장을 기기 스피커로 음성 합성(TTS) 출력합니다."));
 
         // 4. 개인정보 · 통신 · 파일 · 고급
         String catPriv = "개인정보 · 통신 · 파일 · 고급";
-        list.add(new ToolInfo("a11y_get_location", "현재 위치(GPS) 조회", catPriv));
-        list.add(new ToolInfo("a11y_geocode", "주소 ↔ GPS 좌표 변환", catPriv));
-        list.add(new ToolInfo("a11y_search_contacts", "연락처 검색", catPriv));
-        list.add(new ToolInfo("a11y_add_contact", "연락처 추가", catPriv));
-        list.add(new ToolInfo("a11y_update_contact", "연락처 수정", catPriv));
-        list.add(new ToolInfo("a11y_delete_contact", "연락처 삭제", catPriv));
-        list.add(new ToolInfo("a11y_calendar_events", "캘린더 일정 조회", catPriv));
-        list.add(new ToolInfo("a11y_calendar_add", "캘린더 일정 추가", catPriv));
-        list.add(new ToolInfo("a11y_calendar_update", "캘린더 일정 수정", catPriv));
-        list.add(new ToolInfo("a11y_calendar_delete", "캘린더 일정 삭제", catPriv));
-        list.add(new ToolInfo("a11y_get_sms", "SMS·LMS·MMS 문자 읽기", catPriv));
-        list.add(new ToolInfo("a11y_get_mms_attachment", "MMS 첨부파일(이미지·파일) 읽기", catPriv));
-        list.add(new ToolInfo("a11y_send_sms", "SMS 문자 발송", catPriv));
-        list.add(new ToolInfo("a11y_get_call_log", "통화 기록 읽기", catPriv));
-        list.add(new ToolInfo("a11y_call", "전화 걸기", catPriv));
-        list.add(new ToolInfo("a11y_end_call", "통화 종료", catPriv));
-        list.add(new ToolInfo("a11y_file_list", "파일 목록 조회", catPriv));
-        list.add(new ToolInfo("a11y_file_read", "파일 텍스트 읽기", catPriv));
-        list.add(new ToolInfo("a11y_file_write", "파일 텍스트 쓰기", catPriv));
-        list.add(new ToolInfo("a11y_file_manage", "파일 삭제·이동·복사 / 저장공간", catPriv));
-        list.add(new ToolInfo("a11y_send_broadcast", "브로드캐스트 인텐트 전송", catPriv));
-        list.add(new ToolInfo("shizuku_exec", "Shizuku 쉘 명령 실행", catPriv));
-        list.add(new ToolInfo("a11y_shizuku_control", "Shizuku 시작 · 중지 · 상태 확인", catPriv));
-        list.add(new ToolInfo("a11y_logcat", "Android logcat 원격 조회", catPriv));
+        list.add(new ToolInfo("a11y_get_location", "현재 위치(GPS) 조회", catPriv, "GPS·네트워크 기반 현재 위도·경도 좌표를 조회합니다."));
+        list.add(new ToolInfo("a11y_geocode", "주소 ↔ GPS 좌표 변환", catPriv, "주소를 위·경도 좌표로, 또는 좌표를 주소로 변환합니다."));
+        list.add(new ToolInfo("a11y_search_contacts", "연락처 검색", catPriv, "이름 또는 전화번호로 주소록 연락처를 검색합니다."));
+        list.add(new ToolInfo("a11y_add_contact", "연락처 추가", catPriv, "새 이름과 전화번호를 주소록에 저장합니다."));
+        list.add(new ToolInfo("a11y_update_contact", "연락처 수정", catPriv, "기존 연락처의 이름·전화번호를 수정합니다."));
+        list.add(new ToolInfo("a11y_delete_contact", "연락처 삭제", catPriv, "지정한 연락처를 주소록에서 삭제합니다."));
+        list.add(new ToolInfo("a11y_calendar_events", "캘린더 일정 조회", catPriv, "기간별 캘린더 일정 목록을 읽어옵니다."));
+        list.add(new ToolInfo("a11y_calendar_add", "캘린더 일정 추가", catPriv, "새 일정을 기기 캘린더에 등록합니다."));
+        list.add(new ToolInfo("a11y_calendar_update", "캘린더 일정 수정", catPriv, "기존 캘린더 일정의 제목·시간·장소를 수정합니다."));
+        list.add(new ToolInfo("a11y_calendar_delete", "캘린더 일정 삭제", catPriv, "지정한 캘린더 일정을 삭제합니다."));
+        list.add(new ToolInfo("a11y_get_sms", "SMS·LMS·MMS 문자 읽기", catPriv, "최근 수신·발신 문자 메시지 내역을 조회합니다."));
+        list.add(new ToolInfo("a11y_get_mms_attachment", "MMS 첨부파일(이미지·파일) 읽기", catPriv, "MMS 메시지에 첨부된 이미지·파일 데이터를 추출합니다."));
+        list.add(new ToolInfo("a11y_send_sms", "SMS 문자 발송", catPriv, "지정한 번호로 SMS 문자를 실제로 발송합니다."));
+        list.add(new ToolInfo("a11y_get_call_log", "통화 기록 읽기", catPriv, "최근 수신·발신·부재중 통화 기록을 조회합니다."));
+        list.add(new ToolInfo("a11y_call", "전화 걸기", catPriv, "지정한 전화번호로 전화를 겁니다."));
+        list.add(new ToolInfo("a11y_end_call", "통화 종료", catPriv, "진행 중이거나 울리는 통화를 종료합니다."));
+        list.add(new ToolInfo("a11y_file_list", "파일 목록 조회", catPriv, "지정한 폴더의 파일 및 하위 디렉터리 목록을 조회합니다."));
+        list.add(new ToolInfo("a11y_file_read", "파일 텍스트 읽기", catPriv, "기기 저장소의 텍스트 파일 내용을 읽어옵니다."));
+        list.add(new ToolInfo("a11y_file_write", "파일 텍스트 쓰기", catPriv, "지정한 경로에 텍스트 파일을 생성하거나 내용을 씁니다."));
+        list.add(new ToolInfo("a11y_file_manage", "파일 삭제·이동·복사 / 저장공간", catPriv, "파일 복사·이동·삭제·폴더 생성 및 용량을 확인합니다."));
+        list.add(new ToolInfo("a11y_send_broadcast", "브로드캐스트 인텐트 전송", catPriv, "지정한 액션·엑스트라로 Android 브로드캐스트를 보냅니다."));
+        list.add(new ToolInfo("shizuku_exec", "Shizuku 쉘 명령 실행", catPriv, "Shizuku/WADB(UID 2000) 권한으로 쉘 명령을 실행합니다."));
+        list.add(new ToolInfo("a11y_shizuku_control", "Shizuku 시작 · 중지 · 상태 확인", catPriv, "Shizuku 연결 상태를 확인하거나 시작·중지를 제어합니다."));
+        list.add(new ToolInfo("a11y_logcat", "Android logcat 원격 조회", catPriv, "Shizuku/WADB를 통해 필터링된 Android logcat을 조회합니다."));
 
+        // 5. 네트워크 · 파일 · 앱 정보
         String catNetFile = "네트워크 · 파일 · 앱 정보";
-        list.add(new ToolInfo("a11y_wol", "Wake-on-LAN 매직 패킷 전송", catNetFile));
-        list.add(new ToolInfo("a11y_ping", "호스트/IP 핑 및 지연시간 측정", catNetFile));
-        list.add(new ToolInfo("a11y_http_request", "단말 네트워크 HTTP/HTTPS 요청", catNetFile));
-        list.add(new ToolInfo("a11y_zip", "ZIP 압축 · 해제 · 목록 조회", catNetFile));
-        list.add(new ToolInfo("a11y_file_info", "파일 정보 · SHA-256 · Base64 읽기", catNetFile));
-        list.add(new ToolInfo("a11y_app_info", "앱 패키지 상세 정보 조회", catNetFile));
+        list.add(new ToolInfo("a11y_wol", "Wake-on-LAN 매직 패킷 전송", catNetFile, "같은 LAN의 PC/NAS를 깨우는 WOL 매직 패킷을 보냅니다."));
+        list.add(new ToolInfo("a11y_ping", "호스트/IP 핑 및 지연시간 측정", catNetFile, "지정한 호스트/IP의 도달 여부와 응답 지연(ms)을 측정합니다."));
+        list.add(new ToolInfo("a11y_http_request", "단말 네트워크 HTTP/HTTPS 요청", catNetFile, "폰의 네트워크(집 LAN 포함)로 HTTP 요청을 보내 응답을 받습니다."));
+        list.add(new ToolInfo("a11y_zip", "ZIP 압축 · 해제 · 목록 조회", catNetFile, "ZIP 파일 목록 확인, 압축, Zip Slip 안전 해제를 수행합니다."));
+        list.add(new ToolInfo("a11y_file_info", "파일 정보 · SHA-256 · Base64 읽기", catNetFile, "파일 크기·MIME·SHA-256 및 최대 4MB Base64를 조회합니다."));
+        list.add(new ToolInfo("a11y_app_info", "앱 패키지 상세 정보 조회", catNetFile, "설치된 앱의 버전, SDK, 설치일, 부여 권한을 조회합니다."));
 
+        // 6. 비전 · QR · 미디어 · 확장 팝업
         String catVisMedia = "비전 · QR · 미디어 · 확장 팝업";
-        list.add(new ToolInfo("a11y_generate_qr", "QR 코드 PNG 생성", catVisMedia));
-        list.add(new ToolInfo("a11y_ocr", "조건부 온디바이스 OCR 텍스트 추출", catVisMedia));
-        list.add(new ToolInfo("a11y_media_tags", "사진 EXIF · 미디어 태그 조회", catVisMedia));
-        list.add(new ToolInfo("a11y_record_video", "카메라 동영상 녹화 시작/중지", catVisMedia));
-        list.add(new ToolInfo("a11y_dialog_datetime", "날짜/시간 선택 팝업", catVisMedia));
-        list.add(new ToolInfo("a11y_dialog_web", "인앱 WebView 리포트/웹 팝업", catVisMedia));
+        list.add(new ToolInfo("a11y_generate_qr", "QR 코드 PNG 생성", catVisMedia, "텍스트·URL을 순수 Java로 QR 코드 PNG로 생성합니다."));
+        list.add(new ToolInfo("a11y_ocr", "조건부 온디바이스 OCR 텍스트 추출", catVisMedia, "기기에 OCR 모델이 있을 때만 이미지/화면 텍스트를 추출합니다."));
+        list.add(new ToolInfo("a11y_media_tags", "사진 EXIF · 미디어 태그 조회", catVisMedia, "사진 EXIF 정보와 오디오·비디오 메타데이터를 읽어옵니다."));
+        list.add(new ToolInfo("a11y_record_video", "카메라 동영상 녹화 시작/중지", catVisMedia, "전면·후면 카메라로 짧은 MP4 동영상을 녹화합니다."));
+        list.add(new ToolInfo("a11y_dialog_datetime", "날짜/시간 선택 팝업", catVisMedia, "사용자에게 날짜·시간 선택 팝업을 띄워 결과를 받습니다."));
+        list.add(new ToolInfo("a11y_dialog_web", "인앱 WebView 리포트/웹 팝업", catVisMedia, "AI가 생성한 HTML 리포트나 웹 URL을 팝업으로 띄웁니다."));
+
+        // 7. 통화 · 핫스팟 · 데이터 사용량 (Full 전용)
+        String catCallNet = "통화 · 핫스팟 · 데이터 사용량";
+        list.add(new ToolInfo("a11y_answer_call", "수신 전화 받기 / 벨소리 무음", catCallNet, "걸려 온 전화를 받거나 벨소리를 즉시 무음 처리합니다."));
+        list.add(new ToolInfo("a11y_call_state", "현재 통화 상태 조회", catCallNet, "대기·벨 울림·통화 중 상태와 오디오 모드를 확인합니다."));
+        list.add(new ToolInfo("a11y_audio_route", "스피커폰 · 마이크 음소거 · 오디오 출력", catCallNet, "스피커폰·마이크 음소거를 제어하고 연결된 출력 기기를 봅니다."));
+        list.add(new ToolInfo("a11y_tethering", "Wi-Fi 핫스팟 상태 · ON/OFF", catCallNet, "Wi-Fi 핫스팟 활성 상태를 조회하거나 켜고 끕니다."));
+        list.add(new ToolInfo("a11y_data_usage", "모바일·Wi-Fi 데이터 사용량 조회", catCallNet, "오늘·7일·이번 달 데이터 사용량과 통신사·신호 세기를 조회합니다."));
 
         ALL_TOOLS = Collections.unmodifiableList(list);
     }

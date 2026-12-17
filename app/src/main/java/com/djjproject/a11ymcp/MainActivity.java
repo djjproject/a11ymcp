@@ -3002,6 +3002,7 @@ public class MainActivity extends Activity {
 
                 LinearLayout labelCol = new LinearLayout(this);
                 labelCol.setOrientation(LinearLayout.VERTICAL);
+                labelCol.setPadding(0, 0, dp(10), 0);
                 labelCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
                 TextView tvLabel = new TextView(this);
@@ -3017,14 +3018,33 @@ public class MainActivity extends Activity {
                 tvName.setTextColor(colTextSecondary);
                 labelCol.addView(tvName);
 
+                TextView tvDesc = null;
+                if (t.description != null && !t.description.isEmpty()) {
+                    tvDesc = new TextView(this);
+                    tvDesc.setText(t.description);
+                    tvDesc.setTextSize(11.5f);
+                    tvDesc.setTextColor(colTextSecondary);
+                    tvDesc.setMaxLines(2);
+                    tvDesc.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    dlp.topMargin = dp(2);
+                    labelCol.addView(tvDesc, dlp);
+                }
+
                 Switch sw = new Switch(this);
                 styleMaterialSwitch(sw);
                 boolean enabled = McpToolConfig.isToolEnabled(this, t.name);
                 sw.setChecked(enabled);
                 tvLabel.setTextColor(enabled ? colTextPrimary : colTextSecondary);
+                tvLabel.setAlpha(enabled ? 1.0f : 0.6f);
+                if (tvDesc != null) tvDesc.setAlpha(enabled ? 1.0f : 0.6f);
+                final TextView descRef = tvDesc;
                 sw.setOnCheckedChangeListener((btn, isChecked) -> {
                     McpToolConfig.setToolEnabled(this, t.name, isChecked);
                     tvLabel.setTextColor(isChecked ? colTextPrimary : colTextSecondary);
+                    tvLabel.setAlpha(isChecked ? 1.0f : 0.6f);
+                    if (descRef != null) descRef.setAlpha(isChecked ? 1.0f : 0.6f);
                     refreshUi();
                 });
 
