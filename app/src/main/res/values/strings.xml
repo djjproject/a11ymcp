@@ -242,6 +242,16 @@
     <string name="btn_logs">로그</string>
     <string name="btn_script">스크립트</string>
     <string name="btn_shortcut">바로가기</string>
+    <string name="btn_routine_display">화면모드</string>
+    <string name="dlg_routine_display_title">실행 디스플레이 모드</string>
+    <string name="opt_routine_disp_default">앱 설정 따름 (기본)</string>
+    <string name="opt_routine_disp_virtual">가상 디스플레이</string>
+    <string name="opt_routine_disp_desktop">데스크탑 (1920×1080)</string>
+    <string name="opt_routine_disp_main">자체 (Display 0)</string>
+    <string name="badge_disp_virtual">[가상]</string>
+    <string name="badge_disp_desktop">[데스크탑]</string>
+    <string name="badge_disp_main">[자체(Display 0)]</string>
+    <string name="toast_routine_display_set">디스플레이 모드 저장됨: %1$s</string>
     <string name="toast_stop_routine_req">중지 요청됨</string>
     <string name="toast_routine_started">자동화 실행 시작: %1$s</string>
     <string name="dlg_delete_routine_title">루틴 삭제</string>
@@ -455,6 +465,8 @@
     <string name="tool_a11y_virtual_display_visibility_desc">가상 디스플레이 앱을 유지한 채 PiP 창과 알약 모드를 전환합니다.</string>
     <string name="tool_a11y_virtual_display_close_label">가상 디스플레이 닫기/종료</string>
     <string name="tool_a11y_virtual_display_close_desc">실행 중인 가상 디스플레이와 PiP/헤드리스 세션을 종료합니다.</string>
+    <string name="tool_a11y_set_display_mode_label">앱 실행 디스플레이 모드 전환</string>
+    <string name="tool_a11y_set_display_mode_desc">앱 실행 디스플레이 모드를 가상·데스크탑·자체(Display 0)로 전환합니다.</string>
     <string name="tool_a11y_force_stop_app_label">앱 강제 종료</string>
     <string name="tool_a11y_force_stop_app_desc">Shizuku/WADB 권한으로 지정한 앱 프로세스를 강제 종료합니다.</string>
     <string name="tool_a11y_app_usage_label">앱 사용 시간 통계 조회</string>
