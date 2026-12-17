@@ -36,6 +36,8 @@ public class McpBridgeService extends Service {
     public static final String ACTION_SYNC_WAKELOCK = "com.djjproject.a11ymcp.SYNC_WAKELOCK";
     public static final String ACTION_RUN_AUTOMATION = "com.djjproject.a11ymcp.RUN_AUTOMATION";
     public static final String EXTRA_AUTOMATION_ID = "extra_automation_id";
+    public static final String EXTRA_AUTOMATION_ARGS = "extra_automation_args";
+    public static final String EXTRA_AUTOMATION_SOURCE = "extra_automation_source";
     public static final String EXTRA_MCP_PORT = "mcp_port";
     public static final String EXTRA_HOSTNAME = "hostname";
     public static final String EXTRA_AUTH_KEY = "auth_key";
@@ -299,6 +301,8 @@ public class McpBridgeService extends Service {
         String action = intent != null ? intent.getAction() : ACTION_START;
         if (ACTION_RUN_AUTOMATION.equals(action) && intent != null) {
             final String autoId = intent.getStringExtra(EXTRA_AUTOMATION_ID);
+            final String rawArgs = intent.getStringExtra(EXTRA_AUTOMATION_ARGS);
+            final String rawSource = intent.getStringExtra(EXTRA_AUTOMATION_SOURCE);
             if (autoId != null && !autoId.trim().isEmpty()) {
                 new Thread(() -> {
                     PowerManager.WakeLock wl = null;
@@ -308,7 +312,12 @@ public class McpBridgeService extends Service {
                             wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "a11ymcp:auto_routine");
                             wl.acquire(310_000L);
                         }
-                        AutomationStore.runById(getApplicationContext(), autoId.trim(), null, "user");
+                        org.json.JSONObject parsedArgs = null;
+                        if (rawArgs != null && !rawArgs.isEmpty()) {
+                            try { parsedArgs = new org.json.JSONObject(rawArgs); } catch (Throwable ignored) {}
+                        }
+                        String src = (rawSource != null && !rawSource.isEmpty()) ? rawSource : "user";
+                        AutomationStore.runById(getApplicationContext(), autoId.trim(), parsedArgs, src);
                     } catch (Throwable t) {
                         Log.w(TAG, "Automation run error: " + t.getMessage());
                     } finally {
