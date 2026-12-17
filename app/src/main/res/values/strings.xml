@@ -276,6 +276,8 @@
     <string name="routines_summary_fmt">저장된 루틴 %1$d개%2$s · 현재 실행 상태: %3$s</string>
     <string name="routines_search_cnt_fmt"> (검색 %1$d개)</string>
     <string name="state_running">실행 중</string>
+    <string name="state_running_cnt_fmt">실행 중 (%1$d개)</string>
+    <string name="state_idle_cnt">대기 중 (0개)</string>
     <string name="state_idle">대기 중</string>
     <string name="routines_empty">저장된 자동화 루틴이 없습니다. AI에게 반복 작업을 루틴으로 저장해달라고 요청해보세요.</string>
     <string name="routines_no_match">검색어와 일치하는 루틴이 없습니다.</string>

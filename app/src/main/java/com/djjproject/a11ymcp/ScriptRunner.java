@@ -26,6 +26,7 @@ public final class ScriptRunner {
     private static volatile String activeRunId = null;
     private static volatile String activeToken = null;
     private static volatile String activeSource = "";
+    private static volatile String activeRoutineId = "";
     private static final Deque<String> recentLogs = new ArrayDeque<>();
 
     private ScriptRunner() {
@@ -35,8 +36,16 @@ public final class ScriptRunner {
         return activeRunId != null;
     }
 
+    public static int getRunningCount() {
+        return isRunning() ? 1 : 0;
+    }
+
     public static String getActiveRunId() {
         return activeRunId;
+    }
+
+    public static String getActiveRoutineId() {
+        return activeRoutineId != null ? activeRoutineId : "";
     }
 
     public static boolean verifyInternalToken(String token) {
@@ -86,6 +95,17 @@ public final class ScriptRunner {
             int timeoutSec,
             JSONObject initialArgs,
             String source) throws Exception {
+        return run(ctx, serverPort, code, timeoutSec, initialArgs, source, "");
+    }
+
+    public static JSONObject run(
+            Context ctx,
+            int serverPort,
+            String code,
+            int timeoutSec,
+            JSONObject initialArgs,
+            String source,
+            String routineId) throws Exception {
         JSONObject res = new JSONObject();
         if (code == null || code.trim().isEmpty()) {
             res.put("ok", false);
@@ -118,6 +138,7 @@ public final class ScriptRunner {
             activeRunId = runId;
             activeToken = token;
             activeSource = source != null ? source : "ai";
+            activeRoutineId = routineId != null ? routineId : "";
             try {
                 JSONObject vars = ScriptVarStore.loadAll(ctx);
                 JSONObject env = new JSONObject();
@@ -148,6 +169,7 @@ public final class ScriptRunner {
                 activeToken = null;
                 activeRunId = null;
                 activeSource = "";
+                activeRoutineId = "";
             }
         }
     }
@@ -155,7 +177,7 @@ public final class ScriptRunner {
     public static JSONObject getScriptApiSpec() throws Exception {
         JSONObject api = new JSONObject();
         api.put("engine", "goja (ES5.1/ES6+ JavaScript)");
-        api.put("timeout_sec", "default 60, range 5..300");
+        api.put("timeout_sec", "default 0 (unlimited), or >= 5");
 
         JSONArray globals = new JSONArray();
         globals.put(fnDoc("call(toolName, args?)", "동기 MCP 도구 호출. 파싱된 JSON 결과 객체 반환."));

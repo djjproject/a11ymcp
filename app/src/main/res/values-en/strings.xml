@@ -276,6 +276,8 @@
     <string name="routines_summary_fmt">Saved routines: %1$d%2$s · Status: %3$s</string>
     <string name="routines_search_cnt_fmt"> (%1$d matched)</string>
     <string name="state_running">Running</string>
+    <string name="state_running_cnt_fmt">Running (%1$d)</string>
+    <string name="state_idle_cnt">Idle (0)</string>
     <string name="state_idle">Idle</string>
     <string name="routines_empty">No saved automation routines. Ask your AI to save a repeatable task as a routine.</string>
     <string name="routines_no_match">No routines match your search.</string>
