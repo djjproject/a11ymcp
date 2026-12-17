@@ -156,10 +156,15 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_schedule_delete", "예약 작업 삭제", catSched, "등록된 예약 작업을 삭제하고 예약 알람을 취소합니다."));
         list.add(new ToolInfo("a11y_schedule_run_now", "예약 작업 즉시 실행", catSched, "예약 작업을 기다리지 않고 즉시 1회 테스트 실행합니다."));
 
-        // 4-2. 자동화 · 스크립트
+        // 4-2. 자동화 · 스크립트 (7개)
         String catAutoScript = "자동화 · 스크립트";
         list.add(new ToolInfo("a11y_script_api", "스크립트 내장 API 명세 조회", catAutoScript, "goja JavaScript 스크립트 전역 함수·변수·예제를 조회합니다."));
         list.add(new ToolInfo("a11y_script_run", "JavaScript 스크립트 즉시 실행", catAutoScript, "goja 엔진으로 조건문·반복문·call() 자동화 스크립트를 실행합니다."));
+        list.add(new ToolInfo("a11y_automation_list", "자동화 루틴 목록 조회", catAutoScript, "자동화 탭에 저장된 JS 루틴 목록과 최근 실행 상태를 조회합니다."));
+        list.add(new ToolInfo("a11y_automation_save", "자동화 루틴 저장 / 수정", catAutoScript, "검증된 JS 자동화 루틴을 저장해 AI 없이 단독/바로가기 실행합니다."));
+        list.add(new ToolInfo("a11y_automation_delete", "자동화 루틴 삭제", catAutoScript, "저장된 자동화 루틴을 삭제합니다."));
+        list.add(new ToolInfo("a11y_automation_run", "자동화 루틴 즉시 실행", catAutoScript, "저장된 자동화 루틴을 ScriptRunner로 즉시 실행하고 결과를 받습니다."));
+        list.add(new ToolInfo("a11y_automation_stop", "실행 중인 자동화·스크립트 중지", catAutoScript, "현재 실행 중인 JS 스크립트/자동화 루틴을 즉시 강제 중단합니다."));
 
         // 5. 기기 제어 · 알람 · 센서 (12개)
         String catDev = "기기 제어 · 알람 · 센서";

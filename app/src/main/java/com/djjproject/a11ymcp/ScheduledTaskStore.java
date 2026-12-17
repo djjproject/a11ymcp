@@ -24,7 +24,9 @@ public final class ScheduledTaskStore {
         public String id = "";
         public String name = "";
         public boolean enabled = true;
-        public String mode = "batch"; // batch | webhook
+        public String mode = "batch"; // batch | webhook | automation | script
+        public String automationId = "";
+        public String scriptCode = "";
         public String scheduleType = "daily"; // once | daily | weekly | interval_min
         public int hour = 9;
         public int minute = 0;
@@ -47,6 +49,8 @@ public final class ScheduledTaskStore {
                 o.put("name", name);
                 o.put("enabled", enabled);
                 o.put("mode", mode);
+                o.put("automation_id", automationId != null ? automationId : "");
+                o.put("script_code", scriptCode != null ? scriptCode : "");
                 o.put("schedule_type", scheduleType);
                 o.put("hour", hour);
                 o.put("minute", minute);
@@ -74,7 +78,10 @@ public final class ScheduledTaskStore {
             t.id = o.optString("id", "");
             t.name = o.optString("name", "");
             t.enabled = o.optBoolean("enabled", true);
-            t.mode = "webhook".equals(o.optString("mode")) ? "webhook" : "batch";
+            String m = o.optString("mode", "batch");
+            t.mode = ("webhook".equals(m) || "automation".equals(m) || "script".equals(m)) ? m : "batch";
+            t.automationId = o.optString("automation_id", "");
+            t.scriptCode = o.optString("script_code", "");
             String st = o.optString("schedule_type", "daily");
             t.scheduleType = ("once".equals(st) || "weekly".equals(st) || "interval_min".equals(st)) ? st : "daily";
             t.hour = Math.max(0, Math.min(23, o.optInt("hour", 9)));

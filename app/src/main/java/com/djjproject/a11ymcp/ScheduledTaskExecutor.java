@@ -55,7 +55,24 @@ public final class ScheduledTaskExecutor {
 
             boolean ok = false;
             String statusText;
-            if ("webhook".equals(task.mode)) {
+            if ("automation".equals(task.mode)) {
+                JSONObject autoOut = AutomationStore.runById(ctx, task.automationId, null, "schedule");
+                ok = autoOut.optBoolean("ok", false);
+                String err = autoOut.optString("error", "");
+                statusText = ok
+                        ? ("성공 (루틴 " + autoOut.optLong("duration_ms", 0L) + "ms)")
+                        : ("오류: " + (!err.isEmpty() ? err : "실행 실패"));
+                res.put("automation_result", autoOut);
+            } else if ("script".equals(task.mode)) {
+                JSONObject scOut = ScriptRunner.run(
+                        ctx, McpHttpServer.DEFAULT_PORT, task.scriptCode, 60, null, "schedule");
+                ok = scOut.optBoolean("ok", false);
+                String err = scOut.optString("error", "");
+                statusText = ok
+                        ? ("성공 (스크립트 " + scOut.optLong("duration_ms", 0L) + "ms)")
+                        : ("오류: " + (!err.isEmpty() ? err : "실행 실패"));
+                res.put("script_result", scOut);
+            } else if ("webhook".equals(task.mode)) {
                 String targetUrl = (task.webhookUrl != null && !task.webhookUrl.trim().isEmpty())
                         ? task.webhookUrl.trim() : WebhookDispatcher.getUrl(ctx);
                 if (targetUrl.isEmpty() || !WebhookDispatcher.isSafeWebhookUrl(targetUrl)) {
