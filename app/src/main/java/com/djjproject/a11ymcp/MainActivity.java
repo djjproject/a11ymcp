@@ -1100,7 +1100,23 @@ public class MainActivity extends Activity {
         LinearLayout cardControl = makeCard(root, getString(R.string.card_server_control));
 
         int port = McpBridgeService.getServerPort(this);
-        btnServerToggle = makeMaterialButton(cardControl, getString(R.string.btn_mcp_start, port), Style.FILLED);
+        LinearLayout srvBtnRow = new LinearLayout(this);
+        srvBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams srvRowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        srvRowLp.topMargin = dp(6);
+        cardControl.addView(srvBtnRow, srvRowLp);
+
+        btnServerToggle = makeMaterialButton(srvBtnRow, getString(R.string.btn_mcp_start, port), Style.FILLED);
+        btnServerToggle.setSingleLine(false);
+        btnServerToggle.setMaxLines(2);
+        btnServerToggle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        btnServerToggle.setTextSize(11f);
+        btnServerToggle.setPadding(dp(4), dp(8), dp(4), dp(8));
+        applyTopButtonIcon(btnServerToggle, R.drawable.ic_srv_power, Style.FILLED);
+        LinearLayout.LayoutParams srvLp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        srvLp1.rightMargin = dp(6);
+        btnServerToggle.setLayoutParams(srvLp1);
         btnServerToggle.setOnClickListener(v -> {
             Intent svc = new Intent(this, McpBridgeService.class);
             boolean running = McpBridgeService.isServerRunning();
@@ -1113,10 +1129,26 @@ public class MainActivity extends Activity {
             handler.postDelayed(this::refreshUi, 200L);
         });
 
-        btnMcpPort = makeMaterialButton(cardControl, getString(R.string.btn_mcp_port, port), Style.TONAL);
+        btnMcpPort = makeMaterialButton(srvBtnRow, getString(R.string.btn_mcp_port, port), Style.TONAL);
+        btnMcpPort.setSingleLine(false);
+        btnMcpPort.setMaxLines(2);
+        btnMcpPort.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        btnMcpPort.setTextSize(11f);
+        btnMcpPort.setPadding(dp(4), dp(8), dp(4), dp(8));
+        applyTopButtonIcon(btnMcpPort, R.drawable.ic_srv_port, Style.TONAL);
+        LinearLayout.LayoutParams srvLp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        srvLp2.rightMargin = dp(6);
+        btnMcpPort.setLayoutParams(srvLp2);
         btnMcpPort.setOnClickListener(v -> showMcpPortDialog());
 
-        btnPauseToggle = makeMaterialButton(cardControl, getString(R.string.btn_pause_remote), Style.TONAL);
+        btnPauseToggle = makeMaterialButton(srvBtnRow, getString(R.string.btn_pause_remote), Style.TONAL);
+        btnPauseToggle.setSingleLine(false);
+        btnPauseToggle.setMaxLines(2);
+        btnPauseToggle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        btnPauseToggle.setTextSize(11f);
+        btnPauseToggle.setPadding(dp(4), dp(8), dp(4), dp(8));
+        applyTopButtonIcon(btnPauseToggle, R.drawable.ic_srv_pause, Style.TONAL);
+        btnPauseToggle.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         btnPauseToggle.setOnClickListener(v -> {
             boolean nextPaused = !McpBridgeService.isPaused(this);
             McpBridgeService.setPaused(this, nextPaused);
@@ -2859,7 +2891,9 @@ public class MainActivity extends Activity {
         if (btnPauseToggle != null) {
             boolean paused = McpBridgeService.isPaused(this);
             setTextIfChanged(btnPauseToggle, getString(paused ? R.string.btn_resume_remote : R.string.btn_pause_remote));
-            applyButtonStyle(btnPauseToggle, paused ? Style.DANGER : Style.TONAL);
+            Style pauseStyle = paused ? Style.DANGER : Style.TONAL;
+            applyButtonStyle(btnPauseToggle, pauseStyle);
+            applyTopButtonIcon(btnPauseToggle, R.drawable.ic_srv_pause, pauseStyle);
         }
         if (segVolumeKillswitch != null) {
             setSelectedSegmentByTag(segVolumeKillswitch,
@@ -2889,6 +2923,7 @@ public class MainActivity extends Activity {
         if (lastServerBtnStyle != desiredSrvStyle) {
             lastServerBtnStyle = desiredSrvStyle;
             applyButtonStyle(btnServerToggle, desiredSrvStyle);
+            applyTopButtonIcon(btnServerToggle, R.drawable.ic_srv_power, desiredSrvStyle);
         }
 
         // Auth (Tab 1)
