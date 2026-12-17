@@ -65,7 +65,7 @@ public final class ScheduledTaskExecutor {
                 res.put("automation_result", autoOut);
             } else if ("script".equals(task.mode)) {
                 JSONObject scOut = ScriptRunner.run(
-                        ctx, McpHttpServer.DEFAULT_PORT, task.scriptCode, 60, null, "schedule");
+                        ctx, McpBridgeService.getServerPort(ctx), task.scriptCode, 60, null, "schedule");
                 ok = scOut.optBoolean("ok", false);
                 String err = scOut.optString("error", "");
                 statusText = ok

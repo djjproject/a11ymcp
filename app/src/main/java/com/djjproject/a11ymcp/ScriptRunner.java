@@ -128,7 +128,7 @@ public final class ScriptRunner {
                 env.put("display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
                 env.put("args", initialArgs != null ? initialArgs : new JSONObject());
 
-                String rpcUrl = "http://127.0.0.1:" + (serverPort > 0 ? serverPort : McpHttpServer.DEFAULT_PORT)
+                String rpcUrl = "http://127.0.0.1:" + (serverPort > 0 ? serverPort : McpBridgeService.getServerPort(ctx))
                         + "/internal/script/call";
                 String raw = TsnetBridge.runScript(
                         runId, code, timeoutMs, rpcUrl, token, vars.toString(), env.toString());
