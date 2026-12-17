@@ -533,15 +533,18 @@ public class MainActivity extends Activity {
         pager.addPage(buildCompositeTab(
                 1,
                 new String[]{"인증", "Tailscale", "세션목록"},
+                new int[]{R.drawable.ic_sub_auth, R.drawable.ic_sub_tailscale, R.drawable.ic_sub_sessions},
                 new View[]{buildTabAuth(), buildTabTailscale(), buildTabAuthenticatedList()}));
         pager.addPage(buildCompositeTab(
                 2,
                 new String[]{"루틴", "예약작업"},
+                new int[]{R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule},
                 new View[]{buildTabAutomations(), buildTabScheduledTasks()}));
         pager.addPage(buildTabLogs());
         pager.addPage(buildCompositeTab(
                 4,
                 new String[]{"권한·정책", "버전"},
+                new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_version},
                 new View[]{buildTabPermissions(), buildTabVersion()}));
 
         // Root FrameLayout with iOS-style Floating Pill Bottom Navigation Bar
@@ -684,40 +687,38 @@ public class MainActivity extends Activity {
         return bar;
     }
 
-    private View buildCompositeTab(int pageIdx, String[] subTitles, View[] subViews) {
+    private View buildCompositeTab(int pageIdx, String[] subTitles, int[] subIcons, View[] subViews) {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout segBar = new LinearLayout(this);
-        segBar.setOrientation(LinearLayout.HORIZONTAL);
-        segBar.setPadding(dp(4), dp(4), dp(4), dp(4));
-        GradientDrawable segBg = new GradientDrawable();
-        segBg.setCornerRadius(dp(16));
-        segBg.setColor(colSurfaceAlt);
-        segBg.setStroke(dp(1), colOutline);
-        segBar.setBackground(segBg);
-        LinearLayout.LayoutParams segLp = new LinearLayout.LayoutParams(
+        List<LinearLayout> chips = new ArrayList<>();
+        List<android.widget.ImageView> chipIcons = new ArrayList<>();
+        List<TextView> chipLabels = new ArrayList<>();
+        Runnable[] switchers = new Runnable[subTitles.length];
+
+        HorizontalScrollView chipBar = makeSubTabChipBar(
+                subTitles, subIcons, chips, chipIcons, chipLabels,
+                sIdx -> {
+                    switchers[sIdx].run();
+                    refreshUi();
+                });
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        segLp.setMargins(dp(16), dp(10), dp(16), dp(4));
-        wrap.addView(segBar, segLp);
+        barLp.topMargin = dp(8);
+        barLp.bottomMargin = dp(2);
+        wrap.addView(chipBar, barLp);
 
         android.widget.FrameLayout contentFrame = new android.widget.FrameLayout(this);
         wrap.addView(contentFrame, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        List<TextView> btns = new ArrayList<>();
-        Runnable[] switchers = new Runnable[subTitles.length];
+        final int activeBgColor = isDark ? 0x2438BDF8 : 0x142563EB;
+        final int activeStrokeColor = isDark ? 0xFF38BDF8 : 0xFF2563EB;
+        final int inactiveBgColor = isDark ? 0x10FFFFFF : 0x080F172A;
+        final int inactiveStrokeColor = isDark ? 0x1FFFFFFF : 0x1A0F172A;
+
         for (int i = 0; i < subTitles.length; i++) {
             final int sIdx = i;
-            TextView b = new TextView(this);
-            b.setText(subTitles[i]);
-            b.setTextSize(13f);
-            b.setGravity(Gravity.CENTER);
-            b.setSingleLine(true);
-            b.setPadding(dp(8), dp(8), dp(8), dp(8));
-            segBar.addView(b, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            btns.add(b);
-
             contentFrame.addView(subViews[i], new android.widget.FrameLayout.LayoutParams(
                     android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
                     android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
@@ -728,36 +729,94 @@ public class MainActivity extends Activity {
                 else if (pageIdx == 2) activeAutomationSubTab = sIdx;
                 else if (pageIdx == 4) activeSettingsSubTab = sIdx;
                 for (int j = 0; j < subViews.length; j++) {
-                    subViews[j].setVisibility(j == sIdx ? View.VISIBLE : View.GONE);
-                    if (j == sIdx) {
+                    boolean act = (j == sIdx);
+                    subViews[j].setVisibility(act ? View.VISIBLE : View.GONE);
+                    if (act) {
                         subViews[j].requestLayout();
                     }
-                    TextView tb = btns.get(j);
-                    boolean act = (j == sIdx);
+                    LinearLayout chip = chips.get(j);
+                    android.widget.ImageView iv = chipIcons.get(j);
+                    TextView tv = chipLabels.get(j);
+
                     GradientDrawable bg = new GradientDrawable();
-                    bg.setCornerRadius(dp(12));
-                    if (act) {
-                        bg.setColor(colPrimary);
-                        tb.setTextColor(colOnPrimary);
-                        tb.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-                    } else {
-                        bg.setColor(Color.TRANSPARENT);
-                        tb.setTextColor(colTextSecondary);
-                        tb.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-                    }
-                    tb.setBackground(bg);
+                    bg.setCornerRadius(dp(18));
+                    bg.setColor(act ? activeBgColor : inactiveBgColor);
+                    bg.setStroke(dp(1), act ? activeStrokeColor : inactiveStrokeColor);
+                    chip.setBackground(bg);
+
+                    int fgColor = act ? activeStrokeColor : colTextSecondary;
+                    iv.setColorFilter(fgColor);
+                    tv.setTextColor(fgColor);
+                    tv.setTypeface(Typeface.create(act ? "sans-serif-medium" : "sans-serif",
+                            act ? Typeface.BOLD : Typeface.NORMAL));
                 }
                 contentFrame.requestLayout();
                 contentFrame.invalidate();
             };
-            b.setOnClickListener(v -> {
-                switchers[sIdx].run();
-                refreshUi();
-            });
         }
         compositeSubSwitchers.put(pageIdx, switchers);
         switchers[0].run();
         return wrap;
+    }
+
+    private interface SubTabSelectListener {
+        void onSelect(int index);
+    }
+
+    private HorizontalScrollView makeSubTabChipBar(
+            String[] subTitles,
+            int[] subIcons,
+            List<LinearLayout> outChips,
+            List<android.widget.ImageView> outIcons,
+            List<TextView> outLabels,
+            SubTabSelectListener listener) {
+        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false);
+        hsv.setClipToPadding(false);
+        hsv.setPadding(dp(14), dp(2), dp(14), dp(2));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        for (int i = 0; i < subTitles.length; i++) {
+            final int idx = i;
+            LinearLayout chip = new LinearLayout(this);
+            chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setPadding(dp(12), 0, dp(12), 0);
+            chip.setClickable(true);
+            chip.setFocusable(true);
+
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setImageResource(subIcons[i]);
+            iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(dp(16), dp(16));
+            ivLp.rightMargin = dp(6);
+            chip.addView(iv, ivLp);
+
+            TextView tv = new TextView(this);
+            tv.setText(subTitles[i]);
+            tv.setTextSize(12.5f);
+            tv.setSingleLine(true);
+            chip.addView(tv);
+
+            chip.setOnClickListener(v -> listener.onSelect(idx));
+
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
+            if (i < subTitles.length - 1) {
+                cLp.rightMargin = dp(8);
+            }
+            row.addView(chip, cLp);
+            outChips.add(chip);
+            outIcons.add(iv);
+            outLabels.add(tv);
+        }
+        hsv.addView(row, new HorizontalScrollView.LayoutParams(
+                HorizontalScrollView.LayoutParams.WRAP_CONTENT,
+                HorizontalScrollView.LayoutParams.WRAP_CONTENT));
+        return hsv;
     }
 
     private void switchCompositeSubTab(int pageIdx, int subIdx) {
