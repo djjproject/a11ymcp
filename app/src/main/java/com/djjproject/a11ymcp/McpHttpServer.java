@@ -47,12 +47,18 @@ public class McpHttpServer {
         public final String clientName;
         public final Set<String> scopes;
         public final boolean isOAuth;
+        public final String rawToken;
 
         AuthContext(String clientId, String clientName, Set<String> scopes, boolean isOAuth) {
+            this(clientId, clientName, scopes, isOAuth, null);
+        }
+
+        AuthContext(String clientId, String clientName, Set<String> scopes, boolean isOAuth, String rawToken) {
             this.clientId = clientId;
             this.clientName = clientName;
             this.scopes = scopes;
             this.isOAuth = isOAuth;
+            this.rawToken = rawToken;
         }
     }
 
@@ -425,8 +431,9 @@ public class McpHttpServer {
                 String otp = req.optString("otp", "");
                 String ua = headers.get("user-agent");
                 String clientName = req.optString("client_name", "");
-                String label = !clientName.isEmpty() ? clientName
+                String rawLabel = !clientName.isEmpty() ? clientName
                         : (ua != null && !ua.isEmpty() ? ua : String.valueOf(s.getInetAddress().getHostAddress()));
+                String label = OtpAuthManager.formatFriendlyClientName(rawLabel);
                 String token = auth.exchangeOtpForToken(otp, label);
                 if (token == null) {
                     if (auth.isOtpLocked()) {
@@ -494,13 +501,13 @@ public class McpHttpServer {
             String token = authHeader.substring(7).trim();
             OAuthManager.TokenRecord oauthRec = oauth.validateAccessToken(token);
             if (oauthRec != null) {
-                return new AuthContext("oauth:" + oauthRec.tokenId, oauthRec.clientName, oauthRec.scopes, true);
+                return new AuthContext("oauth:" + oauthRec.tokenId, oauthRec.clientName, oauthRec.scopes, true, token);
             }
             OtpAuthManager.SessionInfo session = auth.validateBearerToken(token);
             if (session != null) {
                 Set<String> full = new HashSet<>(Arrays.asList(
                         McpScopeConfig.SCOPE_READ, McpScopeConfig.SCOPE_CONTROL));
-                return new AuthContext("otp:" + session.getMaskedToken(), session.clientLabel, full, false);
+                return new AuthContext("otp:" + session.getMaskedToken(), session.clientLabel, full, false, token);
             }
         }
         String otpHeader = headers.get("x-otp");
@@ -545,7 +552,16 @@ public class McpHttpServer {
 
         JSONObject result = new JSONObject();
         if ("initialize".equals(rpcMethod)) {
-            log("MCP initialize | " + reqMeta);
+            JSONObject clientInfo = params.optJSONObject("clientInfo");
+            String mcpClientName = clientInfo != null ? clientInfo.optString("name", "").trim() : "";
+            if (!mcpClientName.isEmpty() && authCtx != null) {
+                if (authCtx.isOAuth && authCtx.clientId.startsWith("oauth:")) {
+                    oauth.updateTokenClientName(authCtx.clientId.substring(6), mcpClientName, true);
+                } else if (authCtx.rawToken != null) {
+                    auth.updateClientLabel(authCtx.rawToken, mcpClientName, true);
+                }
+            }
+            log("MCP initialize" + (mcpClientName.isEmpty() ? "" : " client=" + mcpClientName) + " | " + reqMeta);
             result.put("protocolVersion", "2024-11-05");
             JSONObject serverInfo = new JSONObject();
             serverInfo.put("name", "android-a11y-mcp");
@@ -1660,7 +1676,7 @@ public class McpHttpServer {
             boolean ok = openUrlOnConfiguredDisplay(url, pkg);
             McpAccessibilityService a11y = McpAccessibilityService.getInstance();
             if (ok) {
-                McpBridgeService.pulseControlling(ctx);
+                McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
                 if (a11y != null && !useVd) {
                     EdgeLightingOverlay.pulse(a11y, true);
                 } else if (useVd && !pkg.trim().isEmpty()) {
@@ -2451,7 +2467,7 @@ public class McpHttpServer {
             boolean ok = launchOnConfiguredDisplay(pkg, act);
             McpAccessibilityService a11y = McpAccessibilityService.getInstance();
             if (ok) {
-                McpBridgeService.pulseControlling(ctx);
+                McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
                 if (a11y != null && !useVd) {
                     EdgeLightingOverlay.pulse(a11y, true);
                 } else if (useVd && !pkg.trim().isEmpty()) {
@@ -2514,7 +2530,7 @@ public class McpHttpServer {
             EdgeLightingOverlay.hide();
             McpBridgeService.clearControlling();
         } else {
-            McpBridgeService.pulseControlling(ctx);
+            McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
             boolean isActionCall = "a11y_tap".equals(name)
                     || "a11y_double_tap".equals(name)
                     || "a11y_multi_tap".equals(name)
@@ -2908,7 +2924,7 @@ public class McpHttpServer {
             }
         }
         try {
-            handleRestInner(out, method, path, bodyStr, restTool);
+            handleRestInner(out, method, path, bodyStr, restTool, authCtx);
         } finally {
             if (screenUse != ScreenLeaseManager.ScreenUse.NONE) {
                 leaseManager.finishExecution(authCtx.clientId);
@@ -2916,7 +2932,7 @@ public class McpHttpServer {
         }
     }
 
-    private void handleRestInner(OutputStream out, String method, String path, String bodyStr, String restTool) throws Exception {
+    private void handleRestInner(OutputStream out, String method, String path, String bodyStr, String restTool, AuthContext authCtx) throws Exception {
         if (restTool != null && needsShizukuBind(restTool)) {
             ShellBackendRegistry.get().ensureBoundBeforeAction(ctx, 2500L);
         }
@@ -2948,7 +2964,7 @@ public class McpHttpServer {
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
             boolean ok = launchOnConfiguredDisplay(launchPkg, req.optString("activity", ""));
             if (ok) {
-                McpBridgeService.pulseControlling(ctx);
+                McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
                 McpAccessibilityService a11y = McpAccessibilityService.getInstance();
                 if (a11y != null && !useVd) {
                     EdgeLightingOverlay.pulse(a11y, true);
@@ -2988,7 +3004,7 @@ public class McpHttpServer {
             EdgeLightingOverlay.hide();
             McpBridgeService.clearControlling();
         } else {
-            McpBridgeService.pulseControlling(ctx);
+            McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
             EdgeLightingOverlay.pulse(svc, "POST".equals(method));
         }
         if ("GET".equals(method) && "/api/dump".equals(path)) {

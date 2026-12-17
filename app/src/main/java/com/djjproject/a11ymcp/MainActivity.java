@@ -2474,7 +2474,7 @@ public class MainActivity extends Activity {
                 infoCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
                 TextView tvClient = new TextView(this);
-                tvClient.setText("[OAuth] " + t.clientName);
+                tvClient.setText("[OAuth] " + OtpAuthManager.formatFriendlyClientName(t.clientName));
                 tvClient.setTextSize(13.5f);
                 tvClient.setTextColor(colTextPrimary);
                 tvClient.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -2502,6 +2502,24 @@ public class MainActivity extends Activity {
                 tvMeta.setTextColor(colTextSecondary);
                 infoCol.addView(tvMeta);
 
+                LinearLayout btnCol = new LinearLayout(this);
+                btnCol.setOrientation(LinearLayout.VERTICAL);
+                btnCol.setGravity(Gravity.END);
+
+                Button btnRenameOne = makeCompactPillButton("이름", Style.TONAL);
+                btnRenameOne.setOnClickListener(v -> showSessionRenameDialog(
+                        "OAuth 클라이언트 이름 변경",
+                        OtpAuthManager.formatFriendlyClientName(t.clientName),
+                        newName -> {
+                            OAuthManager.getInstance(this).updateTokenClientName(t.tokenId, newName, false);
+                            lastSessionsSignature = null;
+                            refreshUi();
+                        }));
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                rlp.bottomMargin = dp(6);
+                btnCol.addView(btnRenameOne, rlp);
+
                 Button btnRevokeOne = makeCompactPillButton("만료", Style.DANGER);
                 btnRevokeOne.setOnClickListener(v -> {
                     OAuthManager.getInstance(this).revokeToken(t.tokenId);
@@ -2510,9 +2528,10 @@ public class MainActivity extends Activity {
                     refreshUi();
                     Toast.makeText(this, "OAuth 토큰이 만료되었습니다", Toast.LENGTH_SHORT).show();
                 });
+                btnCol.addView(btnRevokeOne);
 
                 item.addView(infoCol);
-                item.addView(btnRevokeOne);
+                item.addView(btnCol);
                 sessionsListContainer.addView(item);
             }
         }
@@ -2536,7 +2555,7 @@ public class MainActivity extends Activity {
             infoCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             TextView tvClient = new TextView(this);
-            tvClient.setText(s.clientLabel);
+            tvClient.setText(OtpAuthManager.formatFriendlyClientName(s.clientLabel));
             tvClient.setTextSize(13.5f);
             tvClient.setTextColor(colTextPrimary);
             tvClient.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -2559,6 +2578,24 @@ public class MainActivity extends Activity {
             tvMeta.setTextColor(colTextSecondary);
             infoCol.addView(tvMeta);
 
+            LinearLayout btnCol = new LinearLayout(this);
+            btnCol.setOrientation(LinearLayout.VERTICAL);
+            btnCol.setGravity(Gravity.END);
+
+            Button btnRenameOne = makeCompactPillButton("이름", Style.TONAL);
+            btnRenameOne.setOnClickListener(v -> showSessionRenameDialog(
+                    "세션 클라이언트 이름 변경",
+                    OtpAuthManager.formatFriendlyClientName(s.clientLabel),
+                    newName -> {
+                        auth.updateClientLabel(s.token, newName, false);
+                        lastSessionsSignature = null;
+                        refreshUi();
+                    }));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rlp.bottomMargin = dp(6);
+            btnCol.addView(btnRenameOne, rlp);
+
             Button btnRevokeOne = makeCompactPillButton("만료", Style.DANGER);
             btnRevokeOne.setOnClickListener(v -> {
                 auth.revokeSession(s.token);
@@ -2566,11 +2603,37 @@ public class MainActivity extends Activity {
                 refreshUi();
                 Toast.makeText(this, "세션이 만료되었습니다", Toast.LENGTH_SHORT).show();
             });
+            btnCol.addView(btnRevokeOne);
 
             item.addView(infoCol);
-            item.addView(btnRevokeOne);
+            item.addView(btnCol);
             sessionsListContainer.addView(item);
         }
+    }
+
+    private void showSessionRenameDialog(String title, String currentName,
+                                         java.util.function.Consumer<String> onSave) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(currentName != null ? currentName : "");
+        if (input.getText() != null) {
+            input.setSelection(input.getText().length());
+        }
+        int pad = dp(16);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(pad, dp(8), pad, 0);
+        box.addView(input);
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(box)
+                .setPositiveButton("저장", (d, w) -> {
+                    String val = input.getText() != null ? input.getText().toString().trim() : "";
+                    if (!val.isEmpty()) {
+                        onSave.accept(val);
+                    }
+                })
+                .setNegativeButton("취소", null)
+                .show();
     }
 
     private void showAppAccessDialog() {

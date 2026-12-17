@@ -109,8 +109,10 @@ public class McpBridgeService extends Service {
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final long CONTROL_NOTIF_TTL_MS = 5_000L;
+    private static volatile String controllingClient = "";
     private final Runnable controlExpiryTask = () -> {
         isControlling = false;
+        controllingClient = "";
         updateNotification();
     };
     private final java.util.concurrent.ExecutorService tsnetExec =
@@ -343,14 +345,23 @@ public class McpBridgeService extends Service {
     }
 
     public static void pulseControlling(Context ctx) {
+        pulseControlling(ctx, null);
+    }
+
+    public static void pulseControlling(Context ctx, String clientName) {
         McpBridgeService svc = activeService;
         if (svc == null) return;
+        final String formatted = clientName != null ? OtpAuthManager.formatFriendlyClientName(clientName) : "";
         svc.mainHandler.post(() -> {
             boolean wasControlling = isControlling;
+            String prevClient = controllingClient;
             isControlling = true;
+            if (!formatted.isEmpty() && !"MCP Client".equals(formatted)) {
+                controllingClient = formatted;
+            }
             svc.mainHandler.removeCallbacks(svc.controlExpiryTask);
             svc.mainHandler.postDelayed(svc.controlExpiryTask, CONTROL_NOTIF_TTL_MS);
-            if (!wasControlling) {
+            if (!wasControlling || !controllingClient.equals(prevClient)) {
                 svc.updateNotification();
             }
         });
@@ -360,12 +371,14 @@ public class McpBridgeService extends Service {
         McpBridgeService svc = activeService;
         if (svc == null) {
             isControlling = false;
+            controllingClient = "";
             return;
         }
         svc.mainHandler.post(() -> {
             svc.mainHandler.removeCallbacks(svc.controlExpiryTask);
-            if (isControlling) {
+            if (isControlling || !controllingClient.isEmpty()) {
                 isControlling = false;
+                controllingClient = "";
                 svc.updateNotification();
             }
         });
@@ -377,12 +390,15 @@ public class McpBridgeService extends Service {
                 this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE);
 
         boolean paused = McpHttpServer.isPaused();
+        String who = controllingClient;
         String title = paused ? "A11yMCP 일시정지됨"
-                : (isControlling ? "A11yMCP 제어 중" : "A11y MCP + Tailscale Bridge 실행 중");
+                : (isControlling
+                ? (who.isEmpty() ? "A11yMCP 제어 중" : ("A11yMCP 제어 중 · " + who))
+                : "A11y MCP + Tailscale Bridge 실행 중");
         String body = paused
                 ? "원격 제어가 일시정지되었습니다. 앱에서 재개하세요."
                 : (isControlling
-                ? "AI 에이전트가 기기를 조작하고 있습니다"
+                ? (who.isEmpty() ? "AI 에이전트가 기기를 조작하고 있습니다" : (who + " 에이전트가 기기를 조작하고 있습니다"))
                 : ("127.0.0.1:" + McpHttpServer.DEFAULT_PORT + " (OTP 인증 보호)"));
 
         Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
@@ -392,7 +408,9 @@ public class McpBridgeService extends Service {
                 .setContentIntent(pi)
                 .setOngoing(true);
         if (Build.VERSION.SDK_INT >= 36 && (paused || isControlling)) {
-            applyLiveUpdateIfSupported(builder, paused ? "일시정지" : "제어 중", isControlling);
+            String chipText = paused ? "일시정지"
+                    : (!who.isEmpty() && who.length() <= 8 ? who + " 제어" : "제어 중");
+            applyLiveUpdateIfSupported(builder, chipText, isControlling);
         }
         return builder.build();
     }

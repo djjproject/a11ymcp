@@ -45,7 +45,7 @@ public final class OAuthManager {
 
     public static final class OAuthClient {
         public final String clientId;
-        public final String clientName;
+        public volatile String clientName;
         public final List<String> redirectUris;
         public final long createdAt;
 
@@ -60,7 +60,7 @@ public final class OAuthManager {
     public static final class AuthRequest {
         public final String requestId;
         public final String clientId;
-        public final String clientName;
+        public volatile String clientName;
         public final String redirectUri;
         public final Set<String> requestedScopes;
         public final String state;
@@ -106,7 +106,7 @@ public final class OAuthManager {
         public final String deviceCodeHash;
         public final String userCode;
         public final String clientId;
-        public final String clientName;
+        public volatile String clientName;
         public Set<String> scopes;
         public final long expiresAt;
         public volatile boolean approved = false;
@@ -131,7 +131,7 @@ public final class OAuthManager {
         public volatile String prevRefreshTokenHash;
         public volatile long prevRefreshGraceUntil;
         public final String clientId;
-        public final String clientName;
+        public volatile String clientName;
         public final Set<String> scopes;
         public final long createdAt;
         public volatile long accessExpiresAt;
@@ -425,7 +425,8 @@ public final class OAuthManager {
         pruneTransient();
         OAuthClient client = clientId != null ? clients.get(clientId) : null;
         String cid = client != null ? client.clientId : (clientId != null && !clientId.isEmpty() ? clientId : "device_client");
-        String cname = client != null ? client.clientName : (fallbackName != null && !fallbackName.isEmpty() ? fallbackName : cid);
+        String cname = client != null ? client.clientName
+                : (fallbackName != null && !fallbackName.isEmpty() ? fallbackName : OtpAuthManager.formatFriendlyClientName(cid));
         Set<String> scopes = McpScopeConfig.parseScopes(scope);
 
         String rawDeviceCode = randomHex(24);
@@ -521,6 +522,20 @@ public final class OAuthManager {
         List<TokenRecord> list = new ArrayList<>(tokensById.values());
         Collections.sort(list, (a, b) -> Long.compare(b.lastUsedAt, a.lastUsedAt));
         return list;
+    }
+
+    public synchronized boolean updateTokenClientName(String tokenId, String newName, boolean onlyIfGeneric) {
+        if (tokenId == null || newName == null) return false;
+        String clean = newName.trim();
+        if (clean.isEmpty()) return false;
+        if (clean.length() > 48) clean = clean.substring(0, 48) + "…";
+        TokenRecord rec = tokensById.get(tokenId);
+        if (rec == null) return false;
+        if (onlyIfGeneric && !OtpAuthManager.isGenericClientName(rec.clientName)) return false;
+        if (clean.equals(rec.clientName)) return false;
+        rec.clientName = clean;
+        saveStore();
+        return true;
     }
 
     public synchronized boolean revokeToken(String tokenId) {
