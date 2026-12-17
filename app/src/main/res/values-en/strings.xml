@@ -181,7 +181,7 @@
     <string name="status_allowed_always">Allowed (Always ON)</string>
     <string name="status_allowed_once_fmt">One-time allowed (%1$ds left)</string>
     <string name="status_blocked_off">Blocked (OFF)</string>
-    <string name="status_lite_fallback_disp">Own display (Shizuku disconnected → Lite fallback)</string>
+    <string name="status_lite_fallback_disp">Own display (Lite fallback)</string>
     <string name="status_tag_popup"> [Popup]</string>
     <string name="status_tag_bubble"> [Bubble]</string>
     <string name="status_shizuku_not_running">Not running (Lite fallback)</string>

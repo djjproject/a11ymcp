@@ -181,7 +181,7 @@
     <string name="status_allowed_always">허용 (상시 ON)</string>
     <string name="status_allowed_once_fmt">1회용 허용 중 (%1$d초 남음)</string>
     <string name="status_blocked_off">차단됨 (OFF)</string>
-    <string name="status_lite_fallback_disp">자체 디스플레이 (Shizuku 미연결 → Lite 자동 폴백)</string>
+    <string name="status_lite_fallback_disp">자체 디스플레이 (Lite 자동 폴백)</string>
     <string name="status_tag_popup"> [팝업]</string>
     <string name="status_tag_bubble"> [버블]</string>
     <string name="status_shizuku_not_running">미실행 (Lite 폴백)</string>
