@@ -1584,8 +1584,9 @@ public class MainActivity extends Activity {
             } catch (NumberFormatException e) {
                 port = -1;
             }
-            if (!McpBridgeService.isValidPort(port)) {
-                input.setError(getString(R.string.mcp_port_invalid));
+            int errorRes = McpBridgeService.portErrorRes(port);
+            if (errorRes != 0) {
+                input.setError(getString(errorRes, port));
                 input.requestFocus();
                 return;
             }

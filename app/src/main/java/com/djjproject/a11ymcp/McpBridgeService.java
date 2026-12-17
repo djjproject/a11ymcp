@@ -212,8 +212,19 @@ public class McpBridgeService extends Service {
         return server != null && server.isRunning();
     }
 
-    static boolean isValidPort(int port) {
-        return port >= 1024 && port <= 65535;
+    // Zero means allowed. Keep local service defaults unavailable even when no process is listening.
+    static int portErrorRes(int port) {
+        if (port < 1024 || port > 65535) return R.string.mcp_port_invalid;
+        return switch (port) {
+            // Databases, caches and search
+            case 1433, 1521, 3306, 5432, 5984, 6379, 9200, 9300, 11211, 27017,
+                 // Web servers, development tools and proxies
+                 1080, 3000, 3128, 5000, 5173, 8000, 8008, 8080, 8081, 8443, 8888, 9000, 9090,
+                 // Remote access, ADB, containers, orchestration and messaging
+                 2049, 2181, 2375, 2376, 2379, 2380, 3389, 5037, 5555, 5671, 5672, 5900,
+                 6443, 9092, 15672 -> R.string.mcp_port_common;
+            default -> 0;
+        };
     }
 
     static int getServerPort(Context ctx) {
@@ -221,7 +232,7 @@ public class McpBridgeService extends Service {
         if (current != null && current.isRunning()) return current.getPort();
         int saved = ctx.getSharedPreferences(SVC_PREFS, MODE_PRIVATE)
                 .getInt(PREF_MCP_PORT, McpHttpServer.DEFAULT_PORT);
-        return isValidPort(saved) ? saved : McpHttpServer.DEFAULT_PORT;
+        return portErrorRes(saved) == 0 ? saved : McpHttpServer.DEFAULT_PORT;
     }
 
     static String localBaseUrl(Context ctx) {
@@ -568,8 +579,9 @@ public class McpBridgeService extends Service {
             return true;
         }
         // Reject an invalid explicit request instead of silently starting on the saved port.
-        if (!isValidPort(port)) {
-            lastServerError = AppLanguage.wrap(this).getString(R.string.mcp_port_invalid);
+        int errorRes = portErrorRes(port);
+        if (errorRes != 0) {
+            lastServerError = AppLanguage.wrap(this).getString(errorRes, port);
             showErrorToast(lastServerError);
             return false;
         }
