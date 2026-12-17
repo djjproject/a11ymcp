@@ -415,6 +415,20 @@ public class McpHttpServer {
 
             String reqMeta = buildRequestMeta(s, headers, path);
 
+            if ("POST".equals(method) && "/internal/script/call".equals(path)) {
+                String remoteHost = s.getInetAddress() != null ? s.getInetAddress().getHostAddress() : "";
+                boolean isLoopback = "127.0.0.1".equals(remoteHost) || "::1".equals(remoteHost) || "0:0:0:0:0:0:0:1".equals(remoteHost);
+                String tok = headers.get("x-internal-script-token");
+                if (!isLoopback || !ScriptRunner.verifyInternalToken(tok)) {
+                    sendError(out, 403, "Forbidden internal script RPC");
+                    return;
+                }
+                JSONObject req = bodyStr.isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
+                JSONObject rpcOut = handleInternalScriptCall(req.optString("tool", ""), req.optJSONObject("args"));
+                sendJson(out, 200, rpcOut.toString());
+                return;
+            }
+
             if ("POST".equals(method) && "/auth/pair".equals(path)) {
                 if (!auth.isAuthAcceptingRequests()) {
                     log("403 AUTH DISABLED /auth/pair | " + reqMeta);
@@ -576,7 +590,37 @@ public class McpHttpServer {
             result.put("serverInfo", serverInfo);
             JSONObject caps = new JSONObject();
             caps.put("tools", new JSONObject());
+            caps.put("resources", new JSONObject());
             result.put("capabilities", caps);
+        } else if ("resources/list".equals(rpcMethod)) {
+            JSONArray rList = new JSONArray();
+            JSONObject r = new JSONObject();
+            r.put("uri", "a11ymcp://script-api");
+            r.put("name", "A11yMCP goja Script API");
+            r.put("mimeType", "application/json");
+            r.put("description", "Built-in globals (call, sleep, log, getVar, setVar, delVar, nowMs, env) and examples.");
+            rList.put(r);
+            result.put("resources", rList);
+        } else if ("resources/read".equals(rpcMethod)) {
+            String uri = params.optString("uri", "");
+            if (!"a11ymcp://script-api".equals(uri)) {
+                JSONObject errResp = new JSONObject();
+                errResp.put("jsonrpc", "2.0");
+                errResp.put("id", id != null ? id : JSONObject.NULL);
+                JSONObject err = new JSONObject();
+                err.put("code", -32602);
+                err.put("message", "Unknown resource URI: " + uri);
+                errResp.put("error", err);
+                sendJson(out, 200, errResp.toString());
+                return;
+            }
+            JSONArray contents = new JSONArray();
+            JSONObject item = new JSONObject();
+            item.put("uri", uri);
+            item.put("mimeType", "application/json");
+            item.put("text", ScriptRunner.getScriptApiSpec().toString());
+            contents.put(item);
+            result.put("contents", contents);
         } else if ("tools/list".equals(rpcMethod)) {
             log("MCP tools/list" + clientTag(authCtx) + " | " + reqMeta);
             result.put("tools", buildMcpToolsSchema(authCtx));
@@ -1304,6 +1348,17 @@ public class McpHttpServer {
         dataUsageProps.put("period", propDef("string", "today | month | 7d (default month)"));
         tools.put(toolDef("a11y_data_usage", "Query mobile/Wi-Fi data usage, carrier, network type (5G/LTE), and signal level.", dataUsageProps));
 
+        tools.put(toolDef("a11y_script_api", "Return goja JavaScript runtime API signatures, call() semantics, blocked recursive tools, and examples.", new JSONObject()));
+
+        JSONObject scriptRunProps = new JSONObject();
+        scriptRunProps.put("code", propDef("string", "JavaScript code to execute in embedded goja runtime (max 64KB)"));
+        scriptRunProps.put("timeout_sec", propDef("integer", "Execution timeout in seconds (5-300, default 60)"));
+        JSONObject scriptVarsObj = new JSONObject();
+        scriptVarsObj.put("type", "object");
+        scriptVarsObj.put("description", "Optional initial arguments exposed as env.args");
+        scriptRunProps.put("vars", scriptVarsObj);
+        tools.put(toolDef("a11y_script_run", "Execute JavaScript automation script in embedded goja runtime with call(), sleep(), log(), getVar(), setVar().", scriptRunProps));
+
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
             JSONObject t = tools.getJSONObject(i);
@@ -1368,6 +1423,81 @@ public class McpHttpServer {
             o.put("error", "NotificationListenerService is not enabled on device.");
         }
         return o.toString();
+    }
+
+    private static final Set<String> SCRIPT_BLOCKED_TOOLS = new HashSet<>(Arrays.asList(
+            "a11y_script_run",
+            "a11y_automation_run",
+            "a11y_automation_save",
+            "a11y_automation_delete",
+            "a11y_schedule_run_now",
+            "a11y_schedule_create",
+            "a11y_schedule_update",
+            "a11y_schedule_delete"
+    ));
+
+    private JSONObject handleInternalScriptCall(String toolName, JSONObject args) throws Exception {
+        JSONObject err = new JSONObject();
+        if (toolName == null || toolName.trim().isEmpty()) {
+            err.put("ok", false);
+            err.put("isError", true);
+            err.put("error", "tool name is required");
+            return err;
+        }
+        String cleanTool = toolName.trim();
+        if (SCRIPT_BLOCKED_TOOLS.contains(cleanTool)) {
+            err.put("ok", false);
+            err.put("isError", true);
+            err.put("error", "recursive_or_unsafe_tool_blocked: " + cleanTool);
+            return err;
+        }
+        if (serverPaused) {
+            err.put("ok", false);
+            err.put("isError", true);
+            err.put("error", "paused");
+            return err;
+        }
+        if (!McpToolConfig.isToolEnabled(ctx, cleanTool)) {
+            err.put("ok", false);
+            err.put("isError", true);
+            err.put("error", "Tool '" + cleanTool + "' is disabled or unsupported in this flavor.");
+            return err;
+        }
+        Set<String> fullScopes = new HashSet<>(Arrays.asList(
+                McpScopeConfig.SCOPE_READ, McpScopeConfig.SCOPE_CONTROL));
+        AuthContext scriptAuth = new AuthContext("script", "goja-script", fullScopes, false);
+        JSONObject toolArgs = args != null ? args : new JSONObject();
+        resetScreenOffTimeout();
+        JSONObject toolRes = executeTool(cleanTool, toolArgs, scriptAuth);
+        boolean isErr = toolRes != null && toolRes.optBoolean("isError", false);
+        JSONArray cArr = toolRes != null ? toolRes.optJSONArray("content") : null;
+        if (cArr != null && cArr.length() > 0) {
+            for (int i = 0; i < cArr.length(); i++) {
+                JSONObject item = cArr.optJSONObject(i);
+                if (item != null && "text".equals(item.optString("type", ""))) {
+                    String txt = item.optString("text", "").trim();
+                    if (txt.startsWith("{")) {
+                        try {
+                            JSONObject parsed = new JSONObject(txt);
+                            parsed.put("isError", isErr);
+                            if (!parsed.has("ok")) {
+                                parsed.put("ok", !isErr);
+                            }
+                            return parsed;
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    err.put("ok", !isErr);
+                    err.put("isError", isErr);
+                    err.put("text", txt);
+                    if (isErr) err.put("error", txt);
+                    return err;
+                }
+            }
+        }
+        err.put("ok", !isErr);
+        err.put("isError", isErr);
+        return err;
     }
 
     private static String riskBlockedJson(String matched) throws Exception {
@@ -2563,6 +2693,26 @@ public class McpHttpServer {
         }
         if ("a11y_data_usage".equals(name)) {
             JSONObject out = CallAndConnectivityHelper.getDataUsage(ctx, args.optString("period", "month"));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_script_api".equals(name)) {
+            JSONObject out = ScriptRunner.getScriptApiSpec();
+            content.put(textContent(out.toString()));
+            res.put("isError", false);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_script_run".equals(name)) {
+            JSONObject out = ScriptRunner.run(
+                    ctx,
+                    port,
+                    args.optString("code", ""),
+                    args.optInt("timeout_sec", 60),
+                    args.optJSONObject("vars"),
+                    "ai");
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);

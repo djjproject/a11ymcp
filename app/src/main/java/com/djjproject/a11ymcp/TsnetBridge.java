@@ -61,6 +61,40 @@ public class TsnetBridge {
 
     public static native String nativeSendWebhook(String url, String body, String headersJson);
 
+    public static native String nativeRunScript(
+            String runId, String code, long timeoutMs,
+            String rpcUrl, String internalToken, String initialVarsJson, String envJson);
+
+    public static native void nativeInterruptScript(String runId, String reason);
+
+    public static String runScript(
+            String runId, String code, long timeoutMs,
+            String rpcUrl, String internalToken, String initialVarsJson, String envJson) {
+        if (!loaded) {
+            return null;
+        }
+        try {
+            return nativeRunScript(
+                    runId != null ? runId : "",
+                    code != null ? code : "",
+                    timeoutMs,
+                    rpcUrl != null ? rpcUrl : "",
+                    internalToken != null ? internalToken : "",
+                    initialVarsJson != null ? initialVarsJson : "{}",
+                    envJson != null ? envJson : "{}");
+        } catch (UnsatisfiedLinkError e) {
+            return null;
+        }
+    }
+
+    public static void interruptScript(String runId, String reason) {
+        if (!loaded) return;
+        try {
+            nativeInterruptScript(runId != null ? runId : "", reason != null ? reason : "stopped_by_user");
+        } catch (UnsatisfiedLinkError ignored) {
+        }
+    }
+
     public static String sendWebhook(String url, String body, String headersJson) {
         if (!loaded) {
             return null;

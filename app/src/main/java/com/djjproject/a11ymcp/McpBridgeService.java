@@ -88,6 +88,9 @@ public class McpBridgeService extends Service {
                     .apply();
         }
         McpHttpServer.setPaused(paused);
+        if (paused) {
+            ScriptRunner.stopCurrent("paused_by_user");
+        }
         McpBridgeService svc = activeService;
         if (svc != null) {
             svc.mainHandler.post(svc::updateNotification);
