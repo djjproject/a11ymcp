@@ -1,6 +1,7 @@
 package com.djjproject.a11ymcp;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
@@ -41,6 +42,30 @@ public class WakeActivity extends Activity {
                 win.setAttributes(lp);
             } else {
                 win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            }
+        }
+        KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && km != null && km.isKeyguardLocked() && !km.isDeviceLocked()) {
+            try {
+                km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+                    @Override
+                    public void onDismissSucceeded() {
+                        handler.postDelayed(finishTask, 120L);
+                    }
+
+                    @Override
+                    public void onDismissError() {
+                        handler.postDelayed(finishTask, 120L);
+                    }
+
+                    @Override
+                    public void onDismissCancelled() {
+                        handler.postDelayed(finishTask, 120L);
+                    }
+                });
+                return;
+            } catch (Throwable ignored) {
             }
         }
         handler.postDelayed(finishTask, 120L);
