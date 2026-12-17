@@ -49,12 +49,12 @@ public class MainActivity extends Activity {
     private static final android.util.LruCache<String, android.graphics.drawable.Drawable> APP_ICON_CACHE =
             new android.util.LruCache<>(120);
     private static final String[] NAV_TITLES = new String[] {
-            "제어/상태", "자동화", "연결", "로그", "설정"
+            "제어/상태", "연결", "자동화", "로그", "설정"
     };
     private static final int[] NAV_ICONS = new int[] {
             R.drawable.ic_nav_control,
-            R.drawable.ic_nav_automation,
             R.drawable.ic_nav_connect,
+            R.drawable.ic_nav_automation,
             R.drawable.ic_nav_logs,
             R.drawable.ic_nav_settings
     };
@@ -531,12 +531,12 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabStatusAndControl());
         pager.addPage(buildCompositeTab(
                 1,
-                new String[]{"루틴", "예약작업"},
-                new View[]{buildTabAutomations(), buildTabScheduledTasks()}));
-        pager.addPage(buildCompositeTab(
-                2,
                 new String[]{"인증", "Tailscale", "세션목록"},
                 new View[]{buildTabAuth(), buildTabTailscale(), buildTabAuthenticatedList()}));
+        pager.addPage(buildCompositeTab(
+                2,
+                new String[]{"루틴", "예약작업"},
+                new View[]{buildTabAutomations(), buildTabScheduledTasks()}));
         pager.addPage(buildTabLogs());
         pager.addPage(buildCompositeTab(
                 4,
@@ -721,8 +721,8 @@ public class MainActivity extends Activity {
             subViews[i].setVisibility(i == 0 ? View.VISIBLE : View.GONE);
 
             switchers[i] = () -> {
-                if (pageIdx == 1) activeAutomationSubTab = sIdx;
-                else if (pageIdx == 2) activeConnectSubTab = sIdx;
+                if (pageIdx == 1) activeConnectSubTab = sIdx;
+                else if (pageIdx == 2) activeAutomationSubTab = sIdx;
                 else if (pageIdx == 4) activeSettingsSubTab = sIdx;
                 for (int j = 0; j < subViews.length; j++) {
                     subViews[j].setVisibility(j == sIdx ? View.VISIBLE : View.GONE);
