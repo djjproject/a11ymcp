@@ -91,8 +91,17 @@ public class MainActivity extends Activity {
     private final List<TextView> navLabels = new ArrayList<>();
     private final List<LinearLayout> tabScrollRoots = new ArrayList<>();
     private final List<Integer> tabScrollTopPads = new ArrayList<>();
-    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 1, 1, 1, 2, 2, 3, 4, 4 };
-    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 0, 1, 2, 0, 1, 0, 0, 1 };
+    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 1, 1, 1, 2, 2, 2, 3, 4, 4 };
+    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 0, 1, 2, 0, 1, 2, 0, 0, 1 };
+    private static final int REQ_CREATE_BACKUP_ZIP = 9101;
+    private static final int REQ_CREATE_SINGLE_EXPORT = 9102;
+    private static final int REQ_OPEN_IMPORT_FILE = 9103;
+    private TextView tvBackupSummary;
+    private boolean backupIncludeVars = true;
+    private String restoreModeTag = "merge";
+    private boolean pendingImportAllowReplace = false;
+    private String pendingSingleExportJson = null;
+    private String pendingSingleExportFileName = null;
     private int currentPage = 0;
     private android.widget.FrameLayout topSubTabBar;
     private final java.util.Map<Integer, Runnable> topSubTabHighlighters = new java.util.HashMap<>();
@@ -508,8 +517,8 @@ public class MainActivity extends Activity {
         btnHeaderUpdate.setLayoutParams(updLp);
         btnHeaderUpdate.setVisibility(View.GONE);
         btnHeaderUpdate.setOnClickListener(v -> {
-            pager.goToPage(8, true);
-            updatePageSelection(8);
+            pager.goToPage(9, true);
+            updatePageSelection(9);
         });
         headerTopRow.addView(btnHeaderUpdate);
 
@@ -549,7 +558,7 @@ public class MainActivity extends Activity {
         topSubTabBar.setVisibility(View.GONE);
         shell.addView(topSubTabBar, topBarLp);
 
-        // Swipeable 9-Page Pager (unified continuous swipe across all tabs and sub-tabs)
+        // Swipeable 10-Page Pager (unified continuous swipe across all tabs and sub-tabs)
         pager = new SwipePagerView(this);
         pager.setOnPageChangedListener(this::updatePageSelection);
         shell.addView(pager, new LinearLayout.LayoutParams(
@@ -561,9 +570,10 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabAuthenticatedList());      // 3: 연결 · 세션목록
         pager.addPage(buildTabAutomations());            // 4: 자동화 · 루틴
         pager.addPage(buildTabScheduledTasks());         // 5: 자동화 · 예약작업
-        pager.addPage(buildTabLogs());                   // 6: 로그
-        pager.addPage(buildTabPermissions());            // 7: 설정 · 권한·정책
-        pager.addPage(buildTabVersion());                // 8: 설정 · 버전
+        pager.addPage(buildTabAutomationBackup());       // 6: 자동화 · 백업·복구
+        pager.addPage(buildTabLogs());                   // 7: 로그
+        pager.addPage(buildTabPermissions());            // 8: 설정 · 권한·정책
+        pager.addPage(buildTabVersion());                // 9: 설정 · 버전
 
         // Root FrameLayout with iOS-style Floating Pill Bottom Navigation Bar
         mainShell = shell;
@@ -598,6 +608,7 @@ public class MainActivity extends Activity {
         updatePageSelection(0);
         applyReturnTabExtra(getIntent());
         setContentView(rootContainer);
+        handleIncomingViewIntent(getIntent());
 
         // Run native tsnet load + auto-start off the UI thread so main UI is immediately interactive
         TsnetBridge.preloadAsync(() -> runOnUiThread(() -> {
@@ -765,6 +776,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         applyReturnTabExtra(intent);
+        handleIncomingViewIntent(intent);
     }
 
     private void applyReturnTabExtra(Intent intent) {
@@ -798,15 +810,18 @@ public class MainActivity extends Activity {
             case "schedules":
                 page = 5;
                 break;
-            case "logs":
+            case "backup":
                 page = 6;
+                break;
+            case "logs":
+                page = 7;
                 break;
             case "settings":
             case "permissions":
-                page = 7;
+                page = 8;
                 break;
             case "version":
-                page = 8;
+                page = 9;
                 break;
         }
         if (page >= 0) {
@@ -872,9 +887,9 @@ public class MainActivity extends Activity {
                 new String[]{getString(R.string.sub_auth), getString(R.string.sub_tailscale), getString(R.string.sub_sessions)},
                 new int[]{R.drawable.ic_sub_auth, R.drawable.ic_sub_tailscale, R.drawable.ic_sub_sessions});
         registerSubTabGroup(barWrap, 2, 4,
-                new String[]{getString(R.string.sub_routine), getString(R.string.sub_schedule)},
-                new int[]{R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule});
-        registerSubTabGroup(barWrap, 4, 7,
+                new String[]{getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_backup)},
+                new int[]{R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_backup});
+        registerSubTabGroup(barWrap, 4, 8,
                 new String[]{getString(R.string.sub_policy), getString(R.string.sub_version)},
                 new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_version});
         return barWrap;
@@ -938,9 +953,9 @@ public class MainActivity extends Activity {
 
     private int getTargetPageForNavTab(int navIdx) {
         if (navIdx == 1) return 1 + Math.max(0, Math.min(2, activeConnectSubTab));
-        if (navIdx == 2) return 4 + Math.max(0, Math.min(1, activeAutomationSubTab));
-        if (navIdx == 3) return 6;
-        if (navIdx == 4) return 7 + Math.max(0, Math.min(1, activeSettingsSubTab));
+        if (navIdx == 2) return 4 + Math.max(0, Math.min(2, activeAutomationSubTab));
+        if (navIdx == 3) return 7;
+        if (navIdx == 4) return 8 + Math.max(0, Math.min(1, activeSettingsSubTab));
         return 0;
     }
 
@@ -966,7 +981,7 @@ public class MainActivity extends Activity {
                 if (hl != null) hl.run();
             }
         }
-        if (clamped == 6 && svLogs != null) {
+        if (clamped == 7 && svLogs != null) {
             scrollLogsToBottom();
         }
     }
@@ -2071,7 +2086,20 @@ public class MainActivity extends Activity {
         LinearLayout root = holder[0];
 
         LinearLayout cardAuto = makeCard(root, getString(R.string.card_routines));
-        tvAutomationsSummary = makeBodyText(cardAuto, 12.5f, false);
+        LinearLayout autoSummaryRow = new LinearLayout(this);
+        autoSummaryRow.setOrientation(LinearLayout.HORIZONTAL);
+        autoSummaryRow.setGravity(Gravity.CENTER_VERTICAL);
+        tvAutomationsSummary = new TextView(this);
+        tvAutomationsSummary.setTextSize(12.5f);
+        tvAutomationsSummary.setTextColor(colTextSecondary);
+        autoSummaryRow.addView(tvAutomationsSummary, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button btnImportRoutine = makeCompactPillButton(getString(R.string.btn_import_short), Style.OUTLINED);
+        btnImportRoutine.setOnClickListener(v -> showImportSourceDialog(false));
+        LinearLayout.LayoutParams impLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        impLp.leftMargin = dp(8);
+        autoSummaryRow.addView(btnImportRoutine, impLp);
+        cardAuto.addView(autoSummaryRow);
         etAutomationSearch = makeOutlinedInput(cardAuto, getString(R.string.hint_routine_search), false);
         etAutomationSearch.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -2107,13 +2135,126 @@ public class MainActivity extends Activity {
         LinearLayout root = holder[0];
 
         LinearLayout cardScheduled = makeCard(root, getString(R.string.card_scheduled));
-        tvScheduledTasksSummary = makeBodyText(cardScheduled, 12.5f, false);
+        LinearLayout schedSummaryRow = new LinearLayout(this);
+        schedSummaryRow.setOrientation(LinearLayout.HORIZONTAL);
+        schedSummaryRow.setGravity(Gravity.CENTER_VERTICAL);
+        tvScheduledTasksSummary = new TextView(this);
+        tvScheduledTasksSummary.setTextSize(12.5f);
+        tvScheduledTasksSummary.setTextColor(colTextSecondary);
+        schedSummaryRow.addView(tvScheduledTasksSummary, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button btnImportSched = makeCompactPillButton(getString(R.string.btn_import_short), Style.OUTLINED);
+        btnImportSched.setOnClickListener(v -> showImportSourceDialog(false));
+        LinearLayout.LayoutParams impSchedLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        impSchedLp.leftMargin = dp(8);
+        schedSummaryRow.addView(btnImportSched, impSchedLp);
+        cardScheduled.addView(schedSummaryRow);
         scheduledTasksContainer = new LinearLayout(this);
         scheduledTasksContainer.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams schedLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         schedLp.topMargin = dp(8);
         cardScheduled.addView(scheduledTasksContainer, schedLp);
+
+        return page;
+    }
+
+    // Tab 6: 자동화 · 백업·복구
+    private View buildTabAutomationBackup() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder, true);
+        LinearLayout root = holder[0];
+
+        LinearLayout cardStatus = makeCard(root, getString(R.string.card_backup_status));
+        tvBackupSummary = makeBodyText(cardStatus, 13f, false);
+
+        LinearLayout cardZip = makeCard(root, getString(R.string.card_backup_zip));
+        LinearLayout swRow = new LinearLayout(this);
+        swRow.setOrientation(LinearLayout.HORIZONTAL);
+        swRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tvVars = new TextView(this);
+        tvVars.setText(getString(R.string.label_include_script_vars));
+        tvVars.setTextSize(13f);
+        tvVars.setTextColor(colTextPrimary);
+        swRow.addView(tvVars, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Switch swIncludeVars = new Switch(this);
+        styleMaterialSwitch(swIncludeVars);
+        swIncludeVars.setChecked(backupIncludeVars);
+        swIncludeVars.setOnCheckedChangeListener((bv, checked) -> backupIncludeVars = checked);
+        swRow.addView(swIncludeVars);
+        cardZip.addView(swRow);
+
+        LinearLayout zipBtnRow = new LinearLayout(this);
+        zipBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams zbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        zbLp.topMargin = dp(10);
+        Button btnSaveZip = makeMaterialButton(zipBtnRow, getString(R.string.btn_save_zip), Style.OUTLINED);
+        LinearLayout.LayoutParams halfLeft = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        halfLeft.rightMargin = dp(8);
+        btnSaveZip.setLayoutParams(halfLeft);
+        btnSaveZip.setOnClickListener(v -> {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/zip");
+            intent.putExtra(Intent.EXTRA_TITLE, AutomationBackupHelper.makeBackupZipName());
+            startActivityForResult(intent, REQ_CREATE_BACKUP_ZIP);
+        });
+        Button btnShareZip = makeMaterialButton(zipBtnRow, getString(R.string.btn_share_zip), Style.FILLED);
+        btnShareZip.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnShareZip.setOnClickListener(v -> {
+            final boolean incVars = backupIncludeVars;
+            new Thread(() -> {
+                try {
+                    String name = AutomationBackupHelper.makeBackupZipName();
+                    java.io.File outFile = ApkFileProvider.createExportFile(this, name);
+                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                        AutomationBackupHelper.writeFullBackupZip(this, fos, incVars);
+                    }
+                    Uri uri = ApkFileProvider.getExportUri(this, outFile.getName());
+                    runOnUiThread(() -> {
+                        Intent share = new Intent(Intent.ACTION_SEND);
+                        share.setType("application/zip");
+                        share.putExtra(Intent.EXTRA_STREAM, uri);
+                        share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(Intent.createChooser(share, getString(R.string.chooser_share_backup_zip)));
+                    });
+                } catch (Throwable e) {
+                    runOnUiThread(() -> Toast.makeText(this,
+                            getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())),
+                            Toast.LENGTH_SHORT).show());
+                }
+            }, "backup-zip-share").start();
+        });
+        cardZip.addView(zipBtnRow, zbLp);
+
+        LinearLayout cardRestore = makeCard(root, getString(R.string.card_restore_import));
+        LinearLayout segRestore = makeSegmentedSection(
+                cardRestore,
+                getString(R.string.label_restore_mode),
+                new String[]{getString(R.string.opt_restore_merge), getString(R.string.opt_restore_replace)},
+                new String[]{"merge", "replace"},
+                tag -> restoreModeTag = tag);
+        setSelectedSegmentByTag(segRestore, restoreModeTag);
+
+        LinearLayout resBtnRow = new LinearLayout(this);
+        resBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rbLp.topMargin = dp(10);
+        Button btnOpenImport = makeMaterialButton(resBtnRow, getString(R.string.btn_open_file), Style.OUTLINED);
+        btnOpenImport.setLayoutParams(halfLeft);
+        btnOpenImport.setOnClickListener(v -> {
+            pendingImportAllowReplace = true;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, REQ_OPEN_IMPORT_FILE);
+        });
+        Button btnClipboardImport = makeMaterialButton(resBtnRow, getString(R.string.btn_import_clipboard), Style.TONAL);
+        btnClipboardImport.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnClipboardImport.setOnClickListener(v -> importFromClipboard(true));
+        cardRestore.addView(resBtnRow, rbLp);
 
         return page;
     }
@@ -2801,6 +2942,12 @@ public class MainActivity extends Activity {
         }
         refreshAutomationsCard();
         refreshScheduledTasksCard();
+        if (tvBackupSummary != null) {
+            int rCnt = AutomationStore.list(this).size();
+            int tCnt = ScheduledTaskStore.list(this).size();
+            int vCnt = ScriptVarStore.loadAll(this).length();
+            setTextIfChanged(tvBackupSummary, getString(R.string.backup_summary_fmt, rCnt, tCnt, vCnt));
+        }
         if (tvWadbStatus != null) {
             boolean wPaired = WadbClient.isPaired(this);
             int wPort = WadbClient.getConnectPort(this);
@@ -3894,13 +4041,28 @@ public class MainActivity extends Activity {
 
             if ("script".equals(t.mode) || "automation".equals(t.mode)) {
                 Button btnScript = makeMaterialButton(btnRow, getString(R.string.btn_script), Style.OUTLINED);
+                btnScript.setSingleLine(true);
+                btnScript.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                btnScript.setPadding(dp(6), 0, dp(6), 0);
                 LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
                 sLp.rightMargin = dp(6);
                 btnScript.setLayoutParams(sLp);
                 btnScript.setOnClickListener(v -> showScheduledTaskScriptDialog(t));
             }
 
+            Button btnShare = makeMaterialButton(btnRow, getString(R.string.btn_share_short), Style.TONAL);
+            btnShare.setSingleLine(true);
+            btnShare.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            btnShare.setPadding(dp(6), 0, dp(6), 0);
+            LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            shLp.rightMargin = dp(6);
+            btnShare.setLayoutParams(shLp);
+            btnShare.setOnClickListener(v -> showShareSingleTaskDialog(t));
+
             Button btnDel = makeMaterialButton(btnRow, getString(R.string.btn_delete), Style.OUTLINED);
+            btnDel.setSingleLine(true);
+            btnDel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            btnDel.setPadding(dp(6), 0, dp(6), 0);
             btnDel.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             btnDel.setOnClickListener(v -> new AlertDialog.Builder(this,
                     isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
@@ -4079,14 +4241,27 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams bRow2Lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             bRow2Lp.topMargin = dp(4);
+            btnPin.setSingleLine(true);
+            btnPin.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            btnPin.setPadding(dp(6), dp(6), dp(6), dp(6));
             btnRow2.addView(btnPin, blp);
             if (!McpToolConfig.isLiteFlavor(this)) {
                 Button btnDisp = makeCompactPillButton(getString(R.string.btn_routine_display), Style.OUTLINED);
                 btnDisp.setSingleLine(true);
                 btnDisp.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                btnDisp.setPadding(dp(6), dp(6), dp(6), dp(6));
                 btnDisp.setOnClickListener(v -> showRoutineDisplayModeDialog(r));
                 btnRow2.addView(btnDisp, blp);
             }
+            Button btnShare = makeCompactPillButton(getString(R.string.btn_share_short), Style.TONAL);
+            btnShare.setSingleLine(true);
+            btnShare.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            btnShare.setPadding(dp(6), dp(6), dp(6), dp(6));
+            btnShare.setOnClickListener(v -> showShareSingleRoutineDialog(r));
+            btnRow2.addView(btnShare, blp);
+            btnDel.setSingleLine(true);
+            btnDel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            btnDel.setPadding(dp(6), dp(6), dp(6), dp(6));
             btnRow2.addView(btnDel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(btnRow2, bRow2Lp);
 
@@ -4576,6 +4751,238 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) {
         }
         return "1440×3120";
+    }
+
+    private void showImportSourceDialog(boolean allowReplace) {
+        final String[] opts = new String[]{
+                getString(R.string.opt_import_file),
+                getString(R.string.opt_import_clipboard)
+        };
+        new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.dlg_import_source_title))
+                .setItems(opts, (d, which) -> {
+                    if (which == 0) {
+                        pendingImportAllowReplace = allowReplace;
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("*/*");
+                        startActivityForResult(intent, REQ_OPEN_IMPORT_FILE);
+                    } else {
+                        importFromClipboard(allowReplace);
+                    }
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .show();
+    }
+
+    private void showShareSingleRoutineDialog(AutomationStore.Routine r) {
+        try {
+            String json = AutomationBackupHelper.exportSingleRoutine(this, r.id);
+            String fileName = AutomationBackupHelper.makeSingleRoutineFileName(r);
+            showShareSingleDialog(r.name, fileName, json);
+        } catch (Throwable e) {
+            Toast.makeText(this, getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showShareSingleTaskDialog(ScheduledTaskStore.Task t) {
+        try {
+            String json = AutomationBackupHelper.exportSingleTask(this, t.id);
+            String fileName = AutomationBackupHelper.makeSingleTaskFileName(t);
+            showShareSingleDialog(t.name, fileName, json);
+        } catch (Throwable e) {
+            Toast.makeText(this, getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showShareSingleDialog(String title, String fileName, String jsonText) {
+        final String[] opts = new String[]{
+                getString(R.string.opt_share_a11ymcp_file),
+                getString(R.string.opt_save_a11ymcp_file),
+                getString(R.string.opt_copy_json_text)
+        };
+        new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(title + " · " + getString(R.string.dlg_share_single_title))
+                .setItems(opts, (d, which) -> {
+                    if (which == 0) {
+                        new Thread(() -> {
+                            try {
+                                java.io.File f = ApkFileProvider.createExportFile(this, fileName);
+                                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(f)) {
+                                    fos.write(jsonText.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                                }
+                                Uri uri = ApkFileProvider.getExportUri(this, f.getName());
+                                runOnUiThread(() -> {
+                                    Intent share = new Intent(Intent.ACTION_SEND);
+                                    share.setType("application/octet-stream");
+                                    share.putExtra(Intent.EXTRA_STREAM, uri);
+                                    share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                    startActivity(Intent.createChooser(share, getString(R.string.chooser_share_a11ymcp)));
+                                });
+                            } catch (Throwable e) {
+                                runOnUiThread(() -> Toast.makeText(this,
+                                        getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())),
+                                        Toast.LENGTH_SHORT).show());
+                            }
+                        }, "share-a11ymcp").start();
+                    } else if (which == 1) {
+                        pendingSingleExportJson = jsonText;
+                        pendingSingleExportFileName = fileName;
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("application/octet-stream");
+                        intent.putExtra(Intent.EXTRA_TITLE, fileName);
+                        startActivityForResult(intent, REQ_CREATE_SINGLE_EXPORT);
+                    } else {
+                        copyText(fileName, jsonText);
+                    }
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .show();
+    }
+
+    private void importFromClipboard(boolean allowReplace) {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            CharSequence clipText = null;
+            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                clipText = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            }
+            String raw = clipText != null ? clipText.toString().trim() : "";
+            if (raw.isEmpty()) {
+                Toast.makeText(this, getString(R.string.toast_clipboard_empty), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            AutomationBackupHelper.ParsedBundle bundle = AutomationBackupHelper.parseBytes(
+                    raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            showImportConfirmDialog(bundle, allowReplace);
+        } catch (Throwable e) {
+            Toast.makeText(this, getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void handleIncomingViewIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        Uri uri = intent.getData();
+        if (uri == null) return;
+        intent.setData(null);
+        new Thread(() -> {
+            try {
+                byte[] raw = readUriBytes(uri, AutomationBackupHelper.MAX_INPUT_BYTES);
+                AutomationBackupHelper.ParsedBundle bundle = AutomationBackupHelper.parseBytes(raw);
+                runOnUiThread(() -> showImportConfirmDialog(bundle, false));
+            } catch (Throwable e) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())),
+                        Toast.LENGTH_SHORT).show());
+            }
+        }, "open-a11ymcp-uri").start();
+    }
+
+    private void showImportConfirmDialog(AutomationBackupHelper.ParsedBundle bundle, boolean allowReplace) {
+        final boolean replace = allowReplace && bundle.isFullZip && "replace".equals(restoreModeTag);
+        String modeLabel = getString(replace ? R.string.opt_restore_replace : R.string.opt_restore_merge);
+        String exportedAt = (bundle.exportedAt != null && !bundle.exportedAt.isEmpty()) ? bundle.exportedAt : "-";
+        int varsCnt = bundle.scriptVars != null ? bundle.scriptVars.length() : 0;
+        String msg = getString(
+                R.string.dlg_import_confirm_msg_fmt,
+                exportedAt,
+                bundle.routines.size(),
+                bundle.scheduledTasks.size(),
+                varsCnt,
+                modeLabel);
+        new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.dlg_import_confirm_title))
+                .setMessage(msg)
+                .setPositiveButton(getString(R.string.btn_apply_import), (d, w) -> {
+                    AutomationBackupHelper.ImportResult res =
+                            AutomationBackupHelper.importBundle(this, bundle, replace);
+                    lastAutomationsSignature = null;
+                    lastScheduledTasksSignature = null;
+                    refreshUi();
+                    Toast.makeText(this,
+                            getString(R.string.toast_import_done_fmt,
+                                    res.routinesAdded, res.routinesUpdated,
+                                    res.tasksAdded, res.tasksUpdated, res.varsCount),
+                            Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .show();
+    }
+
+    private byte[] readUriBytes(Uri uri, int maxBytes) throws Exception {
+        try (java.io.InputStream is = getContentResolver().openInputStream(uri)) {
+            if (is == null) throw new java.io.IOException("Cannot open input stream");
+            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int total = 0;
+            int n;
+            while ((n = is.read(buf)) > 0) {
+                total += n;
+                if (total > maxBytes) {
+                    throw new IllegalArgumentException("File exceeds 10MB limit");
+                }
+                baos.write(buf, 0, n);
+            }
+            return baos.toByteArray();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        final Uri uri = data.getData();
+        if (requestCode == REQ_CREATE_BACKUP_ZIP) {
+            final boolean incVars = backupIncludeVars;
+            new Thread(() -> {
+                try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) {
+                    if (os == null) throw new java.io.IOException("Cannot open output stream");
+                    AutomationBackupHelper.writeFullBackupZip(this, os, incVars);
+                    runOnUiThread(() -> Toast.makeText(this, getString(R.string.toast_backup_saved), Toast.LENGTH_SHORT).show());
+                } catch (Throwable e) {
+                    runOnUiThread(() -> Toast.makeText(this,
+                            getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())),
+                            Toast.LENGTH_SHORT).show());
+                }
+            }, "save-backup-zip").start();
+        } else if (requestCode == REQ_CREATE_SINGLE_EXPORT) {
+            final String json = pendingSingleExportJson;
+            pendingSingleExportJson = null;
+            pendingSingleExportFileName = null;
+            if (json == null) return;
+            new Thread(() -> {
+                try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) {
+                    if (os == null) throw new java.io.IOException("Cannot open output stream");
+                    os.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    os.flush();
+                    runOnUiThread(() -> Toast.makeText(this, getString(R.string.toast_single_saved), Toast.LENGTH_SHORT).show());
+                } catch (Throwable e) {
+                    runOnUiThread(() -> Toast.makeText(this,
+                            getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())),
+                            Toast.LENGTH_SHORT).show());
+                }
+            }, "save-single-a11ymcp").start();
+        } else if (requestCode == REQ_OPEN_IMPORT_FILE) {
+            final boolean allowReplace = pendingImportAllowReplace;
+            new Thread(() -> {
+                try {
+                    byte[] raw = readUriBytes(uri, AutomationBackupHelper.MAX_INPUT_BYTES);
+                    AutomationBackupHelper.ParsedBundle bundle = AutomationBackupHelper.parseBytes(raw);
+                    runOnUiThread(() -> showImportConfirmDialog(bundle, allowReplace));
+                } catch (Throwable e) {
+                    runOnUiThread(() -> Toast.makeText(this,
+                            getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())),
+                            Toast.LENGTH_SHORT).show());
+                }
+            }, "open-import-file").start();
+        }
     }
 
     private int dp(int v) {
