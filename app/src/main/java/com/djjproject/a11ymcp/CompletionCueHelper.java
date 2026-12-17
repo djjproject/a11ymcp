@@ -58,10 +58,19 @@ public final class CompletionCueHelper {
                 vib = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
             }
             if (vib != null && vib.hasVibrator()) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK));
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vib.vibrate(VibrationEffect.createOneShot(25L, VibrationEffect.DEFAULT_AMPLITUDE));
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if (vib.hasAmplitudeControl()) {
+                        vib.vibrate(VibrationEffect.createWaveform(
+                                new long[]{0L, 45L, 55L, 70L},
+                                new int[]{0, 180, 0, 230},
+                                -1));
+                    } else {
+                        vib.vibrate(VibrationEffect.createWaveform(
+                                new long[]{0L, 50L, 55L, 75L},
+                                -1));
+                    }
+                } else {
+                    vib.vibrate(new long[]{0L, 50L, 55L, 75L}, -1);
                 }
             }
         } catch (Throwable ignored) {
