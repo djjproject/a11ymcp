@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
     private LinearLayout segAutoMute;
     private LinearLayout segEdgeGlow;
     private LinearLayout segBlackOverlay;
+    private LinearLayout segCompletionCue;
     private Button btnPauseToggle;
     private LinearLayout segVolumeKillswitch;
     private LinearLayout segRiskGuard;
@@ -971,6 +972,23 @@ public class MainActivity extends Activity {
                     }
                     Toast.makeText(this,
                             "AMOLED 올블랙 오버레이: " + (next ? "ON" : "OFF"),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        segCompletionCue = makeSegmentedSection(
+                cardOverlay,
+                "작업 완료 알림음 · 햅틱",
+                new String[]{"ON (기본)", "OFF"},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    CompletionCueHelper.setEnabled(this, next);
+                    if (next) {
+                        CompletionCueHelper.play(this);
+                    }
+                    Toast.makeText(this,
+                            "작업 완료 알림음 · 햅틱: " + (next ? "ON" : "OFF"),
                             Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
@@ -2164,6 +2182,10 @@ public class MainActivity extends Activity {
             boolean blackOn = EdgeLightingOverlay.isBlackModeEnabled(this);
             setSelectedSegmentByTag(segBlackOverlay, blackOn ? "on" : "off");
             setSegmentEnabled(segBlackOverlay, mainOverlayEnabled);
+        }
+        if (segCompletionCue != null) {
+            setSelectedSegmentByTag(segCompletionCue,
+                    CompletionCueHelper.isEnabled(this) ? "on" : "off");
         }
         if (btnPauseToggle != null) {
             boolean paused = McpBridgeService.isPaused(this);

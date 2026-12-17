@@ -1452,6 +1452,9 @@ public class McpHttpServer {
     }
 
     private static JSONObject toolDef(String name, String desc, JSONObject props) throws Exception {
+        if (props != null && !props.has("finish") && !"a11y_release".equals(name)) {
+            props.put("finish", propDef("boolean", "Optional. Set true on the final step to release screen lock, stop edge glow, flash VD pill, and play completion cue immediately."));
+        }
         JSONObject schema = new JSONObject();
         schema.put("type", "object");
         schema.put("properties", props);
@@ -1463,6 +1466,51 @@ public class McpHttpServer {
     }
 
     private JSONObject executeTool(String name, JSONObject args, AuthContext authCtx) throws Exception {
+        if (!McpToolConfig.isLiteFlavor(ctx)
+                && !ShizukuBridge.MODE_MAIN.equals(ShizukuBridge.getEffectiveLaunchMode(ctx))
+                && VirtualDisplayOverlay.isOpen()) {
+            VirtualDisplayOverlay.notifyStep(ctx, formatIslandStepLabel(name));
+        }
+        JSONObject res = executeToolInner(name, args, authCtx);
+        if (args != null && args.optBoolean("finish", false)
+                && res != null && !res.optBoolean("isError", false)) {
+            String cid = authCtx != null ? authCtx.clientId : "default";
+            leaseManager.release(cid);
+            EdgeLightingOverlay.hide();
+            if (!McpToolConfig.isLiteFlavor(ctx)) {
+                VirtualDisplayOverlay.notifyCompleted();
+            }
+            CompletionCueHelper.play(ctx);
+            appendFinishedFlagToResult(res);
+        }
+        return res;
+    }
+
+    private static String formatIslandStepLabel(String toolName) {
+        if (toolName == null || toolName.isEmpty()) return "실행 중";
+        if (toolName.startsWith("a11y_")) {
+            return toolName.substring(5);
+        }
+        return toolName;
+    }
+
+    private static void appendFinishedFlagToResult(JSONObject res) {
+        try {
+            JSONArray arr = res.optJSONArray("content");
+            if (arr == null || arr.length() == 0) return;
+            JSONObject first = arr.optJSONObject(0);
+            if (first == null) return;
+            String txt = first.optString("text", "");
+            if (txt.startsWith("{")) {
+                JSONObject parsed = new JSONObject(txt);
+                parsed.put("finished", true);
+                first.put("text", parsed.toString());
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private JSONObject executeToolInner(String name, JSONObject args, AuthContext authCtx) throws Exception {
         JSONObject res = new JSONObject();
         JSONArray content = new JSONArray();
         if (!McpToolConfig.isToolEnabled(ctx, name)) {
@@ -1477,6 +1525,10 @@ public class McpHttpServer {
         if ("a11y_release".equals(name)) {
             boolean released = leaseManager.release(authCtx != null ? authCtx.clientId : "default");
             EdgeLightingOverlay.hide();
+            if (!McpToolConfig.isLiteFlavor(ctx)) {
+                VirtualDisplayOverlay.notifyCompleted();
+            }
+            CompletionCueHelper.play(ctx);
             JSONObject out = new JSONObject();
             out.put("ok", true);
             out.put("released", released);
@@ -1611,6 +1663,8 @@ public class McpHttpServer {
                 McpBridgeService.pulseControlling(ctx);
                 if (a11y != null && !useVd) {
                     EdgeLightingOverlay.pulse(a11y, true);
+                } else if (useVd && !pkg.trim().isEmpty()) {
+                    VirtualDisplayOverlay.notifyTargetApp(ctx, pkg.trim());
                 }
             }
             int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
@@ -1619,6 +1673,10 @@ public class McpHttpServer {
             out.put("display_id", targetDid);
             out.put("mode", mode);
             out.put("show_window", ShizukuBridge.isVdShowWindow(ctx));
+            if (useVd && !ok) {
+                out.put("error", "virtual_display_unavailable");
+                out.put("hint", "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
+            }
             if (ok && !waitPkg.isEmpty()) {
                 JSONObject wRes = waitForPackageArrival(a11y, waitPkg, timeoutMs);
                 out.put("launched", wRes.optBoolean("launched", false));
@@ -2396,6 +2454,8 @@ public class McpHttpServer {
                 McpBridgeService.pulseControlling(ctx);
                 if (a11y != null && !useVd) {
                     EdgeLightingOverlay.pulse(a11y, true);
+                } else if (useVd && !pkg.trim().isEmpty()) {
+                    VirtualDisplayOverlay.notifyTargetApp(ctx, pkg.trim());
                 }
             }
             int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
@@ -2404,6 +2464,10 @@ public class McpHttpServer {
             out.put("display_id", targetDid);
             out.put("mode", mode);
             out.put("show_window", ShizukuBridge.isVdShowWindow(ctx));
+            if (useVd && !ok) {
+                out.put("error", "virtual_display_unavailable");
+                out.put("hint", "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
+            }
             if (ok && !pkg.trim().isEmpty()) {
                 JSONObject wRes = waitForPackageArrival(a11y, pkg.trim(), timeoutMs);
                 out.put("launched", wRes.optBoolean("launched", false));
@@ -3110,13 +3174,26 @@ public class McpHttpServer {
         if (ShizukuBridge.MODE_MAIN.equals(resolvedMode)) {
             return ShizukuBridge.launchOnMainDisplay(ctx, pkg, activity);
         }
+        if (!ShellBackendRegistry.get().hasPermission()) {
+            return false;
+        }
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd > 0 && VirtualDisplayOverlay.isOpenForMode(desktopMode)) {
             return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity);
         }
         VirtualDisplayOverlay.open(ctx, pkg.trim(), desktopMode);
-        return true;
+        for (int i = 0; i < 20; i++) {
+            try {
+                Thread.sleep(150L);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            vd = ShizukuBridge.getVirtualDisplayId();
+            if (vd > 0) break;
+        }
+        return vd > 0;
     }
 
     private boolean openUrlOnConfiguredDisplay(String url, String pkg) {
@@ -3126,6 +3203,9 @@ public class McpHttpServer {
         String resolvedMode = ShizukuBridge.getEffectiveLaunchMode(ctx);
         if (ShizukuBridge.MODE_MAIN.equals(resolvedMode)) {
             return ShizukuBridge.openUrlOnDisplay(ctx, url, pkg, 0);
+        }
+        if (!ShellBackendRegistry.get().hasPermission()) {
+            return false;
         }
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
         int vd = ShizukuBridge.getVirtualDisplayId();

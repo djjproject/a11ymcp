@@ -1,5 +1,6 @@
 package com.djjproject.a11ymcp;
 
+import android.animation.ValueAnimator;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -8,10 +9,13 @@ import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.RectF;
 import android.graphics.SurfaceTexture;
+import android.graphics.SweepGradient;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.media.Image;
@@ -20,7 +24,9 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.TextUtils;
 import android.util.Base64;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
@@ -31,9 +37,11 @@ import android.view.TextureView;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
+import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
@@ -56,8 +64,11 @@ public class VirtualDisplayOverlay {
     private static WindowManager.LayoutParams lp;
     private static FrameLayout rootView;
     private static TextureView textureView;
+    private static ImageView freezeCoverView;
     private static FrameLayout controlsOverlay;
-    private static FrameLayout bubbleView;
+    private static DynamicIslandPillView bubbleView;
+    private static TextView islandStepTv;
+    private static TextView islandAppTv;
     private static GradientDrawable rootBg;
     private static View resizeHandle;
     private static View resizeCornerVisual;
@@ -67,6 +78,12 @@ public class VirtualDisplayOverlay {
     private static final Object headlessFrameLock = new Object();
     private static Bitmap lastHeadlessBitmap = null;
     private static long lastHeadlessCopyMs = 0L;
+    private static Bitmap lastGoodFrame = null;
+    private static long lastGoodFrameMs = 0L;
+    private static long blackFrameStartMs = 0L;
+    private static final long BLACK_FREEZE_MAX_MS = 400L;
+    private static volatile String currentIslandStep = "대기";
+    private static volatile String currentIslandApp = "VD";
     private static volatile android.os.IBinder ownerBinder = null;
     private static volatile Context appContextRef = null;
     private static volatile boolean firstNonBlackRevealed = false;
@@ -474,13 +491,25 @@ public class VirtualDisplayOverlay {
         }
         rootView = null;
         textureView = null;
+        freezeCoverView = null;
         controlsOverlay = null;
+        if (bubbleView != null) {
+            bubbleView.stopGlow();
+        }
         bubbleView = null;
+        islandStepTv = null;
+        islandAppTv = null;
         rootBg = null;
         resizeHandle = null;
         resizeCornerVisual = null;
         isBubbleMode = false;
         isHiddenMode = false;
+        blackFrameStartMs = 0L;
+        lastGoodFrameMs = 0L;
+        if (lastGoodFrame != null && !lastGoodFrame.isRecycled()) {
+            lastGoodFrame.recycle();
+        }
+        lastGoodFrame = null;
         if (vdSurface != null) {
             try {
                 vdSurface.release();
@@ -565,16 +594,16 @@ public class VirtualDisplayOverlay {
         savedPipX = initX;
         savedPipY = initY;
         if (isBubbleMode) {
-            int size = dp(52);
-            lp.width = size;
-            lp.height = size;
+            int pillW = Math.min(dp(216), Math.max(dp(150), screenW - dp(24)));
+            int pillH = dp(36);
+            lp.width = pillW;
+            lp.height = pillH;
             if (savedBubbleX >= 0 && savedBubbleY >= 0) {
-                lp.x = clampX(savedBubbleX, size);
-                lp.y = clampY(savedBubbleY, size);
+                lp.x = clampX(savedBubbleX, pillW);
+                lp.y = clampY(savedBubbleY, pillH);
             } else {
-                boolean snapLeft = (savedPipX + savedPipW / 2) < (screenW / 2);
-                lp.x = snapLeft ? dp(10) : Math.max(0, screenW - size - dp(10));
-                lp.y = clampY(savedPipY, size);
+                lp.x = Math.max(0, (screenW - pillW) / 2);
+                lp.y = clampY(dp(30), pillH);
             }
         }
         rootView = new FrameLayout(appCtx);
@@ -588,7 +617,7 @@ public class VirtualDisplayOverlay {
             @Override
             public void getOutline(View view, Outline outline) {
                 if (isBubbleMode) {
-                    outline.setOval(0, 0, view.getWidth(), view.getHeight());
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), view.getHeight() / 2f);
                 } else {
                     outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadius);
                 }
@@ -604,6 +633,13 @@ public class VirtualDisplayOverlay {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT);
         rootView.addView(textureView, svLp);
+
+        freezeCoverView = new ImageView(appCtx);
+        freezeCoverView.setScaleType(ImageView.ScaleType.FIT_XY);
+        freezeCoverView.setVisibility(View.GONE);
+        rootView.addView(freezeCoverView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
 
         // Native Android PiP-style translucent scrim overlay with 3 clean top icons
         controlsOverlay = new FrameLayout(appCtx);
@@ -684,18 +720,40 @@ public class VirtualDisplayOverlay {
         FrameLayout.LayoutParams rhLp = new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.BOTTOM | Gravity.END);
         rootView.addView(resizeHandle, rhLp);
 
-        // Circular floating bubble view (shown when minimized, keeps VirtualDisplay alive underneath)
-        bubbleView = new FrameLayout(appCtx);
-        GradientDrawable bBg = new GradientDrawable();
-        bBg.setShape(GradientDrawable.OVAL);
-        bBg.setColor(0xFF1A73E8);
-        bBg.setStroke(dp(2), 0xCCFFFFFF);
-        bubbleView.setBackground(bBg);
-        ImageView bIcon = new ImageView(appCtx);
-        bIcon.setImageResource(R.drawable.ic_launcher_monochrome);
-        bIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        bIcon.setPadding(dp(8), dp(8), dp(8), dp(8));
-        bubbleView.addView(bIcon, new FrameLayout.LayoutParams(
+        // Dynamic Island floating pill view (shown when minimized/bubble, keeps VirtualDisplay alive underneath)
+        bubbleView = new DynamicIslandPillView(appCtx);
+        LinearLayout pillRow = new LinearLayout(appCtx);
+        pillRow.setOrientation(LinearLayout.HORIZONTAL);
+        pillRow.setGravity(Gravity.CENTER_VERTICAL);
+        pillRow.setPadding(dp(12), dp(4), dp(12), dp(4));
+
+        islandStepTv = new TextView(appCtx);
+        islandStepTv.setText(currentIslandStep);
+        islandStepTv.setTextColor(0xFFF1F5F9);
+        islandStepTv.setTextSize(11f);
+        islandStepTv.setSingleLine(true);
+        islandStepTv.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams stepLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f);
+        pillRow.addView(islandStepTv, stepLp);
+
+        TextView sepTv = new TextView(appCtx);
+        sepTv.setText("|");
+        sepTv.setTextColor(0x55FFFFFF);
+        sepTv.setTextSize(11f);
+        sepTv.setPadding(dp(6), 0, dp(6), 0);
+        pillRow.addView(sepTv);
+
+        islandAppTv = new TextView(appCtx);
+        islandAppTv.setText(currentIslandApp);
+        islandAppTv.setTextColor(0xFF93C5FD);
+        islandAppTv.setTextSize(11f);
+        islandAppTv.setSingleLine(true);
+        islandAppTv.setEllipsize(TextUtils.TruncateAt.END);
+        islandAppTv.setGravity(Gravity.END);
+        LinearLayout.LayoutParams appLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.85f);
+        pillRow.addView(islandAppTv, appLp);
+
+        bubbleView.addView(pillRow, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
         bubbleView.setVisibility(View.GONE);
@@ -765,20 +823,57 @@ public class VirtualDisplayOverlay {
 
             @Override
             public void onSurfaceTextureUpdated(SurfaceTexture surface) {
-                if (!firstNonBlackRevealed && textureView != null && textureView.isAvailable()) {
-                    try {
-                        Bitmap sample = textureView.getBitmap(64, 64);
-                        if (sample != null) {
-                            boolean nonBlack = isNonBlackBitmap(sample);
-                            sample.recycle();
-                            if (nonBlack) {
-                                firstNonBlackRevealed = true;
-                                textureView.setAlpha(1f);
+                if (textureView == null || !textureView.isAvailable()) return;
+                try {
+                    Bitmap sample = textureView.getBitmap(64, 64);
+                    if (sample == null) return;
+                    boolean nonBlack = isNonBlackBitmap(sample);
+                    sample.recycle();
+                    long now = SystemClock.uptimeMillis();
+                    if (nonBlack) {
+                        if (!firstNonBlackRevealed) {
+                            firstNonBlackRevealed = true;
+                            textureView.setAlpha(1f);
+                        }
+                        blackFrameStartMs = 0L;
+                        if (freezeCoverView != null && freezeCoverView.getVisibility() == View.VISIBLE) {
+                            freezeCoverView.setVisibility(View.GONE);
+                        }
+                        if (!isBubbleMode && (lastGoodFrame == null || now - lastGoodFrameMs >= 250L)) {
+                            int capW = Math.max(64, Math.min(360, vdWidth));
+                            int capH = Math.max(64, Math.min(640, vdHeight));
+                            Bitmap good = textureView.getBitmap(capW, capH);
+                            if (good != null) {
+                                Bitmap old = lastGoodFrame;
+                                lastGoodFrame = good;
+                                lastGoodFrameMs = now;
+                                if (old != null && !old.isRecycled()) {
+                                    old.recycle();
+                                }
                             }
                         }
-                    } catch (Throwable ignored) {
+                    } else if (firstNonBlackRevealed && !isBubbleMode) {
+                        if (blackFrameStartMs == 0L) {
+                            blackFrameStartMs = now;
+                        }
+                        if (now - blackFrameStartMs < BLACK_FREEZE_MAX_MS
+                                && lastGoodFrame != null && !lastGoodFrame.isRecycled()
+                                && freezeCoverView != null) {
+                            freezeCoverView.setImageBitmap(lastGoodFrame);
+                            if (freezeCoverView.getVisibility() != View.VISIBLE) {
+                                freezeCoverView.setVisibility(View.VISIBLE);
+                            }
+                        } else if (freezeCoverView != null && freezeCoverView.getVisibility() == View.VISIBLE) {
+                            freezeCoverView.setVisibility(View.GONE);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    if (!firstNonBlackRevealed) {
                         firstNonBlackRevealed = true;
                         textureView.setAlpha(1f);
+                    }
+                    if (freezeCoverView != null) {
+                        freezeCoverView.setVisibility(View.GONE);
                     }
                 }
             }
@@ -786,13 +881,17 @@ public class VirtualDisplayOverlay {
 
         try {
             if (isBubbleMode) {
-                int size = dp(52);
+                int pillH = dp(36);
                 if (textureView != null) textureView.setAlpha(0.02f);
+                if (freezeCoverView != null) freezeCoverView.setVisibility(View.GONE);
                 if (controlsOverlay != null) controlsOverlay.setVisibility(View.GONE);
                 if (resizeHandle != null) resizeHandle.setVisibility(View.GONE);
-                if (bubbleView != null) bubbleView.setVisibility(View.VISIBLE);
+                if (bubbleView != null) {
+                    bubbleView.setVisibility(View.VISIBLE);
+                    bubbleView.startGlow();
+                }
                 if (rootBg != null) {
-                    rootBg.setCornerRadius(size / 2f);
+                    rootBg.setCornerRadius(pillH / 2f);
                     rootBg.setColor(Color.TRANSPARENT);
                     rootBg.setStroke(0, Color.TRANSPARENT);
                 }
@@ -961,27 +1060,31 @@ public class VirtualDisplayOverlay {
         if (resizeHandle != null) {
             resizeHandle.setVisibility(View.GONE);
         }
+        if (freezeCoverView != null) {
+            freezeCoverView.setVisibility(View.GONE);
+        }
         if (textureView != null) {
             textureView.setAlpha(0f);
         }
         if (bubbleView != null) {
             bubbleView.setVisibility(View.VISIBLE);
+            bubbleView.startGlow();
         }
-        int size = dp(52);
+        int pillW = Math.min(dp(216), Math.max(dp(150), screenW - dp(24)));
+        int pillH = dp(36);
         if (rootBg != null) {
-            rootBg.setCornerRadius(size / 2f);
+            rootBg.setCornerRadius(pillH / 2f);
             rootBg.setColor(Color.TRANSPARENT);
             rootBg.setStroke(0, Color.TRANSPARENT);
         }
-        lp.width = size;
-        lp.height = size;
+        lp.width = pillW;
+        lp.height = pillH;
         if (savedBubbleX >= 0 && savedBubbleY >= 0) {
-            lp.x = clampX(savedBubbleX, size);
-            lp.y = clampY(savedBubbleY, size);
+            lp.x = clampX(savedBubbleX, pillW);
+            lp.y = clampY(savedBubbleY, pillH);
         } else {
-            boolean snapLeft = (savedPipX + savedPipW / 2) < (screenW / 2);
-            lp.x = snapLeft ? dp(10) : Math.max(0, screenW - size - dp(10));
-            lp.y = clampY(savedPipY, size);
+            lp.x = Math.max(0, (screenW - pillW) / 2);
+            lp.y = clampY(dp(30), pillH);
         }
         rootView.invalidateOutline();
         wm.updateViewLayout(rootView, lp);
@@ -994,6 +1097,7 @@ public class VirtualDisplayOverlay {
         isBubbleMode = false;
 
         if (bubbleView != null) {
+            bubbleView.stopGlow();
             bubbleView.setVisibility(View.GONE);
         }
         if (textureView != null) {
@@ -1118,5 +1222,171 @@ public class VirtualDisplayOverlay {
 
     private static int dp(int v) {
         return Math.round(v * density);
+    }
+
+    /** Updates the Dynamic Island pill's left step slot (and refreshes target app name if known). */
+    public static void notifyStep(Context rawCtx, String stepLabel) {
+        if (stepLabel != null && !stepLabel.trim().isEmpty()) {
+            currentIslandStep = stepLabel.trim();
+        }
+        if (rawCtx != null) {
+            try {
+                McpAccessibilityService svc = McpAccessibilityService.getInstance();
+                if (svc != null) {
+                    String pkg = svc.getForegroundPackage();
+                    if (pkg != null && !pkg.isEmpty()) {
+                        currentIslandApp = resolveAppLabel(rawCtx, pkg);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        mainHandler.post(() -> {
+            if (islandStepTv != null) {
+                islandStepTv.setText(currentIslandStep);
+            }
+            if (islandAppTv != null) {
+                islandAppTv.setText(currentIslandApp);
+            }
+        });
+    }
+
+    /** Updates the Dynamic Island pill's right target app slot directly. */
+    public static void notifyTargetApp(Context rawCtx, String packageOrLabel) {
+        if (packageOrLabel == null || packageOrLabel.trim().isEmpty()) return;
+        currentIslandApp = rawCtx != null
+                ? resolveAppLabel(rawCtx, packageOrLabel.trim())
+                : packageOrLabel.trim();
+        mainHandler.post(() -> {
+            if (islandAppTv != null) {
+                islandAppTv.setText(currentIslandApp);
+            }
+        });
+    }
+
+    /** Flashes the Dynamic Island pill border 3 times and shows completion state. */
+    public static void notifyCompleted() {
+        currentIslandStep = "완료";
+        mainHandler.post(() -> {
+            if (islandStepTv != null) {
+                islandStepTv.setText(currentIslandStep);
+            }
+            if (bubbleView != null) {
+                bubbleView.triggerCompletionFlash();
+            }
+        });
+    }
+
+    private static String resolveAppLabel(Context ctx, String pkg) {
+        if (pkg == null || pkg.isEmpty()) return "VD";
+        if (!pkg.contains(".")) return pkg;
+        try {
+            android.content.pm.PackageManager pm = ctx.getPackageManager();
+            CharSequence label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+            if (label != null && label.length() > 0) {
+                return label.toString();
+            }
+        } catch (Throwable ignored) {
+        }
+        int lastDot = pkg.lastIndexOf('.');
+        return lastDot >= 0 && lastDot + 1 < pkg.length() ? pkg.substring(lastDot + 1) : pkg;
+    }
+
+    /** Dynamic Island pill with dark translucent body, 2dp rotating Gemini border, and 3x flash pulse. */
+    private static final class DynamicIslandPillView extends FrameLayout {
+        private static final int[] GEMINI_COLORS = new int[] {
+                0xFF4285F4, 0xFF9B72CB, 0xFFD96570, 0xFFFBBC05, 0xFF34A853, 0xFF4285F4
+        };
+        private static final float[] GEMINI_POS = new float[] {
+                0f, 0.2f, 0.4f, 0.6f, 0.8f, 1f
+        };
+
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint flashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final Matrix shaderMatrix = new Matrix();
+        private SweepGradient sweepGradient;
+        private ValueAnimator glowAnimator;
+        private float angleDeg = 0f;
+        private float flashAlpha = 0f;
+
+        DynamicIslandPillView(Context context) {
+            super(context);
+            setWillNotDraw(false);
+            fillPaint.setStyle(Paint.Style.FILL);
+            fillPaint.setColor(0xEB101218);
+
+            borderPaint.setStyle(Paint.Style.STROKE);
+            borderPaint.setStrokeWidth(dp(2));
+
+            flashPaint.setStyle(Paint.Style.STROKE);
+            flashPaint.setStrokeWidth(dp(3));
+            flashPaint.setColor(Color.WHITE);
+        }
+
+        void startGlow() {
+            if (glowAnimator != null && glowAnimator.isRunning()) return;
+            glowAnimator = ValueAnimator.ofFloat(0f, 360f);
+            glowAnimator.setDuration(1800L);
+            glowAnimator.setRepeatCount(ValueAnimator.INFINITE);
+            glowAnimator.setInterpolator(new LinearInterpolator());
+            glowAnimator.addUpdateListener(anim -> {
+                angleDeg = (float) anim.getAnimatedValue();
+                invalidate();
+            });
+            glowAnimator.start();
+        }
+
+        void stopGlow() {
+            if (glowAnimator != null) {
+                glowAnimator.cancel();
+                glowAnimator = null;
+            }
+        }
+
+        void triggerCompletionFlash() {
+            ValueAnimator flashAnim = ValueAnimator.ofFloat(0f, 1f, 0f, 1f, 0f, 1f, 0f);
+            flashAnim.setDuration(750L);
+            flashAnim.addUpdateListener(anim -> {
+                flashAlpha = (float) anim.getAnimatedValue();
+                invalidate();
+            });
+            flashAnim.start();
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (w > 0 && h > 0) {
+                sweepGradient = new SweepGradient(w / 2f, h / 2f, GEMINI_COLORS, GEMINI_POS);
+                borderPaint.setShader(sweepGradient);
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) {
+                super.onDraw(canvas);
+                return;
+            }
+            float halfStroke = borderPaint.getStrokeWidth() / 2f;
+            float radius = h / 2f;
+            rect.set(halfStroke, halfStroke, w - halfStroke, h - halfStroke);
+            canvas.drawRoundRect(rect, radius, radius, fillPaint);
+
+            if (sweepGradient != null) {
+                shaderMatrix.setRotate(angleDeg, w / 2f, h / 2f);
+                sweepGradient.setLocalMatrix(shaderMatrix);
+                canvas.drawRoundRect(rect, radius, radius, borderPaint);
+            }
+            if (flashAlpha > 0.01f) {
+                flashPaint.setAlpha(Math.round(flashAlpha * 230));
+                canvas.drawRoundRect(rect, radius, radius, flashPaint);
+            }
+            super.onDraw(canvas);
+        }
     }
 }

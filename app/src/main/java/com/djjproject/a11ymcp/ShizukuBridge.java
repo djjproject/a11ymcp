@@ -108,7 +108,7 @@ public class ShizukuBridge {
     }
 
     public static boolean isUsingVirtualDisplay(Context ctx) {
-        return !MODE_MAIN.equals(getEffectiveLaunchMode(ctx));
+        return !MODE_MAIN.equals(getLaunchMode(ctx));
     }
 
     public static boolean isDesktopVirtualDisplay(Context ctx) {
