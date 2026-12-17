@@ -86,7 +86,7 @@
     <string name="lang_en">English</string>
     <string name="card_server_control">서버 제어</string>
     <string name="btn_mcp_start">MCP 서버 시작 (127.0.0.1:%1$d)</string>
-    <string name="btn_mcp_port">MCP 포트 변경 (%1$d)</string>
+    <string name="btn_mcp_port">MCP 포트 변경</string>
     <string name="title_mcp_port">MCP 서버 포트</string>
     <string name="mcp_port_hint">1024~65535 중 빈 포트를 입력하세요(기본 %1$d). 3306, 5432, 8080 등 주요 서비스 포트는 제외됩니다. 서버가 시작되면 저장됩니다.</string>
     <string name="btn_mcp_port_apply">저장 후 시작</string>
