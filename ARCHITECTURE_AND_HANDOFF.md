@@ -116,7 +116,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 
 ## 6. MCP 엔드포인트 및 인증 요약
 
-- **서버 주소**: 기본 `http://127.0.0.1:8765`. Full과 Lite 각각 서버를 중지한 상태에서 `제어/상태 → 서버 제어 → MCP 포트 변경`으로 1024~65535 중 선택합니다. `McpBridgeService`는 루프백 바인딩 성공 후에만 `a11y_mcp_service`의 `mcp_port`를 저장합니다. 앱의 연결 주소, Tailscale 프록시, 자동화·예약 스크립트는 `getServerPort()`로 실행 중인 포트 또는 저장값을 참조합니다.
+- **서버 주소**: 기본 `http://127.0.0.1:8765`. Full과 Lite 각각 서버를 중지한 상태에서 `제어/상태 → 서버 제어 → MCP 포트 변경`으로 1024~65535 중 선택합니다. UI와 서비스 모두 시스템 포트(0~1023)를 거부합니다. `McpBridgeService`는 루프백 바인딩 성공 후에만 `a11y_mcp_service`의 `mcp_port`를 저장합니다. 앱의 연결 주소, Tailscale 프록시, 자동화·예약 스크립트는 `getServerPort()`로 실행 중인 포트 또는 저장값을 참조합니다.
 - **인증**:
   - **OAuth 2.0 (PKCE S256 · Device Flow)**: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `POST /register`, `GET/POST /authorize`, `POST /token`, `POST /oauth/device`, `GET/POST /verify` (`phone:read` / `phone:control` 스코프, 기본 Access 1시간 / Refresh 30일)
   - **OTP / Bearer**: `POST /auth/pair` (`{"otp": "<8자리 페어링 OTP>"}`) → Bearer 토큰 발급 (기본 OFF, 1회용 OTP 발급 시 5분간 자동 허용) 또는 `X-OTP` / `Authorization: Bearer <token>` 헤더 전달

@@ -344,9 +344,8 @@ public class McpBridgeService extends Service {
         activeService = this;
         ensureForeground();
         int port = getServerPort(this);
-        if (ACTION_START.equals(action) && intent != null && intent.hasExtra(EXTRA_MCP_PORT)) {
-            int requested = intent.getIntExtra(EXTRA_MCP_PORT, port);
-            if (isValidPort(requested)) port = requested;
+        if (ACTION_START.equals(action) && intent != null) {
+            port = intent.getIntExtra(EXTRA_MCP_PORT, port);
         }
         if (!ensureHttpServer(port)) {
             if (!TsnetBridge.getStatus().running) {
@@ -567,6 +566,12 @@ public class McpBridgeService extends Service {
                 showErrorToast(AppLanguage.wrap(this).getString(R.string.mcp_port_stop_first));
             }
             return true;
+        }
+        // Reject an invalid explicit request instead of silently starting on the saved port.
+        if (!isValidPort(port)) {
+            lastServerError = AppLanguage.wrap(this).getString(R.string.mcp_port_invalid);
+            showErrorToast(lastServerError);
+            return false;
         }
         // A previous bind may have failed. Only publish and remember a working listener.
         McpHttpServer next = new McpHttpServer(this, port);
