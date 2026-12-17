@@ -91,8 +91,8 @@ public class MainActivity extends Activity {
     private final List<TextView> navLabels = new ArrayList<>();
     private final List<LinearLayout> tabScrollRoots = new ArrayList<>();
     private final List<Integer> tabScrollTopPads = new ArrayList<>();
-    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 1, 1, 1, 2, 2, 2, 3, 4, 4 };
-    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 0, 1, 2, 0, 1, 2, 0, 0, 1 };
+    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4 };
+    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 0, 1, 2, 0, 1, 2, 3, 0, 0, 1 };
     private static final int REQ_CREATE_BACKUP_ZIP = 9101;
     private static final int REQ_CREATE_SINGLE_EXPORT = 9102;
     private static final int REQ_OPEN_IMPORT_FILE = 9103;
@@ -166,6 +166,9 @@ public class MainActivity extends Activity {
     private TextView tvScheduledTasksSummary;
     private LinearLayout scheduledTasksContainer;
     private String lastScheduledTasksSignature = null;
+    private TextView tvNotificationTriggersSummary;
+    private LinearLayout notificationTriggersContainer;
+    private String lastNotificationTriggersSignature = null;
     private TextView tvWadbStatus;
     private Button btnToolSettings;
     private Button btnAppAccessSettings;
@@ -521,7 +524,7 @@ public class MainActivity extends Activity {
         btnHeaderUpdate.setLayoutParams(updLp);
         btnHeaderUpdate.setVisibility(View.GONE);
         btnHeaderUpdate.setOnClickListener(v -> {
-            pager.goToPage(9, true);
+            pager.goToPage(10, true);
             updatePageSelection(9);
         });
         headerTopRow.addView(btnHeaderUpdate);
@@ -574,10 +577,11 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabAuthenticatedList());      // 3: 연결 · 세션목록
         pager.addPage(buildTabAutomations());            // 4: 자동화 · 루틴
         pager.addPage(buildTabScheduledTasks());         // 5: 자동화 · 예약작업
-        pager.addPage(buildTabAutomationBackup());       // 6: 자동화 · 백업·복구
-        pager.addPage(buildTabLogs());                   // 7: 로그
-        pager.addPage(buildTabPermissions());            // 8: 설정 · 권한·정책
-        pager.addPage(buildTabVersion());                // 9: 설정 · 버전
+        pager.addPage(buildTabNotificationTriggers());   // 6: 자동화 · 트리거
+        pager.addPage(buildTabAutomationBackup());       // 7: 자동화 · 백업·복구
+        pager.addPage(buildTabLogs());                   // 8: 로그
+        pager.addPage(buildTabPermissions());            // 9: 설정 · 권한·정책
+        pager.addPage(buildTabVersion());                // 10: 설정 · 버전
 
         // Root FrameLayout with iOS-style Floating Pill Bottom Navigation Bar
         mainShell = shell;
@@ -891,9 +895,9 @@ public class MainActivity extends Activity {
                 new String[]{getString(R.string.sub_auth), getString(R.string.sub_tailscale), getString(R.string.sub_sessions)},
                 new int[]{R.drawable.ic_sub_auth, R.drawable.ic_sub_tailscale, R.drawable.ic_sub_sessions});
         registerSubTabGroup(barWrap, 2, 4,
-                new String[]{getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_backup)},
-                new int[]{R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_backup});
-        registerSubTabGroup(barWrap, 4, 8,
+                new String[]{getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_trigger), getString(R.string.sub_backup)},
+                new int[]{R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_trigger, R.drawable.ic_sub_backup});
+        registerSubTabGroup(barWrap, 4, 9,
                 new String[]{getString(R.string.sub_policy), getString(R.string.sub_version)},
                 new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_version});
         return barWrap;
@@ -957,9 +961,9 @@ public class MainActivity extends Activity {
 
     private int getTargetPageForNavTab(int navIdx) {
         if (navIdx == 1) return 1 + Math.max(0, Math.min(2, activeConnectSubTab));
-        if (navIdx == 2) return 4 + Math.max(0, Math.min(2, activeAutomationSubTab));
-        if (navIdx == 3) return 7;
-        if (navIdx == 4) return 8 + Math.max(0, Math.min(1, activeSettingsSubTab));
+        if (navIdx == 2) return 4 + Math.max(0, Math.min(3, activeAutomationSubTab));
+        if (navIdx == 3) return 8;
+        if (navIdx == 4) return 9 + Math.max(0, Math.min(1, activeSettingsSubTab));
         return 0;
     }
 
@@ -2219,6 +2223,28 @@ public class MainActivity extends Activity {
         return page;
     }
 
+    // Tab 6: 자동화 · 트리거
+    private View buildTabNotificationTriggers() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder, true);
+        LinearLayout root = holder[0];
+
+        LinearLayout cardTriggers = makeCard(root, getString(R.string.card_triggers));
+        tvNotificationTriggersSummary = new TextView(this);
+        tvNotificationTriggersSummary.setTextSize(12.5f);
+        tvNotificationTriggersSummary.setTextColor(colTextSecondary);
+        cardTriggers.addView(tvNotificationTriggersSummary);
+
+        notificationTriggersContainer = new LinearLayout(this);
+        notificationTriggersContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tLp.topMargin = dp(8);
+        cardTriggers.addView(notificationTriggersContainer, tLp);
+
+        return page;
+    }
+
     // Tab 6: 자동화 · 백업·복구
     private View buildTabAutomationBackup() {
         LinearLayout[] holder = new LinearLayout[1];
@@ -3019,6 +3045,7 @@ public class MainActivity extends Activity {
         }
         refreshAutomationsCard();
         refreshScheduledTasksCard();
+        refreshNotificationTriggersCard();
         if (tvBackupSummary != null) {
             int rCnt = AutomationStore.list(this).size();
             int tCnt = ScheduledTaskStore.list(this).size();
@@ -4163,6 +4190,117 @@ public class MainActivity extends Activity {
             }
             row.addView(btnRow);
             scheduledTasksContainer.addView(row);
+        }
+    }
+
+    private void refreshNotificationTriggersCard() {
+        if (tvNotificationTriggersSummary == null || notificationTriggersContainer == null) return;
+        List<NotificationTriggerStore.Trigger> list = NotificationTriggerStore.list(this);
+        setTextIfChanged(tvNotificationTriggersSummary, getString(R.string.triggers_summary_fmt, list.size()));
+
+        StringBuilder sig = new StringBuilder("n=").append(list.size()).append('|');
+        for (NotificationTriggerStore.Trigger t : list) {
+            sig.append(t.id).append(':').append(t.enabled).append(':')
+                    .append(t.oneShot).append(':').append(t.triggerCount)
+                    .append(':').append(t.lastTriggeredMs).append(';');
+        }
+        String curSig = sig.toString();
+        if (curSig.equals(lastNotificationTriggersSignature)) return;
+        lastNotificationTriggersSignature = curSig;
+
+        notificationTriggersContainer.removeAllViews();
+        if (list.isEmpty()) {
+            TextView empty = makeBodyText(notificationTriggersContainer, 12.5f, false);
+            empty.setText(getString(R.string.triggers_empty));
+            empty.setTextColor(colTextSecondary);
+            return;
+        }
+        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
+        for (NotificationTriggerStore.Trigger t : list) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(10), dp(8), dp(10), dp(8));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(10));
+            bg.setColor(colBg);
+            row.setBackground(bg);
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rLp.topMargin = dp(6);
+            row.setLayoutParams(rLp);
+
+            LinearLayout topRow = new LinearLayout(this);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            String modeBadge = getString(t.oneShot ? R.string.badge_one_shot : R.string.badge_repeat);
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(t.name + "  " + modeBadge);
+            tvTitle.setTextSize(13f);
+            tvTitle.setTextColor(colTextPrimary);
+            tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            topRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            Switch sw = new Switch(this);
+            styleMaterialSwitch(sw);
+            sw.setChecked(t.enabled);
+            sw.setOnCheckedChangeListener((bv, isChecked) -> {
+                NotificationTriggerStore.setEnabled(this, t.id, isChecked);
+                lastNotificationTriggersSignature = null;
+                refreshUi();
+            });
+            topRow.addView(sw);
+
+            android.widget.ImageButton btnMore = makeMoreOverflowButton(v -> {
+                android.widget.PopupMenu popup = createThemedPopupMenu(v);
+                popup.getMenu().add(0, 1, 0, makeDangerMenuTitle(getString(R.string.btn_delete)));
+                popup.setOnMenuItemClickListener(item -> {
+                    if (item.getItemId() == 1) {
+                        showCentered(new AlertDialog.Builder(this,
+                                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                                .setTitle(getString(R.string.dlg_delete_trigger_title))
+                                .setMessage(getString(R.string.dlg_delete_trigger_msg, t.name))
+                                .setPositiveButton(getString(R.string.btn_delete), (d, w) -> {
+                                    NotificationTriggerStore.delete(this, t.id);
+                                    lastNotificationTriggersSignature = null;
+                                    refreshUi();
+                                })
+                                .setNegativeButton(getString(R.string.btn_cancel), null)
+                                .create());
+                        return true;
+                    }
+                    return false;
+                });
+                popup.show();
+            });
+            LinearLayout.LayoutParams tmLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+            tmLp.leftMargin = dp(4);
+            topRow.addView(btnMore, tmLp);
+            row.addView(topRow);
+
+            AutomationStore.Routine linked = AutomationStore.getById(this, t.automationId);
+            String routineName = linked != null ? linked.name : t.automationId;
+            String pkgLabel = (t.packageName != null && !t.packageName.isEmpty()) ? t.packageName : "*";
+            StringBuilder cond = new StringBuilder();
+            if (t.titleFilter != null && !t.titleFilter.isEmpty()) {
+                cond.append("title:").append(t.titleFilter);
+            }
+            if (t.textFilter != null && !t.textFilter.isEmpty()) {
+                if (cond.length() > 0) cond.append(", ");
+                cond.append("text:").append(t.textFilter);
+            }
+            if (cond.length() == 0) cond.append("*");
+            String lastStr = t.lastTriggeredMs > 0 ? sdf.format(new Date(t.lastTriggeredMs)) : "-";
+
+            TextView tvMeta = new TextView(this);
+            tvMeta.setText(getString(R.string.trigger_meta_fmt, routineName, pkgLabel, cond.toString(), t.triggerCount, lastStr));
+            tvMeta.setTextSize(11.5f);
+            tvMeta.setTextColor(colTextSecondary);
+            tvMeta.setPadding(0, dp(2), 0, 0);
+            row.addView(tvMeta);
+
+            notificationTriggersContainer.addView(row);
         }
     }
 

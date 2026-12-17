@@ -26,6 +26,7 @@
     <string name="sub_sessions">Sessions</string>
     <string name="sub_routine">Routines</string>
     <string name="sub_schedule">Schedules</string>
+    <string name="sub_trigger">Triggers</string>
     <string name="sub_backup">Backup</string>
     <string name="card_backup_status">Backup Summary</string>
     <string name="backup_summary_fmt">Routines: %1$d · Schedules: %2$d · Script vars: %3$d</string>
@@ -543,6 +544,14 @@
     <string name="tool_a11y_notification_trigger_save_desc">Registers or updates a trigger that runs a routine only when a matching notification arrives.</string>
     <string name="tool_a11y_notification_trigger_delete_label">Delete notification trigger</string>
     <string name="tool_a11y_notification_trigger_delete_desc">Deletes a registered notification trigger by ID.</string>
+    <string name="card_triggers">Notification Triggers</string>
+    <string name="triggers_summary_fmt">Registered triggers: %1$d</string>
+    <string name="triggers_empty">No notification triggers registered. Ask your AI to register a trigger for incoming notifications.</string>
+    <string name="badge_one_shot">[One-shot]</string>
+    <string name="badge_repeat">[Repeat]</string>
+    <string name="trigger_meta_fmt">Routine: %1$s · Package: %2$s\nFilter: %3$s · Fired %4$d× (Last: %5$s)</string>
+    <string name="dlg_delete_trigger_title">Delete Trigger</string>
+    <string name="dlg_delete_trigger_msg">Delete notification trigger \'%1$s\'?</string>
     <string name="tool_a11y_notification_action_label">Notification action / reply</string>
     <string name="tool_a11y_notification_action_desc">Clicks a notification action button or sends an inline reply.</string>
     <string name="tool_a11y_cancel_notification_label">Dismiss notification</string>
