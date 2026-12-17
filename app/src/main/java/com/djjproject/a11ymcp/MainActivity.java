@@ -1128,7 +1128,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        btnMcpPort = makeMaterialButton(srvBtnRow, getString(R.string.btn_mcp_port, port), Style.TONAL);
+        btnMcpPort = makeMaterialButton(srvBtnRow, getString(R.string.btn_mcp_port), Style.TONAL);
         btnMcpPort.setSingleLine(false);
         btnMcpPort.setMaxLines(2);
         btnMcpPort.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -2809,7 +2809,7 @@ public class MainActivity extends Activity {
                 setTextIfChanged(navLabels.get(4), getString(hInfo.updateAvailable ? R.string.nav_settings_update : NAV_TITLE_RES[4]));
             }
             String baseVer = (hInfo.currentVersion != null && !hInfo.currentVersion.isEmpty())
-                    ? ("v" + hInfo.currentVersion + " (" + hInfo.currentCode + ")" + badge)
+                    ? ("v" + hInfo.currentVersion + " (" + hInfo.currentCode + ")" + (badge.isEmpty() ? "" : "  " + badge.trim()))
                     : "";
             setTextIfChanged(tvHeaderSubtitle, baseVer);
         }
@@ -2917,7 +2917,7 @@ public class MainActivity extends Activity {
         }
         setTextIfChanged(btnServerToggle, srvOk ? getString(R.string.btn_mcp_stop)
                 : getString(R.string.btn_mcp_start, serverPort));
-        setTextIfChanged(btnMcpPort, getString(R.string.btn_mcp_port, serverPort));
+        setTextIfChanged(btnMcpPort, getString(R.string.btn_mcp_port));
         Style desiredSrvStyle = srvOk ? Style.DANGER : Style.FILLED;
         if (lastServerBtnStyle != desiredSrvStyle) {
             lastServerBtnStyle = desiredSrvStyle;
