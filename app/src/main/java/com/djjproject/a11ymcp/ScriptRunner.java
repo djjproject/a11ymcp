@@ -103,8 +103,7 @@ public final class ScriptRunner {
             return res;
         }
 
-        int sec = timeoutSec <= 0 ? 60 : Math.max(5, Math.min(300, timeoutSec));
-        long timeoutMs = sec * 1000L;
+        long timeoutMs = timeoutSec <= 0 ? 0L : Math.max(5, timeoutSec) * 1000L;
 
         synchronized (EXEC_LOCK) {
             String runId = "run_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);

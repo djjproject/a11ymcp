@@ -62,11 +62,8 @@ func tsnetRunScript(
 	envRaw := C.GoString(cEnvJson)
 
 	tmoMs := int64(timeoutMs)
-	if tmoMs < 5000 {
+	if tmoMs > 0 && tmoMs < 5000 {
 		tmoMs = 5000
-	}
-	if tmoMs > 300000 {
-		tmoMs = 300000
 	}
 
 	varsMap := make(map[string]any)
@@ -95,14 +92,16 @@ func tsnetRunScript(
 		scriptMu.Unlock()
 	}()
 
-	timer := time.AfterFunc(time.Duration(tmoMs)*time.Millisecond, func() {
-		scriptMu.Lock()
-		entry.reason = "timeout"
-		scriptMu.Unlock()
-		cancel()
-		vm.Interrupt("timeout")
-	})
-	defer timer.Stop()
+	if tmoMs > 0 {
+		timer := time.AfterFunc(time.Duration(tmoMs)*time.Millisecond, func() {
+			scriptMu.Lock()
+			entry.reason = "timeout"
+			scriptMu.Unlock()
+			cancel()
+			vm.Interrupt("timeout")
+		})
+		defer timer.Stop()
+	}
 
 	var logsMu sync.Mutex
 	logs := make([]string, 0, 16)

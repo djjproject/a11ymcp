@@ -1373,7 +1373,7 @@ public class McpHttpServer {
 
         JSONObject scriptRunProps = new JSONObject();
         scriptRunProps.put("code", propDef("string", "JavaScript code to execute in embedded goja runtime (max 64KB)"));
-        scriptRunProps.put("timeout_sec", propDef("integer", "Execution timeout in seconds (5-300, default 60)"));
+        scriptRunProps.put("timeout_sec", propDef("integer", "Execution timeout in seconds (0 = unlimited, default 0; or >= 5)"));
         JSONObject scriptVarsObj = new JSONObject();
         scriptVarsObj.put("type", "object");
         scriptVarsObj.put("description", "Optional initial arguments exposed as env.args");
@@ -1389,7 +1389,7 @@ public class McpHttpServer {
         autoSaveProps.put("name", propDef("string", "Routine display name"));
         autoSaveProps.put("description", propDef("string", "Short description of what the routine does"));
         autoSaveProps.put("code", propDef("string", "Validated goja JavaScript code (verify with a11y_script_run first)"));
-        autoSaveProps.put("timeout_sec", propDef("integer", "Timeout in seconds (5-300, default 60)"));
+        autoSaveProps.put("timeout_sec", propDef("integer", "Timeout in seconds (0 = unlimited, default 0; or >= 5)"));
         JSONObject autoTagsArr = new JSONObject();
         autoTagsArr.put("type", "array");
         autoTagsArr.put("items", propDef("string", "Tag name"));
@@ -2841,7 +2841,7 @@ public class McpHttpServer {
                     ctx,
                     port,
                     args.optString("code", ""),
-                    args.optInt("timeout_sec", 60),
+                    args.optInt("timeout_sec", 0),
                     args.optJSONObject("vars"),
                     "ai");
             content.put(textContent(out.toString()));
@@ -2875,7 +2875,7 @@ public class McpHttpServer {
                     args.optString("name", ""),
                     args.optString("description", ""),
                     args.optString("code", ""),
-                    args.optInt("timeout_sec", 60),
+                    args.optInt("timeout_sec", 0),
                     args.optJSONArray("tags"),
                     dispMode);
             content.put(textContent(out.toString()));

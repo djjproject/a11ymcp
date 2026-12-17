@@ -306,7 +306,9 @@
     <string name="dlg_log_status_fmt">[Status] %1$s (%2$s)\n\n</string>
     <string name="dlg_log_recent_header">[Recent Logs]\n</string>
     <string name="dlg_none">(None)</string>
-    <string name="dlg_script_meta_fmt">Timeout: %1$ds · Updated: %2$s</string>
+    <string name="dlg_script_meta_fmt">Timeout: %1$s · Updated: %2$s</string>
+    <string name="timeout_unlimited">Unlimited</string>
+    <string name="timeout_sec_fmt">%1$ds</string>
     <string name="copy_label_script_fmt">%1$s Script</string>
     <string name="copy_label_log_fmt">%1$s Log</string>
     <string name="toast_shortcut_android8">Home shortcuts require Android 8.0 or higher.</string>
@@ -315,7 +317,7 @@
     <string name="dlg_default_task_name">Scheduled Task</string>
     <string name="dlg_title_script_fmt">%1$s · Script</string>
     <string name="dlg_linked_routine_deleted_fmt">Linked automation routine was deleted (ID: %1$s)</string>
-    <string name="dlg_linked_routine_meta_fmt">Linked routine: %1$s\nTimeout: %2$ds · Updated: %3$s</string>
+    <string name="dlg_linked_routine_meta_fmt">Linked routine: %1$s\nTimeout: %2$s · Updated: %3$s</string>
     <string name="dlg_inline_script_meta">Mode: Inline script (script)</string>
     <string name="dlg_no_code">(No code)</string>
     <string name="cb_line_numbers">Line #</string>
