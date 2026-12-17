@@ -162,9 +162,9 @@
     <string name="btn_oauth_gen_otp">Generate 8-digit pairing OTP (5 min)</string>
     <string name="btn_copy_oauth_prompt">Copy OAuth pairing prompt for AI</string>
     <string name="card_oauth_policy">Token Expiry Policy · Management</string>
-    <string name="label_oauth_ttl">Access / Refresh lifetime (default: 1h / 30d)</string>
+    <string name="label_oauth_ttl">Access / Refresh lifetime (default: 24h / 90d)</string>
     <string name="opt_ttl_1h_30d">1h / 30d</string>
-    <string name="opt_ttl_24h_30d">24h / 30d</string>
+    <string name="opt_ttl_24h_90d">24h / 90d</string>
     <string name="opt_ttl_15m_7d">15m / 7d</string>
     <string name="toast_oauth_ttl_changed">OAuth token lifetime updated (applies to new/refreshed tokens)</string>
     <string name="btn_clear_oauth_clients">Clear all registered clients</string>
