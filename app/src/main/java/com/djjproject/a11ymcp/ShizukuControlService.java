@@ -922,7 +922,8 @@ public class ShizukuControlService extends Binder {
                 return obj.toString();
             }
             String stacks = new JSONObject(execShell("am stack list")).optString("stdout", "");
-            StackTarget target = findStackOnDisplay(stacks, 0, pkgFilter);
+            boolean includeInvisible = pkgFilter != null && !pkgFilter.isEmpty();
+            StackTarget target = findStackOnDisplay(stacks, 0, pkgFilter, includeInvisible);
             if (target == null || target.stackId <= 0) {
                 obj.put("ok", false);
                 obj.put("error", "No task found on Display 0");
@@ -1056,6 +1057,10 @@ public class ShizukuControlService extends Binder {
     }
 
     private static StackTarget findStackOnDisplay(String stackDump, int displayId, String pkgFilter) {
+        return findStackOnDisplay(stackDump, displayId, pkgFilter, false);
+    }
+
+    private static StackTarget findStackOnDisplay(String stackDump, int displayId, String pkgFilter, boolean includeInvisible) {
         Pattern rootPat = Pattern.compile("RootTask id=(\\d+).*displayId=(\\d+)");
         Pattern taskPat = Pattern.compile("taskId=(\\d+):\\s*([^/\\s]+)/([^\\s]+)");
         Pattern topPat = Pattern.compile("topActivity=ComponentInfo\\{([^}]+)\\}");
@@ -1072,7 +1077,7 @@ public class ShizukuControlService extends Binder {
             if (curDisplay == displayId && curStack > 0) {
                 Matcher tm = taskPat.matcher(line);
                 if (tm.find()) {
-                    if (displayId == 0 && line.contains("visible=false")) {
+                    if (!includeInvisible && displayId == 0 && line.contains("visible=false")) {
                         continue;
                     }
                     StackTarget st = new StackTarget();
