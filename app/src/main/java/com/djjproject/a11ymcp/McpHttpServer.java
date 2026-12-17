@@ -861,6 +861,11 @@ public class McpHttpServer {
         notiActProps.put("reply_text", propDef("string", "Optional inline reply text for RemoteInput actions"));
         tools.put(toolDef("a11y_notification_action", "Invoke a notification action button or send an inline reply without opening the app.", notiActProps));
 
+        JSONObject notiClickProps = new JSONObject();
+        notiClickProps.put("key", propDef("string", "Notification key from a11y_wait_for_notification or a11y_get_notifications"));
+        notiClickProps.put("dismiss", propDef("boolean", "Also dismiss the notification if clearable (default false)"));
+        tools.put(toolDef("a11y_notification_click", "Click/open the notification body (contentIntent) directly in <1ms.", notiClickProps));
+
         JSONObject notiCancelProps = new JSONObject();
         notiCancelProps.put("key", propDef("string", "Notification key to dismiss"));
         notiCancelProps.put("all", propDef("boolean", "Set true to dismiss all clearable notifications"));
@@ -1908,6 +1913,22 @@ public class McpHttpServer {
                     args.optLong("timeout_ms", 10_000L),
                     args.optBoolean("include_existing", true));
             content.put(textContent(out.toString()));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_notification_click".equals(name)) {
+            McpNotificationListenerService nSvc = McpNotificationListenerService.getInstance();
+            if (nSvc == null) {
+                res.put("isError", true);
+                content.put(textContent(buildNotifUnavailableJson()));
+                res.put("content", content);
+                return res;
+            }
+            JSONObject out = nSvc.clickNotification(
+                    args.optString("key", ""),
+                    args.optBoolean("dismiss", false));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
             return res;
         }
