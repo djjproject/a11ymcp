@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
     private static final android.util.LruCache<String, android.graphics.drawable.Drawable> APP_ICON_CACHE =
             new android.util.LruCache<>(120);
     private static final String[] NAV_TITLES = new String[] {
-            "제어", "자동화", "연결", "로그", "설정"
+            "제어/상태", "자동화", "연결", "로그", "설정"
     };
     private static final int[] NAV_ICONS = new int[] {
             R.drawable.ic_nav_control,
@@ -517,28 +517,6 @@ public class MainActivity extends Activity {
         });
         headerTopRow.addView(btnGithub);
 
-        // Always-visible compact status card above the pager
-        LinearLayout topStatusCard = new LinearLayout(this);
-        topStatusCard.setOrientation(LinearLayout.VERTICAL);
-        topStatusCard.setPadding(dp(12), dp(8), dp(12), dp(8));
-        GradientDrawable topBg = new GradientDrawable();
-        topBg.setColor(colSurface);
-        topBg.setCornerRadius(dp(14));
-        topBg.setStroke(dp(1), isDark ? 0xFF2B303A : 0xFFE3E7EE);
-        topStatusCard.setBackground(topBg);
-        LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        topLp.topMargin = dp(8);
-        topStatusCard.setLayoutParams(topLp);
-        header.addView(topStatusCard);
-
-        tvTopStatus = new TextView(this);
-        tvTopStatus.setTextSize(12f);
-        tvTopStatus.setTextColor(colTextPrimary);
-        tvTopStatus.setLineSpacing(dp(2), 1f);
-        enableWebLinks(tvTopStatus);
-        topStatusCard.addView(tvTopStatus);
-
         // Subtle divider
         View divider = new View(this);
         divider.setBackgroundColor(isDark ? 0xFF2B303A : 0xFFE3E7EE);
@@ -804,6 +782,27 @@ public class MainActivity extends Activity {
         LinearLayout[] holder = new LinearLayout[1];
         ScrollView page = makeTabScrollPage(holder);
         LinearLayout root = holder[0];
+
+        LinearLayout topStatusCard = new LinearLayout(this);
+        topStatusCard.setOrientation(LinearLayout.VERTICAL);
+        topStatusCard.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable topBg = new GradientDrawable();
+        topBg.setColor(colSurface);
+        topBg.setCornerRadius(dp(16));
+        topBg.setStroke(dp(1), isDark ? 0xFF2B303A : 0xFFE3E7EE);
+        topStatusCard.setBackground(topBg);
+        LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        topLp.bottomMargin = dp(12);
+        topStatusCard.setLayoutParams(topLp);
+        root.addView(topStatusCard);
+
+        tvTopStatus = new TextView(this);
+        tvTopStatus.setTextSize(12.5f);
+        tvTopStatus.setTextColor(colTextPrimary);
+        tvTopStatus.setLineSpacing(dp(2), 1f);
+        enableWebLinks(tvTopStatus);
+        topStatusCard.addView(tvTopStatus);
 
         LinearLayout cardControl = makeCard(root, "서버 제어");
 
