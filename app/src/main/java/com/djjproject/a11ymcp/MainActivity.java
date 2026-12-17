@@ -4466,18 +4466,18 @@ public class MainActivity extends Activity {
             }
         }
         String logText = logSb.toString();
-        View logPane = buildCodeScrollBox(logText, null);
+        View logPane = buildCodeScrollBox(logText, null, true);
 
         // Script pane with timeout + last updated metadata
         LinearLayout scriptPane = new LinearLayout(this);
         scriptPane.setOrientation(LinearLayout.VERTICAL);
         SimpleDateFormat sdfFull = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
         String updatedStr = r.updatedMs > 0 ? sdfFull.format(new Date(r.updatedMs)) : "-";
-        String metaStr = getString(R.string.dlg_script_meta_fmt, r.timeoutSec, updatedStr);
+        String metaStr = getString(R.string.dlg_script_meta_fmt, formatTimeoutLabel(r.timeoutSec), updatedStr);
         String rawCode = r.code != null ? r.code : "";
         LinearLayout scriptHeader = buildScriptMetaHeader(metaStr);
         scriptPane.addView(scriptHeader);
-        View codeBox = buildCodeScrollBox(rawCode, scriptHeader);
+        View codeBox = buildCodeScrollBox(rawCode, scriptHeader, false);
         scriptPane.addView(codeBox, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -4563,7 +4563,7 @@ public class MainActivity extends Activity {
             }
             SimpleDateFormat sdfFull = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
             String updatedStr = linked.updatedMs > 0 ? sdfFull.format(new Date(linked.updatedMs)) : "-";
-            String meta = getString(R.string.dlg_linked_routine_meta_fmt, linked.name, linked.timeoutSec, updatedStr);
+            String meta = getString(R.string.dlg_linked_routine_meta_fmt, linked.name, formatTimeoutLabel(linked.timeoutSec), updatedStr);
             showScriptPreviewDialog(title + " · " + linked.name, meta, linked.code != null ? linked.code : "");
             return;
         }
@@ -4593,7 +4593,7 @@ public class MainActivity extends Activity {
 
         LinearLayout header = buildScriptMetaHeader(metaText);
         root.addView(header);
-        View codeBox = buildCodeScrollBox(rawCode != null ? rawCode : "", header);
+        View codeBox = buildCodeScrollBox(rawCode != null ? rawCode : "", header, false);
         root.addView(codeBox, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -4638,7 +4638,13 @@ public class MainActivity extends Activity {
         return header;
     }
 
-    private View buildCodeScrollBox(String rawCode, LinearLayout headerWithLineNumberToggle) {
+    private String formatTimeoutLabel(int timeoutSec) {
+        return timeoutSec <= 0
+                ? getString(R.string.timeout_unlimited)
+                : getString(R.string.timeout_sec_fmt, timeoutSec);
+    }
+
+    private View buildCodeScrollBox(String rawCode, LinearLayout headerWithLineNumberToggle, boolean wrapLines) {
         String safeCode = rawCode != null ? rawCode : "";
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -4650,8 +4656,6 @@ public class MainActivity extends Activity {
 
         ScrollView vScroll = new ScrollView(this);
         vScroll.setFillViewport(true);
-        HorizontalScrollView hScroll = new HorizontalScrollView(this);
-        hScroll.setFillViewport(true);
 
         TextView tv = new TextView(this);
         tv.setText(safeCode.isEmpty() ? getString(R.string.dlg_no_code) : safeCode);
@@ -4659,13 +4663,20 @@ public class MainActivity extends Activity {
         tv.setTypeface(Typeface.MONOSPACE);
         tv.setTextColor(colTextPrimary);
         tv.setTextIsSelectable(true);
-        tv.setHorizontallyScrolling(true);
+        tv.setHorizontallyScrolling(!wrapLines);
         tv.setPadding(dp(12), dp(10), dp(12), dp(10));
 
-        hScroll.addView(tv, new HorizontalScrollView.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        vScroll.addView(hScroll, new ScrollView.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        if (wrapLines) {
+            vScroll.addView(tv, new ScrollView.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        } else {
+            HorizontalScrollView hScroll = new HorizontalScrollView(this);
+            hScroll.setFillViewport(true);
+            hScroll.addView(tv, new HorizontalScrollView.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            vScroll.addView(hScroll, new ScrollView.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         box.addView(vScroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 

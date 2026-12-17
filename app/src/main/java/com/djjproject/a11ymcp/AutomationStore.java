@@ -26,7 +26,7 @@ public final class AutomationStore {
         public String name = "";
         public String description = "";
         public String code = "";
-        public int timeoutSec = 60;
+        public int timeoutSec = 0;
         public String displayMode = "default"; // default | virtual | desktop | main
         public List<String> tags = new ArrayList<>();
         public long createdMs = 0L;
@@ -72,7 +72,8 @@ public final class AutomationStore {
             r.name = o.optString("name", "");
             r.description = o.optString("description", "");
             r.code = o.optString("code", "");
-            r.timeoutSec = Math.max(5, Math.min(300, o.optInt("timeout_sec", 60)));
+            int rawTimeout = o.optInt("timeout_sec", 0);
+            r.timeoutSec = rawTimeout <= 0 ? 0 : Math.max(5, rawTimeout);
             r.displayMode = normalizeDisplayMode(o.optString("display_mode", "default"));
             JSONArray tArr = o.optJSONArray("tags");
             if (tArr != null) {
@@ -201,7 +202,7 @@ public final class AutomationStore {
         target.name = name.trim();
         target.description = description != null ? description.trim() : "";
         target.code = code;
-        target.timeoutSec = timeoutSec <= 0 ? 60 : Math.max(5, Math.min(300, timeoutSec));
+        target.timeoutSec = timeoutSec <= 0 ? 0 : Math.max(5, timeoutSec);
         if (displayMode != null) {
             target.displayMode = normalizeDisplayMode(displayMode);
         }

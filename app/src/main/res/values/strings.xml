@@ -306,7 +306,9 @@
     <string name="dlg_log_status_fmt">[상태] %1$s (%2$s)\n\n</string>
     <string name="dlg_log_recent_header">[최근 로그]\n</string>
     <string name="dlg_none">(없음)</string>
-    <string name="dlg_script_meta_fmt">타임아웃: %1$d초 · 최근 수정: %2$s</string>
+    <string name="dlg_script_meta_fmt">타임아웃: %1$s · 최근 수정: %2$s</string>
+    <string name="timeout_unlimited">무제한</string>
+    <string name="timeout_sec_fmt">%1$d초</string>
     <string name="copy_label_script_fmt">%1$s 스크립트</string>
     <string name="copy_label_log_fmt">%1$s 로그</string>
     <string name="toast_shortcut_android8">Android 8.0 이상에서 홈 바로가기를 지원합니다.</string>
@@ -315,7 +317,7 @@
     <string name="dlg_default_task_name">예약 작업</string>
     <string name="dlg_title_script_fmt">%1$s · 스크립트</string>
     <string name="dlg_linked_routine_deleted_fmt">연결된 자동화 루틴이 삭제되었습니다 (ID: %1$s)</string>
-    <string name="dlg_linked_routine_meta_fmt">연결 루틴: %1$s\n타임아웃: %2$d초 · 최근 수정: %3$s</string>
+    <string name="dlg_linked_routine_meta_fmt">연결 루틴: %1$s\n타임아웃: %2$s · 최근 수정: %3$s</string>
     <string name="dlg_inline_script_meta">모드: 인라인 스크립트 (script)</string>
     <string name="dlg_no_code">(코드 없음)</string>
     <string name="cb_line_numbers">줄번호</string>
