@@ -396,11 +396,39 @@ public class McpAccessibilityService extends AccessibilityService {
         return new ScreenDiffCache.ScreenSnapshot(fgPkg, winSig, gen, lines);
     }
 
+    private Rect getTargetScreenRect(int displayId) {
+        try {
+            android.hardware.display.DisplayManager dm =
+                    (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
+            if (dm != null) {
+                Display d = dm.getDisplay(displayId >= 0 ? displayId : Display.DEFAULT_DISPLAY);
+                if (d != null) {
+                    android.graphics.Point sz = new android.graphics.Point();
+                    d.getRealSize(sz);
+                    if (sz.x > 0 && sz.y > 0) {
+                        return new Rect(0, 0, sz.x, sz.y);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        return new Rect(0, 0, Math.max(1080, dm.widthPixels), Math.max(1920, dm.heightPixels));
+    }
+
     private void collectNodes(AccessibilityNodeInfo node, JSONArray out, List<String> compactOut,
                               int depth, int gen) throws Exception {
+        collectNodes(node, out, compactOut, depth, gen, getTargetScreenRect(getTargetDisplayId()));
+    }
+
+    private void collectNodes(AccessibilityNodeInfo node, JSONArray out, List<String> compactOut,
+                              int depth, int gen, Rect screenRect) throws Exception {
         if (node == null) return;
         Rect rect = new Rect();
         node.getBoundsInScreen(rect);
+        if (rect.width() > 0 && rect.height() > 0 && screenRect != null && !Rect.intersects(rect, screenRect)) {
+            return;
+        }
         boolean visible = rect.width() > 0 && rect.height() > 0 && node.isVisibleToUser();
 
         CharSequence textCs = node.getText();
@@ -445,7 +473,7 @@ public class McpAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 try {
-                    collectNodes(child, out, compactOut, depth + 1, gen);
+                    collectNodes(child, out, compactOut, depth + 1, gen, screenRect);
                 } finally {
                     child.recycle();
                 }
@@ -566,9 +594,10 @@ public class McpAccessibilityService extends AccessibilityService {
         if (node == null) return null;
         Rect r = new Rect();
         node.getBoundsInScreen(r);
-        if (!r.contains(x, y) || !node.isVisibleToUser()) return null;
-        AccessibilityNodeInfo best = AccessibilityNodeInfo.obtain(node);
-        long bestArea = (long) r.width() * r.height();
+        if (r.width() > 0 && r.height() > 0 && !r.contains(x, y)) return null;
+        boolean selfHit = r.contains(x, y) && node.isVisibleToUser();
+        AccessibilityNodeInfo best = selfHit ? AccessibilityNodeInfo.obtain(node) : null;
+        long bestArea = selfHit ? (long) r.width() * r.height() : Long.MAX_VALUE;
         int count = node.getChildCount();
         for (int i = 0; i < count; i++) {
             AccessibilityNodeInfo c = node.getChild(i);
@@ -579,8 +608,8 @@ public class McpAccessibilityService extends AccessibilityService {
                         Rect sr = new Rect();
                         sub.getBoundsInScreen(sr);
                         long sArea = (long) sr.width() * sr.height();
-                        if (sArea <= bestArea) {
-                            best.recycle();
+                        if (best == null || sArea <= bestArea) {
+                            if (best != null) best.recycle();
                             best = sub;
                             bestArea = sArea;
                         } else {
@@ -1229,7 +1258,7 @@ public class McpAccessibilityService extends AccessibilityService {
                         try {
                             Rect r = new Rect();
                             row.getBoundsInScreen(r);
-                            if (r.width() <= 0 || r.height() <= 0 || !row.isVisibleToUser()) continue;
+                            if (r.width() <= 0 || r.height() <= 0) continue;
                             String rid = row.getViewIdResourceName() != null ? row.getViewIdResourceName() : "";
                             if (!itemResId.isEmpty() && !rid.endsWith(itemResId)) continue;
                             StringBuilder labelSb = new StringBuilder();
@@ -1296,15 +1325,17 @@ public class McpAccessibilityService extends AccessibilityService {
 
     private void collectRowText(AccessibilityNodeInfo node, StringBuilder sb) {
         if (node == null) return;
-        CharSequence t = node.getText();
-        if (t != null && t.length() > 0) {
-            if (sb.length() > 0) sb.append(" | ");
-            sb.append(t);
-        } else {
-            CharSequence d = node.getContentDescription();
-            if (d != null && d.length() > 0) {
+        if (node.isVisibleToUser()) {
+            CharSequence t = node.getText();
+            if (t != null && t.length() > 0) {
                 if (sb.length() > 0) sb.append(" | ");
-                sb.append(d);
+                sb.append(t);
+            } else {
+                CharSequence d = node.getContentDescription();
+                if (d != null && d.length() > 0) {
+                    if (sb.length() > 0) sb.append(" | ");
+                    sb.append(d);
+                }
             }
         }
         int count = node.getChildCount();

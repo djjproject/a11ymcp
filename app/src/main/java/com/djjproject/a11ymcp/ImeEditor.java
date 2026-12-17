@@ -22,7 +22,17 @@ import org.json.JSONObject;
 public final class ImeEditor extends InputMethod {
     private static final long SETTLE_MS = 150L;
     private static final int MAX_TEXT_LEN = 4096;
-    private static final int SURROUNDING_LEN = 4096;
+    private static final long COMPOSE_SETTLE_MS = 150L;
+
+    private static final class SurroundingInfo {
+        final String text;
+        final int offset;
+
+        SurroundingInfo(String text, int offset) {
+            this.text = text;
+            this.offset = offset;
+        }
+    }
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private volatile EditorInfo activeEditorInfo = null;
@@ -83,43 +93,58 @@ public final class ImeEditor extends InputMethod {
                 return out;
             }
 
+            SurroundingInfo beforeInfo = null;
+            boolean offsetUnknown = false;
             if (!append) {
                 runOnMainSync(() -> {
                     ic.performContextMenuAction(android.R.id.selectAll);
                 });
-                sleepQuiet(SETTLE_MS);
-                String before = readFullText(ic);
-                if (before != null && !before.isEmpty()) {
+                sleepQuiet(COMPOSE_SETTLE_MS);
+                beforeInfo = readSurroundingInfo(ic);
+                if (beforeInfo != null && beforeInfo.offset == -1) {
+                    offsetUnknown = true;
+                }
+                if (beforeInfo != null && beforeInfo.text != null && !beforeInfo.text.isEmpty()) {
                     runOnMainSync(() -> {
                         ic.performContextMenuAction(android.R.id.selectAll);
                         ic.commitText("", 1, null);
                     });
-                    sleepQuiet(SETTLE_MS);
+                    sleepQuiet(COMPOSE_SETTLE_MS);
                 }
             } else {
-                String cur = readFullText(ic);
-                if (cur != null) {
-                    int end = cur.length();
+                SurroundingInfo cur = readSurroundingInfo(ic);
+                if (cur != null && cur.text != null) {
+                    if (cur.offset == -1) offsetUnknown = true;
+                    int end = cur.text.length();
                     runOnMainSync(() -> ic.setSelection(end, end));
                     sleepQuiet(60L);
                 }
             }
 
             runOnMainSync(() -> ic.commitText(val, 1, null));
-            sleepQuiet(SETTLE_MS);
+            sleepQuiet(offsetUnknown ? COMPOSE_SETTLE_MS : SETTLE_MS);
 
-            String after = readFullText(ic);
+            SurroundingInfo afterInfo = readSurroundingInfo(ic);
+            String after = afterInfo != null ? afterInfo.text : null;
+            if (afterInfo != null && afterInfo.offset == -1) {
+                offsetUnknown = true;
+            }
             boolean matches;
             String outcome;
+            String commitMode;
             if (after == null) {
                 matches = false;
-                outcome = "unknown";
+                outcome = "unverified_commit";
+                commitMode = "unverified_commit";
+                out.put("warning", "Editor did not expose text range; inserted directly at cursor without full replacement verification.");
             } else if (!append) {
                 matches = val.equals(after);
                 outcome = matches ? "verified" : "unknown";
+                commitMode = matches ? (offsetUnknown ? "offset_unknown_verified" : "verified") : "unverified_commit";
             } else {
                 matches = after.endsWith(val);
                 outcome = matches ? "verified" : "unknown";
+                commitMode = matches ? (offsetUnknown ? "offset_unknown_verified" : "verified") : "unverified_commit";
             }
 
             if (submit) {
@@ -133,6 +158,7 @@ public final class ImeEditor extends InputMethod {
 
             out.put("ok", true);
             out.put("method", "ime_fallback");
+            out.put("commit_mode", commitMode);
             out.put("outcome", outcome);
             out.put("value_matches", matches);
         } catch (Throwable t) {
@@ -145,13 +171,16 @@ public final class ImeEditor extends InputMethod {
         return out;
     }
 
-    private String readFullText(InputMethod.AccessibilityInputConnection ic) {
-        AtomicReference<String> ref = new AtomicReference<>(null);
+    private SurroundingInfo readSurroundingInfo(InputMethod.AccessibilityInputConnection ic) {
+        AtomicReference<SurroundingInfo> ref = new AtomicReference<>(null);
         runOnMainSync(() -> {
             try {
-                SurroundingText st = ic.getSurroundingText(SURROUNDING_LEN, SURROUNDING_LEN, 0);
+                SurroundingText st = ic.getSurroundingText(4096, 4096, 0);
                 if (st != null && st.getText() != null) {
-                    ref.set(st.getText().toString());
+                    int offset = st.getOffset();
+                    if (offset == 0 || offset == -1) {
+                        ref.set(new SurroundingInfo(st.getText().toString(), offset));
+                    }
                 }
             } catch (Throwable ignored) {
             }
