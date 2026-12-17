@@ -379,15 +379,15 @@ public class ShizukuControlService extends Binder {
 
             java.util.List<Integer> baseCandidates = new java.util.ArrayList<>();
             if (isolateFocus) {
-                if (flagTrusted > 0 && flagStealDisabled > 0) {
-                    if (flagOwnFocus > 0) {
+                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    if (flagTrusted > 0 && flagStealDisabled > 0 && flagOwnFocus > 0) {
                         baseCandidates.add(baseFlags | flagTrusted | flagStealDisabled | flagOwnFocus);
-                    }
-                    baseCandidates.add(baseFlags | flagTrusted | flagStealDisabled);
-                    if (desktopMode) {
-                        baseCandidates.add(fallbackBase | flagTrusted | flagStealDisabled);
+                        if (desktopMode) {
+                            baseCandidates.add(fallbackBase | flagTrusted | flagStealDisabled | flagOwnFocus);
+                        }
                     }
                 }
+                // Android 13 and below lack OWN_FOCUS/STEAL_TOP_FOCUS_DISABLED: omit TRUSTED to avoid IME/focus interference
             } else {
                 if (flagTrusted > 0) {
                     if (flagOwnFocus > 0) {
@@ -408,22 +408,12 @@ public class ShizukuControlService extends Binder {
             java.util.List<Integer> candidates = new java.util.ArrayList<>();
             if (screenOffRun) {
                 int extraBoth = flagAlwaysUnlocked | flagOwnDisplayGroup;
-                // Omit VIRTUAL_DISPLAY_FLAG_PUBLIC (1) first so OWN_DISPLAY_GROUP assigns a separate
-                // DisplayGroup (mDisplayGroupId != 0) that stays STATE_ON even when Display 0 turns OFF.
-                for (int c : baseCandidates) {
-                    candidates.add((c & ~1) | extraBoth);
-                }
+                // Always keep VIRTUAL_DISPLAY_FLAG_PUBLIC (1) so AccessibilityService can track VD windows.
                 for (int c : baseCandidates) {
                     candidates.add(c | extraBoth);
                 }
                 for (int c : baseCandidates) {
-                    candidates.add((c & ~1) | flagAlwaysUnlocked);
-                }
-                for (int c : baseCandidates) {
                     candidates.add(c | flagAlwaysUnlocked);
-                }
-                for (int c : baseCandidates) {
-                    candidates.add((c & ~1) | flagOwnDisplayGroup);
                 }
                 for (int c : baseCandidates) {
                     candidates.add(c | flagOwnDisplayGroup);
@@ -472,7 +462,11 @@ public class ShizukuControlService extends Binder {
                 if (screenOffRun) {
                     obj.put("keyguard_allow", configureKeyguardAllowed(virtualDisplayId));
                 }
-                obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
+                if (android.os.Build.VERSION.SDK_INT >= 34 || !isolateFocus) {
+                    obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
+                } else {
+                    obj.put("ime_policy", "skipped_legacy_isolation");
+                }
             }
             obj.put("backend", vdBackendActive);
             obj.put("used_flags", usedFlags);

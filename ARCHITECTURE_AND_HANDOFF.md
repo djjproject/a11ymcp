@@ -75,7 +75,8 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 
 ### B. `FLAG_TRUSTED` + `FLAG_STEAL_TOP_FOCUS_DISABLED` + `FLAG_OWN_FOCUS` 조합 (핵심 해결)
 - `VIRTUAL_DISPLAY_FLAG_TRUSTED (1024)`만 단독으로 켜면 가상 디스플레이가 `topFocusedDisplay`를 빼앗아 메인 화면 앱(카카오톡 등)이 가상 디스플레이로 실행되는 문제가 생기고, `TRUSTED`를 완전히 빼면 반대로 가상 디스플레이 앱(`SearchActivity` 등)이 일시적으로 Display 0으로 튀어나가는 문제가 발생했습니다.
-- `ShizukuControlService.java`에서 `DisplayManager`의 `VIRTUAL_DISPLAY_FLAG_TRUSTED`, `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED`, `VIRTUAL_DISPLAY_FLAG_OWN_FOCUS`를 리플렉션으로 조회해 **함께 조합** 적용하고(`vd_isolate_focus` 기본값 `true`), 추가로 `IWindowManager.setDontMoveToTop(vd, true)` / `setCanStealTopFocus(vd, false)`까지 적용해 가상 디스플레이가 Display 0의 포커스·키보드를 훔치지 않도록 이중 격리합니다. PiP 확대(`moveTopTaskToMain`) 및 가상 디스플레이 종료(`destroyVirtualDisplay`) 시에도 Display 0의 IME 정책(`DISPLAY_IME_POLICY_LOCAL`, `setShouldShowIme(0, true)`)을 복구합니다.
+- `ShizukuControlService.java`에서 Android 14+(API 34+)에서는 `DisplayManager`의 `VIRTUAL_DISPLAY_FLAG_TRUSTED`, `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED`, `VIRTUAL_DISPLAY_FLAG_OWN_FOCUS` 3종이 모두 있을 때만 함께 적용하고(`vd_isolate_focus` 기본값 `true`), Android 13 이하에서는 `TRUSTED`와 `hideImeOnDisplay`를 건너뛰어 메인 화면 포커스·IME 간섭을 방지합니다. 또한 `IWindowManager.setDontMoveToTop(vd, true)` / `setCanStealTopFocus(vd, false)`까지 적용하고 PiP 확대·종료 시 Display 0 IME 정책을 복구합니다.
+- Android 13 이하에서 `vd_isolate_focus`가 ON일 때 `tap`/`longPress`/`swipe`/`multiTap`/`tapSequence`는 접근성 노드 액션(`ACTION_CLICK`/`ACTION_LONG_CLICK`/`ACTION_SCROLL_*`)을 우선 시도하며, 메인 화면에 키보드(`TYPE_INPUT_METHOD`)가 떠 있으면 `input -d` 터치 주입을 건너뛰어 타이핑 중단을 방지합니다.
 - 결과:
   1. 메인 화면에서 일반 실행한 앱(`Settings` 등)은 `Display 0`에 정상 실행 (가상 디스플레이로 안 끌려감).
   2. 가상 디스플레이 앱(`Yogiyo` `NewMainActivity` → `SearchActivity`)은 `move-stack` 없이도 `Display 0`으로 튀어나가지 않음.
@@ -85,10 +86,10 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 ### C. 화면 꺼짐 / 잠금 시 가상 디스플레이 실행 (`vd_screen_off_run`)
 - `MainActivity`의 `디스플레이` 카드 토글(`ShizukuBridge.PREF_VD_SCREEN_OFF_RUN`, Full 기본값 `true`, Lite에서는 `false` 반환 및 숨김)로 ON/OFF 가능합니다.
 - ON 시 동작:
-  1. `ShizukuControlService.createVirtualDisplay()`가 `PUBLIC (1)`을 제외한 `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP (2048) | FLAG_ALWAYS_UNLOCKED (4096) | FLAG_OWN_FOCUS` 조합을 우선 적용하고 `setShouldShowWithInsecureKeyguard(true)`를 설정합니다.
+  1. `ShizukuControlService.createVirtualDisplay()`가 `PUBLIC (1)`을 유지한 채 `FLAG_ALWAYS_UNLOCKED (4096) | FLAG_OWN_DISPLAY_GROUP (2048)` 조합을 우선 적용해 접근성 서비스의 창 추적을 유지하고 `setShouldShowWithInsecureKeyguard(true)`를 설정합니다.
   2. `VirtualDisplayOverlay.open()`이 메인 화면 OFF(`!PowerManager.isInteractive()`) 또는 잠금(`KeyguardManager.isKeyguardLocked()`)을 감지하면 자동으로 `ImageReader` 헤드리스 Surface(`openHeadless`)를 연결해 버퍼를 소비하며 계속 렌더링합니다.
   3. `McpBridgeService`가 `PowerManager.PARTIAL_WAKE_LOCK` (`a11ymcp:screen_off_vd`)을 유지하고 `dumpsys deviceidle whitelist +<pkg>`로 Doze 예외를 등록합니다.
-  4. `ShizukuBridge.ensureDisplayAwakeForVd(ctx)`: 실제 가상 디스플레이 사용 중(`isUsingVirtualDisplay`)이고 UI/가상 디스플레이 MCP 도구 호출 시 화면이 `Dozing`이면 One UI의 `EDGELIGHTING` 차단을 우회해 Shizuku `input keyevent 224` (`KEYCODE_WAKEUP`) + 5초 `SCREEN_DIM_WAKE_LOCK`으로 **잠금(`deviceLocked=1`)은 풀지 않은 채** 디스플레이만 `STATE_ON`으로 깨워 `a11y_dump` · `a11y_click_node`가 정상 동작하도록 합니다. (Shizuku 중단으로 Lite 폴백 시에는 실행하지 않음)
+  4. `ShizukuBridge.ensureDisplayAwakeForVd(ctx)`: 실제 가상 디스플레이 사용 중(`isUsingVirtualDisplay`)일 때 메인 화면(`DEFAULT_DISPLAY`)을 깨우지 않고 해당 가상 디스플레이(`vdId`)의 `STATE_ON`만 확인해 `input -d <vdId> keyevent 224`로 VD 디스플레이 그룹만 깨웁니다.
 
 ### D. 가상 디스플레이 뒤로가기 (`sendBackToVirtualDisplay`)
 - `InputManagerGlobal.injectInputEvent()`에 `KeyEvent.setDisplayId(virtualDisplayId)`를 지정해 `KEYCODE_BACK`을 직접 주입합니다.
