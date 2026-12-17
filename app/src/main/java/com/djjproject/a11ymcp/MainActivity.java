@@ -1431,19 +1431,27 @@ public class MainActivity extends Activity {
         mcpUrlRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams mRowLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        mRowLp.topMargin = dp(8);
+        mRowLp.topMargin = dp(10);
         cardOAuth.addView(mcpUrlRow, mRowLp);
 
-        Button btnCopyOAuthMcp = makeCompactPillButton("OAuth MCP URL 복사 (/mcp)", Style.FILLED);
+        Button btnCopyOAuthMcp = makeMaterialButton(mcpUrlRow, "OAuth MCP URL 복사 (/mcp)", Style.FILLED);
         btnCopyOAuthMcp.setOnClickListener(v -> copyText("oauth_mcp_url", resolveCurrentMcpUrl()));
         LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        copyLp.topMargin = 0;
         copyLp.rightMargin = dp(8);
-        mcpUrlRow.addView(btnCopyOAuthMcp, copyLp);
+        btnCopyOAuthMcp.setLayoutParams(copyLp);
 
-        Button btnQrOAuthMcp = makeCompactPillButton("QR 코드", Style.TONAL);
+        android.widget.ImageView btnQrOAuthMcp = new android.widget.ImageView(this);
+        btnQrOAuthMcp.setContentDescription("MCP URL QR 코드 보기");
+        btnQrOAuthMcp.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        btnQrOAuthMcp.setImageResource(R.drawable.ic_qr_code);
+        btnQrOAuthMcp.setColorFilter(colOnTonal);
+        GradientDrawable qrBg = new GradientDrawable();
+        qrBg.setCornerRadius(dp(14));
+        qrBg.setColor(colTonalBg);
+        btnQrOAuthMcp.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), qrBg, qrBg));
         btnQrOAuthMcp.setOnClickListener(v -> showQrCodeDialog("MCP URL QR 코드", resolveCurrentMcpUrl()));
-        mcpUrlRow.addView(btnQrOAuthMcp, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        mcpUrlRow.addView(btnQrOAuthMcp, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
         Button btnOpenVerify = makeMaterialButton(cardOAuth, "Device 인증 페이지 열기 (/verify)", Style.TONAL);
         btnOpenVerify.setOnClickListener(v -> {
