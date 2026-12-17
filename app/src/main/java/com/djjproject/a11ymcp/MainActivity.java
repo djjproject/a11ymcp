@@ -1193,6 +1193,24 @@ public class MainActivity extends Activity {
             }
         });
 
+        Button btnResetTsnetNode = makeMaterialButton(cardTsnet, "Tailscale 노드 초기화", Style.OUTLINED);
+        btnResetTsnetNode.setOnClickListener(v -> new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("Tailscale 노드 초기화")
+                .setMessage("로컬 Tailscale 로그인 정보, 저장된 인증키, TLS 인증서 캐시만 삭제합니다. 접근성 권한, OTP/OAuth 클라이언트, 앱별 설정은 그대로 유지됩니다.\n\n(Tailscale 관리 콘솔에서 기존 기기를 미리 삭제해두면 '-1' 접미사 생성을 피할 수 있습니다.)")
+                .setPositiveButton("초기화", (d, w) -> {
+                    Intent stopSvc = new Intent(this, McpBridgeService.class);
+                    stopSvc.setAction(McpBridgeService.ACTION_STOP_TSNET);
+                    startService(stopSvc);
+                    TsnetBridge.resetNodeState(this);
+                    if (etAuthKey != null) etAuthKey.setText("");
+                    Toast.makeText(this, "Tailscale 노드가 초기화되었습니다. 다시 시작해 로그인하세요.", Toast.LENGTH_LONG).show();
+                    refreshUi();
+                })
+                .setNegativeButton("취소", null)
+                .show());
+
         TextView tvFunnelGuide = makeBodyText(cardTsnet, 11.5f, true);
         tvFunnelGuide.setTextColor(colTextSecondary);
         enableWebLinks(tvFunnelGuide);

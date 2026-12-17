@@ -728,6 +728,7 @@ public class McpBridgeService extends Service {
     }
 
     private void onNetworkTopologyMaybeChanged(Network network, NetworkCapabilities nc, LinkProperties lp) {
+        TsnetBridge.updateSystemDns(this);
         if (!tsnetDesired) return;
         try {
             ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
