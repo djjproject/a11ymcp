@@ -1,0 +1,377 @@
+package com.djjproject.a11ymcp;
+
+import android.content.Context;
+import android.content.pm.PackageInfo;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Backup/restore (.zip) and single-item export/share/import (.a11ymcp) helper
+ * for standalone automation routines, scheduled tasks, and optional script variables.
+ */
+public final class AutomationBackupHelper {
+    public static final String FORMAT_BUNDLE = "a11ymcp_automation_bundle";
+    public static final String FORMAT_ZIP = "a11ymcp_backup_zip";
+    public static final int MAX_INPUT_BYTES = 10 * 1024 * 1024; // 10 MB
+
+    private AutomationBackupHelper() {
+    }
+
+    public static final class ParsedBundle {
+        public boolean isFullZip = false;
+        public String exportedAt = "";
+        public String appVersion = "";
+        public List<AutomationStore.Routine> routines = new ArrayList<>();
+        public List<ScheduledTaskStore.Task> scheduledTasks = new ArrayList<>();
+        public JSONObject scriptVars = null;
+    }
+
+    public static final class ImportResult {
+        public int routinesAdded = 0;
+        public int routinesUpdated = 0;
+        public int tasksAdded = 0;
+        public int tasksUpdated = 0;
+        public int varsCount = 0;
+    }
+
+    public static String sanitizeFileName(String name, String fallbackId) {
+        String s = name == null ? "" : name.trim();
+        s = s.replaceAll("\\s+", "_");
+        s = s.replaceAll("[\\\\/:*?\"<>|]", "");
+        if (s.length() > 32) {
+            s = s.substring(0, 32);
+        }
+        if (s.isEmpty()) {
+            s = (fallbackId != null && !fallbackId.trim().isEmpty()) ? fallbackId.trim() : "item";
+        }
+        return s;
+    }
+
+    public static String makeSingleRoutineFileName(AutomationStore.Routine r) {
+        String name = r != null ? r.name : "";
+        String id = r != null ? r.id : "routine";
+        return "routine_" + sanitizeFileName(name, id) + ".a11ymcp";
+    }
+
+    public static String makeSingleTaskFileName(ScheduledTaskStore.Task t) {
+        String name = t != null ? t.name : "";
+        String id = t != null ? t.id : "task";
+        return "task_" + sanitizeFileName(name, id) + ".a11ymcp";
+    }
+
+    public static String makeBackupZipName() {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US);
+        return "a11ymcp_backup_" + sdf.format(new Date()) + ".zip";
+    }
+
+    private static String getAppVersionName(Context ctx) {
+        try {
+            PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            if (pi != null && pi.versionName != null) return pi.versionName;
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private static String formatExportedAt(long nowMs) {
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date(nowMs));
+    }
+
+    private static JSONObject cleanRoutineJson(AutomationStore.Routine r) throws Exception {
+        JSONObject o = r.toJson(true);
+        o.put("last_run_ms", 0L);
+        o.put("last_duration_ms", 0L);
+        o.put("last_status", "대기 중");
+        o.put("last_logs", new JSONArray());
+        return o;
+    }
+
+    private static JSONObject cleanTaskJson(ScheduledTaskStore.Task t) throws Exception {
+        JSONObject o = t.toJson();
+        o.put("last_run_ms", 0L);
+        o.put("last_status", "대기 중");
+        return o;
+    }
+
+    public static String exportSingleRoutine(Context ctx, String routineId) throws Exception {
+        AutomationStore.Routine r = AutomationStore.getById(ctx, routineId);
+        if (r == null) {
+            throw new IllegalArgumentException("Routine not found: " + routineId);
+        }
+        long now = System.currentTimeMillis();
+        JSONObject root = new JSONObject();
+        root.put("format", FORMAT_BUNDLE);
+        root.put("version", 1);
+        root.put("type", "routine");
+        root.put("exported_at", formatExportedAt(now));
+        root.put("exported_at_ms", now);
+        root.put("app_version", getAppVersionName(ctx));
+        JSONArray routines = new JSONArray();
+        routines.put(cleanRoutineJson(r));
+        root.put("routines", routines);
+        root.put("scheduled_tasks", new JSONArray());
+        return root.toString(2);
+    }
+
+    public static String exportSingleTask(Context ctx, String taskId) throws Exception {
+        ScheduledTaskStore.Task t = ScheduledTaskStore.getById(ctx, taskId);
+        if (t == null) {
+            throw new IllegalArgumentException("Scheduled task not found: " + taskId);
+        }
+        long now = System.currentTimeMillis();
+        JSONObject root = new JSONObject();
+        root.put("format", FORMAT_BUNDLE);
+        root.put("version", 1);
+        root.put("type", "scheduled_task");
+        root.put("exported_at", formatExportedAt(now));
+        root.put("exported_at_ms", now);
+        root.put("app_version", getAppVersionName(ctx));
+
+        JSONArray routines = new JSONArray();
+        if ("automation".equals(t.mode) && t.automationId != null && !t.automationId.isEmpty()) {
+            AutomationStore.Routine linked = AutomationStore.getById(ctx, t.automationId);
+            if (linked != null) {
+                routines.put(cleanRoutineJson(linked));
+            }
+        }
+        root.put("routines", routines);
+        JSONArray tasks = new JSONArray();
+        tasks.put(cleanTaskJson(t));
+        root.put("scheduled_tasks", tasks);
+        return root.toString(2);
+    }
+
+    public static void writeFullBackupZip(Context ctx, OutputStream out, boolean includeScriptVars) throws Exception {
+        List<AutomationStore.Routine> routines = AutomationStore.list(ctx);
+        List<ScheduledTaskStore.Task> tasks = ScheduledTaskStore.list(ctx);
+        JSONObject vars = includeScriptVars ? ScriptVarStore.loadAll(ctx) : null;
+        long now = System.currentTimeMillis();
+        String exportedAt = formatExportedAt(now);
+        String appVer = getAppVersionName(ctx);
+
+        try (ZipOutputStream zos = new ZipOutputStream(out)) {
+            JSONObject manifest = new JSONObject();
+            manifest.put("format", FORMAT_ZIP);
+            manifest.put("version", 1);
+            manifest.put("exported_at", exportedAt);
+            manifest.put("exported_at_ms", now);
+            manifest.put("app_version", appVer);
+            manifest.put("routine_count", routines.size());
+            manifest.put("task_count", tasks.size());
+            manifest.put("has_script_vars", vars != null && vars.length() > 0);
+            writeZipEntry(zos, "manifest.json", manifest.toString(2).getBytes(StandardCharsets.UTF_8));
+
+            for (AutomationStore.Routine r : routines) {
+                JSONObject bundle = new JSONObject();
+                bundle.put("format", FORMAT_BUNDLE);
+                bundle.put("version", 1);
+                bundle.put("type", "routine");
+                bundle.put("exported_at", exportedAt);
+                bundle.put("exported_at_ms", now);
+                bundle.put("app_version", appVer);
+                JSONArray rArr = new JSONArray();
+                rArr.put(cleanRoutineJson(r));
+                bundle.put("routines", rArr);
+                bundle.put("scheduled_tasks", new JSONArray());
+                String entryName = "routines/" + r.id + "_" + sanitizeFileName(r.name, r.id) + ".a11ymcp";
+                writeZipEntry(zos, entryName, bundle.toString(2).getBytes(StandardCharsets.UTF_8));
+            }
+
+            for (ScheduledTaskStore.Task t : tasks) {
+                JSONObject bundle = new JSONObject();
+                bundle.put("format", FORMAT_BUNDLE);
+                bundle.put("version", 1);
+                bundle.put("type", "scheduled_task");
+                bundle.put("exported_at", exportedAt);
+                bundle.put("exported_at_ms", now);
+                bundle.put("app_version", appVer);
+                bundle.put("routines", new JSONArray());
+                JSONArray tArr = new JSONArray();
+                tArr.put(cleanTaskJson(t));
+                bundle.put("scheduled_tasks", tArr);
+                String entryName = "scheduled_tasks/" + t.id + "_" + sanitizeFileName(t.name, t.id) + ".a11ymcp";
+                writeZipEntry(zos, entryName, bundle.toString(2).getBytes(StandardCharsets.UTF_8));
+            }
+
+            if (includeScriptVars && vars != null) {
+                writeZipEntry(zos, "script_vars.json", vars.toString(2).getBytes(StandardCharsets.UTF_8));
+            }
+            zos.finish();
+        }
+    }
+
+    private static void writeZipEntry(ZipOutputStream zos, String name, byte[] data) throws Exception {
+        ZipEntry entry = new ZipEntry(name);
+        zos.putNextEntry(entry);
+        zos.write(data);
+        zos.closeEntry();
+    }
+
+    public static ParsedBundle parseBytes(byte[] raw) throws Exception {
+        if (raw == null || raw.length == 0) {
+            throw new IllegalArgumentException("Empty input");
+        }
+        if (raw.length > MAX_INPUT_BYTES) {
+            throw new IllegalArgumentException("File exceeds 10MB limit");
+        }
+        if (raw.length >= 2 && raw[0] == 0x50 && raw[1] == 0x4B) {
+            return parseZipBytes(raw);
+        }
+        String text = new String(raw, StandardCharsets.UTF_8).trim();
+        JSONObject obj = new JSONObject(text);
+        if (!FORMAT_BUNDLE.equals(obj.optString("format", ""))) {
+            throw new IllegalArgumentException("Invalid .a11ymcp format");
+        }
+        ParsedBundle bundle = new ParsedBundle();
+        bundle.isFullZip = false;
+        bundle.exportedAt = obj.optString("exported_at", "");
+        bundle.appVersion = obj.optString("app_version", "");
+        collectFromBundleJson(obj, bundle, new LinkedHashMap<>(), new LinkedHashMap<>());
+        if (obj.has("script_vars") && obj.optJSONObject("script_vars") != null) {
+            bundle.scriptVars = obj.optJSONObject("script_vars");
+        }
+        return bundle;
+    }
+
+    private static ParsedBundle parseZipBytes(byte[] raw) throws Exception {
+        ParsedBundle bundle = new ParsedBundle();
+        bundle.isFullZip = true;
+        Map<String, AutomationStore.Routine> routineMap = new LinkedHashMap<>();
+        Map<String, ScheduledTaskStore.Task> taskMap = new LinkedHashMap<>();
+        long totalRead = 0L;
+
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(raw))) {
+            ZipEntry entry;
+            byte[] buf = new byte[8192];
+            while ((entry = zis.getNextEntry()) != null) {
+                String name = entry.getName();
+                if (name == null || name.startsWith("/") || name.contains("..")) {
+                    throw new SecurityException("Blocked unsafe ZIP entry: " + name);
+                }
+                if (entry.isDirectory()) {
+                    zis.closeEntry();
+                    continue;
+                }
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                int n;
+                while ((n = zis.read(buf)) > 0) {
+                    totalRead += n;
+                    if (totalRead > MAX_INPUT_BYTES) {
+                        throw new IllegalArgumentException("ZIP uncompressed size exceeds 10MB limit");
+                    }
+                    baos.write(buf, 0, n);
+                }
+                zis.closeEntry();
+                String content = new String(baos.toByteArray(), StandardCharsets.UTF_8).trim();
+                if ("manifest.json".equals(name)) {
+                    JSONObject m = new JSONObject(content);
+                    bundle.exportedAt = m.optString("exported_at", "");
+                    bundle.appVersion = m.optString("app_version", "");
+                } else if ("script_vars.json".equals(name)) {
+                    if (!content.isEmpty()) {
+                        bundle.scriptVars = new JSONObject(content);
+                    }
+                } else if ((name.startsWith("routines/") || name.startsWith("scheduled_tasks/"))
+                        && name.endsWith(".a11ymcp")) {
+                    JSONObject obj = new JSONObject(content);
+                    collectFromBundleJson(obj, bundle, routineMap, taskMap);
+                }
+            }
+        }
+        bundle.routines.addAll(routineMap.values());
+        bundle.scheduledTasks.addAll(taskMap.values());
+        return bundle;
+    }
+
+    private static void collectFromBundleJson(
+            JSONObject obj,
+            ParsedBundle bundle,
+            Map<String, AutomationStore.Routine> routineMap,
+            Map<String, ScheduledTaskStore.Task> taskMap) {
+        JSONArray rArr = obj.optJSONArray("routines");
+        if (rArr != null) {
+            for (int i = 0; i < rArr.length(); i++) {
+                AutomationStore.Routine r = AutomationStore.Routine.fromJson(rArr.optJSONObject(i));
+                if (r != null && !r.id.isEmpty()) {
+                    if (bundle.isFullZip) {
+                        routineMap.put(r.id, r);
+                    } else {
+                        bundle.routines.add(r);
+                    }
+                }
+            }
+        }
+        JSONArray tArr = obj.optJSONArray("scheduled_tasks");
+        if (tArr != null) {
+            for (int i = 0; i < tArr.length(); i++) {
+                ScheduledTaskStore.Task t = ScheduledTaskStore.Task.fromJson(tArr.optJSONObject(i));
+                if (t != null && !t.id.isEmpty()) {
+                    if (bundle.isFullZip) {
+                        taskMap.put(t.id, t);
+                    } else {
+                        bundle.scheduledTasks.add(t);
+                    }
+                }
+            }
+        }
+    }
+
+    public static ImportResult importBundle(Context ctx, ParsedBundle bundle, boolean replaceAll) {
+        ImportResult res = new ImportResult();
+        if (ctx == null || bundle == null) return res;
+
+        boolean doReplace = replaceAll && bundle.isFullZip;
+        if (doReplace) {
+            for (ScheduledTaskStore.Task oldTask : ScheduledTaskStore.list(ctx)) {
+                ScheduledTaskScheduler.cancel(ctx, oldTask.id);
+            }
+            AutomationStore.replaceAll(ctx, bundle.routines);
+            res.routinesAdded = Math.min(bundle.routines.size(), AutomationStore.MAX_ROUTINES);
+
+            ScheduledTaskStore.replaceAll(ctx, bundle.scheduledTasks);
+            res.tasksAdded = Math.min(bundle.scheduledTasks.size(), ScheduledTaskStore.MAX_TASKS);
+
+            if (bundle.scriptVars != null) {
+                ScriptVarStore.clearAll(ctx);
+                ScriptVarStore.applyPatch(ctx, bundle.scriptVars);
+                res.varsCount = bundle.scriptVars.length();
+            }
+        } else {
+            for (AutomationStore.Routine r : bundle.routines) {
+                if (AutomationStore.upsertImported(ctx, r)) {
+                    res.routinesUpdated++;
+                } else {
+                    res.routinesAdded++;
+                }
+            }
+            for (ScheduledTaskStore.Task t : bundle.scheduledTasks) {
+                if (ScheduledTaskStore.upsertImported(ctx, t)) {
+                    res.tasksUpdated++;
+                } else {
+                    res.tasksAdded++;
+                }
+            }
+            if (bundle.scriptVars != null) {
+                ScriptVarStore.applyPatch(ctx, bundle.scriptVars);
+                res.varsCount = bundle.scriptVars.length();
+            }
+        }
+
+        ScheduledTaskScheduler.syncAll(ctx);
+        return res;
+    }
+}

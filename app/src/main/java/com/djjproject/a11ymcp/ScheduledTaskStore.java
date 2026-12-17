@@ -180,6 +180,41 @@ public final class ScheduledTaskStore {
         return false;
     }
 
+    public static synchronized void replaceAll(Context ctx, List<Task> items) {
+        if (ctx == null) return;
+        long now = System.currentTimeMillis();
+        List<Task> capped = new ArrayList<>();
+        if (items != null) {
+            for (Task t : items) {
+                if (t != null && !t.id.isEmpty()) {
+                    t.nextRunMs = computeNextRunMs(t, now);
+                    capped.add(t);
+                    if (capped.size() >= MAX_TASKS) break;
+                }
+            }
+        }
+        saveAll(ctx, capped);
+    }
+
+    /** Returns true if updated an existing task by ID, false if inserted new. */
+    public static synchronized boolean upsertImported(Context ctx, Task incoming) {
+        if (ctx == null || incoming == null || incoming.id.isEmpty()) return false;
+        incoming.nextRunMs = computeNextRunMs(incoming, System.currentTimeMillis());
+        List<Task> all = list(ctx);
+        for (int i = 0; i < all.size(); i++) {
+            if (incoming.id.equals(all.get(i).id)) {
+                all.set(i, incoming);
+                saveAll(ctx, all);
+                return true;
+            }
+        }
+        if (all.size() < MAX_TASKS) {
+            all.add(incoming);
+            saveAll(ctx, all);
+        }
+        return false;
+    }
+
     public static synchronized boolean delete(Context ctx, String id) {
         if (id == null || id.isEmpty()) return false;
         List<Task> all = list(ctx);

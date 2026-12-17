@@ -214,6 +214,8 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | `a11y_automation_run` | Run a saved automation routine immediately via `ScriptRunner` | O |
 | `a11y_automation_stop` | Immediately interrupt and stop the currently running script/routine | O |
 
+- **Backup & Restore (`.zip`) & Single-item Share (`.a11ymcp`)**: Back up or restore (merge/overwrite) all routines, scheduled tasks, and script variables as a `.zip` in `Automate → Backup`, or share/import individual items via `.a11ymcp` files, clipboard JSON, or external `ACTION_VIEW` file tap.
+
 ---
 
 ## 3. Virtual Display PiP & Focus Isolation
