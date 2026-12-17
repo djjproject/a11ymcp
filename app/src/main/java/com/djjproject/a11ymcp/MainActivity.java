@@ -132,6 +132,7 @@ public class MainActivity extends Activity {
     private LinearLayout segDisconnectAlert;
     private TextView tvWebhookStatus;
     private TextView tvAutomationsSummary;
+    private EditText etAutomationSearch;
     private Button btnAutomationsStop;
     private LinearLayout automationsContainer;
     private String lastAutomationsSignature = null;
@@ -1658,6 +1659,15 @@ public class MainActivity extends Activity {
 
         LinearLayout cardAuto = makeCard(root, "자동화 루틴 (AI 없이 단독 실행)");
         tvAutomationsSummary = makeBodyText(cardAuto, 12.5f, false);
+        etAutomationSearch = makeOutlinedInput(cardAuto, "루틴 이름 · 설명 · 태그 검색", false);
+        etAutomationSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                lastAutomationsSignature = null;
+                refreshAutomationsCard();
+            }
+        });
         btnAutomationsStop = makeMaterialButton(cardAuto, "실행 중인 루틴 중지", Style.DANGER);
         btnAutomationsStop.setVisibility(View.GONE);
         btnAutomationsStop.setOnClickListener(v -> {
@@ -3454,28 +3464,53 @@ public class MainActivity extends Activity {
             btnAutomationsStop.setVisibility(running ? View.VISIBLE : View.GONE);
         }
 
-        StringBuilder sig = new StringBuilder("n=").append(list.size())
-                .append("|run=").append(running ? activeId : "0").append('|');
+        String q = etAutomationSearch != null && etAutomationSearch.getText() != null
+                ? etAutomationSearch.getText().toString().trim().toLowerCase(Locale.getDefault())
+                : "";
+        List<AutomationStore.Routine> filtered = new ArrayList<>();
         for (AutomationStore.Routine r : list) {
+            if (q.isEmpty()) {
+                filtered.add(r);
+            } else {
+                boolean match = (r.name != null && r.name.toLowerCase(Locale.getDefault()).contains(q))
+                        || (r.description != null && r.description.toLowerCase(Locale.getDefault()).contains(q));
+                if (!match && r.tags != null) {
+                    for (String tag : r.tags) {
+                        if (tag != null && tag.toLowerCase(Locale.getDefault()).contains(q)) {
+                            match = true;
+                            break;
+                        }
+                    }
+                }
+                if (match) filtered.add(r);
+            }
+        }
+
+        StringBuilder sig = new StringBuilder("n=").append(list.size())
+                .append("|q=").append(q)
+                .append("|run=").append(running ? activeId : "0").append('|');
+        for (AutomationStore.Routine r : filtered) {
             sig.append(r.id).append(':').append(r.updatedMs).append(':')
                     .append(r.lastRunMs).append(':').append(r.lastStatus).append(';');
         }
         setTextIfChanged(tvAutomationsSummary,
-                "저장된 루틴 " + list.size() + "개 (최대 " + AutomationStore.MAX_ROUTINES + "개) · 현재 실행 상태: "
-                        + (running ? "실행 중" : "대기 중"));
+                "저장된 루틴 " + list.size() + "개" + (q.isEmpty() ? "" : (" (검색 " + filtered.size() + "개)"))
+                        + " · 현재 실행 상태: " + (running ? "실행 중" : "대기 중"));
         String curSig = sig.toString();
         if (curSig.equals(lastAutomationsSignature)) return;
         lastAutomationsSignature = curSig;
 
         automationsContainer.removeAllViews();
-        if (list.isEmpty()) {
+        if (filtered.isEmpty()) {
             TextView empty = makeBodyText(automationsContainer, 12.5f, false);
-            empty.setText("저장된 자동화 루틴이 없습니다. AI에게 반복 작업을 루틴으로 저장해달라고 요청해보세요.");
+            empty.setText(list.isEmpty()
+                    ? "저장된 자동화 루틴이 없습니다. AI에게 반복 작업을 루틴으로 저장해달라고 요청해보세요."
+                    : "검색어와 일치하는 루틴이 없습니다.");
             empty.setTextColor(colTextSecondary);
             return;
         }
         java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
-        for (AutomationStore.Routine r : list) {
+        for (AutomationStore.Routine r : filtered) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(dp(10), dp(8), dp(10), dp(8));

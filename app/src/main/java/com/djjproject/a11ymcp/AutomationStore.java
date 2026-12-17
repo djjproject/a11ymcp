@@ -17,7 +17,7 @@ import org.json.JSONObject;
 public final class AutomationStore {
     private static final String PREFS = "a11ymcp_automations";
     private static final String KEY_ROUTINES = "routines_json";
-    public static final int MAX_ROUTINES = 50;
+    public static final int MAX_ROUTINES = 500;
     private static final int MAX_LOG_LINES = 50;
     private static final SecureRandom RNG = new SecureRandom();
 
