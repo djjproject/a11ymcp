@@ -955,6 +955,12 @@ public class MainActivity extends Activity {
                 tv.setTextColor(fgColor);
                 tv.setTypeface(Typeface.create(act ? "sans-serif-medium" : "sans-serif",
                         act ? Typeface.BOLD : Typeface.NORMAL));
+                if (act) {
+                    hsv.post(() -> {
+                        int targetX = chip.getLeft() - Math.max(0, (hsv.getWidth() - chip.getWidth()) / 2);
+                        hsv.smoothScrollTo(Math.max(0, targetX), 0);
+                    });
+                }
             }
         });
     }
