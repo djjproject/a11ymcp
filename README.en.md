@@ -19,8 +19,8 @@
 </p>
 
 - **⭐ Recommended install: [One-click setup via Connect USB Device](https://djjproject.github.io/a11ymcp/#installer)** — connect your phone over USB from desktop Chrome/Edge and it installs **A11yMCP Full + Shizuku together**. (No adb or PC software needed)
-- **A11yMCP Lite (Recommended · 50 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
-- **A11yMCP Full (All 81 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
+- **A11yMCP Lite (Recommended · 55 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
+- **A11yMCP Full (All 86 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
   - Recommended Shizuku for Full: [Shizuku-Next `v14.0.43-next` (Download `shizuku-next.apk`)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk)
 
 Control your Android device safely from external AI agents via a local HTTP/MCP server (`127.0.0.1:8765`) and built-in **Tailscale Funnel (`tsnet`)**.  
@@ -30,7 +30,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | :--- | :--- | :--- |
 | APK File | `a11ymcp-lite.apk` | `a11ymcp-full.apk` |
 | Package Name | `com.djjproject.a11ymcplite` | `com.djjproject.a11ymcp` |
-| Tool Count | **50 tools** (Accessibility & Notifications) | **All 81 tools** (Shizuku & Extended Permissions) |
+| Tool Count | **55 tools** (Accessibility & Notifications) | **All 86 tools** (Shizuku & Extended Permissions) |
 | Shizuku / Virtual Display | Not required (Main display only) | Supported (PiP · Bubble · Focus/IME Isolation) |
 | Highlights | Minimal permissions to avoid Play Protect warnings | Full device control + background virtual screen |
 
@@ -41,7 +41,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 ## Table of Contents
 0. [Demo Video](#0-demo-video)
 1. [Authentication & Security](#1-authentication--security)
-2. [All 81 MCP Tools](#2-all-81-mcp-tools)
+2. [All 86 MCP Tools](#2-all-86-mcp-tools)
 3. [Virtual Display PiP & Focus Isolation](#3-virtual-display-pip--focus-isolation)
 4. [Setup Guide (Step by Step)](#4-setup-guide-step-by-step)
 5. [Connecting MCP Clients](#5-connecting-mcp-clients)
@@ -74,7 +74,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 ---
 
-## 2. All 81 MCP Tools
+## 2. All 86 MCP Tools
 
 ### UI Automation & App Launch (26)
 
@@ -106,6 +106,16 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | `a11y_release` | Release this client's active screen lease immediately | O |
 | `a11y_batch` | Execute up to 20 UI/wait/query steps in a single call (`return_final_tree` supported) | O |
 | `a11y_read_list` | Automatically scroll and collect deduplicated merged list items | O |
+
+### Scheduled Automation Tasks (5)
+
+| Tool | Description | Lite |
+| :--- | :--- | :---: |
+| `a11y_schedule_list` | List all registered scheduled tasks with next/last run times and status | O |
+| `a11y_schedule_create` | Create a new scheduled task (`batch` local steps or `webhook` AI trigger) | O |
+| `a11y_schedule_update` | Update an existing scheduled task and reschedule its alarm | O |
+| `a11y_schedule_delete` | Delete a scheduled task and cancel its alarm | O |
+| `a11y_schedule_run_now` | Trigger a scheduled task immediately once for testing | O |
 
 ### Notifications, HITL Dialogs & Clipboard (10)
 
@@ -192,8 +202,10 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
   - **Virtual Display (Full only, `Run While Screen Off / Locked` ON)**:
     - Even with PIN/password lock enabled, **Run While Screen Off / Locked** is `ON` by default in Full builds (toggleable in `Status & Control`). It uses `FLAG_PRIVATE | FLAG_TRUSTED | FLAG_OWN_DISPLAY_GROUP | FLAG_ALWAYS_UNLOCKED` + headless `ImageReader` surface + `PARTIAL_WAKE_LOCK` (with Doze whitelist) to wake only the virtual display to `STATE_ON` **without unlocking the main screen**, allowing `a11y_dump` and `a11y_click_node` to run normally.
 - **24/7 Background Stability**: `McpBridgeService` runs as a `specialUse` foreground service (avoiding Android 15+ `dataSync` 6-hour timeouts), holds `PARTIAL_WAKE_LOCK` + `WifiLock` while Funnel is active, automatically restores Tailscale Funnel on `START_STICKY` restarts, and runs a 60-second watchdog for silent disconnects. (For unattended phones, also set `A11yMCP` battery to **Unrestricted** and disable Wi-Fi power saving.)
+- **Virtual Display Backend & Drift Recovery (`Full`)**: Choose **Virtual Display Backend** (`auto` default: Android 14+ VDM first with Legacy fallback, `legacy`, or `vdm` forced) and toggle **Display 0 Drift Auto-Recovery** (`ON` by default, 3-second `VdDriftWatchdog` moves drifted VD apps back from Display 0) under the `Display` card.
+- **Auto-Mute During Virtual Control (`Full`)**: Enable **Auto-Mute During Virtual Control** (`OFF` by default) in the `Display` card to mute only the active VD app via per-app `PLAY_AUDIO` AppOp without affecting system media volume, automatically restoring prior audio state on app switch, VD close, or crash recovery.
 - **Floating Bubble Minimize**: Tap `—` on the PiP overlay to collapse into a 52dp bubble; tap again to restore size and position.
-- **Control Edge Lighting & Ongoing Notification (`Full` / `Lite`)**: When controlling the full-screen `Main Display (Display 0)`, a Google AI-style rotating multi-color edge glow and a bottom **`A11yMCP 제어 중`** pill appear around the screen outline (automatically excluded on Virtual Display, fades out after 5s idle or on `lock_screen`, toggleable in `Status & Control`). During active automation, the ongoing foreground notification also updates to show **`A11yMCP 제어 중`**.
+- **Control Edge Lighting & Android 16 Live Updates (`Full` / `Lite`)**: When controlling the full-screen `Main Display (Display 0)`, a Google AI-style rotating multi-color edge glow and a bottom **`A11yMCP 제어 중`** pill appear around the screen outline (automatically excluded on Virtual Display, fades out after 5s idle or on `lock_screen`, toggleable in `Status & Control`). Active/paused states also update the ongoing notification and promote to an **Android 16 (API 36+) Live Updates status-bar chip** when supported.
 - **Keep Awake on MCP Activity**: Automatically resets the screen timeout whenever MCP requests arrive.
 
 <table>
@@ -225,8 +237,8 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
    - **Notification Access** → Turn ON `A11yMCP Notifications`
    - *(Full only)* **Display over other apps (PiP)** · **Request Shizuku Permission** · **Grant Extended Permissions**
      - **Recommended Shizuku version**: [Shizuku-Next `v14.0.43-next` (Download `shizuku-next.apk`)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk) (recommended for latest Android / wireless debugging)
-3. Open **`MCP Tool ON/OFF Settings`** to enable only the tools you want AI agents to access, and use **`Per-App A11y Access Control`** to block specific apps (**Blocklist mode**, with installed `A11yMCP` package(s) blocked by default) or restrict automation to chosen apps (**Allowlist mode**). Blocked apps remain protected from UI reads (`a11y_dump`), taps, and screenshots even if opened via another launcher, notification, or deep link.
-4. *(In-App Updates · Quick Sidebar · Links)* The app checks GitHub Releases automatically on every resume, showing the version with `(최신버전)` or `(업데이트 있음)` plus a quick-jump update icon button in the header. Use the top-right GitHub button to open the repository directly and the tile button next to it to open a right-side menu drawer for all 7 tabs. Open the **`Version`** tab to view formatted Markdown release notes, update (Full: one-tap silent install via Shizuku; Lite: in-app APK download with live progress and automatic system package installer launch), and browse **Previous Releases** (5 items at a time with expandable notes). Tailscale URLs in the status card and `Tailscale` tab are clickable hyperlinks.
+3. Open **`MCP Tool ON/OFF Settings`** to enable only the tools you want AI agents to access, and use **`Per-App A11y Access Control`** (with cached app icons) to block specific apps (**Blocklist mode**, with installed `A11yMCP` package(s) blocked by default) or restrict automation to chosen apps (**Allowlist mode**). Blocked apps remain protected from UI reads (`a11y_dump`), taps, and screenshots even if opened via another launcher, notification, or deep link.
+4. *(In-App Updates · Stale APK Cleanup · Quick Sidebar)* The app checks GitHub Releases automatically on every resume and cleans up stale/installed `a11ymcp-update.apk` files on startup, showing the version with `(최신버전)` or `(업데이트 있음)` plus a quick-jump update icon button in the header. Use the top-right GitHub button to open the repository directly and the tile button next to it to open a right-side menu drawer for all 8 tabs (`Status & Control`, `Auth`, `Tailscale`, `Permissions`, `Scheduled Tasks`, `Sessions`, `Logs`, `Version`). Open the **`Version`** tab to view formatted Markdown release notes, update (Full: one-tap silent install via Shizuku; Lite: in-app APK download with live progress and automatic system package installer launch), and browse **Previous Releases** (5 items at a time with expandable notes). Tailscale URLs in the status card and `Tailscale` tab are clickable hyperlinks.
 
 <table>
   <tr>
@@ -464,8 +476,8 @@ Monitor active client sessions and request counts in real time from the **A11yMC
 cd ~/a11ymcp
 bash build_apk.sh
 # Output:
-#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 81 tools (with Shizuku)
-#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 50 minimal-permission tools (no Shizuku)
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 86 tools (with Shizuku)
+#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 55 minimal-permission tools (no Shizuku)
 adb install -r a11ymcp-lite.apk
 ```
 - Build `libtsnet.so` from `tsnet_jni/` (`arm64-v8a`, NDK/clang), then run `bash build_apk.sh` to build both signed Full and Lite APKs at once. Package `versionName` and `versionCode` are injected automatically from `VERSION` and git commit count.

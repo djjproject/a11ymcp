@@ -11,7 +11,7 @@
   - Full: `com.djjproject.a11ymcp` (`A11yMCP`)
   - Lite: `com.djjproject.a11ymcplite` (`A11yMCP Lite`) — `--rename-manifest-package`로 분리되어 동시 설치 가능
 - **APK 빌드 스크립트**: `build_apk.sh`
-  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 81개 도구, Shizuku 포함)**과 **Lite(`AndroidManifest.lite.xml`, 50개 최소 권한 도구, Shizuku 제외)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
+  - Android SDK Build-Tools(`aapt2`, `d8`, `apksigner`)와 `javac`를 직접 호출해 **Full(`AndroidManifest.xml`, 86개 도구, Shizuku 포함)**과 **Lite(`AndroidManifest.lite.xml`, 55개 최소 권한 도구, Shizuku 제외)** 2종의 서명 APK를 한 번에 생성하고 루트의 `a11ymcp-full.apk`, `a11ymcp-lite.apk`, `a11ymcp.apk`로 자동 동기화합니다.
   - 패키지 버전은 루트의 `VERSION` 파일(또는 `APP_VERSION_NAME`)과 `git rev-list --count HEAD`(또는 `APP_VERSION_CODE`)에서 자동 주입되며, 앱 헤더와 `/health` 응답에 표시됩니다.
 
 ```bash
@@ -26,23 +26,24 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 
 | 파일 | 역할 |
 |---|---|
-| `MainActivity.java` | 7개 탭 UI(`상태·제어` · `인증` · `Tailscale` · `권한설정` · `인증목록` · `로그` · `버전`), `SwipePagerView`, `FLAG_SECURE`·`setRecentsScreenshotEnabled`(API 33+) 토글(기본 OFF, `secure_screen_enabled`), `인증` 탭 내 공통 인증 게이트 + `OTP 페어링`/`OAuth 2.0` 카드 전환(만료 프리셋 선택·프롬프트 복사), `상태·제어` 기능별 4카드(`서버 제어`·`디스플레이`·`화면 오버레이`·`안전 가드·보안·알림`), `권한설정` 2×2 권한 그리드·정책·Shizuku Auth Token·WADB 페어링·알림 Webhook 설정 |
-| `McpBridgeService.java` | `specialUse` 포그라운드 서비스로 `McpHttpServer` 및 `TsnetBridge` 수명주기 관리 (`remote_paused` 영속화, 15초 헬스체크 & 30초 단선/복구 로컬 알림 `a11ymcp_alerts`, Shizuku 단절 시 2.5초 재연결 및 경고 알림, `GRANTED_UNBOUND` 알림 리스너 Shizuku 자동 재바인딩, `WadbWatchdog` 연동) |
+| `MainActivity.java` | 8개 탭 UI(`상태·제어` · `인증` · `Tailscale` · `권한설정` · `예약작업` · `인증목록` · `로그` · `버전`), `SwipePagerView`, `FLAG_SECURE`·`setRecentsScreenshotEnabled`(API 33+) 토글(기본 OFF, `secure_screen_enabled`), `인증` 탭 내 공통 인증 게이트 + `OTP 페어링`/`OAuth 2.0` 카드 전환(만료 프리셋 선택·프롬프트 복사), `상태·제어` 기능별 4카드(`서버 제어`·`디스플레이`[백엔드 선택·이탈 복구·자동 음소거 포함]·`화면 오버레이`·`안전 가드·보안·알림`), `권한설정` 2×2 권한 그리드·정책(`LruCache` 28dp 앱 아이콘)·Shizuku Auth Token·WADB 페어링·알림 Webhook 설정, `예약작업` 탭(목록·ON/OFF·즉시 실행·삭제) |
+| `McpBridgeService.java` | `specialUse` 포그라운드 서비스로 `McpHttpServer` 및 `TsnetBridge` 수명주기 관리 (`remote_paused` 영속화, API 36+ `POST_PROMOTED_NOTIFICATIONS` Live Updates 상태바 알약 리플렉션 승격, 15초 헬스체크 & 30초 단선/복구 로컬 알림 `a11ymcp_alerts`, Shizuku 단절 시 2.5초 재연결 및 경고 알림, `GRANTED_UNBOUND` 알림 리스너 Shizuku 자동 재바인딩, `WadbWatchdog` · `BackgroundMuteManager` 연동) |
 | `McpHttpServer.java` | `127.0.0.1:8765` HTTP/JSON-RPC MCP 서버 (`/health`, `/auth/pair`, `/.well-known/*`, `/register`, `/authorize`, `/token`, `/oauth/device`, `/verify`, `/mcp`, `/api/*`), 공통 요청 파이프라인(Bearer/OAuth 인증 → `server_paused` 차단 → `McpScopeConfig` 스코프 검증 → `ScreenLeaseManager` 락 → 툴 실행), `a11y_batch` 실행기 및 10MB 로그 로테이션 |
 | `OAuthManager.java` & `OAuthHttpHelper.java` | OAuth 2.0 인가 서버(DCR `/register` 중복 클라이언트 재사용·미사용 자동 정리·전체 정리, Authorization Code + PKCE S256 `/authorize`, Device Flow `/oauth/device`·`/verify`, Refresh Token 회전 + 60초 유예, SHA-256 해시 원자적 저장 `oauth_store.json`, Access/Refresh 만료 프리셋 기본 1시간/30일) |
 | `McpScopeConfig.java` & `ScreenLeaseManager.java` | `phone:read`/`phone:control` 스코프 매핑 및 멀티 클라이언트 화면 점유 락(읽기 10초/제어 30초 + `a11y_release` 즉시 반납, 충돌 시 `busy` + `retry_after_ms`) |
 | `OtpAuthManager.java` | 8자리 1회용 페어링 OTP(5분 유효), 신규 인증 요청 ON/OFF 게이트, `/auth/pair` Bearer 세션 발급, 상수 시간 비교(`MessageDigest.isEqual`) 및 영속화된 지수 백오프 잠금(5회 실패 시 30초→최대 15분) |
 | `McpAccessibilityService.java` | 타겟 디스플레이 UI 트리 덤프(`a11y_dump`, 세대형 `node_id` 재사용, 제어문자 제거, `VirtualDisplayOverlay.isOpen()` 시 가상 디스플레이 우선 라우팅), `screen_diff`(`ScreenDiffCache`), `a11y_read_list`(`ListMerge`), `ime_fallback`(`ImeEditor`, API 33+), `RiskGuard` 좌표/노드 사전 검사, 볼륨 다운 3회 킬스위치(`VolumePause`, 키 비소비) |
 | `ScreenshotHelper.java` | `ScreenshotContextStore` 기반 `screenshot_id` `screen_changed`/`stale_screenshot` 가드, `grid`·`crop`·`zoom`·`max_width`·JPEG/PNG 변환 및 이미지→화면 좌표 역변환, `return_screenshot` |
-| `McpNotificationListenerService.java` & `WebhookDispatcher.java` | 알림 리스너 3상태(`connected`/`granted_unbound`/`not_granted`) 분리 감지, 상태바 알림 조회/액션, 유계 큐(64) 기반 HMAC-SHA256 서명 및 SSRF 방어 알림 Webhook (`tsnet_jni` 경유 Tailnet URL 지원) |
+| `McpNotificationListenerService.java` & `WebhookDispatcher.java` | 알림 리스너 3상태(`connected`/`granted_unbound`/`not_granted`) 분리 감지, 상태바 알림 조회/액션, 유계 큐(64) 기반 HMAC-SHA256 서명 및 SSRF 방어 알림·예약 이벤트 Webhook (`tsnet_jni` 경유 Tailnet URL 지원) |
+| `ScheduledTaskStore.java` · `ScheduledTaskScheduler.java` · `ScheduledTaskReceiver.java` · `ScheduledTaskExecutor.java` | 예약·반복 자동화 작업(`once`/`daily`/`weekly`/`interval_min` ≥15분, 최대 30개), `AlarmManager` + `BOOT_COMPLETED` 재동기화, WakeLock 보호, 로컬 배치(`runInternalBatch`) 및 Webhook(`scheduled_trigger`) 실행 |
 | `ShellBackend.java` & `ShellBackendRegistry.java` | 특권 셸/가상 디스플레이 백엔드 추상화 (`Shizuku` ↔ `EmbeddedWadbBackend` 전환, Lite 모드는 `setLiteMode(true)`로 `wadb` 기본 고정) |
 | `WadbClient.java` · `WadbDiscovery.java` · `WadbPairReceiver.java` · `WadbWatchdog.java` · `tsnet_jni/wadb.go` | 앱 내장 무선 디버깅(WADB) 셀프 페어링(mDNS 탐색 + 알림 `RemoteInput` + Go TLS 1.3 `ExportKeyingMaterial` + 6바이트 packed `PairingPacketHeader` SPAKE2 핸드셰이크 + `shell:` 스트림) |
-| `VirtualDisplayOverlay.java` & `VirtualDisplayActivity.java` | `ownerBinder` + `DisplayManager` 생존 검증 기반 stale 디스플레이 자동 재생성, 검은 프레임 필터링(300ms 상한), PiP/헤드리스 `ImageReader` 호스트 |
-| `ShizukuBridge.java` & `ShizukuControlService.java` | `ensureBoundBeforeAction`(2.5초 쿨다운 + `READY_WAIT_LOCK`), `Display.STATE_ON` 엄격 판별(AOD `STATE_DOZE` 구분) 및 단계적 display group wake |
+| `VirtualDisplayOverlay.java` · `VirtualDisplayActivity.java` · `VdDriftWatchdog.java` · `BackgroundMuteManager.java` | `ownerBinder` + `DisplayManager` 생존 검증 기반 stale 디스플레이 자동 재생성, 검은 프레임 필터링(300ms 상한), PiP/헤드리스 `ImageReader` 호스트, 3초 주기 Display 0 이탈 자동 복구(`VdDriftWatchdog`), VD 앱 단위 `PLAY_AUDIO` AppOp 자동 음소거·전환/종료/크래시 복구(`BackgroundMuteManager`) |
+| `ShizukuBridge.java` & `ShizukuControlService.java` | `ensureBoundBeforeAction`(2.5초 쿨다운 + `READY_WAIT_LOCK`), `VirtualDeviceManager`(VDM, API 34+) / Legacy 백엔드 선택(`auto`/`legacy`/`vdm`), `TX_MOVE_TO_VD` 태스크 복귀 및 `TX_SET_PLAY_AUDIO_OP`/`TX_GET_PLAY_AUDIO_OP`, `Display.STATE_ON` 엄격 판별(AOD `STATE_DOZE` 구분) 및 단계적 display group wake |
 | `TsnetBridge.java` & `tsnet_jni/tsnet_jni.go` | Go/JNI 기반 내장 Tailscale Funnel 브리지 + `tsnetSendWebhook` Tailnet HTTP 클라이언트 + `wadbPair`/`wadbExec` |
 | `EdgeLightingOverlay.java` & `WakeActivity.java` | 풀화면(`Display 0`) 회전 `SweepGradient` 엣지라이팅 + 옵트인 AMOLED 올블랙 오버레이(`0.01f` 밝기), `WakeActivity` 투명 화면 깨우기 폴백 |
 | `RiskGuard.java` & `VolumePause.java` | 보이지 않는 유니코드(`Cf`, Hangul Filler, Tags 등) 제거 + NFKC·동형문자 정규화 송금/이체/출금 차단, 1.2초 내 볼륨 다운 3연타 일시정지 상태 머신 |
-| `AppUpdateHelper.java` · `ApkFileProvider.java` · `AppAccessConfig.java` | GitHub Releases 자동 업데이트, 읽기 전용 `content://` 제공, 앱별 A11y 허용/차단 정책 |
+| `AppUpdateHelper.java` · `ApkFileProvider.java` · `AppAccessConfig.java` | GitHub Releases 자동 업데이트, 시작 시 잔여 `a11ymcp-update.apk` 자동 정리(`cleanupStaleUpdateApk`), 읽기 전용 `content://` 제공, 앱별 A11y 허용/차단 정책 |
 
 ---
 
@@ -111,8 +112,9 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 - **인증**:
   - **OAuth 2.0 (PKCE S256 · Device Flow)**: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `POST /register`, `GET/POST /authorize`, `POST /token`, `POST /oauth/device`, `GET/POST /verify` (`phone:read` / `phone:control` 스코프, 기본 Access 1시간 / Refresh 30일)
   - **OTP / Bearer**: `POST /auth/pair` (`{"otp": "<8자리 페어링 OTP>"}`) → Bearer 토큰 발급 (기본 OFF, 1회용 OTP 발급 시 5분간 자동 허용) 또는 `X-OTP` / `Authorization: Bearer <token>` 헤더 전달
-- **주요 MCP 툴 (`POST /mcp`, `tools/call` — 총 81개, `McpToolConfig`로 개별 ON/OFF 가능)**:
+- **주요 MCP 툴 (`POST /mcp`, `tools/call` — 총 86개, `McpToolConfig`로 개별 ON/OFF 가능)**:
   - **UI 제어 · 앱**: `a11y_launch_app` (`show_window` 생략 시 앱 설정 유지), `a11y_virtual_display_visibility` (`visible` 생략 시 앱 설정 유지), `a11y_virtual_display_close`, `a11y_force_stop_app`, `a11y_open_url` (`show_window` 생략 시 앱 설정 유지), `a11y_inspect_deeplinks`, `a11y_list_apps`, `a11y_app_usage`, `a11y_share_text`, `a11y_dump` (`compact`/`diff`/`node_id`), `a11y_wait_for_node`, `a11y_scroll_to`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node` (`node_id` 지원), `a11y_set_text` (`submit`/`node_id`/`ime_fallback`/`append` 지원), `a11y_global_action`, `a11y_screenshot` (`grid`/`crop`/`zoom`/`screenshot_id`), `a11y_release`, `a11y_batch`, `a11y_read_list`
+  - **예약 자동화**: `a11y_schedule_list`, `a11y_schedule_create`, `a11y_schedule_update`, `a11y_schedule_delete`, `a11y_schedule_run_now`
   - **알림 · 대화상자 · 클립보드**: `a11y_get_notifications`, `a11y_notification_action`, `a11y_cancel_notification`, `a11y_dialog_confirm`, `a11y_dialog_input`, `a11y_dialog_choice`, `a11y_clipboard_get`, `a11y_clipboard_set`, `a11y_toast`, `a11y_notify`
   - **기기 · 연결 · 미디어 · 카메라 · 센서**: `a11y_device_status`, `a11y_wake_screen`, `a11y_set_volume`, `a11y_set_brightness`, `a11y_set_screen_timeout`, `a11y_power_save`, `a11y_set_rotation`, `a11y_flashlight`, `a11y_set_connectivity` (`wifi`/`bluetooth`/`nfc`/`data`/`dnd`/`airplane`), `a11y_wifi_info`, `a11y_wifi_connect`, `a11y_bluetooth_devices` (`scan` 지원), `a11y_bluetooth_action`, `a11y_media_control`, `a11y_play_sound`, `a11y_record_audio`, `a11y_take_photo`, `a11y_set_alarm`, `a11y_set_timer`, `a11y_vibrate`, `a11y_speak`, `a11y_sensors`
   - **개인정보 · 통신 · 파일 · 고급**: `a11y_get_location`, `a11y_geocode`, `a11y_search_contacts`, `a11y_add_contact`, `a11y_update_contact`, `a11y_delete_contact`, `a11y_calendar_events`, `a11y_calendar_add`, `a11y_calendar_update`, `a11y_calendar_delete`, `a11y_get_sms`, `a11y_get_mms_attachment`, `a11y_send_sms`, `a11y_get_call_log`, `a11y_call`, `a11y_end_call`, `a11y_file_list`, `a11y_file_read`, `a11y_file_write`, `a11y_file_manage`, `a11y_send_broadcast`, `shizuku_exec`, `a11y_shizuku_control`

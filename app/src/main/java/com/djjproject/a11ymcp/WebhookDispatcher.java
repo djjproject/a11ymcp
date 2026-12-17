@@ -33,7 +33,16 @@ public final class WebhookDispatcher {
     private static final int MAX_TEXT_LEN = 4000;
     private static final int TIMEOUT_MS = 8000;
 
-    private static final ArrayBlockingQueue<String> QUEUE = new ArrayBlockingQueue<>(QUEUE_CAP);
+    private static final class QueueItem {
+        final String overrideUrl;
+        final String body;
+        QueueItem(String overrideUrl, String body) {
+            this.overrideUrl = overrideUrl;
+            this.body = body;
+        }
+    }
+
+    private static final ArrayBlockingQueue<QueueItem> QUEUE = new ArrayBlockingQueue<>(QUEUE_CAP);
     private static volatile boolean workerStarted = false;
     private static volatile Context appCtx = null;
 
@@ -165,7 +174,7 @@ public final class WebhookDispatcher {
                 payload.put("timestamp", System.currentTimeMillis());
                 payload.put("replyable", false);
                 payload.put("reply_key", "");
-                deliverPayload(appCtx, payload.toString());
+                deliverPayload(appCtx, null, payload.toString());
             } catch (Exception e) {
                 lastDeliveryStatus = "ERR: " + e.getMessage();
             } finally {
@@ -176,10 +185,19 @@ public final class WebhookDispatcher {
         }, "webhook-test").start();
     }
 
+    public static boolean enqueueCustomEvent(Context ctx, String overrideUrl, JSONObject payload) {
+        if (ctx == null || payload == null) return false;
+        String url = (overrideUrl != null && !overrideUrl.trim().isEmpty()) ? overrideUrl.trim() : getUrl(ctx);
+        if (url.isEmpty() || !isSafeWebhookUrl(url)) return false;
+        appCtx = ctx.getApplicationContext();
+        ensureWorkerStarted();
+        return QUEUE.offer(new QueueItem(url, payload.toString()));
+    }
+
     private static void enqueueJson(Context ctx, String json) {
         appCtx = ctx.getApplicationContext();
         ensureWorkerStarted();
-        QUEUE.offer(json);
+        QUEUE.offer(new QueueItem(null, json));
     }
 
     private static synchronized void ensureWorkerStarted() {
@@ -188,10 +206,10 @@ public final class WebhookDispatcher {
         Thread t = new Thread(() -> {
             while (true) {
                 try {
-                    String payload = QUEUE.take();
+                    QueueItem item = QUEUE.take();
                     Context c = appCtx;
                     if (c != null && !McpHttpServer.isPaused()) {
-                        deliverPayload(c, payload);
+                        deliverPayload(c, item.overrideUrl, item.body);
                     }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -204,8 +222,8 @@ public final class WebhookDispatcher {
         t.start();
     }
 
-    private static void deliverPayload(Context ctx, String body) {
-        String rawUrl = getUrl(ctx);
+    private static void deliverPayload(Context ctx, String overrideUrl, String body) {
+        String rawUrl = (overrideUrl != null && !overrideUrl.trim().isEmpty()) ? overrideUrl.trim() : getUrl(ctx);
         if (rawUrl.isEmpty()) {
             lastDeliveryStatus = "ERR: URL 미설정";
             return;

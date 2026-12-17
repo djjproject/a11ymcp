@@ -36,17 +36,23 @@ public class ShizukuControlService extends Binder {
     public static final int TX_BACK_VD = IBinder.FIRST_CALL_TRANSACTION + 6;
     public static final int TX_KEY_DISPLAY = IBinder.FIRST_CALL_TRANSACTION + 7;
     public static final int TX_PINCH_DISPLAY = IBinder.FIRST_CALL_TRANSACTION + 8;
+    public static final int TX_MOVE_TO_VD = IBinder.FIRST_CALL_TRANSACTION + 9;
+    public static final int TX_SET_PLAY_AUDIO_OP = IBinder.FIRST_CALL_TRANSACTION + 10;
+    public static final int TX_GET_PLAY_AUDIO_OP = IBinder.FIRST_CALL_TRANSACTION + 11;
     // Shizuku UserService official destroy transaction (rikka.shizuku.ShizukuProvider.USER_SERVICE_TRANSACTION_destroy)
     public static final int TX_SHIZUKU_DESTROY = 16777114;
 
     private final Context ctx;
     private VirtualDisplay virtualDisplay;
+    private Object activeVirtualDevice = null;
     private int virtualDisplayId = -1;
     private int vdWidth = 0;
     private int vdHeight = 0;
     private int vdDpi = 0;
     private boolean vdIsolateFocus = false;
     private boolean vdScreenOffRun = false;
+    private String vdBackendRequested = "auto";
+    private String vdBackendActive = "legacy";
 
     public ShizukuControlService(Context context) {
         this.ctx = context;
@@ -99,7 +105,9 @@ public class ShizukuControlService extends Binder {
                 Surface surface = data.readInt() != 0 ? Surface.CREATOR.createFromParcel(data) : null;
                 boolean isolateFocus = data.dataAvail() > 0 && data.readInt() != 0;
                 boolean screenOffRun = data.dataAvail() > 0 && data.readInt() != 0;
-                String res = createVirtualDisplay(w, h, dpi, surface, isolateFocus, screenOffRun);
+                String backendMode = data.dataAvail() > 0 ? data.readString() : "auto";
+                if (backendMode == null || backendMode.isEmpty()) backendMode = "auto";
+                String res = createVirtualDisplay(w, h, dpi, surface, isolateFocus, screenOffRun, backendMode);
                 reply.writeNoException();
                 reply.writeString(res);
                 return true;
@@ -161,6 +169,32 @@ public class ShizukuControlService extends Binder {
                 reply.writeInt(ok ? 1 : 0);
                 return true;
             }
+            case TX_MOVE_TO_VD: {
+                data.enforceInterface(DESCRIPTOR);
+                String pkg = data.readString();
+                int targetDisplayId = data.readInt();
+                String res = moveTaskToDisplay(pkg, targetDisplayId);
+                reply.writeNoException();
+                reply.writeString(res);
+                return true;
+            }
+            case TX_SET_PLAY_AUDIO_OP: {
+                data.enforceInterface(DESCRIPTOR);
+                String pkg = data.readString();
+                String mode = data.readString();
+                boolean ok = setPlayAudioOpMode(pkg, mode);
+                reply.writeNoException();
+                reply.writeInt(ok ? 1 : 0);
+                return true;
+            }
+            case TX_GET_PLAY_AUDIO_OP: {
+                data.enforceInterface(DESCRIPTOR);
+                String pkg = data.readString();
+                String mode = getPlayAudioOpMode(pkg);
+                reply.writeNoException();
+                reply.writeString(mode);
+                return true;
+            }
             case TX_SHIZUKU_DESTROY: {
                 destroyVirtualDisplay();
                 reply.writeNoException();
@@ -195,24 +229,135 @@ public class ShizukuControlService extends Binder {
         return obj.toString();
     }
 
-    private synchronized String createVirtualDisplay(int width, int height, int dpi, Surface surface, boolean isolateFocus, boolean screenOffRun) {
+    private String getPlayAudioOpMode(String packageName) {
+        if (packageName == null) return "unknown";
+        String pkg = packageName.trim().replaceAll("[^a-zA-Z0-9_.]", "");
+        if (pkg.isEmpty()) return "unknown";
+        try {
+            String out = execShell("cmd appops get " + pkg + " PLAY_AUDIO");
+            String stdout = new JSONObject(out).optString("stdout", "");
+            String parsed = BackgroundMuteManager.parseAppOpsModeOutput(stdout);
+            if (!"unknown".equals(parsed)) {
+                return parsed;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            int uid = ctx.getPackageManager().getPackageUid(pkg, 0);
+            Class<?> smCls = Class.forName("android.os.ServiceManager");
+            IBinder appOpsBinder = (IBinder) smCls.getMethod("getService", String.class)
+                    .invoke(null, Context.APP_OPS_SERVICE);
+            Class<?> stubCls = Class.forName("com.android.internal.app.IAppOpsService$Stub");
+            Object appOps = stubCls.getMethod("asInterface", IBinder.class).invoke(null, appOpsBinder);
+            int mode = (Integer) appOps.getClass()
+                    .getMethod("checkOperation", int.class, int.class, String.class)
+                    .invoke(appOps, 28, uid, pkg);
+            if (mode == 0) return "allow";
+            if (mode == 1) return "ignore";
+            if (mode == 2) return "deny";
+            if (mode == 3) return "default";
+        } catch (Throwable ignored) {
+        }
+        return "unknown";
+    }
+
+    private boolean setPlayAudioOpMode(String packageName, String mode) {
+        if (packageName == null || mode == null) return false;
+        if (!"allow".equals(mode) && !"ignore".equals(mode) && !"default".equals(mode)) {
+            return false;
+        }
+        String pkg = packageName.trim().replaceAll("[^a-zA-Z0-9_.]", "");
+        if (pkg.isEmpty()) return false;
+        int modeInt = "allow".equals(mode) ? 0 : ("ignore".equals(mode) ? 1 : 3);
+        try {
+            int uid = ctx.getPackageManager().getPackageUid(pkg, 0);
+            Class<?> smCls = Class.forName("android.os.ServiceManager");
+            IBinder appOpsBinder = (IBinder) smCls.getMethod("getService", String.class)
+                    .invoke(null, Context.APP_OPS_SERVICE);
+            Class<?> stubCls = Class.forName("com.android.internal.app.IAppOpsService$Stub");
+            Object appOps = stubCls.getMethod("asInterface", IBinder.class).invoke(null, appOpsBinder);
+            appOps.getClass().getMethod("setMode", int.class, int.class, String.class, int.class)
+                    .invoke(appOps, 28, uid, pkg, modeInt);
+            return true;
+        } catch (Throwable ignored) {
+        }
+        try {
+            String out = execShell("cmd appops set " + pkg + " PLAY_AUDIO " + mode);
+            return new JSONObject(out).optInt("exit", -1) == 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private synchronized String createVirtualDisplay(int width, int height, int dpi, Surface surface, boolean isolateFocus, boolean screenOffRun, String backendMode) {
         JSONObject obj = new JSONObject();
         try {
+            String reqBackend = ("legacy".equals(backendMode) || "vdm".equals(backendMode)) ? backendMode : "auto";
             int reqW = Math.max(360, width);
             int reqH = Math.max(640, height);
             int reqDpi = Math.max(160, dpi);
             if (virtualDisplay != null && virtualDisplayId > 0
                     && vdWidth == reqW && vdHeight == reqH && vdDpi == reqDpi
-                    && vdIsolateFocus == isolateFocus && vdScreenOffRun == screenOffRun) {
+                    && vdIsolateFocus == isolateFocus && vdScreenOffRun == screenOffRun
+                    && vdBackendRequested.equals(reqBackend)) {
                 virtualDisplay.setSurface(surface);
                 obj.put("ok", true);
                 obj.put("reused", true);
+                obj.put("backend", vdBackendActive);
                 obj.put("display_id", virtualDisplayId);
                 obj.put("focus_isolation", configureFocusIsolation(virtualDisplayId, isolateFocus));
                 obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
                 return obj.toString();
             }
             destroyVirtualDisplay();
+            boolean desktopMode = width > height;
+            if ("vdm".equals(reqBackend)) {
+                if (android.os.Build.VERSION.SDK_INT < 34) {
+                    obj.put("ok", false);
+                    obj.put("backend", "vdm");
+                    obj.put("error", "VDM 백엔드는 Android 14 이상에서 지원됩니다.");
+                    return obj.toString();
+                }
+                String vdmErr = createViaVdm(reqW, reqH, reqDpi, surface, screenOffRun, desktopMode, isolateFocus, obj);
+                if (vdmErr != null) {
+                    destroyVirtualDisplay();
+                    obj.put("ok", false);
+                    obj.put("backend", "vdm");
+                    obj.put("error", "VDM 생성 실패: " + vdmErr);
+                    return obj.toString();
+                }
+                vdBackendRequested = reqBackend;
+                vdBackendActive = "vdm";
+                vdWidth = reqW;
+                vdHeight = reqH;
+                vdDpi = reqDpi;
+                vdIsolateFocus = isolateFocus;
+                vdScreenOffRun = screenOffRun;
+                obj.put("backend", vdBackendActive);
+                obj.put("desktop_mode", desktopMode);
+                obj.put("ok", virtualDisplayId > 0);
+                obj.put("display_id", virtualDisplayId);
+                return obj.toString();
+            }
+            if ("auto".equals(reqBackend) && android.os.Build.VERSION.SDK_INT >= 34) {
+                String vdmErr = createViaVdm(reqW, reqH, reqDpi, surface, screenOffRun, desktopMode, isolateFocus, obj);
+                if (vdmErr == null && virtualDisplay != null && virtualDisplayId > 0) {
+                    vdBackendRequested = reqBackend;
+                    vdBackendActive = "vdm";
+                    vdWidth = reqW;
+                    vdHeight = reqH;
+                    vdDpi = reqDpi;
+                    vdIsolateFocus = isolateFocus;
+                    vdScreenOffRun = screenOffRun;
+                    obj.put("backend", vdBackendActive);
+                    obj.put("desktop_mode", desktopMode);
+                    obj.put("ok", true);
+                    obj.put("display_id", virtualDisplayId);
+                    return obj.toString();
+                }
+                android.util.Log.w("ShizukuControl", "VDM auto fallback to legacy: " + vdmErr);
+                destroyVirtualDisplay();
+            }
             Context dmCtx = ctx;
             try {
                 dmCtx = ctx.createPackageContext("com.android.shell", Context.CONTEXT_IGNORE_SECURITY);
@@ -224,7 +369,6 @@ public class ShizukuControlService extends Binder {
                 obj.put("error", "DisplayManager unavailable");
                 return obj.toString();
             }
-            boolean desktopMode = width > height;
             int baseFlags = desktopMode ? (1 | 8 | 64 | 128 | 512) : (1 | 8 | 64 | 128);
             int fallbackBase = 1 | 8 | 64 | 128;
             int flagTrusted = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_TRUSTED", 0);
@@ -311,6 +455,8 @@ public class ShizukuControlService extends Binder {
                 obj.put("error", lastErr != null ? lastErr.toString() : "createVirtualDisplay returned null");
                 return obj.toString();
             }
+            vdBackendRequested = reqBackend;
+            vdBackendActive = "legacy";
             vdWidth = reqW;
             vdHeight = reqH;
             vdDpi = reqDpi;
@@ -328,6 +474,7 @@ public class ShizukuControlService extends Binder {
                 }
                 obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
             }
+            obj.put("backend", vdBackendActive);
             obj.put("used_flags", usedFlags);
             obj.put("screen_off_run", screenOffRun);
             obj.put("flag_trusted", flagTrusted);
@@ -670,6 +817,86 @@ public class ShizukuControlService extends Binder {
         return true;
     }
 
+    private String createViaVdm(int reqW, int reqH, int reqDpi, Surface surface, boolean screenOffRun, boolean desktopMode, boolean isolateFocus, JSONObject obj) {
+        try {
+            Context vdmCtx = ctx;
+            try {
+                vdmCtx = ctx.createPackageContext("com.android.shell", Context.CONTEXT_IGNORE_SECURITY);
+            } catch (Exception ignored) {
+            }
+            Object vdm = vdmCtx.getSystemService("virtualdevice");
+            if (vdm == null) {
+                return "VirtualDeviceManager unavailable";
+            }
+            Class<?> paramsBuilderCls = Class.forName("android.companion.virtual.VirtualDeviceParams$Builder");
+            Object pb = paramsBuilderCls.getDeclaredConstructor().newInstance();
+            try {
+                paramsBuilderCls.getMethod("setName", String.class).invoke(pb, "A11yMCP-VD");
+            } catch (Throwable ignored) {
+            }
+            if (screenOffRun) {
+                try {
+                    paramsBuilderCls.getMethod("setLockState", int.class).invoke(pb, 1);
+                } catch (Throwable ignored) {
+                }
+            }
+            try {
+                paramsBuilderCls.getMethod("setDefaultActivityPolicy", int.class).invoke(pb, 0);
+            } catch (Throwable ignored) {
+            }
+            Object params = paramsBuilderCls.getMethod("build").invoke(pb);
+            Class<?> paramsCls = Class.forName("android.companion.virtual.VirtualDeviceParams");
+            Object vdev = vdm.getClass().getMethod("createVirtualDevice", int.class, paramsCls).invoke(vdm, 0, params);
+            if (vdev == null) {
+                return "createVirtualDevice returned null";
+            }
+            activeVirtualDevice = vdev;
+
+            Class<?> cfgBuilderCls = Class.forName("android.hardware.display.VirtualDisplayConfig$Builder");
+            Object cb = cfgBuilderCls.getDeclaredConstructor(String.class, int.class, int.class, int.class)
+                    .newInstance("a11ymcp_vd", reqW, reqH, reqDpi);
+            if (surface != null) {
+                cfgBuilderCls.getMethod("setSurface", Surface.class).invoke(cb, surface);
+            }
+            int flags = 1 | 8 | 64 | 128;
+            if (desktopMode) flags |= 512;
+            try {
+                cfgBuilderCls.getMethod("setFlags", int.class).invoke(cb, flags);
+            } catch (Throwable ignored) {
+            }
+            Object cfg = cfgBuilderCls.getMethod("build").invoke(cb);
+            Class<?> cfgCls = Class.forName("android.hardware.display.VirtualDisplayConfig");
+            java.util.concurrent.Executor directExec = Runnable::run;
+            Object vdObj = vdev.getClass().getMethod(
+                    "createVirtualDisplay",
+                    cfgCls,
+                    java.util.concurrent.Executor.class,
+                    VirtualDisplay.Callback.class)
+                    .invoke(vdev, cfg, directExec, null);
+            if (!(vdObj instanceof VirtualDisplay)) {
+                return "VirtualDevice.createVirtualDisplay returned null";
+            }
+            virtualDisplay = (VirtualDisplay) vdObj;
+            Display d = virtualDisplay.getDisplay();
+            virtualDisplayId = d != null ? d.getDisplayId() : -1;
+            if (virtualDisplayId <= 0) {
+                return "Invalid VirtualDisplay ID";
+            }
+            if (desktopMode) {
+                obj.put("desktop_config", configureDesktopDisplay(virtualDisplayId));
+            }
+            obj.put("focus_isolation", configureFocusIsolation(virtualDisplayId, isolateFocus));
+            if (screenOffRun) {
+                obj.put("keyguard_allow", configureKeyguardAllowed(virtualDisplayId));
+            }
+            obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
+            return null;
+        } catch (Throwable t) {
+            Throwable cause = t.getCause() != null ? t.getCause() : t;
+            return cause.toString();
+        }
+    }
+
     private synchronized void destroyVirtualDisplay() {
         if (virtualDisplay != null) {
             try {
@@ -678,11 +905,62 @@ public class ShizukuControlService extends Binder {
             }
             virtualDisplay = null;
         }
+        if (activeVirtualDevice != null) {
+            try {
+                activeVirtualDevice.getClass().getMethod("close").invoke(activeVirtualDevice);
+            } catch (Throwable ignored) {
+            }
+            activeVirtualDevice = null;
+        }
         virtualDisplayId = -1;
         vdWidth = 0;
         vdHeight = 0;
         vdDpi = 0;
         ensureMainDisplayIme();
+    }
+
+    private String moveTaskToDisplay(String pkgFilter, int targetDisplayId) {
+        JSONObject obj = new JSONObject();
+        try {
+            if (targetDisplayId <= 0) {
+                obj.put("ok", false);
+                obj.put("error", "Invalid target display id");
+                return obj.toString();
+            }
+            String stacks = new JSONObject(execShell("am stack list")).optString("stdout", "");
+            StackTarget target = findStackOnDisplay(stacks, 0, pkgFilter);
+            if (target == null || target.stackId <= 0) {
+                obj.put("ok", false);
+                obj.put("error", "No task found on Display 0");
+                return obj.toString();
+            }
+            boolean ok = false;
+            try {
+                Class<?> atmCls = Class.forName("android.app.ActivityTaskManager");
+                Object iatm = atmCls.getMethod("getService").invoke(null);
+                if (iatm != null) {
+                    iatm.getClass().getMethod("moveRootTaskToDisplay", int.class, int.class)
+                            .invoke(iatm, target.stackId, targetDisplayId);
+                    ok = true;
+                }
+            } catch (Throwable ignored) {
+            }
+            if (!ok) {
+                JSONObject mv = new JSONObject(execShell("am display move-stack " + target.stackId + " " + targetDisplayId));
+                ok = mv.optInt("exit", -1) == 0;
+            }
+            obj.put("ok", ok);
+            obj.put("task_id", target.taskId);
+            obj.put("from_display", 0);
+            obj.put("to_display", targetDisplayId);
+        } catch (Exception e) {
+            try {
+                obj.put("ok", false);
+                obj.put("error", e.toString());
+            } catch (Exception ignored) {
+            }
+        }
+        return obj.toString();
     }
 
     private String moveTopTaskToMain(String pkgFilter) {

@@ -222,10 +222,13 @@ public class McpBridgeService extends Service {
         if (WadbClient.isPaired(this)) {
             WadbWatchdog.getInstance().start(this);
         }
+        ScheduledTaskScheduler.syncAll(this);
+        BackgroundMuteManager.getInstance().restoreAllIfVdClosed(this);
         ShizukuBridge.setShellListener(new ShizukuBridge.ShellListener() {
             @Override
             public void onShizukuConnected() {
                 cancelShizukuDisconnectNotification();
+                BackgroundMuteManager.getInstance().restoreAllIfVdClosed(McpBridgeService.this);
             }
 
             @Override
@@ -382,13 +385,48 @@ public class McpBridgeService extends Service {
                 ? "AI 에이전트가 기기를 조작하고 있습니다"
                 : ("127.0.0.1:" + McpHttpServer.DEFAULT_PORT + " (OTP 인증 보호)"));
 
-        return new Notification.Builder(this, CHANNEL_ID)
+        Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
                 .setContentIntent(pi)
-                .setOngoing(true)
-                .build();
+                .setOngoing(true);
+        if (Build.VERSION.SDK_INT >= 36 && (paused || isControlling)) {
+            applyLiveUpdateIfSupported(builder, paused ? "일시정지" : "제어 중", isControlling);
+        }
+        return builder.build();
+    }
+
+    private void applyLiveUpdateIfSupported(Notification.Builder builder, String shortText, boolean active) {
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm == null) return;
+            java.lang.reflect.Method canPost = nm.getClass().getMethod("canPostPromotedNotifications");
+            Object allowed = canPost.invoke(nm);
+            if (!Boolean.TRUE.equals(allowed)) return;
+
+            try {
+                builder.getClass().getMethod("setRequestPromotedOngoing", boolean.class)
+                        .invoke(builder, true);
+            } catch (Throwable ignored) {
+            }
+            try {
+                builder.getClass().getMethod("setShortCriticalText", CharSequence.class)
+                        .invoke(builder, shortText);
+            } catch (Throwable ignored) {
+            }
+            try {
+                Class<?> progressStyleCls = Class.forName("android.app.Notification$ProgressStyle");
+                Object style = progressStyleCls.getDeclaredConstructor().newInstance();
+                progressStyleCls.getMethod("setStyledByProgress", boolean.class).invoke(style, false);
+                if (active) {
+                    progressStyleCls.getMethod("setProgressIndeterminate", boolean.class).invoke(style, true);
+                }
+                builder.setStyle((Notification.Style) style);
+            } catch (Throwable ignored) {
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private void updateNotification() {
@@ -756,6 +794,7 @@ public class McpBridgeService extends Service {
 
     @Override
     public void onDestroy() {
+        BackgroundMuteManager.getInstance().restoreAll(this);
         activeService = null;
         isControlling = false;
         tsnetDesired = false;

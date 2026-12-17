@@ -49,4 +49,71 @@ public final class EmbeddedWadbBackend implements ShellBackend {
     @Override
     public void ensureDisplayAwakeForVd(Context ctx) {
     }
+
+    @Override
+    public String moveTaskToVirtualDisplay(Context ctx, String pkgFilter, int targetDisplayId) {
+        if (ctx == null || targetDisplayId <= 0 || pkgFilter == null || pkgFilter.trim().isEmpty()) {
+            return "{\"ok\":false,\"error\":\"invalid arguments\"}";
+        }
+        String pkg = pkgFilter.trim().replaceAll("[^a-zA-Z0-9_.]", "");
+        if (pkg.isEmpty()) {
+            return "{\"ok\":false,\"error\":\"invalid package\"}";
+        }
+        try {
+            String out = execShell(ctx, "am stack list");
+            String stdout = new org.json.JSONObject(out).optString("stdout", "");
+            int stackId = -1;
+            int curStackId = -1;
+            int curDisplayId = -1;
+            java.util.regex.Pattern pStack = java.util.regex.Pattern.compile("Stack #(\\d+).*?displayId=(\\d+)");
+            for (String line : stdout.split("\n")) {
+                java.util.regex.Matcher m = pStack.matcher(line);
+                if (m.find()) {
+                    curStackId = Integer.parseInt(m.group(1));
+                    curDisplayId = Integer.parseInt(m.group(2));
+                } else if (curDisplayId == 0 && curStackId > 0 && line.contains(" " + pkg + "/")) {
+                    stackId = curStackId;
+                    break;
+                }
+            }
+            if (stackId <= 0) {
+                return "{\"ok\":false,\"error\":\"No task on Display 0 for " + pkg + "\"}";
+            }
+            String mv = execShell(ctx, "am display move-stack " + stackId + " " + targetDisplayId);
+            boolean ok = new org.json.JSONObject(mv).optInt("exit", -1) == 0;
+            return "{\"ok\":" + ok + ",\"stack_id\":" + stackId + ",\"to_display\":" + targetDisplayId + "}";
+        } catch (Exception e) {
+            return "{\"ok\":false,\"error\":\"" + e.toString().replace("\"", "'") + "\"}";
+        }
+    }
+
+    @Override
+    public String getPlayAudioOpMode(Context ctx, String packageName) {
+        if (ctx == null || packageName == null) return "unknown";
+        String pkg = packageName.trim().replaceAll("[^a-zA-Z0-9_.]", "");
+        if (pkg.isEmpty()) return "unknown";
+        try {
+            String out = execShell(ctx, "cmd appops get " + pkg + " PLAY_AUDIO");
+            String stdout = new org.json.JSONObject(out).optString("stdout", "");
+            return BackgroundMuteManager.parseAppOpsModeOutput(stdout);
+        } catch (Exception e) {
+            return "unknown";
+        }
+    }
+
+    @Override
+    public boolean setPlayAudioOpMode(Context ctx, String packageName, String mode) {
+        if (ctx == null || packageName == null) return false;
+        if (!"allow".equals(mode) && !"ignore".equals(mode) && !"default".equals(mode)) {
+            return false;
+        }
+        String pkg = packageName.trim().replaceAll("[^a-zA-Z0-9_.]", "");
+        if (pkg.isEmpty()) return false;
+        try {
+            String out = execShell(ctx, "cmd appops set " + pkg + " PLAY_AUDIO " + mode);
+            return new org.json.JSONObject(out).optInt("exit", -1) == 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
 }

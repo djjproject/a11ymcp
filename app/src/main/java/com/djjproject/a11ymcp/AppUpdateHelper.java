@@ -4,6 +4,7 @@ import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
@@ -73,6 +74,7 @@ public class AppUpdateHelper {
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static volatile UpdateInfo cachedInfo = new UpdateInfo();
     private static volatile boolean installRunning = false;
+    private static volatile boolean isDownloading = false;
 
     public static boolean isInstallRunning() {
         return installRunning;
@@ -400,6 +402,48 @@ public class AppUpdateHelper {
         }
     }
 
+    public static void cleanupStaleUpdateApk(Context rawCtx) {
+        if (rawCtx == null) return;
+        final Context appCtx = rawCtx.getApplicationContext();
+        new Thread(() -> {
+            try {
+                if (isDownloading || installRunning) return;
+                File apk = getDownloadedApkFile(appCtx);
+                if (!apk.exists()) return;
+
+                boolean shouldDelete = false;
+                try {
+                    PackageManager pm = appCtx.getPackageManager();
+                    PackageInfo pkgInfo = pm.getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+                    PackageInfo curInfo = pm.getPackageInfo(appCtx.getPackageName(), 0);
+                    if (pkgInfo == null) {
+                        shouldDelete = true;
+                    } else {
+                        long apkVer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                                ? pkgInfo.getLongVersionCode() : pkgInfo.versionCode;
+                        long curVer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                                ? curInfo.getLongVersionCode() : curInfo.versionCode;
+                        if (apkVer <= curVer) {
+                            shouldDelete = true;
+                        }
+                    }
+                } catch (Throwable t) {
+                    shouldDelete = true;
+                }
+
+                long ageMs = System.currentTimeMillis() - apk.lastModified();
+                if (ageMs > 24L * 60L * 60L * 1000L) {
+                    shouldDelete = true;
+                }
+
+                if (shouldDelete) {
+                    apk.delete();
+                }
+            } catch (Throwable ignored) {
+            }
+        }, "apk-cleanup").start();
+    }
+
     public static File getDownloadedApkFile(Context rawCtx) {
         Context appCtx = rawCtx.getApplicationContext();
         File dir = appCtx.getExternalCacheDir();
@@ -408,39 +452,43 @@ public class AppUpdateHelper {
     }
 
     private static File downloadApkFile(Context appCtx, String downloadUrl, InstallCallback cb) throws Exception {
+        isDownloading = true;
         postProgress(cb, "최신 APK 다운로드 중…");
         File apkFile = getDownloadedApkFile(appCtx);
         if (apkFile.exists()) apkFile.delete();
 
-        HttpURLConnection conn = openFollowingRedirects(downloadUrl);
-        int code = conn.getResponseCode();
-        if (code < 200 || code >= 300) {
-            conn.disconnect();
-            throw new IllegalStateException("APK 다운로드 실패 (HTTP " + code + ")");
-        }
-        long total = conn.getContentLengthLong();
-        long downloaded = 0L;
-        long lastNotify = 0L;
-        try (InputStream in = new BufferedInputStream(conn.getInputStream());
-             FileOutputStream fos = new FileOutputStream(apkFile)) {
-            byte[] buf = new byte[16384];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                fos.write(buf, 0, n);
-                downloaded += n;
-                long now = System.currentTimeMillis();
-                if (now - lastNotify >= 250L) {
-                    lastNotify = now;
-                    if (total > 0) {
-                        int pct = (int) Math.min(100, (downloaded * 100L) / total);
-                        postProgress(cb, "APK 다운로드 중… " + pct + "%");
-                    } else {
-                        postProgress(cb, "APK 다운로드 중… " + (downloaded / 1024) + " KB");
+        HttpURLConnection conn = null;
+        try {
+            conn = openFollowingRedirects(downloadUrl);
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new IllegalStateException("APK 다운로드 실패 (HTTP " + code + ")");
+            }
+            long total = conn.getContentLengthLong();
+            long downloaded = 0L;
+            long lastNotify = 0L;
+            try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                 FileOutputStream fos = new FileOutputStream(apkFile)) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    fos.write(buf, 0, n);
+                    downloaded += n;
+                    long now = System.currentTimeMillis();
+                    if (now - lastNotify >= 250L) {
+                        lastNotify = now;
+                        if (total > 0) {
+                            int pct = (int) Math.min(100, (downloaded * 100L) / total);
+                            postProgress(cb, "APK 다운로드 중… " + pct + "%");
+                        } else {
+                            postProgress(cb, "APK 다운로드 중… " + (downloaded / 1024) + " KB");
+                        }
                     }
                 }
             }
         } finally {
-            conn.disconnect();
+            isDownloading = false;
+            if (conn != null) conn.disconnect();
         }
 
         long size = apkFile.length();

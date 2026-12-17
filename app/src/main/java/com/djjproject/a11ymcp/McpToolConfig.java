@@ -120,6 +120,14 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_batch", "다단계 UI 액션 일괄 실행", catUi));
         list.add(new ToolInfo("a11y_read_list", "스크롤 목록 자동 수집", catUi));
 
+        // 예약 자동화 작업
+        String catSched = "예약 자동화";
+        list.add(new ToolInfo("a11y_schedule_list", "예약 작업 목록 조회", catSched));
+        list.add(new ToolInfo("a11y_schedule_create", "예약 작업 생성 (로컬 배치 / Webhook)", catSched));
+        list.add(new ToolInfo("a11y_schedule_update", "예약 작업 수정 / ON·OFF", catSched));
+        list.add(new ToolInfo("a11y_schedule_delete", "예약 작업 삭제", catSched));
+        list.add(new ToolInfo("a11y_schedule_run_now", "예약 작업 즉시 실행", catSched));
+
         // 2. 알림 · 대화상자 · 클립보드
         String catNoti = "알림 · 대화상자 · 클립보드";
         list.add(new ToolInfo("a11y_get_notifications", "활성 알림 읽기", catNoti));
