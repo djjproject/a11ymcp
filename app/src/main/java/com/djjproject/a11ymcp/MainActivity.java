@@ -1349,21 +1349,101 @@ public class MainActivity extends Activity {
         return page;
     }
 
+    private String resolveCurrentMcpUrl() {
+        TsnetBridge.Status ts = TsnetBridge.getStatus();
+        String baseUrl = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
+                ? ts.funnelUrl.trim()
+                : "http://127.0.0.1:" + McpHttpServer.DEFAULT_PORT;
+        while (baseUrl.endsWith("/")) {
+            baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+        }
+        return baseUrl + "/mcp";
+    }
+
+    private void showQrCodeDialog(String title, String content) {
+        try {
+            boolean[][] modules = PureQrEncoder.encode(content);
+            int modCount = modules.length;
+            int quiet = 4;
+            int totalMods = modCount + quiet * 2;
+            int scale = Math.max(4, dp(240) / totalMods);
+            int px = totalMods * scale;
+            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                    px, px, android.graphics.Bitmap.Config.ARGB_8888);
+            bmp.eraseColor(Color.WHITE);
+            int[] row = new int[px];
+            for (int r = 0; r < modCount; r++) {
+                java.util.Arrays.fill(row, Color.WHITE);
+                for (int c = 0; c < modCount; c++) {
+                    if (modules[r][c]) {
+                        int x0 = (c + quiet) * scale;
+                        for (int dx = 0; dx < scale; dx++) {
+                            row[x0 + dx] = Color.BLACK;
+                        }
+                    }
+                }
+                int y0 = (r + quiet) * scale;
+                for (int dy = 0; dy < scale; dy++) {
+                    bmp.setPixels(row, 0, px, 0, y0 + dy, px, 1);
+                }
+            }
+
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER_HORIZONTAL);
+            box.setPadding(dp(20), dp(16), dp(20), dp(12));
+
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setImageBitmap(bmp);
+            iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(dp(240), dp(240));
+            box.addView(iv, ivLp);
+
+            TextView tvUrl = new TextView(this);
+            tvUrl.setText(content);
+            tvUrl.setTextSize(12f);
+            tvUrl.setTypeface(Typeface.MONOSPACE);
+            tvUrl.setTextColor(colTextSecondary);
+            tvUrl.setGravity(Gravity.CENTER);
+            tvUrl.setTextIsSelectable(true);
+            LinearLayout.LayoutParams uLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            uLp.topMargin = dp(12);
+            box.addView(tvUrl, uLp);
+
+            new AlertDialog.Builder(this)
+                    .setTitle(title)
+                    .setView(box)
+                    .setPositiveButton("복사", (d, w) -> copyText("oauth_mcp_url", content))
+                    .setNegativeButton("닫기", null)
+                    .show();
+        } catch (Exception e) {
+            Toast.makeText(this, "QR 코드 생성 실패: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void buildOAuthCards(LinearLayout root) {
         LinearLayout cardOAuth = makeCard(root, "OAuth 2.0 연결 · 페어링");
         tvOAuthInfo = makeBodyText(cardOAuth, 12.5f, false);
 
-        Button btnCopyOAuthMcp = makeMaterialButton(cardOAuth, "OAuth MCP URL 복사 (/mcp)", Style.FILLED);
-        btnCopyOAuthMcp.setOnClickListener(v -> {
-            TsnetBridge.Status ts = TsnetBridge.getStatus();
-            String baseUrl = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
-                    ? ts.funnelUrl.trim()
-                    : "http://127.0.0.1:" + McpHttpServer.DEFAULT_PORT;
-            while (baseUrl.endsWith("/")) {
-                baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
-            }
-            copyText("oauth_mcp_url", baseUrl + "/mcp");
-        });
+        LinearLayout mcpUrlRow = new LinearLayout(this);
+        mcpUrlRow.setOrientation(LinearLayout.HORIZONTAL);
+        mcpUrlRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams mRowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mRowLp.topMargin = dp(8);
+        cardOAuth.addView(mcpUrlRow, mRowLp);
+
+        Button btnCopyOAuthMcp = makeCompactPillButton("OAuth MCP URL 복사 (/mcp)", Style.FILLED);
+        btnCopyOAuthMcp.setOnClickListener(v -> copyText("oauth_mcp_url", resolveCurrentMcpUrl()));
+        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        copyLp.rightMargin = dp(8);
+        mcpUrlRow.addView(btnCopyOAuthMcp, copyLp);
+
+        Button btnQrOAuthMcp = makeCompactPillButton("QR 코드", Style.TONAL);
+        btnQrOAuthMcp.setOnClickListener(v -> showQrCodeDialog("MCP URL QR 코드", resolveCurrentMcpUrl()));
+        mcpUrlRow.addView(btnQrOAuthMcp, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         Button btnOpenVerify = makeMaterialButton(cardOAuth, "Device 인증 페이지 열기 (/verify)", Style.TONAL);
         btnOpenVerify.setOnClickListener(v -> {
