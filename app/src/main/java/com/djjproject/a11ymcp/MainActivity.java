@@ -4087,6 +4087,8 @@ public class MainActivity extends Activity {
             tvTitle.setTextSize(13f);
             tvTitle.setTextColor(colTextPrimary);
             tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            tvTitle.setSingleLine(true);
+            tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
             tvTitle.setOnClickListener(v -> showRenameTaskDialog(t));
             topRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -4443,6 +4445,8 @@ public class MainActivity extends Activity {
             tvTitle.setTextSize(14f);
             tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             tvTitle.setTextColor(colTextPrimary);
+            tvTitle.setSingleLine(true);
+            tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
             titleRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             if (r.id != null && !r.id.isEmpty()) {
