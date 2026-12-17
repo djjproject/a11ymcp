@@ -3056,7 +3056,8 @@ public class MainActivity extends Activity {
             int rCnt = AutomationStore.list(this).size();
             int tCnt = ScheduledTaskStore.list(this).size();
             int vCnt = ScriptVarStore.loadAll(this).length();
-            setTextIfChanged(tvBackupSummary, getString(R.string.backup_summary_fmt, rCnt, tCnt, vCnt));
+            int trCnt = NotificationTriggerStore.list(this).size();
+            setTextIfChanged(tvBackupSummary, getString(R.string.backup_summary_fmt, rCnt, tCnt, trCnt, vCnt));
         }
         if (tvWadbStatus != null) {
             boolean wPaired = WadbClient.isPaired(this);
@@ -5440,6 +5441,7 @@ public class MainActivity extends Activity {
                 exportedAt,
                 bundle.routines.size(),
                 bundle.scheduledTasks.size(),
+                bundle.notificationTriggers.size(),
                 varsCnt,
                 modeLabel);
         LinearLayout box = new LinearLayout(this);
@@ -5479,7 +5481,9 @@ public class MainActivity extends Activity {
                     Toast.makeText(this,
                             getString(R.string.toast_import_done_fmt,
                                     res.routinesAdded, res.routinesUpdated,
-                                    res.tasksAdded, res.tasksUpdated, res.varsCount),
+                                    res.tasksAdded, res.tasksUpdated,
+                                    res.triggersAdded, res.triggersUpdated,
+                                    res.varsCount),
                             Toast.LENGTH_LONG).show();
                 })
                 .setNegativeButton(getString(R.string.btn_cancel), null)
