@@ -2128,7 +2128,7 @@ public class MainActivity extends Activity {
         btnCheckUpdate.setPadding(dp(6), 0, dp(6), 0);
         btnCheckUpdate.setMinHeight(dp(40));
         btnCheckUpdate.setMinimumHeight(dp(40));
-        LinearLayout.LayoutParams chkLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.35f);
+        LinearLayout.LayoutParams chkLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         chkLp.rightMargin = dp(6);
         btnCheckUpdate.setLayoutParams(chkLp);
         btnCheckUpdate.setOnClickListener(v -> {
@@ -2201,7 +2201,7 @@ public class MainActivity extends Activity {
         btnOpenReleases.setPadding(dp(6), 0, dp(6), 0);
         btnOpenReleases.setMinHeight(dp(40));
         btnOpenReleases.setMinimumHeight(dp(40));
-        btnOpenReleases.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f));
+        btnOpenReleases.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         btnOpenReleases.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(AppUpdateHelper.RELEASE_PAGE_URL)));
