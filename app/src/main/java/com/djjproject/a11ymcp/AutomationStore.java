@@ -188,11 +188,6 @@ public final class AutomationStore {
         }
         boolean created = false;
         if (target == null) {
-            if (all.size() >= MAX_ROUTINES) {
-                res.put("ok", false);
-                res.put("error", "Max routines limit reached (" + MAX_ROUTINES + ")");
-                return res;
-            }
             target = new Routine();
             target.id = (id != null && !id.trim().isEmpty()) ? id.trim() : newRoutineId();
             target.createdMs = now;
@@ -257,16 +252,15 @@ public final class AutomationStore {
 
     public static synchronized void replaceAll(Context ctx, List<Routine> items) {
         if (ctx == null) return;
-        List<Routine> capped = new ArrayList<>();
+        List<Routine> next = new ArrayList<>();
         if (items != null) {
             for (Routine r : items) {
                 if (r != null && !r.id.isEmpty()) {
-                    capped.add(r);
-                    if (capped.size() >= MAX_ROUTINES) break;
+                    next.add(r);
                 }
             }
         }
-        saveAll(ctx, capped);
+        saveAll(ctx, next);
     }
 
     /** Returns true if updated an existing routine by ID, false if inserted new. */
@@ -280,10 +274,8 @@ public final class AutomationStore {
                 return true;
             }
         }
-        if (all.size() < MAX_ROUTINES) {
-            all.add(0, incoming);
-            saveAll(ctx, all);
-        }
+        all.add(0, incoming);
+        saveAll(ctx, all);
         return false;
     }
 

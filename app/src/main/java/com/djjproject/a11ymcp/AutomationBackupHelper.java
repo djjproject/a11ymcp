@@ -345,10 +345,10 @@ public final class AutomationBackupHelper {
                 ScheduledTaskScheduler.cancel(ctx, oldTask.id);
             }
             AutomationStore.replaceAll(ctx, bundle.routines);
-            res.routinesAdded = Math.min(bundle.routines.size(), AutomationStore.MAX_ROUTINES);
+            res.routinesAdded = bundle.routines.size();
 
             ScheduledTaskStore.replaceAll(ctx, bundle.scheduledTasks);
-            res.tasksAdded = Math.min(bundle.scheduledTasks.size(), ScheduledTaskStore.MAX_TASKS);
+            res.tasksAdded = bundle.scheduledTasks.size();
 
             if (bundle.scriptVars != null) {
                 ScriptVarStore.clearAll(ctx);
