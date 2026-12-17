@@ -2125,9 +2125,7 @@ public class MainActivity extends Activity {
         btnCheckUpdate.setSingleLine(true);
         btnCheckUpdate.setEllipsize(android.text.TextUtils.TruncateAt.END);
         btnCheckUpdate.setTextSize(11.5f);
-        btnCheckUpdate.setPadding(dp(6), 0, dp(6), 0);
-        btnCheckUpdate.setMinHeight(dp(40));
-        btnCheckUpdate.setMinimumHeight(dp(40));
+        applyTopButtonIcon(btnCheckUpdate, R.drawable.ic_ver_check, Style.OUTLINED);
         LinearLayout.LayoutParams chkLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         chkLp.rightMargin = dp(6);
         btnCheckUpdate.setLayoutParams(chkLp);
@@ -2152,9 +2150,7 @@ public class MainActivity extends Activity {
         btnDoUpdate.setSingleLine(true);
         btnDoUpdate.setEllipsize(android.text.TextUtils.TruncateAt.END);
         btnDoUpdate.setTextSize(11.5f);
-        btnDoUpdate.setPadding(dp(6), 0, dp(6), 0);
-        btnDoUpdate.setMinHeight(dp(40));
-        btnDoUpdate.setMinimumHeight(dp(40));
+        applyTopButtonIcon(btnDoUpdate, R.drawable.ic_ver_update, Style.FILLED);
         LinearLayout.LayoutParams updLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         updLp.rightMargin = dp(6);
         btnDoUpdate.setLayoutParams(updLp);
@@ -2198,9 +2194,7 @@ public class MainActivity extends Activity {
         btnOpenReleases.setSingleLine(true);
         btnOpenReleases.setEllipsize(android.text.TextUtils.TruncateAt.END);
         btnOpenReleases.setTextSize(11.5f);
-        btnOpenReleases.setPadding(dp(6), 0, dp(6), 0);
-        btnOpenReleases.setMinHeight(dp(40));
-        btnOpenReleases.setMinimumHeight(dp(40));
+        applyTopButtonIcon(btnOpenReleases, R.drawable.ic_ver_release, Style.TONAL);
         btnOpenReleases.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         btnOpenReleases.setOnClickListener(v -> {
             try {
@@ -3624,7 +3618,28 @@ public class MainActivity extends Activity {
                 break;
         }
         b.setTextColor(textColor);
+        for (android.graphics.drawable.Drawable d : b.getCompoundDrawables()) {
+            if (d != null) {
+                d.mutate().setTint(textColor);
+            }
+        }
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), shape, shape));
+    }
+
+    private void applyTopButtonIcon(Button b, int iconRes, Style style) {
+        android.graphics.drawable.Drawable d = getDrawable(iconRes);
+        if (d != null) {
+            d = d.mutate();
+            int sz = dp(18);
+            d.setBounds(0, 0, sz, sz);
+            b.setCompoundDrawables(null, d, null, null);
+            b.setCompoundDrawablePadding(dp(4));
+        }
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(6), dp(8), dp(6), dp(8));
+        b.setMinHeight(dp(56));
+        b.setMinimumHeight(dp(56));
+        applyButtonStyle(b, style);
     }
 
     private void enableWebLinks(TextView tv) {
