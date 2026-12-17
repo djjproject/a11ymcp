@@ -34,6 +34,8 @@ public class McpBridgeService extends Service {
     public static final String ACTION_START_TSNET = "com.djjproject.a11ymcp.START_TSNET";
     public static final String ACTION_STOP_TSNET = "com.djjproject.a11ymcp.STOP_TSNET";
     public static final String ACTION_SYNC_WAKELOCK = "com.djjproject.a11ymcp.SYNC_WAKELOCK";
+    public static final String ACTION_RUN_AUTOMATION = "com.djjproject.a11ymcp.RUN_AUTOMATION";
+    public static final String EXTRA_AUTOMATION_ID = "extra_automation_id";
     public static final String EXTRA_HOSTNAME = "hostname";
     public static final String EXTRA_AUTH_KEY = "auth_key";
     public static final String EXTRA_USE_FUNNEL = "use_funnel";
@@ -265,6 +267,29 @@ public class McpBridgeService extends Service {
                     "a11y-start-restore").start();
         }
         String action = intent != null ? intent.getAction() : ACTION_START;
+        if (ACTION_RUN_AUTOMATION.equals(action) && intent != null) {
+            final String autoId = intent.getStringExtra(EXTRA_AUTOMATION_ID);
+            if (autoId != null && !autoId.trim().isEmpty()) {
+                new Thread(() -> {
+                    PowerManager.WakeLock wl = null;
+                    try {
+                        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                        if (pm != null) {
+                            wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "a11ymcp:auto_routine");
+                            wl.acquire(310_000L);
+                        }
+                        AutomationStore.runById(getApplicationContext(), autoId.trim(), null, "user");
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Automation run error: " + t.getMessage());
+                    } finally {
+                        if (wl != null && wl.isHeld()) {
+                            try { wl.release(); } catch (Throwable ignored) {}
+                        }
+                    }
+                }, "auto-routine-run").start();
+            }
+            return START_STICKY;
+        }
         if (ACTION_STOP.equals(action)) {
             lastServerError = "";
             tsnetDesired = false;

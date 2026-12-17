@@ -1188,7 +1188,9 @@ public class McpHttpServer {
 
         JSONObject schedCreateProps = new JSONObject();
         schedCreateProps.put("name", propDef("string", "Task display name"));
-        schedCreateProps.put("mode", propDef("string", "batch (local a11y_batch steps) | webhook (trigger external AI via Webhook)"));
+        schedCreateProps.put("mode", propDef("string", "batch | webhook | automation | script"));
+        schedCreateProps.put("automation_id", propDef("string", "Saved automation routine ID when mode=automation"));
+        schedCreateProps.put("script_code", propDef("string", "Inline JS code when mode=script"));
         schedCreateProps.put("schedule_type", propDef("string", "once | daily | weekly | interval_min"));
         schedCreateProps.put("hour", propDef("integer", "Hour 0..23 (for daily/weekly)"));
         schedCreateProps.put("minute", propDef("integer", "Minute 0..59 (for daily/weekly)"));
@@ -1358,6 +1360,37 @@ public class McpHttpServer {
         scriptVarsObj.put("description", "Optional initial arguments exposed as env.args");
         scriptRunProps.put("vars", scriptVarsObj);
         tools.put(toolDef("a11y_script_run", "Execute JavaScript automation script in embedded goja runtime with call(), sleep(), log(), getVar(), setVar().", scriptRunProps));
+
+        JSONObject autoListProps = new JSONObject();
+        autoListProps.put("include_code", propDef("boolean", "Include JS source code in list items (default false)"));
+        tools.put(toolDef("a11y_automation_list", "List all saved standalone JS automation routines and their last run status.", autoListProps));
+
+        JSONObject autoSaveProps = new JSONObject();
+        autoSaveProps.put("id", propDef("string", "Optional routine ID to update (omit to create new)"));
+        autoSaveProps.put("name", propDef("string", "Routine display name"));
+        autoSaveProps.put("description", propDef("string", "Short description of what the routine does"));
+        autoSaveProps.put("code", propDef("string", "Validated goja JavaScript code (verify with a11y_script_run first)"));
+        autoSaveProps.put("timeout_sec", propDef("integer", "Timeout in seconds (5-300, default 60)"));
+        JSONObject autoTagsArr = new JSONObject();
+        autoTagsArr.put("type", "array");
+        autoTagsArr.put("items", propDef("string", "Tag name"));
+        autoTagsArr.put("description", "Optional tags array");
+        autoSaveProps.put("tags", autoTagsArr);
+        tools.put(toolDef("a11y_automation_save", "Save or update a reusable JS automation routine so the user can run it standalone without AI.", autoSaveProps));
+
+        JSONObject autoIdProps = new JSONObject();
+        autoIdProps.put("id", propDef("string", "Automation routine ID (e.g. auto_9f8e7d6c)"));
+        tools.put(toolDef("a11y_automation_delete", "Delete a saved automation routine.", autoIdProps));
+
+        JSONObject autoRunProps = new JSONObject();
+        autoRunProps.put("id", propDef("string", "Automation routine ID"));
+        JSONObject autoRunArgs = new JSONObject();
+        autoRunArgs.put("type", "object");
+        autoRunArgs.put("description", "Optional arguments passed as env.args");
+        autoRunProps.put("args", autoRunArgs);
+        tools.put(toolDef("a11y_automation_run", "Execute a saved automation routine immediately via ScriptRunner.", autoRunProps));
+
+        tools.put(toolDef("a11y_automation_stop", "Immediately interrupt and stop the currently running script or automation routine.", new JSONObject()));
 
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
@@ -2056,7 +2089,11 @@ public class McpHttpServer {
             t.name = args.optString("name", "예약 작업").trim();
             if (t.name.isEmpty()) t.name = "예약 작업";
             t.enabled = args.optBoolean("enabled", true);
-            t.mode = "webhook".equals(args.optString("mode")) ? "webhook" : "batch";
+            String reqMode = args.optString("mode", "batch");
+            t.mode = ("webhook".equals(reqMode) || "automation".equals(reqMode) || "script".equals(reqMode))
+                    ? reqMode : "batch";
+            t.automationId = args.optString("automation_id", "").trim();
+            t.scriptCode = args.optString("script_code", "");
             String st = args.optString("schedule_type", "daily");
             t.scheduleType = ("once".equals(st) || "weekly".equals(st) || "interval_min".equals(st)) ? st : "daily";
             t.hour = Math.max(0, Math.min(23, args.optInt("hour", 9)));
@@ -2072,6 +2109,22 @@ public class McpHttpServer {
                     ? Math.max(15, args.optInt("interval_minutes", 15)) : 0;
             t.runAtMs = Math.max(0L, args.optLong("run_at_ms", 0L));
             JSONArray steps = args.optJSONArray("batch_steps");
+            if ("automation".equals(t.mode) && t.automationId.isEmpty()) {
+                out.put("ok", false);
+                out.put("error", "automation_id is required for mode=automation");
+                content.put(textContent(out.toString()));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
+            if ("script".equals(t.mode) && t.scriptCode.trim().isEmpty()) {
+                out.put("ok", false);
+                out.put("error", "script_code is required for mode=script");
+                content.put(textContent(out.toString()));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
             if ("batch".equals(t.mode) && (steps == null || steps.length() == 0)) {
                 out.put("ok", false);
                 out.put("error", "batch_steps (1..20) is required for mode=batch");
@@ -2715,6 +2768,67 @@ public class McpHttpServer {
                     "ai");
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_automation_list".equals(name)) {
+            boolean incCode = args.optBoolean("include_code", false);
+            JSONObject out = new JSONObject();
+            JSONArray arr = new JSONArray();
+            for (AutomationStore.Routine r : AutomationStore.list(ctx)) {
+                arr.put(r.toJson(incCode));
+            }
+            out.put("ok", true);
+            out.put("count", arr.length());
+            out.put("running_run_id", ScriptRunner.getActiveRunId() != null ? ScriptRunner.getActiveRunId() : "");
+            out.put("routines", arr);
+            content.put(textContent(out.toString()));
+            res.put("isError", false);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_automation_save".equals(name)) {
+            JSONObject out = AutomationStore.saveRoutine(
+                    ctx,
+                    args.optString("id", ""),
+                    args.optString("name", ""),
+                    args.optString("description", ""),
+                    args.optString("code", ""),
+                    args.optInt("timeout_sec", 60),
+                    args.optJSONArray("tags"));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_automation_delete".equals(name)) {
+            boolean deleted = AutomationStore.delete(ctx, args.optString("id", "").trim());
+            JSONObject out = new JSONObject();
+            out.put("ok", deleted);
+            if (!deleted) out.put("error", "Automation routine not found");
+            content.put(textContent(out.toString()));
+            res.put("isError", !deleted);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_automation_run".equals(name)) {
+            JSONObject out = AutomationStore.runById(
+                    ctx,
+                    args.optString("id", "").trim(),
+                    args.optJSONObject("args"),
+                    "ai");
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_automation_stop".equals(name)) {
+            boolean stopped = ScriptRunner.stopCurrent("stopped_by_user");
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("stopped", stopped);
+            content.put(textContent(out.toString()));
+            res.put("isError", false);
             res.put("content", content);
             return res;
         }

@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
     private static final android.util.LruCache<String, android.graphics.drawable.Drawable> APP_ICON_CACHE =
             new android.util.LruCache<>(120);
     private static final String[] TAB_TITLES = new String[] {
-            "상태·제어", "인증", "Tailscale", "권한설정", "예약작업", "인증목록", "로그", "버전"
+            "상태·제어", "인증", "Tailscale", "권한설정", "자동화", "예약작업", "인증목록", "로그", "버전"
     };
 
     private OtpAuthManager auth;
@@ -119,6 +119,10 @@ public class MainActivity extends Activity {
     private LinearLayout segSecureScreen;
     private LinearLayout segDisconnectAlert;
     private TextView tvWebhookStatus;
+    private TextView tvAutomationsSummary;
+    private Button btnAutomationsStop;
+    private LinearLayout automationsContainer;
+    private String lastAutomationsSignature = null;
     private TextView tvScheduledTasksSummary;
     private LinearLayout scheduledTasksContainer;
     private String lastScheduledTasksSignature = null;
@@ -603,6 +607,7 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabAuth());
         pager.addPage(buildTabTailscale());
         pager.addPage(buildTabPermissions());
+        pager.addPage(buildTabAutomations());
         pager.addPage(buildTabScheduledTasks());
         pager.addPage(buildTabAuthenticatedList());
         pager.addPage(buildTabLogs());
@@ -1584,7 +1589,34 @@ public class MainActivity extends Activity {
         return page;
     }
 
-    // Tab 4: 예약작업
+    // Tab 4: 자동화 루틴
+    private View buildTabAutomations() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder);
+        LinearLayout root = holder[0];
+
+        LinearLayout cardAuto = makeCard(root, "자동화 루틴 (AI 없이 단독 실행)");
+        tvAutomationsSummary = makeBodyText(cardAuto, 12.5f, false);
+        btnAutomationsStop = makeMaterialButton(cardAuto, "실행 중인 루틴 중지", Style.DANGER);
+        btnAutomationsStop.setVisibility(View.GONE);
+        btnAutomationsStop.setOnClickListener(v -> {
+            ScriptRunner.stopCurrent("stopped_by_user");
+            Toast.makeText(this, "실행 중인 스크립트/루틴 중지를 요청했습니다", Toast.LENGTH_SHORT).show();
+            lastAutomationsSignature = null;
+            refreshUi();
+        });
+
+        automationsContainer = new LinearLayout(this);
+        automationsContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        aLp.topMargin = dp(8);
+        cardAuto.addView(automationsContainer, aLp);
+
+        return page;
+    }
+
+    // Tab 5: 예약작업
     private View buildTabScheduledTasks() {
         LinearLayout[] holder = new LinearLayout[1];
         ScrollView page = makeTabScrollPage(holder);
@@ -2304,6 +2336,7 @@ public class MainActivity extends Activity {
             setTextIfChanged(tvWebhookStatus, "• 상태: " + (wUrl.isEmpty() ? "비활성 (URL 미설정)" : "활성")
                     + " · 최근 전송: " + WebhookDispatcher.getLastStatusSummary());
         }
+        refreshAutomationsCard();
         refreshScheduledTasksCard();
         if (tvWadbStatus != null) {
             boolean wPaired = WadbClient.isPaired(this);
@@ -3323,7 +3356,9 @@ public class MainActivity extends Activity {
 
             String badge = "webhook".equals(t.mode)
                     ? "[Webhook]"
-                    : ("[배치 · " + (t.batchSteps != null ? t.batchSteps.length() : 0) + "스텝]");
+                    : ("automation".equals(t.mode) ? "[루틴]"
+                    : ("script".equals(t.mode) ? "[스크립트]"
+                    : ("[배치 · " + (t.batchSteps != null ? t.batchSteps.length() : 0) + "스텝]")));
             TextView tvTitle = new TextView(this);
             tvTitle.setText(t.name + "  " + badge);
             tvTitle.setTextSize(13f);
@@ -3403,6 +3438,185 @@ public class MainActivity extends Activity {
             row.addView(btnRow);
             scheduledTasksContainer.addView(row);
         }
+    }
+
+    private void refreshAutomationsCard() {
+        if (tvAutomationsSummary == null || automationsContainer == null) return;
+        List<AutomationStore.Routine> list = AutomationStore.list(this);
+        boolean running = ScriptRunner.isRunning();
+        String activeId = ScriptRunner.getActiveRunId() != null ? ScriptRunner.getActiveRunId() : "";
+        if (btnAutomationsStop != null) {
+            btnAutomationsStop.setVisibility(running ? View.VISIBLE : View.GONE);
+        }
+
+        StringBuilder sig = new StringBuilder("n=").append(list.size())
+                .append("|run=").append(running ? activeId : "0").append('|');
+        for (AutomationStore.Routine r : list) {
+            sig.append(r.id).append(':').append(r.updatedMs).append(':')
+                    .append(r.lastRunMs).append(':').append(r.lastStatus).append(';');
+        }
+        setTextIfChanged(tvAutomationsSummary,
+                "저장된 루틴 " + list.size() + "개 (최대 " + AutomationStore.MAX_ROUTINES + "개) · 현재 실행 상태: "
+                        + (running ? "실행 중" : "대기 중"));
+        String curSig = sig.toString();
+        if (curSig.equals(lastAutomationsSignature)) return;
+        lastAutomationsSignature = curSig;
+
+        automationsContainer.removeAllViews();
+        if (list.isEmpty()) {
+            TextView empty = makeBodyText(automationsContainer, 12.5f, false);
+            empty.setText("저장된 자동화 루틴이 없습니다. AI에게 반복 작업을 루틴으로 저장해달라고 요청해보세요.");
+            empty.setTextColor(colTextSecondary);
+            return;
+        }
+        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
+        for (AutomationStore.Routine r : list) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(10), dp(8), dp(10), dp(8));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(10));
+            bg.setColor(colBg);
+            row.setBackground(bg);
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rLp.topMargin = dp(6);
+            row.setLayoutParams(rLp);
+
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(r.name);
+            tvTitle.setTextSize(14f);
+            tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            tvTitle.setTextColor(colTextPrimary);
+            row.addView(tvTitle);
+
+            if (r.description != null && !r.description.isEmpty()) {
+                TextView tvDesc = new TextView(this);
+                tvDesc.setText(r.description);
+                tvDesc.setTextSize(12f);
+                tvDesc.setTextColor(colTextSecondary);
+                row.addView(tvDesc);
+            }
+
+            StringBuilder meta = new StringBuilder();
+            if (!r.tags.isEmpty()) {
+                meta.append("#").append(String.join(" #", r.tags)).append(" · ");
+            }
+            meta.append(r.lastStatus != null ? r.lastStatus : "대기 중");
+            if (r.lastRunMs > 0) {
+                meta.append(" · ").append(r.lastDurationMs).append("ms · ").append(sdf.format(new Date(r.lastRunMs)));
+            }
+            TextView tvMeta = new TextView(this);
+            tvMeta.setText(meta.toString());
+            tvMeta.setTextSize(11.5f);
+            tvMeta.setTextColor(colTextSecondary);
+            LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            mLp.topMargin = dp(2);
+            row.addView(tvMeta, mLp);
+
+            LinearLayout btnRow = new LinearLayout(this);
+            btnRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams bRowLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            bRowLp.topMargin = dp(6);
+
+            Button btnRun = makeCompactPillButton(running ? "중지" : "실행", running ? Style.DANGER : Style.FILLED);
+            btnRun.setOnClickListener(v -> {
+                if (ScriptRunner.isRunning()) {
+                    ScriptRunner.stopCurrent("stopped_by_user");
+                    Toast.makeText(this, "중지 요청됨", Toast.LENGTH_SHORT).show();
+                } else {
+                    Intent svc = new Intent(this, McpBridgeService.class);
+                    svc.setAction(McpBridgeService.ACTION_RUN_AUTOMATION);
+                    svc.putExtra(McpBridgeService.EXTRA_AUTOMATION_ID, r.id);
+                    startForegroundService(svc);
+                    Toast.makeText(this, "자동화 실행 시작: " + r.name, Toast.LENGTH_SHORT).show();
+                }
+                lastAutomationsSignature = null;
+                handler.postDelayed(this::refreshUi, 400L);
+            });
+
+            Button btnLog = makeCompactPillButton("로그", Style.TONAL);
+            btnLog.setOnClickListener(v -> showAutomationLogDialog(r));
+
+            Button btnPin = makeCompactPillButton("바로가기", Style.OUTLINED);
+            btnPin.setOnClickListener(v -> pinAutomationShortcut(r));
+
+            Button btnDel = makeCompactPillButton("삭제", Style.DANGER);
+            btnDel.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setTitle("루틴 삭제")
+                    .setMessage("'" + r.name + "' 자동화 루틴을 삭제할까요?")
+                    .setPositiveButton("삭제", (d, w) -> {
+                        AutomationStore.delete(this, r.id);
+                        lastAutomationsSignature = null;
+                        refreshUi();
+                        Toast.makeText(this, "삭제되었습니다", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton("취소", null)
+                    .show());
+
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            blp.rightMargin = dp(4);
+            btnRow.addView(btnRun, blp);
+            btnRow.addView(btnLog, blp);
+            btnRow.addView(btnPin, blp);
+            btnRow.addView(btnDel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(btnRow, bRowLp);
+
+            automationsContainer.addView(row);
+        }
+    }
+
+    private void showAutomationLogDialog(AutomationStore.Routine r) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("[상태] ").append(r.lastStatus != null ? r.lastStatus : "대기 중")
+                .append(" (").append(r.lastDurationMs).append("ms)\n\n");
+        sb.append("[최근 로그]\n");
+        if (r.lastLogs == null || r.lastLogs.isEmpty()) {
+            sb.append("(없음)\n");
+        } else {
+            for (String line : r.lastLogs) {
+                sb.append("• ").append(line).append('\n');
+            }
+        }
+        sb.append("\n[저장된 JS 코드]\n").append(r.code != null ? r.code : "");
+        TextView tv = new TextView(this);
+        tv.setText(sb.toString());
+        tv.setTextSize(11.5f);
+        tv.setTypeface(Typeface.MONOSPACE);
+        tv.setTextIsSelectable(true);
+        tv.setPadding(dp(16), dp(12), dp(16), dp(12));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(tv);
+        new AlertDialog.Builder(this)
+                .setTitle(r.name)
+                .setView(sv)
+                .setPositiveButton("닫기", null)
+                .show();
+    }
+
+    private void pinAutomationShortcut(AutomationStore.Routine r) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            Toast.makeText(this, "Android 8.0 이상에서 홈 바로가기를 지원합니다.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+        if (sm == null || !sm.isRequestPinShortcutSupported()) {
+            Toast.makeText(this, "현재 런처가 홈 화면 바로가기 고정을 지원하지 않습니다.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent launch = new Intent(this, AutomationShortcutActivity.class);
+        launch.setAction(Intent.ACTION_VIEW);
+        launch.putExtra(McpBridgeService.EXTRA_AUTOMATION_ID, r.id);
+        android.content.pm.ShortcutInfo info = new android.content.pm.ShortcutInfo.Builder(this, "a11ymcp_auto_" + r.id)
+                .setShortLabel(r.name)
+                .setLongLabel(r.name)
+                .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher))
+                .setIntent(launch)
+                .build();
+        sm.requestPinShortcut(info, null);
+        Toast.makeText(this, "홈 화면에 '" + r.name + "' 바로가기 추가를 요청했습니다.", Toast.LENGTH_SHORT).show();
     }
 
     private void copyText(String label, String value) {
