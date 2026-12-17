@@ -139,7 +139,7 @@ public class McpHttpServer {
 
     private synchronized void log(String msg) {
         String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
-        String line = ts + " " + msg;
+        String line = "[" + ts + "] " + msg;
         logs.addLast(line);
         while (logs.size() > MAX_MEMORY_LOG_LINES) {
             logs.removeFirst();
@@ -479,7 +479,7 @@ public class McpHttpServer {
 
             if ("POST".equals(method) && "/mcp".equals(path)) {
                 if (serverPaused) {
-                    log("503 SERVER_PAUSED /mcp | " + reqMeta);
+                    log("503 SERVER_PAUSED /mcp" + clientTag(authCtx) + " | " + reqMeta);
                     sendJson(out, 503, "{\"error_code\":\"server_paused\",\"error\":\"Server is paused by user\"}");
                     return;
                 }
@@ -489,7 +489,7 @@ public class McpHttpServer {
             long restStart = System.currentTimeMillis();
             handleRest(out, method, path, bodyStr, authCtx);
             long restMs = System.currentTimeMillis() - restStart;
-            log("REST " + method + " " + path + " (" + restMs + "ms) | " + reqMeta);
+            log("REST " + method + " " + path + " (" + restMs + "ms)" + clientTag(authCtx) + " | " + reqMeta);
         } catch (Exception e) {
             log("ERR: " + e.getMessage());
         }
@@ -537,6 +537,13 @@ public class McpHttpServer {
         out.flush();
     }
 
+    private static String clientTag(AuthContext authCtx) {
+        if (authCtx == null || authCtx.clientName == null || authCtx.clientName.trim().isEmpty()) {
+            return "";
+        }
+        return " [" + OtpAuthManager.formatFriendlyClientName(authCtx.clientName) + "]";
+    }
+
     private void handleMcp(OutputStream out, String bodyStr, String reqMeta, AuthContext authCtx) throws Exception {
         JSONObject req = new JSONObject(bodyStr);
         Object id = req.opt("id");
@@ -545,7 +552,7 @@ public class McpHttpServer {
         if (params == null) params = new JSONObject();
 
         if ("notifications/initialized".equals(rpcMethod)) {
-            log("MCP notifications/initialized | " + reqMeta);
+            log("MCP notifications/initialized" + clientTag(authCtx) + " | " + reqMeta);
             sendJson(out, 204, "");
             return;
         }
@@ -561,7 +568,7 @@ public class McpHttpServer {
                     auth.updateClientLabel(authCtx.rawToken, mcpClientName, true);
                 }
             }
-            log("MCP initialize" + (mcpClientName.isEmpty() ? "" : " client=" + mcpClientName) + " | " + reqMeta);
+            log("MCP initialize" + (!mcpClientName.isEmpty() ? " [" + mcpClientName + "]" : clientTag(authCtx)) + " | " + reqMeta);
             result.put("protocolVersion", "2024-11-05");
             JSONObject serverInfo = new JSONObject();
             serverInfo.put("name", "android-a11y-mcp");
@@ -571,7 +578,7 @@ public class McpHttpServer {
             caps.put("tools", new JSONObject());
             result.put("capabilities", caps);
         } else if ("tools/list".equals(rpcMethod)) {
-            log("MCP tools/list | " + reqMeta);
+            log("MCP tools/list" + clientTag(authCtx) + " | " + reqMeta);
             result.put("tools", buildMcpToolsSchema(authCtx));
         } else if ("tools/call".equals(rpcMethod)) {
             String toolName = params.optString("name", "");
@@ -612,9 +619,9 @@ public class McpHttpServer {
             long elapsedMs = System.currentTimeMillis() - t0;
             boolean isErr = result != null && result.optBoolean("isError", false);
             log("MCP " + toolName + (summary.isEmpty() ? "" : " " + summary)
-                    + (isErr ? " [ERR]" : " [OK]") + " (" + elapsedMs + "ms) | " + reqMeta);
+                    + (isErr ? " [ERR]" : " [OK]") + " (" + elapsedMs + "ms)" + clientTag(authCtx) + " | " + reqMeta);
         } else {
-            log("MCP " + (rpcMethod.isEmpty() ? "(unknown)" : rpcMethod) + " [ERR] | " + reqMeta);
+            log("MCP " + (rpcMethod.isEmpty() ? "(unknown)" : rpcMethod) + " [ERR]" + clientTag(authCtx) + " | " + reqMeta);
             JSONObject errResp = new JSONObject();
             errResp.put("jsonrpc", "2.0");
             errResp.put("id", id != null ? id : JSONObject.NULL);
