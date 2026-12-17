@@ -50,7 +50,7 @@
     <string name="title_mcp_port">MCP server port</string>
     <string name="mcp_port_hint">Choose an unused port from 1024 to 65535 (default %1$d). The port is saved only if the local server starts successfully.</string>
     <string name="btn_mcp_port_apply">Save and start</string>
-    <string name="mcp_port_invalid">Enter a port number from 1024 to 65535.</string>
+    <string name="mcp_port_invalid">Ports 0–1023 are reserved for system services. Enter a port from 1024 to 65535.</string>
     <string name="mcp_port_stop_first">Stop the MCP server before changing its port.</string>
     <string name="mcp_port_busy">Port %1$d is in use. Choose another port under Server Control.</string>
     <string name="mcp_start_failed">Could not start the MCP server on port %1$d. %2$s</string>
