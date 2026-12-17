@@ -552,7 +552,7 @@
     <string name="trigger_meta_fmt">Routine: %1$s · Package: %2$s\nFilter: %3$s · Fired %4$d× (Last: %5$s)</string>
     <string name="dlg_delete_trigger_title">Delete Trigger</string>
     <string name="dlg_delete_trigger_msg">Delete notification trigger \'%1$s\'?</string>
-    <string name="dlg_edit_trigger_title">Edit Trigger Name &amp; Description</string>
+    <string name="dlg_edit_trigger_title">Rename Trigger</string>
     <string name="toast_trigger_updated">Trigger updated.</string>
     <string name="tool_a11y_notification_action_label">Notification action / reply</string>
     <string name="tool_a11y_notification_action_desc">Clicks a notification action button or sends an inline reply.</string>

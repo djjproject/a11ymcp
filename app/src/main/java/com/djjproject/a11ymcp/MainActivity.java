@@ -4254,6 +4254,8 @@ public class MainActivity extends Activity {
             tvTitle.setTextSize(13f);
             tvTitle.setTextColor(colTextPrimary);
             tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            tvTitle.setSingleLine(true);
+            tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
             topRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             if (t.automationId != null && !t.automationId.isEmpty()) {
@@ -4679,11 +4681,7 @@ public class MainActivity extends Activity {
         EditText etName = makeOutlinedInput(box, getString(R.string.hint_routine_name), false);
         etName.setSingleLine(true);
         etName.setText(t.name != null ? t.name : "");
-
-        EditText etDesc = makeOutlinedInput(box, getString(R.string.hint_routine_desc), false);
-        etDesc.setSingleLine(false);
-        etDesc.setMaxLines(4);
-        etDesc.setText(t.description != null ? t.description : "");
+        if (etName.getText() != null) etName.setSelection(etName.getText().length());
 
         showCentered(new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
@@ -4692,12 +4690,11 @@ public class MainActivity extends Activity {
                 .setView(box)
                 .setPositiveButton(getString(R.string.btn_save), (d, w) -> {
                     String newName = etName.getText() != null ? etName.getText().toString().trim() : "";
-                    String newDesc = etDesc.getText() != null ? etDesc.getText().toString().trim() : "";
                     if (newName.isEmpty()) {
                         Toast.makeText(this, getString(R.string.toast_name_required), Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    NotificationTriggerStore.updateMeta(this, t.id, newName, newDesc);
+                    NotificationTriggerStore.updateMeta(this, t.id, newName, t.description);
                     lastNotificationTriggersSignature = null;
                     refreshUi();
                     Toast.makeText(this, getString(R.string.toast_trigger_updated), Toast.LENGTH_SHORT).show();
