@@ -19,8 +19,8 @@
 </p>
 
 - **⭐ 추천 설치: [USB 기기 연결하기로 한 번에 설치](https://djjproject.github.io/a11ymcp/#installer)** — PC 브라우저(Chrome/Edge)에서 USB로 폰을 연결하면 **A11yMCP Full + Shizuku를 함께 설치**합니다. (별도 adb/PC 프로그램 불필요)
-- **A11yMCP Lite (일반 설치 권장 · 55개 도구 · Shizuku 불필요)**: [a11ymcp-lite.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
-- **A11yMCP Full (전체 86개 도구 · Shizuku 가상 디스플레이 PiP 포함)**: [a11ymcp-full.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
+- **A11yMCP Lite (일반 설치 권장 · 66개 도구 · Shizuku 불필요)**: [a11ymcp-lite.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
+- **A11yMCP Full (전체 104개 도구 · Shizuku 가상 디스플레이 PiP 포함)**: [a11ymcp-full.apk 다운로드](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
   - Full 버전용 추천 Shizuku: [Shizuku-Next `v14.0.43-next` (`shizuku-next.apk` 다운로드)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk)
 
 로컬 HTTP/MCP 서버(`127.0.0.1:8765`)와 내장 **Tailscale Funnel (`tsnet`)** 을 통해 외부 AI 에이전트가 안드로이드 기기를 안전하게 제어할 수 있습니다.  
@@ -30,7 +30,7 @@
 | :--- | :--- | :--- |
 | APK 파일 | `a11ymcp-lite.apk` | `a11ymcp-full.apk` |
 | 패키지명 | `com.djjproject.a11ymcplite` | `com.djjproject.a11ymcp` |
-| 제공 도구 수 | **55개** (접근성·알림 중심) | **86개 전체** (Shizuku·확장 권한 포함) |
+| 제공 도구 수 | **66개** (접근성·알림·네트워크·QR·확장 팝업) | **104개 전체** (Shizuku·확장 권한 포함) |
 | Shizuku / 가상 디스플레이 | 불필요 (자체 디스플레이 전용) | 지원 (PiP · 버블 · 포커스/키보드 격리) |
 | 특징 | 민감 권한 제거로 Play 프로텍트 오탐 최소화 | 전체 기기 제어 + 백그라운드 가상 화면 |
 
@@ -41,7 +41,7 @@
 ## 목차
 0. [동작 영상](#0-동작-영상)
 1. [인증 및 보안](#1-인증-및-보안)
-2. [86개 MCP 도구 목록](#2-86개-mcp-도구-목록)
+2. [104개 MCP 도구 목록](#2-104개-mcp-도구-목록)
 3. [가상 디스플레이 PiP & 포커스 격리](#3-가상-디스플레이-pip--포커스-격리)
 4. [사전 준비 (단계별 설정 가이드)](#4-사전-준비-단계별-설정-가이드)
 5. [MCP 연결 가이드 (일반 클라이언트)](#5-mcp-연결-가이드-일반-클라이언트)
@@ -74,7 +74,7 @@
 
 ---
 
-## 2. 86개 MCP 도구 목록
+## 2. 104개 MCP 도구 목록
 
 ### UI 조작 · 앱 실행 (26개)
 
@@ -186,6 +186,24 @@
 | `a11y_send_broadcast` | 커스텀 브로드캐스트 인텐트 전송 | O |
 | `shizuku_exec` | Shizuku(UID 2000) 쉘 명령 실행 | Full |
 | `a11y_shizuku_control` | Shizuku 시작 · 중지 · 상태 확인 (설치된 Shizuku 리시버 자동 감지, `인증` 탭에 저장한 Shizuku Auth Token 전달, 중지 시 Lite 자동 폴백) | Full |
+| `a11y_wol` | 같은 LAN의 PC/NAS를 깨우는 Wake-on-LAN 매직 패킷(UDP) 전송 | O |
+| `a11y_ping` | 지정 호스트/IP 도달 여부 및 지연시간(ICMP/TCP RTT) 측정 | O |
+| `a11y_http_request` | 단말 네트워크(집/회사 LAN 및 외부 URL) HTTP/HTTPS 요청 (루프백 MCP 포트 차단) | O |
+| `a11y_zip` | 순수 Java 기반 ZIP 압축 · 해제 · 목록 조회 (Zip Slip / 200MB·2000파일 가드) | O |
+| `a11y_file_info` | 파일 존재/크기/MIME/SHA-256 해시 및 최대 4MB Base64 읽기 | O |
+| `a11y_app_info` | 설치된 앱 버전·타겟 SDK·설치일·부여 권한 상세 조회 | O |
+| `a11y_logcat` | Shizuku/WADB 쉘 기반 Android `logcat` 필터링 원격 조회 | Full |
+| `a11y_generate_qr` | 순수 Java 기반 QR 코드 PNG 이미지 생성 (파일 저장 및 Base64 반환) | O |
+| `a11y_ocr` | 조건부 온디바이스 OCR 텍스트 추출 (모델 미설치 시 `ocr_model_not_installed` 반환) | O |
+| `a11y_media_tags` | 사진 EXIF 및 오디오·비디오 ID3/코덱/길이 메타데이터 조회 | O |
+| `a11y_record_video` | 카메라 동영상 녹화 시작/중지/상태 (`Camera2` + `MediaRecorder`) | Full |
+| `a11y_dialog_datetime` | 날짜·시간 선택 팝업 표시 및 선택 결과 반환 | O |
+| `a11y_dialog_web` | HTML 리포트 또는 웹 URL 인앱 WebView 팝업 표시 | O |
+| `a11y_answer_call` | 수신 전화 받기 또는 벨소리 즉시 무음 처리 | Full |
+| `a11y_call_state` | 현재 통화 상태(`IDLE`/`RINGING`/`OFFHOOK`) 및 오디오 모드 조회 | Full |
+| `a11y_audio_route` | 스피커폰·마이크 음소거 제어 및 연결된 오디오 출력 기기 조회 | Full |
+| `a11y_tethering` | Wi-Fi 핫스팟 상태 조회 및 ON/OFF 제어 | Full |
+| `a11y_data_usage` | 모바일·Wi-Fi 데이터 사용량, 통신사, 네트워크 타입(5G/LTE), 신호 세기 조회 | Full |
 
 ---
 
@@ -482,8 +500,8 @@ n8n, Make, 단축어, 쉘 스크립트 등에서는 `/api/*` REST 엔드포인�
 cd ~/a11ymcp
 bash build_apk.sh
 # 출력:
-#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — 86개 전체 도구 (Shizuku 포함)
-#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 55개 최소 권한 도구 (Shizuku 제외)
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — 104개 전체 도구 (Shizuku 포함)
+#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 66개 최소 권한 도구 (Shizuku 제외)
 adb install -r a11ymcp-lite.apk
 ```
 - `tsnet_jni/`를 NDK/clang(`arm64-v8a`)으로 `libtsnet.so`로 빌드한 뒤 `bash build_apk.sh`를 실행하면 Full/Lite 2종의 서명 APK가 한 번에 생성됩니다.

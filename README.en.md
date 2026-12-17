@@ -19,8 +19,8 @@
 </p>
 
 - **⭐ Recommended install: [One-click setup via Connect USB Device](https://djjproject.github.io/a11ymcp/#installer)** — connect your phone over USB from desktop Chrome/Edge and it installs **A11yMCP Full + Shizuku together**. (No adb or PC software needed)
-- **A11yMCP Lite (Recommended · 55 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
-- **A11yMCP Full (All 86 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
+- **A11yMCP Lite (Recommended · 66 tools · No Shizuku required)**: [Download `a11ymcp-lite.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk)
+- **A11yMCP Full (All 104 tools · Shizuku Virtual Display PiP included)**: [Download `a11ymcp-full.apk`](https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk)
   - Recommended Shizuku for Full: [Shizuku-Next `v14.0.43-next` (Download `shizuku-next.apk`)](https://github.com/rushiranpise/Shizuku-Next/releases/download/v14.0.43-next/shizuku-next.apk)
 
 Control your Android device safely from external AI agents via a local HTTP/MCP server (`127.0.0.1:8765`) and built-in **Tailscale Funnel (`tsnet`)**.  
@@ -30,7 +30,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | :--- | :--- | :--- |
 | APK File | `a11ymcp-lite.apk` | `a11ymcp-full.apk` |
 | Package Name | `com.djjproject.a11ymcplite` | `com.djjproject.a11ymcp` |
-| Tool Count | **55 tools** (Accessibility & Notifications) | **All 86 tools** (Shizuku & Extended Permissions) |
+| Tool Count | **66 tools** (Accessibility, Network, QR & Dialogs) | **All 104 tools** (Shizuku & Extended Permissions) |
 | Shizuku / Virtual Display | Not required (Main display only) | Supported (PiP · Bubble · Focus/IME Isolation) |
 | Highlights | Minimal permissions to avoid Play Protect warnings | Full device control + background virtual screen |
 
@@ -41,7 +41,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 ## Table of Contents
 0. [Demo Video](#0-demo-video)
 1. [Authentication & Security](#1-authentication--security)
-2. [All 86 MCP Tools](#2-all-86-mcp-tools)
+2. [All 104 MCP Tools](#2-all-104-mcp-tools)
 3. [Virtual Display PiP & Focus Isolation](#3-virtual-display-pip--focus-isolation)
 4. [Setup Guide (Step by Step)](#4-setup-guide-step-by-step)
 5. [Connecting MCP Clients](#5-connecting-mcp-clients)
@@ -74,7 +74,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 
 ---
 
-## 2. All 86 MCP Tools
+## 2. All 104 MCP Tools
 
 ### UI Automation & App Launch (26)
 
@@ -186,6 +186,24 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | `a11y_send_broadcast` | Send a custom broadcast Intent | O |
 | `shizuku_exec` | Execute a shell command via Shizuku (UID 2000) | Full |
 | `a11y_shizuku_control` | Start, stop, or check Shizuku status (auto-detects START/STOP receivers, sends Shizuku Auth Token saved in `Auth` tab, Lite fallback when stopped) | Full |
+| `a11y_wol` | Send a Wake-on-LAN UDP magic packet to wake a LAN host | O |
+| `a11y_ping` | Check host/IP reachability and round-trip latency (ICMP/TCP) | O |
+| `a11y_http_request` | Perform HTTP/HTTPS requests over device network (blocks self loopback MCP port) | O |
+| `a11y_zip` | List, compress, or extract ZIP archives (Zip Slip & 200MB/2000-file limits) | O |
+| `a11y_file_info` | Get file size, MIME type, SHA-256 digest, and Base64 content (up to 4MB) | O |
+| `a11y_app_info` | Inspect installed package version, target SDK, timestamps, and granted permissions | O |
+| `a11y_logcat` | Read filtered Android `logcat` output via Shizuku/WADB | Full |
+| `a11y_generate_qr` | Generate QR code PNG images in pure Java (file and/or Base64) | O |
+| `a11y_ocr` | Conditional on-device OCR (returns `ocr_model_not_installed` if no model is installed) | O |
+| `a11y_media_tags` | Read image EXIF and audio/video ID3/codec/duration tags | O |
+| `a11y_record_video` | Start/stop/check short MP4 video recording (`Camera2` + `MediaRecorder`) | Full |
+| `a11y_dialog_datetime` | Show a date/time picker popup and return the selected value | O |
+| `a11y_dialog_web` | Display an HTML report or web URL in an in-app `WebView` dialog | O |
+| `a11y_answer_call` | Answer an incoming ringing call or silence the ringer | Full |
+| `a11y_call_state` | Query current call state (`IDLE`/`RINGING`/`OFFHOOK`) and audio mode | Full |
+| `a11y_audio_route` | Toggle speakerphone/mic mute and inspect output audio devices | Full |
+| `a11y_tethering` | Check or toggle Wi-Fi hotspot state | Full |
+| `a11y_data_usage` | Query mobile/Wi-Fi data usage, carrier, network type (5G/LTE), and signal level | Full |
 
 ---
 
@@ -478,8 +496,8 @@ Monitor active client sessions and request counts in real time from the **A11yMC
 cd ~/a11ymcp
 bash build_apk.sh
 # Output:
-#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 86 tools (with Shizuku)
-#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 55 minimal-permission tools (no Shizuku)
+#   a11ymcp-full.apk (build/a11y-mcp-full.apk) — All 104 tools (with Shizuku)
+#   a11ymcp-lite.apk (build/a11y-mcp-lite.apk) — 66 minimal-permission tools (no Shizuku)
 adb install -r a11ymcp-lite.apk
 ```
 - Build `libtsnet.so` from `tsnet_jni/` (`arm64-v8a`, NDK/clang), then run `bash build_apk.sh` to build both signed Full and Lite APKs at once. Package `versionName` and `versionCode` are injected automatically from `VERSION` and git commit count.
