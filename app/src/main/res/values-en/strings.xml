@@ -246,7 +246,7 @@
     <string name="dlg_ts_reset_title">Reset Tailscale Node</string>
     <string name="dlg_ts_reset_msg">Deletes only local Tailscale login state, saved auth key, and TLS cert cache. Accessibility, OTP/OAuth clients, and app policies are preserved.\n\n(Delete the old device in the Tailscale admin console first to avoid a \'-1\' suffix.)</string>
     <string name="toast_ts_reset_done">Tailscale node reset. Start again to sign in.</string>
-    <string name="ts_acl_hint">\n[One-time Admin Console setup if Funnel fails]\n1) DNS → Enable HTTPS Certificates\n2) ACL: https://login.tailscale.com/admin/acls/file → add funnel to nodeAttrs\n3) Save, then stop and restart Funnel</string>
+    <string name="ts_acl_hint">\n[One-time Admin Console setup if Funnel fails]\n1) DNS: https://login.tailscale.com/admin/dns → Enable HTTPS Certificates\n2) ACL: https://login.tailscale.com/admin/acls/file → add funnel to nodeAttrs\n3) Save, then stop and restart Funnel</string>
     <string name="btn_ts_copy_acl">Copy full Funnel ACL example</string>
     <string name="ts_status_fmt">• State: %1$s (%2$s)</string>
     <string name="ts_mode_funnel">Funnel</string>
