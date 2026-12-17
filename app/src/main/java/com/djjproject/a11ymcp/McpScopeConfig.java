@@ -36,6 +36,7 @@ public final class McpScopeConfig {
         m.put("a11y_list_apps", Scope.READ);
         m.put("a11y_app_usage", Scope.READ);
         m.put("a11y_get_notifications", Scope.READ);
+        m.put("a11y_wait_for_notification", Scope.READ);
         m.put("a11y_device_status", Scope.READ);
         m.put("a11y_wifi_info", Scope.READ);
         m.put("a11y_bluetooth_devices", Scope.READ);

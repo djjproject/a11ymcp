@@ -846,6 +846,14 @@ public class McpHttpServer {
         notiProps.put("limit", propDef("integer", "Max notifications to return (default 50)"));
         tools.put(toolDef("a11y_get_notifications", "Read active Android status-bar notifications and their available actions.", notiProps));
 
+        JSONObject waitNotiProps = new JSONObject();
+        waitNotiProps.put("package_name", propDef("string", "Optional package name filter"));
+        waitNotiProps.put("text", propDef("string", "Optional case-insensitive substring match against title/text/big_text"));
+        waitNotiProps.put("title", propDef("string", "Optional case-insensitive substring match against notification title"));
+        waitNotiProps.put("timeout_ms", propDef("integer", "Wait timeout in ms (500-300000, default 10000)"));
+        waitNotiProps.put("include_existing", propDef("boolean", "Check currently active notifications first (default true)"));
+        tools.put(toolDef("a11y_wait_for_notification", "Wait until a status-bar notification matching package/title/text arrives or timeout expires.", waitNotiProps));
+
         JSONObject notiActProps = new JSONObject();
         notiActProps.put("key", propDef("string", "Notification key from a11y_get_notifications"));
         notiActProps.put("action_index", propDef("integer", "Action index (default 0, or -1 to auto-pick RemoteInput action)"));
@@ -1882,6 +1890,24 @@ public class McpHttpServer {
                     args.optString("package_name", ""),
                     args.optInt("limit", 50));
             content.put(textContent(notis.toString()));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_wait_for_notification".equals(name)) {
+            McpNotificationListenerService nSvc = McpNotificationListenerService.getInstance();
+            if (nSvc == null) {
+                res.put("isError", true);
+                content.put(textContent(buildNotifUnavailableJson()));
+                res.put("content", content);
+                return res;
+            }
+            JSONObject out = nSvc.waitForNotification(
+                    args.optString("package_name", ""),
+                    args.optString("text", ""),
+                    args.optString("title", ""),
+                    args.optLong("timeout_ms", 10_000L),
+                    args.optBoolean("include_existing", true));
+            content.put(textContent(out.toString()));
             res.put("content", content);
             return res;
         }

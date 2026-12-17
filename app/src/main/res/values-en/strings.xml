@@ -533,6 +533,8 @@
     <string name="tool_a11y_inspect_deeplinks_desc">Inspects supported deep-link schemes and intent filters for an app.</string>
     <string name="tool_a11y_get_notifications_label">Read notifications</string>
     <string name="tool_a11y_get_notifications_desc">Reads title, text, and package of active status-bar notifications.</string>
+    <string name="tool_a11y_wait_for_notification_label">Wait for notification</string>
+    <string name="tool_a11y_wait_for_notification_desc">Waits until a notification matching package, title, or text arrives.</string>
     <string name="tool_a11y_notification_action_label">Notification action / reply</string>
     <string name="tool_a11y_notification_action_desc">Clicks a notification action button or sends an inline reply.</string>
     <string name="tool_a11y_cancel_notification_label">Dismiss notification</string>
