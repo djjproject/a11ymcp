@@ -22,7 +22,7 @@ import javax.crypto.spec.SecretKeySpec;
 public class OtpAuthManager {
     public static final class SessionInfo {
         public final String token;
-        public final String clientLabel;
+        public volatile String clientLabel;
         public final long createdAt;
         public final long expiresAt;
         public volatile long lastUsedAt;
@@ -229,14 +229,67 @@ public class OtpAuthManager {
         }
         String token = sb.toString();
         long now = System.currentTimeMillis();
-        String label = (clientLabel != null && !clientLabel.trim().isEmpty()) ? clientLabel.trim() : "MCP Client";
-        if (label.length() > 48) {
-            label = label.substring(0, 48) + "…";
-        }
+        String label = formatFriendlyClientName(clientLabel);
         long exp = isSessionUnlimited() ? Long.MAX_VALUE : (now + SESSION_TTL_MS);
         sessions.put(token, new SessionInfo(token, label, now, exp));
         saveSessions();
         return token;
+    }
+
+    public boolean updateClientLabel(String token, String newLabel, boolean onlyIfGeneric) {
+        if (token == null || token.isEmpty() || newLabel == null) return false;
+        String clean = newLabel.trim();
+        if (clean.isEmpty()) return false;
+        if (clean.length() > 48) clean = clean.substring(0, 48) + "…";
+        SessionInfo info = sessions.get(token);
+        if (info == null) return false;
+        if (onlyIfGeneric && !isGenericClientName(info.clientLabel)) return false;
+        if (clean.equals(info.clientLabel)) return false;
+        info.clientLabel = clean;
+        saveSessions();
+        return true;
+    }
+
+    public static String formatFriendlyClientName(String raw) {
+        if (raw == null) return "MCP Client";
+        String s = raw.trim();
+        if (s.isEmpty()) return "MCP Client";
+        String low = s.toLowerCase(Locale.US);
+        if (low.startsWith("python-urllib") || low.startsWith("python-requests") || low.startsWith("python/")) {
+            return "Python CLI";
+        }
+        if (low.startsWith("curl/")) return "curl";
+        if (low.startsWith("go-http-client/")) return "Go Client";
+        if (low.startsWith("okhttp/")) return "OkHttp";
+        if (low.startsWith("node-fetch") || low.startsWith("undici")) return "Node.js";
+        if (low.startsWith("mozilla/")) return "Web Browser";
+        if ("127.0.0.1".equals(s) || "::1".equals(s)) return "Localhost";
+        if (s.startsWith("cli_") && s.length() > 12) return "OAuth Client";
+        if (s.length() > 48) return s.substring(0, 48) + "…";
+        return s;
+    }
+
+    public static boolean isGenericClientName(String name) {
+        if (name == null || name.trim().isEmpty()) return true;
+        String s = name.trim();
+        String low = s.toLowerCase(Locale.US);
+        return "mcp client".equals(low)
+                || "mcp oauth client".equals(low)
+                || "oauth client".equals(low)
+                || "x-otp client".equals(low)
+                || "python cli".equals(low)
+                || "curl".equals(low)
+                || "go client".equals(low)
+                || "okhttp".equals(low)
+                || "node.js".equals(low)
+                || "web browser".equals(low)
+                || "localhost".equals(low)
+                || s.startsWith("cli_")
+                || low.startsWith("python-")
+                || low.startsWith("curl/")
+                || low.startsWith("mozilla/")
+                || low.startsWith("okhttp/")
+                || s.matches("^\\d{1,3}(\\.\\d{1,3}){3}$");
     }
 
     public SessionInfo validateBearerToken(String token) {
