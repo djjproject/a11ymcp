@@ -143,7 +143,7 @@ public class TsnetBridge {
         if (!dir.exists()) {
             dir.mkdirs();
         }
-        String target = "http://127.0.0.1:" + McpHttpServer.DEFAULT_PORT;
+        String target = McpBridgeService.localBaseUrl(ctx);
         return nativeStart(dir.getAbsolutePath(), hostname, authKey != null ? authKey : "", target, useFunnel);
     }
 

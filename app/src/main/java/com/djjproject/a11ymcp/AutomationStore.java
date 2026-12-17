@@ -252,7 +252,7 @@ public final class AutomationStore {
             return out;
         }
         JSONObject res = ScriptRunner.run(
-                ctx, McpHttpServer.DEFAULT_PORT, r.code, r.timeoutSec, args, source);
+                ctx, McpBridgeService.getServerPort(ctx), r.code, r.timeoutSec, args, source);
         boolean ok = res.optBoolean("ok", false);
         long dur = res.optLong("duration_ms", 0L);
         String err = res.optString("error", "");
