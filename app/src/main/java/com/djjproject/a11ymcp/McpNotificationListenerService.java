@@ -112,15 +112,21 @@ public class McpNotificationListenerService extends NotificationListenerService 
         Bundle extras = n != null ? n.extras : null;
         JSONObject obj = new JSONObject();
         obj.put("key", sbn.getKey() != null ? sbn.getKey() : "");
+        obj.put("id", sbn.getId());
+        obj.put("tag", sbn.getTag() != null ? sbn.getTag() : "");
         obj.put("package", pkg);
         obj.put("post_time", sbn.getPostTime());
         obj.put("title", charSeq(extras, Notification.EXTRA_TITLE));
         obj.put("text", charSeq(extras, Notification.EXTRA_TEXT));
         obj.put("big_text", charSeq(extras, Notification.EXTRA_BIG_TEXT));
         obj.put("sub_text", charSeq(extras, Notification.EXTRA_SUB_TEXT));
+        obj.put("summary_text", charSeq(extras, Notification.EXTRA_SUMMARY_TEXT));
+        obj.put("conversation_title", charSeq(extras, Notification.EXTRA_CONVERSATION_TITLE));
+        obj.put("ticker_text", n != null && n.tickerText != null ? n.tickerText.toString() : "");
         obj.put("category", n != null && n.category != null ? n.category : "");
         obj.put("is_ongoing", sbn.isOngoing());
         obj.put("is_clearable", sbn.isClearable());
+        obj.put("has_content_intent", n != null && n.contentIntent != null);
         JSONArray actionsArr = new JSONArray();
         if (n != null && n.actions != null) {
             for (int i = 0; i < n.actions.length; i++) {
@@ -214,6 +220,54 @@ public class McpNotificationListenerService extends NotificationListenerService 
         res.put("found", false);
         res.put("timeout_ms", clampedTimeout);
         return res;
+    }
+
+    public JSONObject clickNotification(String key, boolean dismiss) throws Exception {
+        JSONObject out = new JSONObject();
+        if (key == null || key.trim().isEmpty()) {
+            out.put("ok", false);
+            out.put("error", "key_required");
+            return out;
+        }
+        StatusBarNotification[] list = getActiveNotifications();
+        StatusBarNotification target = null;
+        if (list != null) {
+            for (StatusBarNotification sbn : list) {
+                if (sbn != null && key.equals(sbn.getKey())) {
+                    target = sbn;
+                    break;
+                }
+            }
+        }
+        if (target == null) {
+            out.put("ok", false);
+            out.put("error", "notification_not_found");
+            return out;
+        }
+        Notification n = target.getNotification();
+        if (n == null || n.contentIntent == null) {
+            out.put("ok", false);
+            out.put("error", "notification_has_no_content_intent");
+            return out;
+        }
+        if (Build.VERSION.SDK_INT >= 34) {
+            android.app.ActivityOptions opts = android.app.ActivityOptions.makeBasic();
+            opts.setPendingIntentBackgroundActivityStartMode(
+                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+            n.contentIntent.send(this, 0, null, null, null, null, opts.toBundle());
+        } else {
+            n.contentIntent.send();
+        }
+        boolean dismissed = false;
+        if (dismiss && target.isClearable()) {
+            cancelNotification(key);
+            dismissed = true;
+        }
+        out.put("ok", true);
+        out.put("key", key);
+        out.put("package", target.getPackageName() != null ? target.getPackageName() : "");
+        out.put("dismissed", dismissed);
+        return out;
     }
 
     public JSONArray getActiveNotificationsJson(String packageFilter, int limit) throws Exception {
