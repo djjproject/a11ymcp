@@ -136,11 +136,14 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_app_usage", R.string.tool_a11y_app_usage_label, catApp, R.string.tool_a11y_app_usage_desc));
         list.add(new ToolInfo("a11y_inspect_deeplinks", R.string.tool_a11y_inspect_deeplinks_label, catApp, R.string.tool_a11y_inspect_deeplinks_desc));
 
-        // 3. 알림 · 팝업 · 클립보드 (14개)
+        // 3. 알림 · 팝업 · 클립보드 (17개)
         int catNoti = R.string.cat_noti_dialog_clip;
         list.add(new ToolInfo("a11y_get_notifications", R.string.tool_a11y_get_notifications_label, catNoti, R.string.tool_a11y_get_notifications_desc));
         list.add(new ToolInfo("a11y_wait_for_notification", R.string.tool_a11y_wait_for_notification_label, catNoti, R.string.tool_a11y_wait_for_notification_desc));
         list.add(new ToolInfo("a11y_notification_click", R.string.tool_a11y_notification_click_label, catNoti, R.string.tool_a11y_notification_click_desc));
+        list.add(new ToolInfo("a11y_notification_trigger_list", R.string.tool_a11y_notification_trigger_list_label, catNoti, R.string.tool_a11y_notification_trigger_list_desc));
+        list.add(new ToolInfo("a11y_notification_trigger_save", R.string.tool_a11y_notification_trigger_save_label, catNoti, R.string.tool_a11y_notification_trigger_save_desc));
+        list.add(new ToolInfo("a11y_notification_trigger_delete", R.string.tool_a11y_notification_trigger_delete_label, catNoti, R.string.tool_a11y_notification_trigger_delete_desc));
         list.add(new ToolInfo("a11y_notification_action", R.string.tool_a11y_notification_action_label, catNoti, R.string.tool_a11y_notification_action_desc));
         list.add(new ToolInfo("a11y_cancel_notification", R.string.tool_a11y_cancel_notification_label, catNoti, R.string.tool_a11y_cancel_notification_desc));
         list.add(new ToolInfo("a11y_notify", R.string.tool_a11y_notify_label, catNoti, R.string.tool_a11y_notify_desc));

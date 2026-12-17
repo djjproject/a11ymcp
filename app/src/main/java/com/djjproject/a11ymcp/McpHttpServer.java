@@ -656,7 +656,9 @@ public class McpHttpServer {
                     result = buildToolError(busy.toString());
                 } else {
                     try {
-                        resetScreenOffTimeout();
+                        if (screenUse != ScreenLeaseManager.ScreenUse.NONE) {
+                            resetScreenOffTimeout();
+                        }
                         result = executeTool(toolName, args, authCtx);
                     } finally {
                         if (screenUse != ScreenLeaseManager.ScreenUse.NONE) {
@@ -865,6 +867,23 @@ public class McpHttpServer {
         notiClickProps.put("key", propDef("string", "Notification key from a11y_wait_for_notification or a11y_get_notifications"));
         notiClickProps.put("dismiss", propDef("boolean", "Also dismiss the notification if clearable (default false)"));
         tools.put(toolDef("a11y_notification_click", "Click/open the notification body (contentIntent) directly in <1ms.", notiClickProps));
+
+        tools.put(toolDef("a11y_notification_trigger_list", "List notification-driven automation triggers.", new JSONObject()));
+
+        JSONObject nTrigSaveProps = new JSONObject();
+        nTrigSaveProps.put("id", propDef("string", "Optional trigger ID to update"));
+        nTrigSaveProps.put("name", propDef("string", "Optional trigger label"));
+        nTrigSaveProps.put("automation_id", propDef("string", "Target automation routine ID to run when notification matches"));
+        nTrigSaveProps.put("package_name", propDef("string", "Optional package name filter (e.g. com.kakao.talk)"));
+        nTrigSaveProps.put("title", propDef("string", "Optional case-insensitive title substring filter"));
+        nTrigSaveProps.put("text", propDef("string", "Optional case-insensitive text/title/big_text substring filter"));
+        nTrigSaveProps.put("one_shot", propDef("boolean", "Auto-disable after firing once (default false)"));
+        nTrigSaveProps.put("enabled", propDef("boolean", "Enable or disable trigger (default true)"));
+        tools.put(toolDef("a11y_notification_trigger_save", "Create or update a notification trigger that runs a routine only when a matching notification arrives (no lock/lease held while waiting).", nTrigSaveProps));
+
+        JSONObject nTrigDelProps = new JSONObject();
+        nTrigDelProps.put("id", propDef("string", "Trigger ID to delete"));
+        tools.put(toolDef("a11y_notification_trigger_delete", "Delete a notification trigger by ID.", nTrigDelProps));
 
         JSONObject notiCancelProps = new JSONObject();
         notiCancelProps.put("key", propDef("string", "Notification key to dismiss"));
@@ -1936,6 +1955,45 @@ public class McpHttpServer {
                     args.optLong("timeout_ms", 10_000L),
                     args.optBoolean("include_existing", true));
             content.put(textContent(out.toString()));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_notification_trigger_list".equals(name)) {
+            JSONObject out = new JSONObject();
+            JSONArray arr = new JSONArray();
+            for (NotificationTriggerStore.Trigger t : NotificationTriggerStore.list(ctx)) {
+                arr.put(t.toJson());
+            }
+            out.put("ok", true);
+            out.put("count", arr.length());
+            out.put("triggers", arr);
+            content.put(textContent(out.toString()));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_notification_trigger_save".equals(name)) {
+            JSONObject out = NotificationTriggerStore.saveTrigger(
+                    ctx,
+                    args.optString("id", ""),
+                    args.optString("name", ""),
+                    args.optString("automation_id", ""),
+                    args.optString("package_name", ""),
+                    args.optString("title", ""),
+                    args.optString("text", ""),
+                    args.optBoolean("one_shot", false),
+                    args.optBoolean("enabled", true));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_notification_trigger_delete".equals(name)) {
+            boolean removed = NotificationTriggerStore.delete(ctx, args.optString("id", ""));
+            JSONObject out = new JSONObject();
+            out.put("ok", removed);
+            out.put("id", args.optString("id", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !removed);
             res.put("content", content);
             return res;
         }

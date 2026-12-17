@@ -537,6 +537,12 @@
     <string name="tool_a11y_wait_for_notification_desc">Waits until a notification matching package, title, or text arrives.</string>
     <string name="tool_a11y_notification_click_label">Click notification</string>
     <string name="tool_a11y_notification_click_desc">Directly invokes the notification body (contentIntent) to open its target screen.</string>
+    <string name="tool_a11y_notification_trigger_list_label">List notification triggers</string>
+    <string name="tool_a11y_notification_trigger_list_desc">Lists registered notification-driven automation triggers.</string>
+    <string name="tool_a11y_notification_trigger_save_label">Save notification trigger</string>
+    <string name="tool_a11y_notification_trigger_save_desc">Registers or updates a trigger that runs a routine only when a matching notification arrives.</string>
+    <string name="tool_a11y_notification_trigger_delete_label">Delete notification trigger</string>
+    <string name="tool_a11y_notification_trigger_delete_desc">Deletes a registered notification trigger by ID.</string>
     <string name="tool_a11y_notification_action_label">Notification action / reply</string>
     <string name="tool_a11y_notification_action_desc">Clicks a notification action button or sends an inline reply.</string>
     <string name="tool_a11y_cancel_notification_label">Dismiss notification</string>

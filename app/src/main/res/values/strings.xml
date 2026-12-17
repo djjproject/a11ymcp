@@ -537,6 +537,12 @@
     <string name="tool_a11y_wait_for_notification_desc">지정한 패키지·제목·본문 조건의 알림이 도착할 때까지 대기합니다.</string>
     <string name="tool_a11y_notification_click_label">알림 본문 클릭</string>
     <string name="tool_a11y_notification_click_desc">수신된 알림의 본문(contentIntent)을 즉시 실행해 해당 화면으로 이동합니다.</string>
+    <string name="tool_a11y_notification_trigger_list_label">알림 트리거 목록</string>
+    <string name="tool_a11y_notification_trigger_list_desc">등록된 알림 기반 자동화 트리거 목록을 조회합니다.</string>
+    <string name="tool_a11y_notification_trigger_save_label">알림 트리거 저장</string>
+    <string name="tool_a11y_notification_trigger_save_desc">특정 알림 도착 시에만 루틴을 실행하는 알림 트리거를 등록·수정합니다.</string>
+    <string name="tool_a11y_notification_trigger_delete_label">알림 트리거 삭제</string>
+    <string name="tool_a11y_notification_trigger_delete_desc">등록된 알림 트리거를 삭제합니다.</string>
     <string name="tool_a11y_notification_action_label">알림 버튼 클릭 / 인라인 답장</string>
     <string name="tool_a11y_notification_action_desc">알림의 액션 버튼을 누르거나 인라인 답장을 전송합니다.</string>
     <string name="tool_a11y_cancel_notification_label">알림 지우기</string>

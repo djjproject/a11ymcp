@@ -98,6 +98,10 @@ public class McpNotificationListenerService extends NotificationListenerService 
         super.onNotificationPosted(sbn);
         if (sbn != null) {
             WebhookDispatcher.enqueueNotification(this, sbn);
+            try {
+                NotificationTriggerStore.onNotificationPosted(this, sbnToJson(sbn));
+            } catch (Throwable ignored) {
+            }
             synchronized (NOTIFY_LOCK) {
                 lastPostedSbn = sbn;
                 postSeq++;
@@ -144,7 +148,7 @@ public class McpNotificationListenerService extends NotificationListenerService 
         return obj;
     }
 
-    private static boolean matchesNotification(
+    static boolean matchesNotification(
             JSONObject obj, String pkgFilter, String titleFilter, String textFilter) {
         if (obj == null) return false;
         if (!pkgFilter.isEmpty() && !pkgFilter.equals(obj.optString("package", ""))) {
