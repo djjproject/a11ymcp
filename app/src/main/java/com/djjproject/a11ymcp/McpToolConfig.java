@@ -131,6 +131,7 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_virtual_display_visibility", R.string.tool_a11y_virtual_display_visibility_label, catApp, R.string.tool_a11y_virtual_display_visibility_desc));
         list.add(new ToolInfo("a11y_virtual_display_close", R.string.tool_a11y_virtual_display_close_label, catApp, R.string.tool_a11y_virtual_display_close_desc));
         list.add(new ToolInfo("a11y_set_display_mode", R.string.tool_a11y_set_display_mode_label, catApp, R.string.tool_a11y_set_display_mode_desc));
+        list.add(new ToolInfo("a11y_return_to", R.string.tool_a11y_return_to_label, catApp, R.string.tool_a11y_return_to_desc));
         list.add(new ToolInfo("a11y_force_stop_app", R.string.tool_a11y_force_stop_app_label, catApp, R.string.tool_a11y_force_stop_app_desc));
         list.add(new ToolInfo("a11y_app_usage", R.string.tool_a11y_app_usage_label, catApp, R.string.tool_a11y_app_usage_desc));
         list.add(new ToolInfo("a11y_inspect_deeplinks", R.string.tool_a11y_inspect_deeplinks_label, catApp, R.string.tool_a11y_inspect_deeplinks_desc));

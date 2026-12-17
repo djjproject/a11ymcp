@@ -467,6 +467,8 @@
     <string name="tool_a11y_virtual_display_close_desc">실행 중인 가상 디스플레이와 PiP/헤드리스 세션을 종료합니다.</string>
     <string name="tool_a11y_set_display_mode_label">앱 실행 디스플레이 모드 전환</string>
     <string name="tool_a11y_set_display_mode_desc">앱 실행 디스플레이 모드를 가상·데스크탑·자체(Display 0)로 전환합니다.</string>
+    <string name="tool_a11y_return_to_label">A11yMCP 앱 화면으로 복귀</string>
+    <string name="tool_a11y_return_to_desc">A11yMCP 앱을 전면으로 올리고 지정한 탭(current·home·automation·schedules 등)으로 이동합니다.</string>
     <string name="tool_a11y_force_stop_app_label">앱 강제 종료</string>
     <string name="tool_a11y_force_stop_app_desc">Shizuku/WADB 권한으로 지정한 앱 프로세스를 강제 종료합니다.</string>
     <string name="tool_a11y_app_usage_label">앱 사용 시간 통계 조회</string>
