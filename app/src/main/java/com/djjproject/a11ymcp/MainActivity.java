@@ -2262,32 +2262,35 @@ public class MainActivity extends Activity {
         LinearLayout root = holder[0];
 
         LinearLayout cardScheduled = makeCard(root, getString(R.string.card_scheduled));
-        LinearLayout schedSummaryRow = new LinearLayout(this);
-        schedSummaryRow.setOrientation(LinearLayout.HORIZONTAL);
-        schedSummaryRow.setGravity(Gravity.CENTER_VERTICAL);
-        tvScheduledTasksSummary = new TextView(this);
-        tvScheduledTasksSummary.setTextSize(12.5f);
+        tvScheduledTasksSummary = makeBodyText(cardScheduled, 12.5f, false);
         tvScheduledTasksSummary.setTextColor(colTextSecondary);
-        schedSummaryRow.addView(tvScheduledTasksSummary, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tvScheduledTasksSummary.setSingleLine(true);
+
+        LinearLayout schedBtnRow = new LinearLayout(this);
+        schedBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        schedBtnRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams sbrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        sbrLp.topMargin = dp(8);
+        schedBtnRow.setLayoutParams(sbrLp);
+
         Button btnAddSched = makeCompactPillButton(getString(R.string.btn_add_sched), Style.FILLED);
         btnAddSched.setOnClickListener(v -> showEditScheduledTaskDialog(null));
-        LinearLayout.LayoutParams addSchedLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        addSchedLp.leftMargin = dp(6);
-        schedSummaryRow.addView(btnAddSched, addSchedLp);
+        LinearLayout.LayoutParams addSchedLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        addSchedLp.rightMargin = dp(6);
+        schedBtnRow.addView(btnAddSched, addSchedLp);
+
         Button btnSchedLogs = makeCompactPillButton(getString(R.string.btn_view_logs), Style.TONAL);
         btnSchedLogs.setOnClickListener(v -> openLogsTabWithFilter(2));
-        LinearLayout.LayoutParams logSchedLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        logSchedLp.leftMargin = dp(6);
-        schedSummaryRow.addView(btnSchedLogs, logSchedLp);
+        LinearLayout.LayoutParams logSchedLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        logSchedLp.rightMargin = dp(6);
+        schedBtnRow.addView(btnSchedLogs, logSchedLp);
+
         Button btnImportSched = makeCompactPillButton(getString(R.string.btn_import_short), Style.OUTLINED);
         btnImportSched.setOnClickListener(v -> showImportSourceDialog(false));
-        LinearLayout.LayoutParams impSchedLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        impSchedLp.leftMargin = dp(6);
-        schedSummaryRow.addView(btnImportSched, impSchedLp);
-        cardScheduled.addView(schedSummaryRow);
+        LinearLayout.LayoutParams impSchedLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        schedBtnRow.addView(btnImportSched, impSchedLp);
+        cardScheduled.addView(schedBtnRow);
         scheduledTasksContainer = new LinearLayout(this);
         scheduledTasksContainer.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams schedLp = new LinearLayout.LayoutParams(
@@ -2305,32 +2308,35 @@ public class MainActivity extends Activity {
         LinearLayout root = holder[0];
 
         LinearLayout cardTriggers = makeCard(root, getString(R.string.card_triggers));
-        LinearLayout trigSummaryRow = new LinearLayout(this);
-        trigSummaryRow.setOrientation(LinearLayout.HORIZONTAL);
-        trigSummaryRow.setGravity(Gravity.CENTER_VERTICAL);
-        tvNotificationTriggersSummary = new TextView(this);
-        tvNotificationTriggersSummary.setTextSize(12.5f);
+        tvNotificationTriggersSummary = makeBodyText(cardTriggers, 12.5f, false);
         tvNotificationTriggersSummary.setTextColor(colTextSecondary);
-        trigSummaryRow.addView(tvNotificationTriggersSummary, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tvNotificationTriggersSummary.setSingleLine(true);
+
+        LinearLayout trigBtnRow = new LinearLayout(this);
+        trigBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        trigBtnRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams tbrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tbrLp.topMargin = dp(8);
+        trigBtnRow.setLayoutParams(tbrLp);
+
         Button btnAddTrigger = makeCompactPillButton(getString(R.string.btn_add_trigger), Style.FILLED);
         btnAddTrigger.setOnClickListener(v -> showEditTriggerDialog(null));
-        LinearLayout.LayoutParams addTrigLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        addTrigLp.leftMargin = dp(6);
-        trigSummaryRow.addView(btnAddTrigger, addTrigLp);
+        LinearLayout.LayoutParams addTrigLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        addTrigLp.rightMargin = dp(6);
+        trigBtnRow.addView(btnAddTrigger, addTrigLp);
+
         Button btnTrigLogs = makeCompactPillButton(getString(R.string.btn_view_logs), Style.TONAL);
         btnTrigLogs.setOnClickListener(v -> openLogsTabWithFilter(3));
-        LinearLayout.LayoutParams logTrigLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        logTrigLp.leftMargin = dp(6);
-        trigSummaryRow.addView(btnTrigLogs, logTrigLp);
+        LinearLayout.LayoutParams logTrigLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        logTrigLp.rightMargin = dp(6);
+        trigBtnRow.addView(btnTrigLogs, logTrigLp);
+
         Button btnImportTrigger = makeCompactPillButton(getString(R.string.btn_import_short), Style.OUTLINED);
         btnImportTrigger.setOnClickListener(v -> showImportSourceDialog(false));
-        LinearLayout.LayoutParams impTrigLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        impTrigLp.leftMargin = dp(6);
-        trigSummaryRow.addView(btnImportTrigger, impTrigLp);
-        cardTriggers.addView(trigSummaryRow);
+        LinearLayout.LayoutParams impTrigLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        trigBtnRow.addView(btnImportTrigger, impTrigLp);
+        cardTriggers.addView(trigBtnRow);
 
         notificationTriggersContainer = new LinearLayout(this);
         notificationTriggersContainer.setOrientation(LinearLayout.VERTICAL);
@@ -4417,7 +4423,11 @@ public class MainActivity extends Activity {
     private void refreshNotificationTriggersCard() {
         if (tvNotificationTriggersSummary == null || notificationTriggersContainer == null) return;
         List<NotificationTriggerStore.Trigger> list = NotificationTriggerStore.list(this);
-        setTextIfChanged(tvNotificationTriggersSummary, getString(R.string.triggers_summary_fmt, list.size()));
+        int enabledCnt = 0;
+        for (NotificationTriggerStore.Trigger item : list) {
+            if (item != null && item.enabled) enabledCnt++;
+        }
+        setTextIfChanged(tvNotificationTriggersSummary, getString(R.string.triggers_summary_fmt, enabledCnt, list.size()));
 
         StringBuilder sig = new StringBuilder("n=").append(list.size()).append('|');
         for (NotificationTriggerStore.Trigger t : list) {

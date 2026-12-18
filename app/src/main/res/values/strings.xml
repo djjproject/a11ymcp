@@ -337,7 +337,7 @@
     <string name="dlg_no_code">(코드 없음)</string>
     <string name="cb_line_numbers">줄번호</string>
     <string name="card_scheduled">예약 자동화 작업</string>
-    <string name="sched_summary_fmt">활성 작업 %1$d개 / 전체 %2$d개 (등록·수정은 AI MCP 도구로 수행)</string>
+    <string name="sched_summary_fmt">활성 작업 %1$d개 / 전체 %2$d개</string>
     <string name="sched_empty">등록된 예약 작업이 없습니다. AI에게 예약 자동화를 요청해 추가할 수 있습니다.</string>
     <string name="badge_routine">[루틴]</string>
     <string name="badge_script">[스크립트]</string>
@@ -551,7 +551,7 @@
     <string name="tool_a11y_notification_trigger_delete_label">알림 트리거 삭제</string>
     <string name="tool_a11y_notification_trigger_delete_desc">등록된 알림 트리거를 삭제합니다.</string>
     <string name="card_triggers">알림 트리거</string>
-    <string name="triggers_summary_fmt">등록된 트리거 %1$d개</string>
+    <string name="triggers_summary_fmt">활성 트리거 %1$d개 / 전체 %2$d개</string>
     <string name="triggers_empty">등록된 알림 트리거가 없습니다. AI에게 특정 알림(예: 카카오톡) 도착 시 루틴을 실행하도록 트리거 등록을 요청해보세요.</string>
     <string name="badge_one_shot">[1회성]</string>
     <string name="badge_repeat">[반복]</string>
