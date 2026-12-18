@@ -4365,8 +4365,19 @@ public class MainActivity extends Activity {
                 schedDesc = getString(R.string.sched_daily_fmt, t.hour, t.minute);
             }
             String nextStr = t.nextRunMs > 0 ? getString(R.string.sched_next_fmt, sdf.format(new java.util.Date(t.nextRunMs))) : getString(R.string.sched_disabled);
+            String displayStatus = t.lastStatus != null ? t.lastStatus : "";
+            try {
+                java.util.regex.Matcher msM = java.util.regex.Pattern.compile("(\\d+)ms").matcher(displayStatus);
+                StringBuffer sbMs = new StringBuffer();
+                while (msM.find()) {
+                    long valMs = Long.parseLong(msM.group(1));
+                    msM.appendReplacement(sbMs, String.format(Locale.US, "%.1fs", valMs / 1000.0));
+                }
+                msM.appendTail(sbMs);
+                displayStatus = sbMs.toString();
+            } catch (Throwable ignored) {}
             TextView tvMeta = new TextView(this);
-            tvMeta.setText(getString(R.string.sched_meta_fmt, schedDesc, nextStr, t.lastStatus));
+            tvMeta.setText(getString(R.string.sched_meta_fmt, schedDesc, nextStr, displayStatus));
             tvMeta.setTextSize(11.5f);
             tvMeta.setTextColor(colTextSecondary);
             tvMeta.setPadding(0, dp(2), 0, dp(6));
@@ -4377,10 +4388,7 @@ public class MainActivity extends Activity {
             boolean hasTargetRoutine = "automation".equals(t.mode) && t.automationId != null && !t.automationId.isEmpty();
             boolean hasInlineScript = "script".equals(t.mode);
             boolean hasSecondBtn = hasTargetRoutine || hasInlineScript;
-            Button btnRunNow = makeMaterialButton(btnRow, getString(R.string.btn_run), Style.FILLED);
-            btnRunNow.setSingleLine(true);
-            btnRunNow.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            btnRunNow.setPadding(dp(6), 0, dp(6), 0);
+            Button btnRunNow = makeCompactPillButton(getString(R.string.btn_run), Style.FILLED);
             LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             if (hasSecondBtn) bLp.rightMargin = dp(6);
             btnRunNow.setLayoutParams(bLp);
@@ -4399,21 +4407,18 @@ public class MainActivity extends Activity {
                     });
                 }, "sched-run-now").start();
             });
+            btnRow.addView(btnRunNow);
 
             if (hasTargetRoutine) {
-                Button btnGotoTarget = makeMaterialButton(btnRow, getString(R.string.btn_goto_target), Style.OUTLINED);
-                btnGotoTarget.setSingleLine(true);
-                btnGotoTarget.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                btnGotoTarget.setPadding(dp(6), 0, dp(6), 0);
+                Button btnGotoTarget = makeCompactPillButton(getString(R.string.btn_goto_target), Style.OUTLINED);
                 btnGotoTarget.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
                 btnGotoTarget.setOnClickListener(v -> navigateToRoutineAndHighlight(t.automationId));
+                btnRow.addView(btnGotoTarget);
             } else if (hasInlineScript) {
-                Button btnScript = makeMaterialButton(btnRow, getString(R.string.btn_script), Style.OUTLINED);
-                btnScript.setSingleLine(true);
-                btnScript.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                btnScript.setPadding(dp(6), 0, dp(6), 0);
+                Button btnScript = makeCompactPillButton(getString(R.string.btn_script), Style.OUTLINED);
                 btnScript.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
                 btnScript.setOnClickListener(v -> showScheduledTaskScriptDialog(t));
+                btnRow.addView(btnScript);
             }
             row.addView(btnRow);
             scheduledTasksContainer.addView(row);
