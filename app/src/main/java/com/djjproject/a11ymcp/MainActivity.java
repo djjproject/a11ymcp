@@ -2272,8 +2272,14 @@ public class MainActivity extends Activity {
         btnAddTrigger.setOnClickListener(v -> showEditTriggerDialog(null));
         LinearLayout.LayoutParams addTrigLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        addTrigLp.leftMargin = dp(8);
+        addTrigLp.leftMargin = dp(6);
         trigSummaryRow.addView(btnAddTrigger, addTrigLp);
+        Button btnTrigLogs = makeCompactPillButton(getString(R.string.btn_view_logs), Style.TONAL);
+        btnTrigLogs.setOnClickListener(v -> openLogsTabWithFilter(3));
+        LinearLayout.LayoutParams logTrigLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        logTrigLp.leftMargin = dp(6);
+        trigSummaryRow.addView(btnTrigLogs, logTrigLp);
         Button btnImportTrigger = makeCompactPillButton(getString(R.string.btn_import_short), Style.OUTLINED);
         btnImportTrigger.setOnClickListener(v -> showImportSourceDialog(false));
         LinearLayout.LayoutParams impTrigLp = new LinearLayout.LayoutParams(
@@ -4978,6 +4984,161 @@ public class MainActivity extends Activity {
         copyText("webhook_url", url);
     }
 
+    private android.app.Dialog createFullScreenEditorDialog(
+            String title,
+            LinearLayout[] bodyHolder,
+            Button[] btnSaveHolder,
+            Button[] btnCancelHolder) {
+        final android.app.Dialog dlg = new android.app.Dialog(this,
+                isDark ? android.R.style.Theme_DeviceDefault_NoActionBar
+                        : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(colBg);
+
+        // Top app bar
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setBackgroundColor(colSurface);
+        topBar.setPadding(dp(12), dp(12), dp(14), dp(12));
+
+        TextView btnClose = new TextView(this);
+        btnClose.setText("✕");
+        btnClose.setTextSize(17f);
+        btnClose.setTextColor(colTextPrimary);
+        btnClose.setGravity(Gravity.CENTER);
+        GradientDrawable closeBg = new GradientDrawable();
+        closeBg.setShape(GradientDrawable.OVAL);
+        closeBg.setColor(colSurfaceAlt);
+        btnClose.setBackground(closeBg);
+        btnClose.setOnClickListener(v -> dlg.dismiss());
+        topBar.addView(btnClose, new LinearLayout.LayoutParams(dp(36), dp(36)));
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(title);
+        tvTitle.setTextSize(17f);
+        tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tvTitle.setTextColor(colTextPrimary);
+        tvTitle.setSingleLine(true);
+        tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        titleLp.leftMargin = dp(12);
+        topBar.addView(tvTitle, titleLp);
+        root.addView(topBar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        View topDiv = new View(this);
+        topDiv.setBackgroundColor(colOutline);
+        root.addView(topDiv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+
+        // Scrollable card body
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(true);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(14), dp(12), dp(14), dp(20));
+        sv.addView(body, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        root.addView(sv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        bodyHolder[0] = body;
+
+        // Bottom fixed action bar
+        View botDiv = new View(this);
+        botDiv.setBackgroundColor(colOutline);
+        root.addView(botDiv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+
+        LinearLayout botBar = new LinearLayout(this);
+        botBar.setOrientation(LinearLayout.HORIZONTAL);
+        botBar.setGravity(Gravity.CENTER_VERTICAL);
+        botBar.setBackgroundColor(colSurface);
+        botBar.setPadding(dp(14), dp(10), dp(14), dp(12));
+
+        Button btnCancel = makeMaterialButton(botBar, getString(R.string.btn_cancel), Style.OUTLINED);
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cancelLp.rightMargin = dp(8);
+        btnCancel.setLayoutParams(cancelLp);
+        btnCancel.setOnClickListener(v -> dlg.dismiss());
+
+        Button btnSave = makeMaterialButton(botBar, getString(R.string.btn_save), Style.FILLED);
+        LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        btnSave.setLayoutParams(saveLp);
+
+        root.addView(botBar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        btnCancelHolder[0] = btnCancel;
+        btnSaveHolder[0] = btnSave;
+
+        dlg.setContentView(root);
+        android.view.Window win = dlg.getWindow();
+        if (win != null) {
+            win.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                    android.view.WindowManager.LayoutParams.MATCH_PARENT);
+            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            win.setStatusBarColor(colSurface);
+            win.setNavigationBarColor(colSurface);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                View dec = win.getDecorView();
+                int flags = dec.getSystemUiVisibility();
+                if (!isDark) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                } else {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                }
+                dec.setSystemUiVisibility(flags);
+            }
+        }
+        return dlg;
+    }
+
+    private TextView makeSelectorBox(LinearLayout parent, String initialText) {
+        TextView tv = new TextView(this);
+        tv.setText(initialText);
+        tv.setTextSize(14f);
+        tv.setTextColor(colTextPrimary);
+        tv.setSingleLine(true);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tv.setGravity(Gravity.CENTER_VERTICAL);
+        tv.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(14));
+        bg.setColor(colSurfaceAlt);
+        bg.setStroke(dp(1), colOutline);
+        tv.setBackground(bg);
+        parent.addView(tv);
+        return tv;
+    }
+
+    private Switch makeEditorSwitchRow(LinearLayout parent, String label, boolean checked) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        row.setLayoutParams(lp);
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(13.5f);
+        tv.setTextColor(colTextPrimary);
+        row.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Switch sw = new Switch(this);
+        styleMaterialSwitch(sw);
+        sw.setChecked(checked);
+        row.addView(sw);
+        parent.addView(row);
+        return sw;
+    }
+
     private void showEditTriggerDialog(NotificationTriggerStore.Trigger existing) {
         final List<AutomationStore.Routine> routines = AutomationStore.list(this);
         if (routines.isEmpty()) {
@@ -4998,77 +5159,232 @@ public class MainActivity extends Activity {
             typeLabels.add(getTriggerTypeLabel(tk));
         }
 
-        ScrollView sv = new ScrollView(this);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(18), dp(10), dp(18), dp(8));
-        sv.addView(box);
+        LinearLayout[] bodyHolder = new LinearLayout[1];
+        Button[] btnSaveHolder = new Button[1];
+        Button[] btnCancelHolder = new Button[1];
+        final android.app.Dialog dlg = createFullScreenEditorDialog(
+                getString(isCreate ? R.string.dlg_add_trigger_title : R.string.dlg_edit_trigger_title),
+                bodyHolder, btnSaveHolder, btnCancelHolder);
+        LinearLayout body = bodyHolder[0];
 
-        EditText etName = makeOutlinedInput(box, getString(R.string.hint_routine_name), false);
+        // --- Card 1: Basic Info ---
+        LinearLayout cardBasic = makeCard(body, getString(R.string.card_editor_basic));
+        EditText etName = makeOutlinedInput(cardBasic, getString(R.string.hint_routine_name), false);
         etName.setSingleLine(true);
         if (!isCreate && existing.name != null) etName.setText(existing.name);
 
-        TextView tvTypeLbl = makeBodyText(box, 12f, true);
-        tvTypeLbl.setText(getString(R.string.label_trigger_type));
-        android.widget.Spinner spType = new android.widget.Spinner(this);
-        android.widget.ArrayAdapter<String> typeAdapter = new android.widget.ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_dropdown_item, typeLabels);
-        spType.setAdapter(typeAdapter);
-        if (!isCreate) {
-            int idx = typeKeys.indexOf(existing.getEffectiveType());
-            if (idx >= 0) spType.setSelection(idx);
-        }
-        box.addView(spType);
-
-        TextView tvRoutLbl = makeBodyText(box, 12f, true);
+        TextView tvRoutLbl = makeBodyText(cardBasic, 12.5f, true);
         tvRoutLbl.setText(getString(R.string.label_target_routine));
-        String[] routNames = new String[routines.size()];
-        int selRoutIdx = 0;
+        LinearLayout.LayoutParams rlLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlLp.topMargin = dp(12);
+        tvRoutLbl.setLayoutParams(rlLp);
+
+        final int[] selRoutIdx = new int[]{0};
+        final String[] routNames = new String[routines.size()];
         for (int i = 0; i < routines.size(); i++) {
             routNames[i] = routines.get(i).name;
             if (!isCreate && routines.get(i).id.equals(existing.automationId)) {
-                selRoutIdx = i;
+                selRoutIdx[0] = i;
             }
         }
-        android.widget.Spinner spRoutine = new android.widget.Spinner(this);
-        spRoutine.setAdapter(new android.widget.ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_dropdown_item, routNames));
-        spRoutine.setSelection(selRoutIdx);
-        box.addView(spRoutine);
+        LinearLayout routRow = new LinearLayout(this);
+        routRow.setOrientation(LinearLayout.HORIZONTAL);
+        routRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rrLp.topMargin = dp(6);
+        routRow.setLayoutParams(rrLp);
 
-        // Dynamic config fields (reused cleanly by selected type)
-        TextView tvCfgHint = makeBodyText(box, 11.5f, false);
+        final TextView tvRoutinePicker = makeSelectorBox(routRow, routNames[selRoutIdx[0]] + "  ▾");
+        tvRoutinePicker.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tvRoutinePicker.setOnClickListener(v -> showCentered(new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.label_target_routine))
+                .setSingleChoiceItems(routNames, selRoutIdx[0], (d, which) -> {
+                    selRoutIdx[0] = which;
+                    tvRoutinePicker.setText(routNames[which] + "  ▾");
+                    d.dismiss();
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .create()));
+
+        Button btnGoTarget = makeCompactPillButton(getString(R.string.btn_go_target_short), Style.TONAL);
+        LinearLayout.LayoutParams goLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        goLp.leftMargin = dp(8);
+        btnGoTarget.setLayoutParams(goLp);
+        btnGoTarget.setOnClickListener(v -> {
+            AutomationStore.Routine target = routines.get(selRoutIdx[0]);
+            dlg.dismiss();
+            showAutomationDetailDialog(target, 0);
+        });
+        routRow.addView(btnGoTarget);
+        cardBasic.addView(routRow);
+
+        // --- Card 2: Trigger Source (3-column uniform chip grid) ---
+        LinearLayout cardSource = makeCard(body, getString(R.string.card_editor_source));
+        final int[] selTypeIdx = new int[]{0};
+        if (!isCreate) {
+            int idx = typeKeys.indexOf(existing.getEffectiveType());
+            if (idx >= 0) selTypeIdx[0] = idx;
+        }
+        final java.util.List<TextView> typeChips = new java.util.ArrayList<>();
+        final int cols = 3;
+        for (int r = 0; r < typeKeys.size(); r += cols) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rowLp.topMargin = (r == 0) ? dp(4) : dp(6);
+            row.setLayoutParams(rowLp);
+            for (int c = 0; c < cols; c++) {
+                int idx = r + c;
+                if (idx < typeKeys.size()) {
+                    TextView chip = new TextView(this);
+                    chip.setText(typeLabels.get(idx));
+                    chip.setTextSize(12.5f);
+                    chip.setTypeface(Typeface.DEFAULT_BOLD);
+                    chip.setGravity(Gravity.CENTER);
+                    chip.setSingleLine(true);
+                    chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    chip.setPadding(dp(6), dp(9), dp(6), dp(9));
+                    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    if (c < cols - 1) cLp.rightMargin = dp(6);
+                    chip.setLayoutParams(cLp);
+                    typeChips.add(chip);
+                    row.addView(chip);
+                } else {
+                    View spacer = new View(this);
+                    LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, dp(1), 1f);
+                    if (c < cols - 1) sLp.rightMargin = dp(6);
+                    row.addView(spacer, sLp);
+                }
+            }
+            cardSource.addView(row);
+        }
+
+        // --- Card 3: Condition ---
+        LinearLayout cardCond = makeCard(body, getString(R.string.card_editor_condition));
+        final TextView tvCfgHint = makeBodyText(cardCond, 12f, false);
         tvCfgHint.setTextColor(colTextSecondary);
+        tvCfgHint.setVisibility(View.GONE);
 
-        final android.widget.Spinner spMode = new android.widget.Spinner(this);
-        box.addView(spMode);
+        final LinearLayout modeSegRow = new LinearLayout(this);
+        modeSegRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams msLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        msLp.topMargin = dp(4);
+        modeSegRow.setLayoutParams(msLp);
+        modeSegRow.setVisibility(View.GONE);
+        cardCond.addView(modeSegRow);
 
-        final EditText etCfg1 = makeOutlinedInput(box, "", false);
+        final EditText etCfg1 = makeOutlinedInput(cardCond, "", false);
         etCfg1.setSingleLine(true);
-        final EditText etCfg2 = makeOutlinedInput(box, "", false);
+        final EditText etCfg2 = makeOutlinedInput(cardCond, "", false);
         etCfg2.setSingleLine(true);
-        final EditText etCfg3 = makeOutlinedInput(box, "", false);
+        final EditText etCfg3 = makeOutlinedInput(cardCond, "", false);
         etCfg3.setSingleLine(true);
 
         final org.json.JSONObject initCfg = !isCreate ? existing.getConfig() : new org.json.JSONObject();
-        final String[][] modeValuesHolder = new String[][]{new String[0]};
+        final LinearLayout regexRowHolder = new LinearLayout(this);
+        regexRowHolder.setOrientation(LinearLayout.VERTICAL);
+        cardCond.addView(regexRowHolder);
+        final Switch swUseRegex = makeEditorSwitchRow(
+                regexRowHolder,
+                getString(R.string.label_use_regex),
+                initCfg.optBoolean("use_regex", false));
+
+        Runnable updateRegexHints = () -> {
+            if (NotificationTriggerStore.TYPE_NOTIFICATION.equals(typeKeys.get(selTypeIdx[0]))) {
+                boolean rx = swUseRegex.isChecked();
+                etCfg2.setHint(getString(rx ? R.string.hint_trig_noti_title_regex : R.string.hint_trig_noti_title));
+                etCfg3.setHint(getString(rx ? R.string.hint_trig_noti_text_regex : R.string.hint_trig_noti_text));
+            }
+        };
+        swUseRegex.setOnCheckedChangeListener((b, checked) -> updateRegexHints.run());
+
+        final String[] selectedModeVal = new String[]{""};
+        java.util.function.BiConsumer<String[], String[]> populateModePills = (vals, labels) -> {
+            modeSegRow.removeAllViews();
+            if (vals == null || vals.length == 0) {
+                modeSegRow.setVisibility(View.GONE);
+                selectedModeVal[0] = "";
+                return;
+            }
+            modeSegRow.setVisibility(View.VISIBLE);
+            final java.util.List<TextView> pills = new java.util.ArrayList<>();
+            Runnable refreshPills = () -> {
+                for (int i = 0; i < pills.size(); i++) {
+                    boolean act = vals[i].equals(selectedModeVal[0]);
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setCornerRadius(dp(999));
+                    if (act) {
+                        bg.setColor(colPrimary);
+                        pills.get(i).setTextColor(colOnPrimary);
+                    } else {
+                        bg.setColor(colSurfaceAlt);
+                        bg.setStroke(dp(1), colOutline);
+                        pills.get(i).setTextColor(colTextSecondary);
+                    }
+                    pills.get(i).setBackground(bg);
+                }
+            };
+            for (int i = 0; i < vals.length; i++) {
+                final String val = vals[i];
+                TextView pill = new TextView(this);
+                pill.setText(labels[i]);
+                pill.setTextSize(12f);
+                pill.setTypeface(Typeface.DEFAULT_BOLD);
+                pill.setGravity(Gravity.CENTER);
+                pill.setSingleLine(true);
+                pill.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                pill.setPadding(dp(6), dp(8), dp(6), dp(8));
+                LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                if (i < vals.length - 1) pLp.rightMargin = dp(6);
+                pill.setLayoutParams(pLp);
+                pill.setOnClickListener(v -> {
+                    selectedModeVal[0] = val;
+                    refreshPills.run();
+                });
+                pills.add(pill);
+                modeSegRow.addView(pill);
+            }
+            refreshPills.run();
+        };
 
         Runnable bindTypeFields = () -> {
-            String tKey = typeKeys.get(Math.max(0, spType.getSelectedItemPosition()));
-            spMode.setVisibility(View.GONE);
+            for (int i = 0; i < typeChips.size(); i++) {
+                boolean act = (i == selTypeIdx[0]);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(12));
+                if (act) {
+                    bg.setColor(colPrimary);
+                    typeChips.get(i).setTextColor(colOnPrimary);
+                } else {
+                    bg.setColor(colSurfaceAlt);
+                    bg.setStroke(dp(1), colOutline);
+                    typeChips.get(i).setTextColor(colTextSecondary);
+                }
+                typeChips.get(i).setBackground(bg);
+            }
+            String tKey = typeKeys.get(selTypeIdx[0]);
+            modeSegRow.setVisibility(View.GONE);
             etCfg1.setVisibility(View.GONE);
             etCfg2.setVisibility(View.GONE);
             etCfg3.setVisibility(View.GONE);
-            tvCfgHint.setText("");
-            modeValuesHolder[0] = new String[0];
+            etCfg1.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+            regexRowHolder.setVisibility(View.GONE);
+            tvCfgHint.setVisibility(View.GONE);
+            selectedModeVal[0] = "";
 
             if (NotificationTriggerStore.TYPE_NOTIFICATION.equals(tKey)) {
                 etCfg1.setVisibility(View.VISIBLE);
                 etCfg1.setHint(getString(R.string.hint_trig_noti_pkg));
                 etCfg2.setVisibility(View.VISIBLE);
-                etCfg2.setHint(getString(R.string.hint_trig_noti_title));
                 etCfg3.setVisibility(View.VISIBLE);
-                etCfg3.setHint(getString(R.string.hint_trig_noti_text));
+                regexRowHolder.setVisibility(View.VISIBLE);
                 if (!isCreate && NotificationTriggerStore.TYPE_NOTIFICATION.equals(existing.getEffectiveType())) {
                     etCfg1.setText(existing.packageName);
                     etCfg2.setText(existing.titleFilter);
@@ -5076,52 +5392,36 @@ public class MainActivity extends Activity {
                 } else {
                     etCfg1.setText(""); etCfg2.setText(""); etCfg3.setText("");
                 }
+                updateRegexHints.run();
             } else if (NotificationTriggerStore.TYPE_APP_FOREGROUND.equals(tKey)) {
-                modeValuesHolder[0] = new String[]{"enter", "exit"};
-                spMode.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                        new String[]{"enter (앱 실행)", "exit (앱 이탈)"}));
-                spMode.setVisibility(View.VISIBLE);
-                spMode.setSelection("exit".equals(initCfg.optString("event", "enter")) ? 1 : 0);
+                selectedModeVal[0] = "exit".equals(initCfg.optString("event", "enter")) ? "exit" : "enter";
+                populateModePills.accept(new String[]{"enter", "exit"}, new String[]{"앱 실행", "앱 이탈"});
                 etCfg1.setVisibility(View.VISIBLE);
                 etCfg1.setHint(getString(R.string.hint_trig_app_pkg));
                 etCfg1.setText(initCfg.optString("package_name", ""));
             } else if (NotificationTriggerStore.TYPE_SCREEN.equals(tKey)) {
-                modeValuesHolder[0] = new String[]{"unlock", "on", "off"};
-                spMode.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                        new String[]{"unlock (잠금해제)", "on (화면 켜짐)", "off (화면 꺼짐)"}));
-                spMode.setVisibility(View.VISIBLE);
                 String cur = initCfg.optString("screen_event", "unlock");
-                spMode.setSelection("on".equals(cur) ? 1 : ("off".equals(cur) ? 2 : 0));
+                selectedModeVal[0] = ("on".equals(cur) || "off".equals(cur)) ? cur : "unlock";
+                populateModePills.accept(new String[]{"unlock", "on", "off"}, new String[]{"잠금해제", "화면 켜짐", "화면 꺼짐"});
             } else if (NotificationTriggerStore.TYPE_POWER.equals(tKey)) {
-                modeValuesHolder[0] = new String[]{"connected", "disconnected"};
-                spMode.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                        new String[]{"connected (충전 연결)", "disconnected (충전 해제)"}));
-                spMode.setVisibility(View.VISIBLE);
-                spMode.setSelection("disconnected".equals(initCfg.optString("power_event", "connected")) ? 1 : 0);
+                selectedModeVal[0] = "disconnected".equals(initCfg.optString("power_event", "connected")) ? "disconnected" : "connected";
+                populateModePills.accept(new String[]{"connected", "disconnected"}, new String[]{"충전 연결", "충전 해제"});
             } else if (NotificationTriggerStore.TYPE_BATTERY.equals(tKey)) {
-                modeValuesHolder[0] = new String[]{"lte", "gte"};
-                spMode.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                        new String[]{"lte (이하 %)", "gte (이상 %)"}));
-                spMode.setVisibility(View.VISIBLE);
-                spMode.setSelection("gte".equals(initCfg.optString("battery_op", "lte")) ? 1 : 0);
+                selectedModeVal[0] = "gte".equals(initCfg.optString("battery_op", "lte")) ? "gte" : "lte";
+                populateModePills.accept(new String[]{"lte", "gte"}, new String[]{"이하 (%)", "이상 (%)"});
                 etCfg1.setVisibility(View.VISIBLE);
+                etCfg1.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
                 etCfg1.setHint(getString(R.string.hint_trig_battery_pct));
                 etCfg1.setText(String.valueOf(initCfg.optInt("battery_level", 20)));
             } else if (NotificationTriggerStore.TYPE_WIFI.equals(tKey)) {
-                modeValuesHolder[0] = new String[]{"connected", "disconnected"};
-                spMode.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                        new String[]{"connected (연결)", "disconnected (해제)"}));
-                spMode.setVisibility(View.VISIBLE);
-                spMode.setSelection("disconnected".equals(initCfg.optString("wifi_event", "connected")) ? 1 : 0);
+                selectedModeVal[0] = "disconnected".equals(initCfg.optString("wifi_event", "connected")) ? "disconnected" : "connected";
+                populateModePills.accept(new String[]{"connected", "disconnected"}, new String[]{"연결", "해제"});
                 etCfg1.setVisibility(View.VISIBLE);
                 etCfg1.setHint(getString(R.string.hint_trig_wifi_ssid));
                 etCfg1.setText(initCfg.optString("ssid", ""));
             } else if (NotificationTriggerStore.TYPE_BLUETOOTH.equals(tKey)) {
-                modeValuesHolder[0] = new String[]{"connected", "disconnected"};
-                spMode.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                        new String[]{"connected (연결)", "disconnected (해제)"}));
-                spMode.setVisibility(View.VISIBLE);
-                spMode.setSelection("disconnected".equals(initCfg.optString("bt_event", "connected")) ? 1 : 0);
+                selectedModeVal[0] = "disconnected".equals(initCfg.optString("bt_event", "connected")) ? "disconnected" : "connected";
+                populateModePills.accept(new String[]{"connected", "disconnected"}, new String[]{"연결", "해제"});
                 etCfg1.setVisibility(View.VISIBLE);
                 etCfg1.setHint(getString(R.string.hint_trig_bt_name));
                 etCfg1.setText(initCfg.optString("device_name", ""));
@@ -5130,6 +5430,7 @@ public class MainActivity extends Activity {
                 etCfg2.setText(initCfg.optString("mac", ""));
             } else if (NotificationTriggerStore.TYPE_WEBHOOK.equals(tKey)) {
                 tvCfgHint.setText(getString(R.string.hint_trig_webhook_info));
+                tvCfgHint.setVisibility(View.VISIBLE);
                 etCfg1.setVisibility(View.VISIBLE);
                 etCfg1.setHint(getString(R.string.hint_trig_webhook_secret));
                 etCfg1.setText(initCfg.optString("webhook_secret", ""));
@@ -5144,12 +5445,11 @@ public class MainActivity extends Activity {
                 etCfg3.setHint(getString(R.string.hint_trig_bcast_val));
                 etCfg3.setText(initCfg.optString("extra_value", ""));
             } else if (NotificationTriggerStore.TYPE_CALL.equals(tKey)) {
-                modeValuesHolder[0] = new String[]{"ringing", "offhook", "missed", "idle"};
-                spMode.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                        new String[]{"ringing (수신 중)", "offhook (통화 시작)", "missed (부재중)", "idle (통화 종료)"}));
-                spMode.setVisibility(View.VISIBLE);
                 String cur = initCfg.optString("call_event", "ringing");
-                spMode.setSelection("offhook".equals(cur) ? 1 : ("missed".equals(cur) ? 2 : ("idle".equals(cur) ? 3 : 0)));
+                selectedModeVal[0] = ("offhook".equals(cur) || "missed".equals(cur) || "idle".equals(cur)) ? cur : "ringing";
+                populateModePills.accept(
+                        new String[]{"ringing", "offhook", "missed", "idle"},
+                        new String[]{"수신", "통화", "부재", "종료"});
                 etCfg1.setVisibility(View.VISIBLE);
                 etCfg1.setHint(getString(R.string.hint_trig_call_phone));
                 etCfg1.setText(initCfg.optString("phone_filter", ""));
@@ -5161,172 +5461,271 @@ public class MainActivity extends Activity {
                 etCfg2.setHint(getString(R.string.hint_trig_file_pat));
                 etCfg2.setText(initCfg.optString("file_pattern", ""));
             } else if (NotificationTriggerStore.TYPE_QUICK_TILE.equals(tKey)) {
-                modeValuesHolder[0] = new String[]{"1", "2", "3"};
-                spMode.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                        new String[]{"Quick Tile #1", "Quick Tile #2", "Quick Tile #3"}));
-                spMode.setVisibility(View.VISIBLE);
-                int slot = initCfg.optInt("tile_slot", 1);
-                spMode.setSelection(Math.max(0, Math.min(2, slot - 1)));
+                int slot = Math.max(1, Math.min(3, initCfg.optInt("tile_slot", 1)));
+                selectedModeVal[0] = String.valueOf(slot);
+                populateModePills.accept(new String[]{"1", "2", "3"}, new String[]{"타일 #1", "타일 #2", "타일 #3"});
             }
         };
 
-        spType.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+        for (int i = 0; i < typeChips.size(); i++) {
+            final int idx = i;
+            typeChips.get(i).setOnClickListener(v -> {
+                selTypeIdx[0] = idx;
                 bindTypeFields.run();
-            }
-            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
-        });
+            });
+        }
         bindTypeFields.run();
 
-        // Common execution guards
-        TextView tvGuards = makeBodyText(box, 12f, true);
-        tvGuards.setText(getString(R.string.label_trigger_guards));
-        tvGuards.setPadding(0, dp(8), 0, 0);
+        // --- Card 4: Collapsible Common Execution Guards ---
+        boolean hasExistingGuards = !isCreate && (existing.cooldownSec > 0
+                || existing.oncePerDay
+                || existing.oneShot
+                || existing.requireCharging
+                || (existing.activeDays != null && !existing.activeDays.trim().isEmpty())
+                || (existing.timeStart != null && !existing.timeStart.trim().isEmpty())
+                || (existing.timeEnd != null && !existing.timeEnd.trim().isEmpty())
+                || (existing.requireWifiSsid != null && !existing.requireWifiSsid.trim().isEmpty()));
 
-        EditText etCooldown = makeOutlinedInput(box, getString(R.string.hint_guard_cooldown), false);
-        etCooldown.setSingleLine(true);
-        if (!isCreate && existing.cooldownSec > 0) etCooldown.setText(String.valueOf(existing.cooldownSec));
+        LinearLayout cardGuards = makeCard(body, null);
+        LinearLayout guardHeader = new LinearLayout(this);
+        guardHeader.setOrientation(LinearLayout.HORIZONTAL);
+        guardHeader.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tvGuardTitle = new TextView(this);
+        tvGuardTitle.setText(getString(R.string.card_editor_guards));
+        tvGuardTitle.setTextSize(15f);
+        tvGuardTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tvGuardTitle.setTextColor(colTextPrimary);
+        guardHeader.addView(tvGuardTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView tvGuardChevron = new TextView(this);
+        tvGuardChevron.setText(hasExistingGuards ? "▴" : "▾");
+        tvGuardChevron.setTextSize(15f);
+        tvGuardChevron.setTextColor(colTextSecondary);
+        guardHeader.addView(tvGuardChevron);
+        cardGuards.addView(guardHeader);
 
-        EditText etDays = makeOutlinedInput(box, getString(R.string.hint_guard_days), false);
-        etDays.setSingleLine(true);
-        if (!isCreate && existing.activeDays != null) etDays.setText(existing.activeDays);
+        final LinearLayout guardBody = new LinearLayout(this);
+        guardBody.setOrientation(LinearLayout.VERTICAL);
+        guardBody.setVisibility(hasExistingGuards ? View.VISIBLE : View.GONE);
+        LinearLayout.LayoutParams gbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        gbLp.topMargin = dp(8);
+        cardGuards.addView(guardBody, gbLp);
+
+        guardHeader.setOnClickListener(v -> {
+            boolean open = (guardBody.getVisibility() != View.VISIBLE);
+            guardBody.setVisibility(open ? View.VISIBLE : View.GONE);
+            tvGuardChevron.setText(open ? "▴" : "▾");
+        });
+
+        // 7-day toggle chips
+        TextView tvDaysLbl = makeBodyText(guardBody, 12f, true);
+        tvDaysLbl.setText(getString(R.string.label_guard_days_picker));
+        final boolean[] daySelected = new boolean[7];
+        if (!isCreate && existing.activeDays != null && !existing.activeDays.trim().isEmpty()) {
+            for (String tok : existing.activeDays.split(",")) {
+                try {
+                    int d = Integer.parseInt(tok.trim());
+                    if (d >= 1 && d <= 7) daySelected[d - 1] = true;
+                } catch (Exception ignored) {}
+            }
+        }
+        String[] dayLabels = new String[]{"월", "화", "수", "목", "금", "토", "일"};
+        LinearLayout dayRow = new LinearLayout(this);
+        dayRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams drLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        drLp.topMargin = dp(6);
+        dayRow.setLayoutParams(drLp);
+        final TextView[] dayChips = new TextView[7];
+        Runnable refreshDayChips = () -> {
+            for (int i = 0; i < 7; i++) {
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(10));
+                if (daySelected[i]) {
+                    bg.setColor(colPrimary);
+                    dayChips[i].setTextColor(colOnPrimary);
+                } else {
+                    bg.setColor(colSurfaceAlt);
+                    bg.setStroke(dp(1), colOutline);
+                    dayChips[i].setTextColor(colTextSecondary);
+                }
+                dayChips[i].setBackground(bg);
+            }
+        };
+        for (int i = 0; i < 7; i++) {
+            final int di = i;
+            TextView dc = new TextView(this);
+            dc.setText(dayLabels[i]);
+            dc.setTextSize(12.5f);
+            dc.setTypeface(Typeface.DEFAULT_BOLD);
+            dc.setGravity(Gravity.CENTER);
+            dc.setPadding(0, dp(8), 0, dp(8));
+            LinearLayout.LayoutParams dcLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i < 6) dcLp.rightMargin = dp(4);
+            dc.setLayoutParams(dcLp);
+            dc.setOnClickListener(v -> {
+                daySelected[di] = !daySelected[di];
+                refreshDayChips.run();
+            });
+            dayChips[i] = dc;
+            dayRow.addView(dc);
+        }
+        refreshDayChips.run();
+        guardBody.addView(dayRow);
+
+        // Aligned 50:50 Time Window row
+        TextView tvTimeLbl = makeBodyText(guardBody, 12f, true);
+        tvTimeLbl.setText(getString(R.string.label_guard_time_window));
+        LinearLayout.LayoutParams tlLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlLp.topMargin = dp(10);
+        tvTimeLbl.setLayoutParams(tlLp);
 
         LinearLayout timeRow = new LinearLayout(this);
         timeRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        trLp.topMargin = dp(6);
+        timeRow.setLayoutParams(trLp);
+
         EditText etTimeStart = makeOutlinedInput(timeRow, getString(R.string.hint_guard_time_start), false);
         etTimeStart.setSingleLine(true);
-        etTimeStart.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams tsLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tsLp.topMargin = 0;
+        tsLp.rightMargin = dp(6);
+        etTimeStart.setLayoutParams(tsLp);
+
         EditText etTimeEnd = makeOutlinedInput(timeRow, getString(R.string.hint_guard_time_end), false);
         etTimeEnd.setSingleLine(true);
         LinearLayout.LayoutParams teLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        teLp.leftMargin = dp(6);
+        teLp.topMargin = 0;
         etTimeEnd.setLayoutParams(teLp);
         if (!isCreate && existing.timeStart != null) etTimeStart.setText(existing.timeStart);
         if (!isCreate && existing.timeEnd != null) etTimeEnd.setText(existing.timeEnd);
-        box.addView(timeRow);
+        guardBody.addView(timeRow);
 
-        EditText etReqWifi = makeOutlinedInput(box, getString(R.string.hint_guard_wifi), false);
+        EditText etCooldown = makeOutlinedInput(guardBody, getString(R.string.hint_guard_cooldown), false);
+        etCooldown.setSingleLine(true);
+        etCooldown.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        if (!isCreate && existing.cooldownSec > 0) etCooldown.setText(String.valueOf(existing.cooldownSec));
+
+        EditText etReqWifi = makeOutlinedInput(guardBody, getString(R.string.hint_guard_wifi), false);
         etReqWifi.setSingleLine(true);
         if (!isCreate && existing.requireWifiSsid != null) etReqWifi.setText(existing.requireWifiSsid);
 
-        android.widget.CheckBox cbOnceDay = new android.widget.CheckBox(this);
-        cbOnceDay.setText(getString(R.string.cb_guard_once_per_day));
-        cbOnceDay.setTextSize(12.5f);
-        cbOnceDay.setTextColor(colTextSecondary);
-        cbOnceDay.setButtonTintList(ColorStateList.valueOf(colPrimary));
-        cbOnceDay.setChecked(!isCreate && existing.oncePerDay);
-        box.addView(cbOnceDay);
+        Switch swOnceDay = makeEditorSwitchRow(guardBody, getString(R.string.cb_guard_once_per_day), !isCreate && existing.oncePerDay);
+        Switch swReqCharge = makeEditorSwitchRow(guardBody, getString(R.string.cb_guard_require_charging), !isCreate && existing.requireCharging);
+        Switch swOneShot = makeEditorSwitchRow(guardBody, getString(R.string.cb_guard_one_shot), !isCreate && existing.oneShot);
 
-        android.widget.CheckBox cbReqCharge = new android.widget.CheckBox(this);
-        cbReqCharge.setText(getString(R.string.cb_guard_require_charging));
-        cbReqCharge.setTextSize(12.5f);
-        cbReqCharge.setTextColor(colTextSecondary);
-        cbReqCharge.setButtonTintList(ColorStateList.valueOf(colPrimary));
-        cbReqCharge.setChecked(!isCreate && existing.requireCharging);
-        box.addView(cbReqCharge);
+        btnSaveHolder[0].setOnClickListener(v -> {
+            try {
+                String newName = etName.getText() != null ? etName.getText().toString().trim() : "";
+                if (newName.isEmpty()) {
+                    Toast.makeText(this, getString(R.string.toast_name_required), Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String tKey = typeKeys.get(selTypeIdx[0]);
+                AutomationStore.Routine selRoutine = routines.get(selRoutIdx[0]);
+                org.json.JSONObject spec = new org.json.JSONObject();
+                if (!isCreate) spec.put("id", existing.id);
+                spec.put("name", newName);
+                spec.put("trigger_type", tKey);
+                spec.put("automation_id", selRoutine.id);
+                spec.put("enabled", isCreate || existing.enabled);
 
-        android.widget.CheckBox cbOneShot = new android.widget.CheckBox(this);
-        cbOneShot.setText(getString(R.string.cb_guard_one_shot));
-        cbOneShot.setTextSize(12.5f);
-        cbOneShot.setTextColor(colTextSecondary);
-        cbOneShot.setButtonTintList(ColorStateList.valueOf(colPrimary));
-        cbOneShot.setChecked(!isCreate && existing.oneShot);
-        box.addView(cbOneShot);
-
-        showCentered(new AlertDialog.Builder(this,
-                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                .setTitle(getString(isCreate ? R.string.dlg_add_trigger_title : R.string.dlg_edit_trigger_title))
-                .setView(sv)
-                .setPositiveButton(getString(R.string.btn_save), (d, w) -> {
-                    try {
-                        String newName = etName.getText() != null ? etName.getText().toString().trim() : "";
-                        if (newName.isEmpty()) {
-                            Toast.makeText(this, getString(R.string.toast_name_required), Toast.LENGTH_SHORT).show();
-                            return;
+                String c1 = etCfg1.getText() != null ? etCfg1.getText().toString().trim() : "";
+                String c2 = etCfg2.getText() != null ? etCfg2.getText().toString().trim() : "";
+                String c3 = etCfg3.getText() != null ? etCfg3.getText().toString().trim() : "";
+                String modeVal = selectedModeVal[0];
+                org.json.JSONObject cfg = new org.json.JSONObject();
+                if (NotificationTriggerStore.TYPE_NOTIFICATION.equals(tKey)) {
+                    boolean rx = swUseRegex.isChecked();
+                    if (rx) {
+                        for (String pat : new String[]{c2, c3}) {
+                            if (!pat.isEmpty()) {
+                                try {
+                                    java.util.regex.Pattern.compile(pat);
+                                } catch (java.util.regex.PatternSyntaxException pse) {
+                                    Toast.makeText(this, getString(R.string.toast_invalid_regex, pse.getDescription()), Toast.LENGTH_LONG).show();
+                                    return;
+                                }
+                            }
                         }
-                        String tKey = typeKeys.get(Math.max(0, spType.getSelectedItemPosition()));
-                        AutomationStore.Routine selRoutine = routines.get(Math.max(0, spRoutine.getSelectedItemPosition()));
-                        org.json.JSONObject spec = new org.json.JSONObject();
-                        if (!isCreate) spec.put("id", existing.id);
-                        spec.put("name", newName);
-                        spec.put("trigger_type", tKey);
-                        spec.put("automation_id", selRoutine.id);
-                        spec.put("enabled", isCreate || existing.enabled);
-
-                        String c1 = etCfg1.getText() != null ? etCfg1.getText().toString().trim() : "";
-                        String c2 = etCfg2.getText() != null ? etCfg2.getText().toString().trim() : "";
-                        String c3 = etCfg3.getText() != null ? etCfg3.getText().toString().trim() : "";
-                        String modeVal = (modeValuesHolder[0].length > 0)
-                                ? modeValuesHolder[0][Math.max(0, Math.min(modeValuesHolder[0].length - 1, spMode.getSelectedItemPosition()))]
-                                : "";
-                        org.json.JSONObject cfg = new org.json.JSONObject();
-                        if (NotificationTriggerStore.TYPE_NOTIFICATION.equals(tKey)) {
-                            spec.put("package_name", c1);
-                            spec.put("title", c2);
-                            spec.put("text", c3);
-                        } else if (NotificationTriggerStore.TYPE_APP_FOREGROUND.equals(tKey)) {
-                            cfg.put("event", modeVal);
-                            cfg.put("package_name", c1);
-                        } else if (NotificationTriggerStore.TYPE_SCREEN.equals(tKey)) {
-                            cfg.put("screen_event", modeVal);
-                        } else if (NotificationTriggerStore.TYPE_POWER.equals(tKey)) {
-                            cfg.put("power_event", modeVal);
-                        } else if (NotificationTriggerStore.TYPE_BATTERY.equals(tKey)) {
-                            cfg.put("battery_op", modeVal);
-                            int pct = 20;
-                            try { pct = Math.max(1, Math.min(100, Integer.parseInt(c1))); } catch (Exception ignored) {}
-                            cfg.put("battery_level", pct);
-                        } else if (NotificationTriggerStore.TYPE_WIFI.equals(tKey)) {
-                            cfg.put("wifi_event", modeVal);
-                            cfg.put("ssid", c1);
-                        } else if (NotificationTriggerStore.TYPE_BLUETOOTH.equals(tKey)) {
-                            cfg.put("bt_event", modeVal);
-                            cfg.put("device_name", c1);
-                            cfg.put("mac", c2);
-                        } else if (NotificationTriggerStore.TYPE_WEBHOOK.equals(tKey)) {
-                            cfg.put("webhook_secret", c1);
-                        } else if (NotificationTriggerStore.TYPE_BROADCAST.equals(tKey)) {
-                            cfg.put("broadcast_action", c1);
-                            cfg.put("extra_key", c2);
-                            cfg.put("extra_value", c3);
-                        } else if (NotificationTriggerStore.TYPE_CALL.equals(tKey)) {
-                            cfg.put("call_event", modeVal);
-                            cfg.put("phone_filter", c1);
-                        } else if (NotificationTriggerStore.TYPE_FILE_WATCH.equals(tKey)) {
-                            cfg.put("watch_path", c1);
-                            cfg.put("file_pattern", c2);
-                        } else if (NotificationTriggerStore.TYPE_QUICK_TILE.equals(tKey)) {
-                            int slot = 1;
-                            try { slot = Integer.parseInt(modeVal); } catch (Exception ignored) {}
-                            cfg.put("tile_slot", slot);
-                        }
-                        spec.put("config", cfg);
-
-                        long cd = 0L;
-                        String cdStr = etCooldown.getText() != null ? etCooldown.getText().toString().trim() : "";
-                        if (!cdStr.isEmpty()) {
-                            try { cd = Math.max(0L, Long.parseLong(cdStr)); } catch (Exception ignored) {}
-                        }
-                        spec.put("cooldown_sec", cd);
-                        spec.put("once_per_day", cbOnceDay.isChecked());
-                        spec.put("one_shot", cbOneShot.isChecked());
-                        spec.put("active_days", etDays.getText() != null ? etDays.getText().toString().trim() : "");
-                        spec.put("time_start", etTimeStart.getText() != null ? etTimeStart.getText().toString().trim() : "");
-                        spec.put("time_end", etTimeEnd.getText() != null ? etTimeEnd.getText().toString().trim() : "");
-                        spec.put("require_charging", cbReqCharge.isChecked());
-                        spec.put("require_wifi_ssid", etReqWifi.getText() != null ? etReqWifi.getText().toString().trim() : "");
-
-                        NotificationTriggerStore.saveUnifiedTrigger(this, spec);
-                        lastNotificationTriggersSignature = null;
-                        refreshUi();
-                        Toast.makeText(this, getString(R.string.toast_trigger_updated), Toast.LENGTH_SHORT).show();
-                    } catch (Throwable e) {
-                        Toast.makeText(this, String.valueOf(e.getMessage()), Toast.LENGTH_SHORT).show();
                     }
-                })
-                .setNegativeButton(getString(R.string.btn_cancel), null)
-                .create());
+                    spec.put("package_name", c1);
+                    spec.put("title", c2);
+                    spec.put("text", c3);
+                    cfg.put("use_regex", rx);
+                } else if (NotificationTriggerStore.TYPE_APP_FOREGROUND.equals(tKey)) {
+                    cfg.put("event", modeVal);
+                    cfg.put("package_name", c1);
+                } else if (NotificationTriggerStore.TYPE_SCREEN.equals(tKey)) {
+                    cfg.put("screen_event", modeVal);
+                } else if (NotificationTriggerStore.TYPE_POWER.equals(tKey)) {
+                    cfg.put("power_event", modeVal);
+                } else if (NotificationTriggerStore.TYPE_BATTERY.equals(tKey)) {
+                    cfg.put("battery_op", modeVal);
+                    int pct = 20;
+                    try { pct = Math.max(1, Math.min(100, Integer.parseInt(c1))); } catch (Exception ignored) {}
+                    cfg.put("battery_level", pct);
+                } else if (NotificationTriggerStore.TYPE_WIFI.equals(tKey)) {
+                    cfg.put("wifi_event", modeVal);
+                    cfg.put("ssid", c1);
+                } else if (NotificationTriggerStore.TYPE_BLUETOOTH.equals(tKey)) {
+                    cfg.put("bt_event", modeVal);
+                    cfg.put("device_name", c1);
+                    cfg.put("mac", c2);
+                } else if (NotificationTriggerStore.TYPE_WEBHOOK.equals(tKey)) {
+                    cfg.put("webhook_secret", c1);
+                } else if (NotificationTriggerStore.TYPE_BROADCAST.equals(tKey)) {
+                    cfg.put("broadcast_action", c1);
+                    cfg.put("extra_key", c2);
+                    cfg.put("extra_value", c3);
+                } else if (NotificationTriggerStore.TYPE_CALL.equals(tKey)) {
+                    cfg.put("call_event", modeVal);
+                    cfg.put("phone_filter", c1);
+                } else if (NotificationTriggerStore.TYPE_FILE_WATCH.equals(tKey)) {
+                    cfg.put("watch_path", c1);
+                    cfg.put("file_pattern", c2);
+                } else if (NotificationTriggerStore.TYPE_QUICK_TILE.equals(tKey)) {
+                    int slot = 1;
+                    try { slot = Integer.parseInt(modeVal); } catch (Exception ignored) {}
+                    cfg.put("tile_slot", slot);
+                }
+                spec.put("config", cfg);
+
+                long cd = 0L;
+                String cdStr = etCooldown.getText() != null ? etCooldown.getText().toString().trim() : "";
+                if (!cdStr.isEmpty()) {
+                    try { cd = Math.max(0L, Long.parseLong(cdStr)); } catch (Exception ignored) {}
+                }
+                StringBuilder daysSb = new StringBuilder();
+                for (int i = 0; i < 7; i++) {
+                    if (daySelected[i]) {
+                        if (daysSb.length() > 0) daysSb.append(',');
+                        daysSb.append(i + 1);
+                    }
+                }
+                spec.put("cooldown_sec", cd);
+                spec.put("once_per_day", swOnceDay.isChecked());
+                spec.put("one_shot", swOneShot.isChecked());
+                spec.put("active_days", daysSb.toString());
+                spec.put("time_start", etTimeStart.getText() != null ? etTimeStart.getText().toString().trim() : "");
+                spec.put("time_end", etTimeEnd.getText() != null ? etTimeEnd.getText().toString().trim() : "");
+                spec.put("require_charging", swReqCharge.isChecked());
+                spec.put("require_wifi_ssid", etReqWifi.getText() != null ? etReqWifi.getText().toString().trim() : "");
+
+                NotificationTriggerStore.saveUnifiedTrigger(this, spec);
+                lastNotificationTriggersSignature = null;
+                refreshUi();
+                dlg.dismiss();
+                Toast.makeText(this, getString(R.string.toast_trigger_updated), Toast.LENGTH_SHORT).show();
+            } catch (Throwable e) {
+                Toast.makeText(this, String.valueOf(e.getMessage()), Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        dlg.show();
     }
 
     private void showRenameTaskDialog(ScheduledTaskStore.Task t) {

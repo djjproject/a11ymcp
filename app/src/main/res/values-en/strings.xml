@@ -800,4 +800,17 @@
     <string name="log_stats_filtered_fmt">Log size: %1$s · Showing: %2$d</string>
     <string name="log_empty_filtered">No log entries match this filter.</string>
     <string name="btn_view_logs">Logs</string>
+    <string name="card_editor_basic">Basic Info</string>
+    <string name="card_editor_source">Trigger Source</string>
+    <string name="card_editor_condition">Condition</string>
+    <string name="card_editor_guards">Execution Guards (Optional)</string>
+    <string name="btn_go_target_short">Open Target</string>
+    <string name="label_use_regex">Use Regular Expression (Regex)</string>
+    <string name="hint_trig_noti_title_regex">Title regex (e.g. ^\[Alert\]|Order)</string>
+    <string name="hint_trig_noti_text_regex">Text regex (e.g. code.*\d{6})</string>
+    <string name="label_guard_days_picker">Active Days (empty = every day)</string>
+    <string name="label_guard_time_window">Allowed Time Window (HH:mm)</string>
+    <string name="guard_configured_badge">Active</string>
+    <string name="guard_optional_badge">Optional</string>
+    <string name="toast_invalid_regex">Invalid regex pattern: %1$s</string>
 </resources>
