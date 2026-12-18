@@ -8904,6 +8904,15 @@ public class MainActivity extends Activity {
                 ed.apply();
 
                 if (!isLite && tsStart && !tsHost.isEmpty()) {
+                    if (!tsKey.isEmpty()) {
+                        try {
+                            TsnetBridge.ensureLoaded();
+                            TsnetBridge.Status curSt = TsnetBridge.getStatus();
+                            if (curSt == null || !"Running".equalsIgnoreCase(curSt.state)) {
+                                TsnetBridge.resetNodeState(appCtx);
+                            }
+                        } catch (Throwable ignored) {}
+                    }
                     Intent tsIntent = new Intent(appCtx, McpBridgeService.class);
                     tsIntent.setAction(McpBridgeService.ACTION_START_TSNET);
                     tsIntent.putExtra(McpBridgeService.EXTRA_HOSTNAME, tsHost);
@@ -8978,6 +8987,20 @@ public class MainActivity extends Activity {
                     }
                     TsnetBridge.Status finSt = TsnetBridge.getStatus();
                     result.put("tsnet_status_raw", finSt != null ? (finSt.state + (finSt.error != null && !finSt.error.isEmpty() ? ": " + finSt.error : "")) : "null");
+                    if (finSt != null && finSt.authUrl != null && !finSt.authUrl.trim().isEmpty()) {
+                        result.put("tsnet_auth_url", finSt.authUrl.trim());
+                    }
+                }
+
+                // 7b) Report Shizuku status (and request permission popup as fallback if daemon is up)
+                boolean szAvail = !isLite && ShizukuBridge.isAvailable();
+                boolean szPerm = szAvail && ShizukuBridge.hasPermission();
+                result.put("shizuku_available", szAvail);
+                result.put("shizuku_permission", szPerm);
+                if (szAvail && !szPerm) {
+                    runOnUiThread(() -> {
+                        try { ShizukuBridge.requestPermission(101); } catch (Throwable ignored) {}
+                    });
                 }
 
                 // 8) Include base URL & OAuth 2.0 metadata endpoints

@@ -2058,6 +2058,37 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
           await ocShell(`monkey -p ${szPkg} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`).catch(() => {});
           await new Promise(r => setTimeout(r, 1500));
 
+          // Pre-authorize A11yMCP in Shizuku (API_V23 runtime perm + shizuku.json FLAG_ALLOWED=2)
+          ocLog('Shizuku → A11yMCP 앱 허용 사전 등록 중...');
+          await ocShell(`pm grant ${pkg} moe.shizuku.manager.permission.API_V23`).catch(() => {});
+          try {
+            let uidRaw = await ocShell(`cmd package list packages -U ${pkg} 2>/dev/null || true`);
+            let uidMatch = uidRaw && uidRaw.match(/uid:(\d+)/);
+            if (!uidMatch) {
+              uidRaw = await ocShell(`dumpsys package ${pkg} 2>/dev/null | grep -E "userId=|appId=" | head -n1 || true`);
+              uidMatch = uidRaw && uidRaw.match(/(?:userId|appId)=(\d+)/);
+            }
+            if (uidMatch) {
+              const appUid = parseInt(uidMatch[1], 10);
+              const cfgPath = '/data/user_de/0/com.android.shell/shizuku.json';
+              let cfgObj = { version: 2, packages: [] };
+              try {
+                const curJson = (await ocShell(`cat ${cfgPath} 2>/dev/null || true`)).trim();
+                if (curJson && curJson.startsWith('{')) {
+                  const parsed = JSON.parse(curJson);
+                  if (parsed && Array.isArray(parsed.packages)) cfgObj = parsed;
+                }
+              } catch (_) {}
+              const filtered = cfgObj.packages.filter(e => e && e.uid !== appUid && !(Array.isArray(e.packages) && e.packages.includes(pkg)));
+              filtered.push({ uid: appUid, flags: 2, packages: [pkg] });
+              cfgObj.version = cfgObj.version || 2;
+              cfgObj.packages = filtered;
+              const cfgB64 = ocToBase64Utf8(JSON.stringify(cfgObj));
+              await ocShell(`printf '%s' '${cfgB64}' | base64 -d > ${cfgPath} 2>/dev/null || printf '%s' '${cfgB64}' | base64 -d > /data/local/tmp/shizuku.json 2>/dev/null || true`);
+              ocLog(`Shizuku 사전 허용 등록 완료 (uid=${appUid}, FLAG_ALLOWED)`);
+            }
+          } catch (_) {}
+
           ocLog('Shizuku 데몬 자동 기동 시도...');
           const sOut = await ocShell(`sh /sdcard/Android/data/${szPkg}/start.sh 2>&1 || true`);
           if (sOut && (sOut.includes('No such file') || sOut.includes('not found'))) {
@@ -2072,6 +2103,7 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
           } else {
             ocLog('Shizuku 시작 결과: ' + (sOut || 'OK').slice(0, 140));
           }
+          await new Promise(r => setTimeout(r, 1500));
         }
 
         // 3. Build Preset JSON & launch MainActivity with provision_b64
@@ -2136,8 +2168,12 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
           return;
         }
 
-        ocLog(`완료! 보안검증=${result.auth_verified || '-'}, 포트=${result.port}, 모드=${result.display_mode || '-'}, 루틴=${result.imported_routines || 0}개, Tailscale=${result.tsnet_started ? '시작됨' : '미실행'}`);
-        if (result.tsnet_started && !result.tsnet_ready) ocLog('Tailscale 상태: ' + String(result.tsnet_status_raw || '연결 중').slice(0, 180));
+        const szText = result.shizuku_permission ? '허용됨' : (result.shizuku_available ? '실행됨(미허용)' : '미실행');
+        ocLog(`완료! 보안검증=${result.auth_verified || '-'}, 포트=${result.port}, 모드=${result.display_mode || '-'}, Shizuku=${szText}, 루틴=${result.imported_routines || 0}개, Tailscale=${result.tsnet_started ? '시작됨' : '미실행'}`);
+        if (result.tsnet_started && !result.tsnet_ready) {
+          ocLog('Tailscale 상태: ' + String(result.tsnet_status_raw || '연결 중').slice(0, 180));
+          if (result.tsnet_auth_url) ocLog('Tailscale 로그인 URL: ' + result.tsnet_auth_url);
+        }
         document.getElementById('oc-result-card').classList.remove('hidden');
         document.getElementById('oc-res-flavor').textContent = (result.flavor || 'full').toUpperCase();
         document.getElementById('oc-res-mcp').value = result.mcp_url || '';
