@@ -666,10 +666,14 @@ public final class NotificationTriggerStore {
 
     public static synchronized void onNotificationPosted(Context ctx, JSONObject notifJson) {
         if (ctx == null || notifJson == null) return;
-        dispatchTriggers(ctx, TYPE_NOTIFICATION, t -> McpNotificationListenerService.matchesNotification(
-                notifJson,
-                t.packageName,
-                t.titleFilter.toLowerCase(Locale.ROOT),
-                t.textFilter.toLowerCase(Locale.ROOT)), notifJson);
+        dispatchTriggers(ctx, TYPE_NOTIFICATION, t -> {
+            boolean useRegex = t.getConfig().optBoolean("use_regex", false);
+            return McpNotificationListenerService.matchesNotification(
+                    notifJson,
+                    t.packageName,
+                    t.titleFilter,
+                    t.textFilter,
+                    useRegex);
+        }, notifJson);
     }
 }
