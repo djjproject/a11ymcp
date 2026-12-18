@@ -2237,11 +2237,23 @@ public class MainActivity extends Activity {
         tvScheduledTasksSummary.setTextSize(12.5f);
         tvScheduledTasksSummary.setTextColor(colTextSecondary);
         schedSummaryRow.addView(tvScheduledTasksSummary, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button btnAddSched = makeCompactPillButton(getString(R.string.btn_add_sched), Style.FILLED);
+        btnAddSched.setOnClickListener(v -> showEditScheduledTaskDialog(null));
+        LinearLayout.LayoutParams addSchedLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        addSchedLp.leftMargin = dp(6);
+        schedSummaryRow.addView(btnAddSched, addSchedLp);
+        Button btnSchedLogs = makeCompactPillButton(getString(R.string.btn_view_logs), Style.TONAL);
+        btnSchedLogs.setOnClickListener(v -> openLogsTabWithFilter(2));
+        LinearLayout.LayoutParams logSchedLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        logSchedLp.leftMargin = dp(6);
+        schedSummaryRow.addView(btnSchedLogs, logSchedLp);
         Button btnImportSched = makeCompactPillButton(getString(R.string.btn_import_short), Style.OUTLINED);
         btnImportSched.setOnClickListener(v -> showImportSourceDialog(false));
         LinearLayout.LayoutParams impSchedLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        impSchedLp.leftMargin = dp(8);
+        impSchedLp.leftMargin = dp(6);
         schedSummaryRow.addView(btnImportSched, impSchedLp);
         cardScheduled.addView(schedSummaryRow);
         scheduledTasksContainer = new LinearLayout(this);
@@ -4236,7 +4248,7 @@ public class MainActivity extends Activity {
             tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             tvTitle.setSingleLine(true);
             tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            tvTitle.setOnClickListener(v -> showRenameTaskDialog(t));
+            tvTitle.setOnClickListener(v -> showEditScheduledTaskDialog(t));
             topRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             if (t.automationId != null && !t.automationId.isEmpty()) {
@@ -4269,10 +4281,14 @@ public class MainActivity extends Activity {
 
             android.widget.ImageButton btnTaskMore = makeMoreOverflowButton(v -> {
                 android.widget.PopupMenu popup = createThemedPopupMenu(v);
-                popup.getMenu().add(0, 1, 0, getString(R.string.menu_share_a11ymcp));
-                popup.getMenu().add(0, 2, 1, makeDangerMenuTitle(getString(R.string.btn_delete)));
+                popup.getMenu().add(0, 0, 0, getString(R.string.btn_edit));
+                popup.getMenu().add(0, 1, 1, getString(R.string.menu_share_a11ymcp));
+                popup.getMenu().add(0, 2, 2, makeDangerMenuTitle(getString(R.string.btn_delete)));
                 popup.setOnMenuItemClickListener(item -> {
-                    if (item.getItemId() == 1) {
+                    if (item.getItemId() == 0) {
+                        showEditScheduledTaskDialog(t);
+                        return true;
+                    } else if (item.getItemId() == 1) {
                         showShareSingleTaskDialog(t);
                         return true;
                     } else if (item.getItemId() == 2) {
@@ -5720,6 +5736,363 @@ public class MainActivity extends Activity {
                 refreshUi();
                 dlg.dismiss();
                 Toast.makeText(this, getString(R.string.toast_trigger_updated), Toast.LENGTH_SHORT).show();
+            } catch (Throwable e) {
+                Toast.makeText(this, String.valueOf(e.getMessage()), Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        dlg.show();
+    }
+
+    private void showEditScheduledTaskDialog(ScheduledTaskStore.Task existing) {
+        final boolean isCreate = (existing == null);
+        final List<AutomationStore.Routine> routines = AutomationStore.list(this);
+        final boolean isRoutineMode = isCreate || "automation".equals(existing.mode);
+        if (isRoutineMode && routines.isEmpty()) {
+            Toast.makeText(this, getString(R.string.toast_no_routines_for_sched), Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        LinearLayout[] bodyHolder = new LinearLayout[1];
+        Button[] btnSaveHolder = new Button[1];
+        Button[] btnCancelHolder = new Button[1];
+        final android.app.Dialog dlg = createFullScreenEditorDialog(
+                getString(isCreate ? R.string.dlg_add_sched_title : R.string.dlg_edit_sched_title),
+                bodyHolder, btnSaveHolder, btnCancelHolder);
+        LinearLayout body = bodyHolder[0];
+
+        // --- Card 1: Basic Info ---
+        LinearLayout cardBasic = makeCard(body, getString(R.string.card_editor_basic));
+        EditText etName = makeOutlinedInput(cardBasic, getString(R.string.hint_routine_name), false);
+        etName.setSingleLine(true);
+        if (!isCreate && existing.name != null) etName.setText(existing.name);
+
+        final int[] selRoutIdx = new int[]{0};
+        if (isRoutineMode) {
+            TextView tvRoutLbl = makeBodyText(cardBasic, 12.5f, true);
+            tvRoutLbl.setText(getString(R.string.label_target_routine));
+            LinearLayout.LayoutParams rlLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rlLp.topMargin = dp(12);
+            tvRoutLbl.setLayoutParams(rlLp);
+
+            final String[] routNames = new String[routines.size()];
+            for (int i = 0; i < routines.size(); i++) {
+                routNames[i] = routines.get(i).name;
+                if (!isCreate && routines.get(i).id.equals(existing.automationId)) {
+                    selRoutIdx[0] = i;
+                }
+            }
+            LinearLayout routRow = new LinearLayout(this);
+            routRow.setOrientation(LinearLayout.HORIZONTAL);
+            routRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams rrLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rrLp.topMargin = dp(6);
+            routRow.setLayoutParams(rrLp);
+
+            final TextView tvRoutinePicker = makeSelectorBox(routRow, routNames[selRoutIdx[0]] + "  ▾");
+            tvRoutinePicker.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            tvRoutinePicker.setOnClickListener(v -> showCentered(new AlertDialog.Builder(this,
+                    isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                            : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setTitle(getString(R.string.label_target_routine))
+                    .setSingleChoiceItems(routNames, selRoutIdx[0], (d, which) -> {
+                        selRoutIdx[0] = which;
+                        tvRoutinePicker.setText(routNames[which] + "  ▾");
+                        d.dismiss();
+                    })
+                    .setNegativeButton(getString(R.string.btn_cancel), null)
+                    .create()));
+
+            Button btnGoTarget = makeCompactPillButton(getString(R.string.btn_go_target_short), Style.TONAL);
+            LinearLayout.LayoutParams goLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            goLp.leftMargin = dp(8);
+            btnGoTarget.setLayoutParams(goLp);
+            btnGoTarget.setOnClickListener(v -> {
+                AutomationStore.Routine target = routines.get(selRoutIdx[0]);
+                dlg.dismiss();
+                showAutomationDetailDialog(target, 0);
+            });
+            routRow.addView(btnGoTarget);
+            cardBasic.addView(routRow);
+        }
+
+        // --- Card 2: Schedule ---
+        LinearLayout cardSched = makeCard(body, getString(R.string.card_editor_schedule));
+        final String[] schedTypes = new String[]{"daily", "weekly", "interval_min", "once"};
+        final String[] schedLabels = new String[]{
+                getString(R.string.sched_type_daily),
+                getString(R.string.sched_type_weekly),
+                getString(R.string.sched_type_interval),
+                getString(R.string.sched_type_once)
+        };
+        final int[] selSchedIdx = new int[]{0};
+        if (!isCreate && existing.scheduleType != null) {
+            for (int i = 0; i < schedTypes.length; i++) {
+                if (schedTypes[i].equals(existing.scheduleType)) {
+                    selSchedIdx[0] = i;
+                    break;
+                }
+            }
+        }
+
+        LinearLayout schedTypeRow = new LinearLayout(this);
+        schedTypeRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        stLp.topMargin = dp(4);
+        schedTypeRow.setLayoutParams(stLp);
+        final TextView[] schedChips = new TextView[schedTypes.length];
+        for (int i = 0; i < schedTypes.length; i++) {
+            TextView chip = new TextView(this);
+            chip.setText(schedLabels[i]);
+            chip.setTextSize(12.5f);
+            chip.setTypeface(Typeface.DEFAULT_BOLD);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setPadding(dp(4), dp(9), dp(4), dp(9));
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i < schedTypes.length - 1) cLp.rightMargin = dp(6);
+            chip.setLayoutParams(cLp);
+            schedChips[i] = chip;
+            schedTypeRow.addView(chip);
+        }
+        cardSched.addView(schedTypeRow);
+
+        // Weekly day chips container
+        final LinearLayout weeklyBox = new LinearLayout(this);
+        weeklyBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams wbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        wbLp.topMargin = dp(12);
+        weeklyBox.setLayoutParams(wbLp);
+        TextView tvDaysLbl = makeBodyText(weeklyBox, 12f, true);
+        tvDaysLbl.setText(getString(R.string.label_sched_days));
+
+        final boolean[] daySelected = new boolean[7];
+        if (!isCreate && existing.daysOfWeek != null && !existing.daysOfWeek.isEmpty()) {
+            for (Integer d : existing.daysOfWeek) {
+                if (d != null && d >= 1 && d <= 7) daySelected[d - 1] = true;
+            }
+        } else {
+            for (int i = 0; i < 5; i++) daySelected[i] = true; // Mon-Fri default
+        }
+        String[] dayLabels = new String[]{"월", "화", "수", "목", "금", "토", "일"};
+        LinearLayout dayRow = new LinearLayout(this);
+        dayRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams drLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        drLp.topMargin = dp(6);
+        dayRow.setLayoutParams(drLp);
+        final TextView[] dayChips = new TextView[7];
+        Runnable refreshDayChips = () -> {
+            for (int i = 0; i < 7; i++) {
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(10));
+                if (daySelected[i]) {
+                    bg.setColor(colPrimary);
+                    dayChips[i].setTextColor(colOnPrimary);
+                } else {
+                    bg.setColor(colSurfaceAlt);
+                    bg.setStroke(dp(1), colOutline);
+                    dayChips[i].setTextColor(colTextSecondary);
+                }
+                dayChips[i].setBackground(bg);
+            }
+        };
+        for (int i = 0; i < 7; i++) {
+            final int di = i;
+            TextView dc = new TextView(this);
+            dc.setText(dayLabels[i]);
+            dc.setTextSize(12.5f);
+            dc.setTypeface(Typeface.DEFAULT_BOLD);
+            dc.setGravity(Gravity.CENTER);
+            dc.setPadding(0, dp(8), 0, dp(8));
+            LinearLayout.LayoutParams dcLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i < 6) dcLp.rightMargin = dp(4);
+            dc.setLayoutParams(dcLp);
+            dc.setOnClickListener(v -> {
+                daySelected[di] = !daySelected[di];
+                refreshDayChips.run();
+            });
+            dayChips[i] = dc;
+            dayRow.addView(dc);
+        }
+        refreshDayChips.run();
+        weeklyBox.addView(dayRow);
+        cardSched.addView(weeklyBox);
+
+        // Time box (Hour / Minute aligned 50:50)
+        final LinearLayout timeBox = new LinearLayout(this);
+        timeBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tbLp.topMargin = dp(12);
+        timeBox.setLayoutParams(tbLp);
+        TextView tvTimeLbl = makeBodyText(timeBox, 12f, true);
+        tvTimeLbl.setText(getString(R.string.label_sched_time));
+
+        LinearLayout hmRow = new LinearLayout(this);
+        hmRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams hmLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hmLp.topMargin = dp(6);
+        hmRow.setLayoutParams(hmLp);
+
+        EditText etHour = makeOutlinedInput(hmRow, getString(R.string.hint_sched_hour), false);
+        etHour.setSingleLine(true);
+        etHour.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        hLp.topMargin = 0;
+        hLp.rightMargin = dp(6);
+        etHour.setLayoutParams(hLp);
+
+        EditText etMinute = makeOutlinedInput(hmRow, getString(R.string.hint_sched_minute), false);
+        etMinute.setSingleLine(true);
+        etMinute.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        mLp.topMargin = 0;
+        etMinute.setLayoutParams(mLp);
+
+        java.util.Calendar nowCal = java.util.Calendar.getInstance();
+        int initH = !isCreate ? existing.hour : nowCal.get(java.util.Calendar.HOUR_OF_DAY);
+        int initM = !isCreate ? existing.minute : nowCal.get(java.util.Calendar.MINUTE);
+        etHour.setText(String.valueOf(initH));
+        etMinute.setText(String.valueOf(initM));
+        timeBox.addView(hmRow);
+        cardSched.addView(timeBox);
+
+        // Interval box
+        final LinearLayout intervalBox = new LinearLayout(this);
+        intervalBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams ibLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ibLp.topMargin = dp(8);
+        intervalBox.setLayoutParams(ibLp);
+        EditText etInterval = makeOutlinedInput(intervalBox, getString(R.string.hint_sched_interval), false);
+        etInterval.setSingleLine(true);
+        etInterval.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        etInterval.setText(String.valueOf(!isCreate && existing.intervalMinutes > 0 ? existing.intervalMinutes : 30));
+        cardSched.addView(intervalBox);
+
+        Runnable bindSchedUi = () -> {
+            for (int i = 0; i < schedChips.length; i++) {
+                boolean act = (i == selSchedIdx[0]);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(999));
+                if (act) {
+                    bg.setColor(colPrimary);
+                    schedChips[i].setTextColor(colOnPrimary);
+                } else {
+                    bg.setColor(colSurfaceAlt);
+                    bg.setStroke(dp(1), colOutline);
+                    schedChips[i].setTextColor(colTextSecondary);
+                }
+                schedChips[i].setBackground(bg);
+            }
+            String st = schedTypes[selSchedIdx[0]];
+            weeklyBox.setVisibility("weekly".equals(st) ? View.VISIBLE : View.GONE);
+            timeBox.setVisibility("interval_min".equals(st) ? View.GONE : View.VISIBLE);
+            intervalBox.setVisibility("interval_min".equals(st) ? View.VISIBLE : View.GONE);
+        };
+        for (int i = 0; i < schedChips.length; i++) {
+            final int idx = i;
+            schedChips[i].setOnClickListener(v -> {
+                selSchedIdx[0] = idx;
+                bindSchedUi.run();
+            });
+        }
+        bindSchedUi.run();
+
+        btnSaveHolder[0].setOnClickListener(v -> {
+            try {
+                String newName = etName.getText() != null ? etName.getText().toString().trim() : "";
+                if (newName.isEmpty()) {
+                    Toast.makeText(this, getString(R.string.toast_name_required), Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String st = schedTypes[selSchedIdx[0]];
+                int hour = 9;
+                int minute = 0;
+                int intervalMin = 30;
+                java.util.List<Integer> days = new java.util.ArrayList<>();
+
+                if ("interval_min".equals(st)) {
+                    try {
+                        intervalMin = Integer.parseInt(etInterval.getText() != null ? etInterval.getText().toString().trim() : "30");
+                    } catch (Exception ignored) {
+                        intervalMin = 0;
+                    }
+                    if (intervalMin < 1) {
+                        Toast.makeText(this, getString(R.string.toast_sched_invalid_time), Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                } else {
+                    try {
+                        hour = Integer.parseInt(etHour.getText() != null ? etHour.getText().toString().trim() : "");
+                        minute = Integer.parseInt(etMinute.getText() != null ? etMinute.getText().toString().trim() : "");
+                    } catch (Exception e) {
+                        Toast.makeText(this, getString(R.string.toast_sched_invalid_time), Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+                        Toast.makeText(this, getString(R.string.toast_sched_invalid_time), Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if ("weekly".equals(st)) {
+                        for (int i = 0; i < 7; i++) {
+                            if (daySelected[i]) days.add(i + 1);
+                        }
+                        if (days.isEmpty()) {
+                            Toast.makeText(this, getString(R.string.toast_sched_select_day), Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                    }
+                }
+
+                ScheduledTaskStore.Task task = isCreate ? new ScheduledTaskStore.Task() : existing;
+                if (isCreate) {
+                    task.id = ScheduledTaskStore.newTaskId();
+                    task.enabled = true;
+                    task.mode = "automation";
+                }
+                task.name = newName;
+                if (isRoutineMode) {
+                    task.mode = "automation";
+                    task.automationId = routines.get(selRoutIdx[0]).id;
+                }
+                task.scheduleType = st;
+                task.hour = hour;
+                task.minute = minute;
+                task.daysOfWeek = days;
+                task.intervalMinutes = intervalMin;
+                if ("once".equals(st)) {
+                    java.util.Calendar cal = java.util.Calendar.getInstance();
+                    cal.set(java.util.Calendar.HOUR_OF_DAY, hour);
+                    cal.set(java.util.Calendar.MINUTE, minute);
+                    cal.set(java.util.Calendar.SECOND, 0);
+                    cal.set(java.util.Calendar.MILLISECOND, 0);
+                    if (cal.getTimeInMillis() <= System.currentTimeMillis()) {
+                        cal.add(java.util.Calendar.DAY_OF_YEAR, 1);
+                    }
+                    task.runAtMs = cal.getTimeInMillis();
+                } else {
+                    task.runAtMs = 0L;
+                }
+                task.nextRunMs = ScheduledTaskStore.computeNextRunMs(task, System.currentTimeMillis());
+
+                if (isCreate) {
+                    ScheduledTaskStore.add(this, task);
+                } else {
+                    ScheduledTaskStore.update(this, task);
+                }
+                ScheduledTaskScheduler.schedule(this, task);
+                lastScheduledTasksSignature = null;
+                refreshUi();
+                dlg.dismiss();
+                Toast.makeText(this, getString(R.string.toast_sched_saved), Toast.LENGTH_SHORT).show();
             } catch (Throwable e) {
                 Toast.makeText(this, String.valueOf(e.getMessage()), Toast.LENGTH_SHORT).show();
             }
