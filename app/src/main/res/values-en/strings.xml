@@ -741,4 +741,11 @@
     <string name="tool_a11y_trigger_save_desc">Creates or updates an event trigger with cooldown, once-per-day, schedule window, and state guards.</string>
     <string name="tool_a11y_trigger_delete_label">Delete unified trigger</string>
     <string name="tool_a11y_trigger_delete_desc">Deletes an automation trigger by ID.</string>
+    <string name="qs_tile_1_label">A11y Trigger 1</string>
+    <string name="qs_tile_2_label">A11y Trigger 2</string>
+    <string name="qs_tile_3_label">A11y Trigger 3</string>
+    <string name="qs_tile_slot_fmt">Trigger %1$d</string>
+    <string name="toast_qs_tile_unbound_fmt">No trigger bound to Quick Tile %1$d.</string>
+    <string name="toast_qs_tile_fired_fmt">Trigger fired: %1$s</string>
+    <string name="toast_qs_tile_blocked_fmt">Skipped by guard: %1$s</string>
 </resources>

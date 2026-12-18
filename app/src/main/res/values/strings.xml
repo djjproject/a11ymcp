@@ -741,4 +741,11 @@
     <string name="tool_a11y_trigger_save_desc">다양한 이벤트 소스와 공통 실행 가드(쿨다운·일1회·시간대·상태 조건)를 가진 자동화 트리거를 등록·수정합니다.</string>
     <string name="tool_a11y_trigger_delete_label">통합 트리거 삭제</string>
     <string name="tool_a11y_trigger_delete_desc">지정한 ID의 자동화 트리거를 삭제합니다.</string>
+    <string name="qs_tile_1_label">A11y 트리거 1</string>
+    <string name="qs_tile_2_label">A11y 트리거 2</string>
+    <string name="qs_tile_3_label">A11y 트리거 3</string>
+    <string name="qs_tile_slot_fmt">트리거 %1$d</string>
+    <string name="toast_qs_tile_unbound_fmt">퀵타일 %1$d에 연결된 트리거가 없습니다.</string>
+    <string name="toast_qs_tile_fired_fmt">트리거 실행: %1$s</string>
+    <string name="toast_qs_tile_blocked_fmt">실행 조건(가드)으로 건너뜀: %1$s</string>
 </resources>
