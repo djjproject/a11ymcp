@@ -20,7 +20,7 @@
 
 
 > **AI 에이전트 안내**  
-> 도구 사용법과 파라미터는 **[docs/TOOLS.md](./docs/TOOLS.md)**, HTTP/Webhook 규격은 **[docs/API.md](./docs/API.md)** 를 참고하세요.
+> 도구 사용법과 파라미터는 **[docs/TOOLS.md](./docs/TOOLS.md)**, HTTP/Webhook 규격은 **[docs/API.md](./docs/API.md)**, 자동화 루틴(`goja` JS) 제작·변환 가이드는 **[docs/ROUTINES.md](./docs/ROUTINES.md)** 를 참고하세요.
 
 ---
 
