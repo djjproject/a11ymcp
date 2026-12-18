@@ -95,8 +95,8 @@ public class MainActivity extends Activity {
     private final List<TextView> navLabels = new ArrayList<>();
     private final List<LinearLayout> tabScrollRoots = new ArrayList<>();
     private final List<Integer> tabScrollTopPads = new ArrayList<>();
-    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4 };
-    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 0, 1, 2, 0, 1, 2, 3, 0, 0, 1 };
+    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4, 4 };
+    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 0, 1, 2, 0, 1, 2, 3, 0, 0, 1, 2 };
     private static final int REQ_CREATE_BACKUP_ZIP = 9101;
     private static final int REQ_CREATE_SINGLE_EXPORT = 9102;
     private static final int REQ_OPEN_IMPORT_FILE = 9103;
@@ -614,6 +614,7 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabLogs());                   // 8: 로그
         pager.addPage(buildTabPermissions());            // 9: 설정 · 권한·정책
         pager.addPage(buildTabVersion());                // 10: 설정 · 버전
+        pager.addPage(buildTabLicenses());               // 11: 설정 · 오픈소스 라이선스
 
         // Root FrameLayout: full-bleed pager underneath translucent top chrome + floating bottom pill
         android.widget.FrameLayout rootContainer = new android.widget.FrameLayout(this);
@@ -950,8 +951,8 @@ public class MainActivity extends Activity {
                 new String[]{getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_trigger), getString(R.string.sub_backup)},
                 new int[]{R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_trigger, R.drawable.ic_sub_backup});
         registerSubTabGroup(barWrap, 4, 9,
-                new String[]{getString(R.string.sub_policy), getString(R.string.sub_version)},
-                new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_version});
+                new String[]{getString(R.string.sub_policy), getString(R.string.sub_version), getString(R.string.sub_licenses)},
+                new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_version, R.drawable.ic_sub_licenses});
         return barWrap;
     }
 
@@ -2888,6 +2889,172 @@ public class MainActivity extends Activity {
         return page;
     }
 
+
+    // Tab 11: 설정 · 오픈소스 라이선스
+    private View buildTabLicenses() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder, true);
+        LinearLayout root = holder[0];
+
+        LinearLayout cardIntro = makeCard(root, getString(R.string.card_oss_licenses));
+        TextView tvIntro = makeBodyText(cardIntro, 12.5f, false);
+        tvIntro.setText(getString(R.string.oss_intro));
+        tvIntro.setTextColor(colTextSecondary);
+
+        LinearLayout licBtnRow = new LinearLayout(this);
+        licBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lbLp.topMargin = dp(10);
+        licBtnRow.setLayoutParams(lbLp);
+        String[] licKeys = new String[]{"MIT", "Apache 2.0", "BSD-3-Clause", "ISC"};
+        for (int i = 0; i < licKeys.length; i++) {
+            final String lk = licKeys[i];
+            Button b = makeCompactPillButton(lk, Style.TONAL);
+            b.setTextSize(11f);
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i < licKeys.length - 1) bLp.rightMargin = dp(5);
+            b.setLayoutParams(bLp);
+            b.setOnClickListener(v -> showFullLicenseTextDialog(lk));
+            licBtnRow.addView(b);
+        }
+        cardIntro.addView(licBtnRow);
+
+        LinearLayout cardAndroid = makeCard(root, getString(R.string.card_oss_android));
+        String[][] androidLibs = new String[][]{
+                {"A11yMCP", "MIT", "This project — Accessibility & MCP Automation Bridge", "https://github.com/djjproject/a11ymcp"},
+                {"Shizuku (API / AIDL / Provider)", "MIT", "dev.rikka.shizuku — Privileged ADB/Shell binder bridge (libs/shizuku-*.jar)", "https://github.com/RikkaApps/Shizuku-API"},
+                {"Rikka Refine Annotation", "MIT", "dev.rikka.tools.refine — Hidden API annotation support (libs/rikka-refine-annotation.jar)", "https://github.com/RikkaApps/HiddenApiRefinePlugin"},
+                {"Android Open Source Project (AOSP) & Material Symbols", "Apache 2.0", "Android SDK Platform 34 APIs & Material vector icons", "https://source.android.com"}
+        };
+        for (String[] item : androidLibs) {
+            addLicenseItemRow(cardAndroid, item[0], item[1], item[2], item[3]);
+        }
+
+        LinearLayout cardGo = makeCard(root, getString(R.string.card_oss_go));
+        String[][] goLibs = new String[][]{
+                {"Tailscale (tsnet v1.106.6)", "BSD-3-Clause", "tailscale.com — Embedded WireGuard/Funnel HTTPS networking", "https://github.com/tailscale/tailscale"},
+                {"tailscale/wireguard-go", "MIT", "Userspace WireGuard implementation", "https://github.com/tailscale/wireguard-go"},
+                {"gVisor (gvisor.dev/gvisor)", "Apache 2.0", "Userspace TCP/IP netstack", "https://github.com/google/gvisor"},
+                {"Goja (dop251/goja)", "MIT", "ECMAScript 5.1+ runtime in Go (PAC/proxy)", "https://github.com/dop251/goja"},
+                {"Go Standard Library & golang.org/x/*", "BSD-3-Clause", "crypto, net, oauth2, sync, sys, term, text, time, exp", "https://go.dev"},
+                {"coder/websocket (v1.8.15)", "ISC", "Minimal & idiomatic WebSocket library for Go", "https://github.com/coder/websocket"},
+                {"klauspost/compress (v1.20.2)", "BSD-3-Clause", "Optimized Go compression packages (zstd/gzip/flate)", "https://github.com/klauspost/compress"},
+                {"fxamacker/cbor & x448/float16", "MIT", "CBOR encoding/decoding & IEEE 754 float16", "https://github.com/fxamacker/cbor"},
+                {"filippo.io/edwards25519 & ed25519consensus", "BSD-3-Clause", "Elliptic-curve Ed25519 cryptography", "https://github.com/FiloSottile/edwards25519"},
+                {"tailscale/hujson, certstore, peercred, go-winio, web-client-prebuilt", "BSD-3-Clause", "Tailscale helper packages", "https://github.com/tailscale"},
+                {"mdlayher/netlink, mdlayher/socket, rtnetlink, ethtool", "MIT", "Linux netlink & socket interface bindings", "https://github.com/mdlayher/netlink"},
+                {"go4.org/mem & go4.org/netipx", "Apache 2.0", "IP address prefix sets & memory helpers", "https://github.com/go4org/netipx"},
+                {"google/btree, google/go-cmp, google/pprof, groupcache", "Apache 2.0 / BSD-3-Clause", "Google Go core utility packages", "https://github.com/google"},
+                {"dlclark/regexp2, gaissmai/bart, go-json-experiment/json, go-sourcemap", "MIT / BSD-3-Clause", "Regex, routing table, JSON v2 & sourcemap utilities", "https://pkg.go.dev"},
+                {"godbus/dbus, huin/goupnp, pires/go-proxyproto, creachadair/msync, akutz/memconn, mitchellh/go-ps, wingoes, wintun, wireguard/windows", "MIT / BSD / Apache 2.0", "Transitive networking & platform helper modules (tsnet_jni/go.mod)", "https://github.com/djjproject/a11ymcp/blob/master/tsnet_jni/go.mod"}
+        };
+        for (String[] item : goLibs) {
+            addLicenseItemRow(cardGo, item[0], item[1], item[2], item[3]);
+        }
+
+        return page;
+    }
+
+    private void addLicenseItemRow(LinearLayout parent, String name, String license, String desc, String url) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        bg.setColor(colBg);
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), bg, bg));
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rLp.topMargin = dp(6);
+        row.setLayoutParams(rLp);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView tvName = new TextView(this);
+        tvName.setText(name);
+        tvName.setTextSize(13f);
+        tvName.setTypeface(Typeface.DEFAULT_BOLD);
+        tvName.setTextColor(colTextPrimary);
+        top.addView(tvName, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView tvBadge = new TextView(this);
+        tvBadge.setText(license);
+        tvBadge.setTextSize(10.5f);
+        tvBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        tvBadge.setTextColor(colPrimary);
+        tvBadge.setPadding(dp(7), dp(2), dp(7), dp(2));
+        GradientDrawable bBg = new GradientDrawable();
+        bBg.setCornerRadius(dp(999));
+        bBg.setColor(colTonalBg);
+        tvBadge.setBackground(bBg);
+        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        bLp.leftMargin = dp(6);
+        top.addView(tvBadge, bLp);
+        row.addView(top);
+
+        TextView tvDesc = new TextView(this);
+        tvDesc.setText(desc);
+        tvDesc.setTextSize(11.5f);
+        tvDesc.setTextColor(colTextSecondary);
+        tvDesc.setPadding(0, dp(3), 0, 0);
+        row.addView(tvDesc);
+
+        row.setOnClickListener(v -> {
+            if (url != null && !url.isEmpty()) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Exception e) {
+                    Toast.makeText(this, getString(R.string.toast_browser_error), Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        parent.addView(row);
+    }
+
+    private void showFullLicenseTextDialog(String licenseKey) {
+        String body;
+        if ("MIT".equals(licenseKey)) {
+            body = "MIT License\n\n"
+                    + "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\n"
+                    + "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\n"
+                    + "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.";
+        } else if ("Apache 2.0".equals(licenseKey)) {
+            body = "Apache License, Version 2.0\n\n"
+                    + "Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use this file except in compliance with the License. You may obtain a copy of the License at:\n\n"
+                    + "http://www.apache.org/licenses/LICENSE-2.0\n\n"
+                    + "Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.";
+        } else if ("BSD-3-Clause".equals(licenseKey)) {
+            body = "BSD 3-Clause License\n\n"
+                    + "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\n"
+                    + "1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n"
+                    + "2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n"
+                    + "3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\n"
+                    + "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.";
+        } else {
+            body = "ISC License\n\n"
+                    + "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.\n\n"
+                    + "THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.";
+        }
+        ScrollView sv = new ScrollView(this);
+        TextView tv = new TextView(this);
+        tv.setText(body);
+        tv.setTextSize(12f);
+        tv.setTextColor(colTextSecondary);
+        tv.setPadding(dp(18), dp(12), dp(18), dp(12));
+        tv.setTextIsSelectable(true);
+        sv.addView(tv);
+        showCentered(new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.oss_license_text_title, licenseKey))
+                .setView(sv)
+                .setPositiveButton(getString(R.string.btn_close), null)
+                .create());
+    }
     private void updateTabHighlight(int index) {
         if (index == 3 && svLogs != null) {
             scrollLogsToBottom();
