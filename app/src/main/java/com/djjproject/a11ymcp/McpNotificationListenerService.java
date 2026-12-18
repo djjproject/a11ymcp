@@ -182,6 +182,11 @@ public class McpNotificationListenerService extends NotificationListenerService 
 
     static boolean matchesNotification(
             JSONObject obj, String pkgFilter, String titleFilter, String textFilter, boolean useRegex) {
+        return matchesNotification(obj, pkgFilter, titleFilter, textFilter, useRegex, false);
+    }
+
+    static boolean matchesNotification(
+            JSONObject obj, String pkgFilter, String titleFilter, String textFilter, boolean useRegex, boolean matchOr) {
         if (obj == null) return false;
         String pkg = pkgFilter != null ? pkgFilter.trim() : "";
         String tFilter = titleFilter != null ? titleFilter.trim() : "";
@@ -189,21 +194,20 @@ public class McpNotificationListenerService extends NotificationListenerService 
         if (!pkg.isEmpty() && !pkg.equals(obj.optString("package", ""))) {
             return false;
         }
-        if (!tFilter.isEmpty()) {
-            String title = obj.optString("title", "");
-            if (!matchesField(title, tFilter, useRegex)) return false;
+        boolean hasT = !tFilter.isEmpty();
+        boolean hasX = !xFilter.isEmpty();
+        if (!hasT && !hasX) return true;
+        String title = obj.optString("title", "");
+        String text = obj.optString("text", "");
+        String big = obj.optString("big_text", "");
+        boolean tOk = !hasT || matchesField(title, tFilter, useRegex);
+        boolean xOk = !hasX || (matchesField(title, xFilter, useRegex)
+                || matchesField(text, xFilter, useRegex)
+                || matchesField(big, xFilter, useRegex));
+        if (matchOr && hasT && hasX) {
+            return tOk || xOk;
         }
-        if (!xFilter.isEmpty()) {
-            String title = obj.optString("title", "");
-            String text = obj.optString("text", "");
-            String big = obj.optString("big_text", "");
-            if (!matchesField(title, xFilter, useRegex)
-                    && !matchesField(text, xFilter, useRegex)
-                    && !matchesField(big, xFilter, useRegex)) {
-                return false;
-            }
-        }
-        return true;
+        return tOk && xOk;
     }
 
     public JSONObject waitForNotification(
