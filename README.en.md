@@ -20,7 +20,7 @@
 
 
 > **For AI Agents**  
-> Read **[docs/TOOLS.md](./docs/TOOLS.md)** for the full MCP tool reference and **[docs/API.md](./docs/API.md)** for REST API / Webhook payloads.
+> Read **[docs/TOOLS.md](./docs/TOOLS.md)** for the full MCP tool reference, **[docs/API.md](./docs/API.md)** for REST API / Webhook payloads, and **[docs/ROUTINES.md](./docs/ROUTINES.md)** for `goja` JS automation routines.
 
 ---
 
