@@ -19,6 +19,10 @@ import android.os.SystemClock;
 import android.text.TextPaint;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.widget.Toast;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import android.view.RoundedCorner;
 import android.view.View;
 import android.view.WindowInsets;
@@ -73,6 +77,7 @@ public final class EdgeLightingOverlay {
     private static boolean fadingOut = false;
     private static long fadeOutStartMs = 0L;
     private static boolean tempHidden = false;
+    private static volatile boolean touchPassthrough = false;
 
     private static final Runnable idleExpiryRunnable = EdgeLightingOverlay::beginFadeOut;
     private static final Runnable hardRemoveRunnable = EdgeLightingOverlay::removeViewImmediate;
@@ -159,16 +164,7 @@ public final class EdgeLightingOverlay {
             if (activeView == null) {
                 showViewOnMain(svc);
             } else {
-                if (activeLp != null && wm != null) {
-                    float desiredBright = curBlack ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
-                    if (activeLp.screenBrightness != desiredBright) {
-                        activeLp.screenBrightness = desiredBright;
-                        try {
-                            wm.updateViewLayout(activeView, activeLp);
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                }
+                syncWindowParamsOnMain();
                 activeView.invalidate();
             }
         });
@@ -185,8 +181,80 @@ public final class EdgeLightingOverlay {
             mainHandler.post(() -> {
                 if (activeView != null) {
                     activeView.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
+                    syncWindowParamsOnMain();
                 }
             });
+        }
+    }
+
+    public static void setTouchPassthrough(boolean passthrough) {
+        touchPassthrough = passthrough;
+        if (activeView == null || !activeBlackMode) return;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            syncWindowParamsOnMain();
+            return;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        mainHandler.post(() -> {
+            try {
+                syncWindowParamsOnMain();
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(120L, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void dismissBlackModeByUser(Context ctx) {
+        if (ctx != null) {
+            setBlackModeEnabled(ctx, false);
+        }
+        activeBlackMode = false;
+        mainHandler.post(() -> {
+            if (!activeEdgeMode) {
+                removeViewImmediate();
+            } else {
+                syncWindowParamsOnMain();
+                if (activeView != null) {
+                    activeView.invalidate();
+                }
+            }
+            if (ctx != null) {
+                try {
+                    Toast.makeText(ctx.getApplicationContext(), "AMOLED 올블랙 해제됨", Toast.LENGTH_SHORT).show();
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
+    private static void syncWindowParamsOnMain() {
+        EdgeView v = activeView;
+        WindowManager.LayoutParams lp = activeLp;
+        if (v == null || lp == null || wm == null) return;
+        boolean changed = false;
+        float desiredBright = activeBlackMode ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        if (lp.screenBrightness != desiredBright) {
+            lp.screenBrightness = desiredBright;
+            changed = true;
+        }
+        boolean shouldIntercept = activeBlackMode && !touchPassthrough && !tempHidden;
+        int desiredFlags = shouldIntercept
+                ? (lp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+                : (lp.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+        if (lp.flags != desiredFlags) {
+            lp.flags = desiredFlags;
+            changed = true;
+        }
+        if (changed) {
+            try {
+                wm.updateViewLayout(v, lp);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -207,14 +275,17 @@ public final class EdgeLightingOverlay {
 
             EdgeView view = new EdgeView(svc);
             view.setVisibility(tempHidden ? View.INVISIBLE : View.VISIBLE);
+            int baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+            if (!activeBlackMode || touchPassthrough || tempHidden) {
+                baseFlags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            }
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.MATCH_PARENT,
                     WindowManager.LayoutParams.MATCH_PARENT,
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    baseFlags,
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.TOP | Gravity.START;
             lp.setTitle(WINDOW_TITLE);
@@ -309,10 +380,16 @@ public final class EdgeLightingOverlay {
         private final Paint pillStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint labelPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint hintPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF pillRect = new RectF();
+        private long lastTapUpMs = 0L;
+        private float lastTapX = 0f;
+        private float lastTapY = 0f;
+
         private String getStatusLabel() {
             String c = activeClientLabel;
-            return (c == null || c.isEmpty()) ? "A11yMCP 제어 중" : ("A11yMCP 제어 중 · " + c);
+            String base = (c == null || c.isEmpty()) ? "A11yMCP 제어 중" : ("A11yMCP 제어 중 · " + c);
+            return activeBlackMode ? (base + "  ✕") : base;
         }
 
         EdgeView(Context ctx) {
@@ -342,6 +419,48 @@ public final class EdgeLightingOverlay {
             labelPaint.setColor(LABEL_TEXT);
             labelPaint.setTextSize(13.5f * dm.scaledDensity);
             labelPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+
+            hintPaint.setColor(0x88E2E8F0);
+            hintPaint.setTextSize(11.5f * dm.scaledDensity);
+            hintPaint.setTextAlign(Paint.Align.CENTER);
+            hintPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            if (!activeBlackMode || touchPassthrough || tempHidden) {
+                return false;
+            }
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP) {
+                float x = event.getX();
+                float y = event.getY();
+                float pad = 12f * density;
+                if (!pillRect.isEmpty()
+                        && x >= pillRect.left - pad && x <= pillRect.right + pad
+                        && y >= pillRect.top - pad && y <= pillRect.bottom + pad) {
+                    lastTapUpMs = 0L;
+                    dismissBlackModeByUser(getContext());
+                    return true;
+                }
+                long now = SystemClock.uptimeMillis();
+                float maxDist = 48f * density;
+                float dx = x - lastTapX;
+                float dy = y - lastTapY;
+                if (lastTapUpMs > 0L && (now - lastTapUpMs) <= 360L && (dx * dx + dy * dy) <= maxDist * maxDist) {
+                    lastTapUpMs = 0L;
+                    dismissBlackModeByUser(getContext());
+                } else {
+                    lastTapUpMs = now;
+                    lastTapX = x;
+                    lastTapY = y;
+                }
+                return true;
+            }
+            return true;
         }
 
         @Override
@@ -437,28 +556,31 @@ public final class EdgeLightingOverlay {
             if (activeBlackMode) {
                 canvas.drawColor(Color.argb(Math.round(255 * masterAlpha), 0, 0, 0));
             }
-            if (!activeEdgeMode || sweepShader == null) {
+            if (!activeEdgeMode && !activeBlackMode) {
                 return;
             }
 
-            // Rotate Gemini-style SweepGradient smoothly around screen center
             float angle = ((now % ROTATE_PERIOD_MS) / (float) ROTATE_PERIOD_MS) * 360f;
-            sweepMatrix.setRotate(angle, getWidth() * 0.5f, getHeight() * 0.5f);
-            sweepShader.setLocalMatrix(sweepMatrix);
 
-            boolean boosted = now < actionBoostUntilMs;
-            float boostMul = boosted ? 1.25f : 1.0f;
+            if (activeEdgeMode && sweepShader != null) {
+                // Rotate Gemini-style SweepGradient smoothly around screen center
+                sweepMatrix.setRotate(angle, getWidth() * 0.5f, getHeight() * 0.5f);
+                sweepShader.setLocalMatrix(sweepMatrix);
 
-            // 1. Soft inward-radiating Google AI edge glow bands
-            for (int i = 0; i < bandPaths.length; i++) {
-                haloPaint.setStrokeWidth(BAND_WIDTH_DP[i] * density);
-                haloPaint.setAlpha(Math.min(255, Math.round(255 * BAND_ALPHA[i] * masterAlpha * boostMul)));
-                canvas.drawPath(bandPaths[i], haloPaint);
+                boolean boosted = now < actionBoostUntilMs;
+                float boostMul = boosted ? 1.25f : 1.0f;
+
+                // 1. Soft inward-radiating Google AI edge glow bands
+                for (int i = 0; i < bandPaths.length; i++) {
+                    haloPaint.setStrokeWidth(BAND_WIDTH_DP[i] * density);
+                    haloPaint.setAlpha(Math.min(255, Math.round(255 * BAND_ALPHA[i] * masterAlpha * boostMul)));
+                    canvas.drawPath(bandPaths[i], haloPaint);
+                }
+
+                // 2. Crisp bright inner core rim
+                corePaint.setAlpha(Math.min(255, Math.round(255 * masterAlpha)));
+                canvas.drawPath(outlinePath, corePaint);
             }
-
-            // 2. Crisp bright inner core rim
-            corePaint.setAlpha(Math.min(255, Math.round(255 * masterAlpha)));
-            canvas.drawPath(outlinePath, corePaint);
 
             // 3. Dynamic Island-style status pill ("A11yMCP 제어 중 · <client>") with rotating Gemini rim
             String statusLabel = getStatusLabel();
@@ -500,6 +622,11 @@ public final class EdgeLightingOverlay {
             labelPaint.setAlpha(Math.round(255 * masterAlpha));
             float textY = pillRect.centerY() - (fm.ascent + fm.descent) * 0.5f;
             canvas.drawText(statusLabel, pillRect.left + padX + dotR * 2 + gap, textY, labelPaint);
+
+            if (activeBlackMode) {
+                hintPaint.setAlpha(Math.round(0x88 * masterAlpha));
+                canvas.drawText("화면 더블탭 또는 배지 탭으로 해제", cx, pillRect.top - 10f * density, hintPaint);
+            }
         }
     }
 }

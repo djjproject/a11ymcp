@@ -167,6 +167,7 @@ public class McpAccessibilityService extends AccessibilityService {
         }
         if (volumePause.onKeyEvent(event) && !McpBridgeService.isPaused(this)) {
             McpBridgeService.setPaused(this, true);
+            EdgeLightingOverlay.hide();
             try {
                 DeviceControlHelper.vibrate(this, 200L);
             } catch (Throwable ignored) {
@@ -915,26 +916,31 @@ public class McpAccessibilityService extends AccessibilityService {
                 .build();
         CountDownLatch latch = new CountDownLatch(1);
         AtomicBoolean ok = new AtomicBoolean(false);
-        boolean dispatched = dispatchGesture(gesture, new GestureResultCallback() {
-            @Override
-            public void onCompleted(GestureDescription gestureDescription) {
-                ok.set(true);
-                latch.countDown();
-            }
-
-            @Override
-            public void onCancelled(GestureDescription gestureDescription) {
-                ok.set(false);
-                latch.countDown();
-            }
-        }, null);
-        if (!dispatched) return false;
+        EdgeLightingOverlay.setTouchPassthrough(true);
         try {
-            latch.await(5, TimeUnit.SECONDS);
-        } catch (InterruptedException ignored) {
-            Thread.currentThread().interrupt();
+            boolean dispatched = dispatchGesture(gesture, new GestureResultCallback() {
+                @Override
+                public void onCompleted(GestureDescription gestureDescription) {
+                    ok.set(true);
+                    latch.countDown();
+                }
+
+                @Override
+                public void onCancelled(GestureDescription gestureDescription) {
+                    ok.set(false);
+                    latch.countDown();
+                }
+            }, null);
+            if (!dispatched) return false;
+            try {
+                latch.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            return ok.get();
+        } finally {
+            EdgeLightingOverlay.setTouchPassthrough(false);
         }
-        return ok.get();
     }
 
     public boolean longPress(float x, float y, long durationMs) {
@@ -1004,26 +1010,31 @@ public class McpAccessibilityService extends AccessibilityService {
 
         CountDownLatch latch = new CountDownLatch(1);
         AtomicBoolean ok = new AtomicBoolean(false);
-        boolean dispatched = dispatchGesture(gesture, new GestureResultCallback() {
-            @Override
-            public void onCompleted(GestureDescription gestureDescription) {
-                ok.set(true);
-                latch.countDown();
-            }
-
-            @Override
-            public void onCancelled(GestureDescription gestureDescription) {
-                ok.set(false);
-                latch.countDown();
-            }
-        }, null);
-        if (!dispatched) return false;
+        EdgeLightingOverlay.setTouchPassthrough(true);
         try {
-            latch.await(5, TimeUnit.SECONDS);
-        } catch (InterruptedException ignored) {
-            Thread.currentThread().interrupt();
+            boolean dispatched = dispatchGesture(gesture, new GestureResultCallback() {
+                @Override
+                public void onCompleted(GestureDescription gestureDescription) {
+                    ok.set(true);
+                    latch.countDown();
+                }
+
+                @Override
+                public void onCancelled(GestureDescription gestureDescription) {
+                    ok.set(false);
+                    latch.countDown();
+                }
+            }, null);
+            if (!dispatched) return false;
+            try {
+                latch.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            return ok.get();
+        } finally {
+            EdgeLightingOverlay.setTouchPassthrough(false);
         }
-        return ok.get();
     }
 
     public boolean clickNode(String text, String desc, String resourceId) {
