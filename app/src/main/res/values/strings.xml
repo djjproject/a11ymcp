@@ -411,6 +411,10 @@
     <string name="hint_webhook_url">https://... 또는 http://pc.tailnet.ts.net:8080/hook</string>
     <string name="hint_webhook_secret">Signing Secret (선택, X-A11yMCP-Signature)</string>
     <string name="hint_webhook_pkgs">허용 앱 패키지 (예: com.kakao.talk, com.nhn.* — 비우면 전체)</string>
+    <string name="btn_webhook_pick_apps_all">허용 앱 선택 · 전체 앱 허용</string>
+    <string name="btn_webhook_pick_apps_count">허용 앱 선택 · %1$d개 선택됨</string>
+    <string name="dlg_webhook_apps_title">Webhook 허용 앱 선택</string>
+    <string name="dlg_webhook_apps_hint">선택한 앱의 알림만 Webhook으로 전송합니다. 아무것도 선택하지 않으면 모든 앱의 알림을 전송합니다.</string>
     <string name="btn_save_webhook">Webhook 설정 저장</string>
     <string name="toast_webhook_invalid_url">허용되지 않는 URL입니다 (http/https만 가능, 루프백 차단)</string>
     <string name="toast_webhook_saved">Webhook 설정 저장됨</string>
