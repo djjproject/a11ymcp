@@ -10,7 +10,7 @@
 [![Tools](https://img.shields.io/badge/MCP%20Tools-121%20Full%20%2F%2082%20Lite-34d399)](./docs/TOOLS.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-**[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[121개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[English](./README.en.md)**
+**[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[121개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[루틴 제작 가이드](./docs/ROUTINES.md)** · **[English](./README.en.md)**
 
 </div>
 
