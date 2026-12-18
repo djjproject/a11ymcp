@@ -96,6 +96,9 @@ public class MainActivity extends Activity {
     private static final int REQ_CREATE_BACKUP_ZIP = 9101;
     private static final int REQ_CREATE_SINGLE_EXPORT = 9102;
     private static final int REQ_OPEN_IMPORT_FILE = 9103;
+    private ScrollView svAutomations;
+    private final java.util.Map<String, View> routineRowViews = new java.util.HashMap<>();
+    private String highlightedRoutineId = null;
     private TextView tvBackupSummary;
     private boolean backupIncludeVars = true;
     private String restoreModeTag = "merge";
@@ -1488,21 +1491,21 @@ public class MainActivity extends Activity {
 
         LinearLayout otpGroup = new LinearLayout(this);
         otpGroup.setOrientation(LinearLayout.VERTICAL);
+        otpGroup.setVisibility(View.GONE);
         LinearLayout oauthGroup = new LinearLayout(this);
         oauthGroup.setOrientation(LinearLayout.VERTICAL);
-        oauthGroup.setVisibility(View.GONE);
 
         LinearLayout segAuthMode = makeSegmentedSection(
                 root,
                 getString(R.string.label_auth_method),
-                new String[]{getString(R.string.opt_auth_otp), getString(R.string.opt_auth_oauth)},
-                new String[]{"otp", "oauth"},
+                new String[]{getString(R.string.opt_auth_oauth), getString(R.string.opt_auth_otp)},
+                new String[]{"oauth", "otp"},
                 tag -> {
                     boolean isOAuth = "oauth".equals(tag);
                     otpGroup.setVisibility(isOAuth ? View.GONE : View.VISIBLE);
                     oauthGroup.setVisibility(isOAuth ? View.VISIBLE : View.GONE);
                 });
-        setSelectedSegmentByTag(segAuthMode, "otp");
+        setSelectedSegmentByTag(segAuthMode, "oauth");
 
         LinearLayout.LayoutParams grpLp1 = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -2148,6 +2151,7 @@ public class MainActivity extends Activity {
     private View buildTabAutomations() {
         LinearLayout[] holder = new LinearLayout[1];
         ScrollView page = makeTabScrollPage(holder, true);
+        svAutomations = page;
         LinearLayout root = holder[0];
 
         LinearLayout cardAuto = makeCard(root, getString(R.string.card_routines));
@@ -2255,10 +2259,20 @@ public class MainActivity extends Activity {
         LinearLayout root = holder[0];
 
         LinearLayout cardTriggers = makeCard(root, getString(R.string.card_triggers));
+        LinearLayout trigSummaryRow = new LinearLayout(this);
+        trigSummaryRow.setOrientation(LinearLayout.HORIZONTAL);
+        trigSummaryRow.setGravity(Gravity.CENTER_VERTICAL);
         tvNotificationTriggersSummary = new TextView(this);
         tvNotificationTriggersSummary.setTextSize(12.5f);
         tvNotificationTriggersSummary.setTextColor(colTextSecondary);
-        cardTriggers.addView(tvNotificationTriggersSummary);
+        trigSummaryRow.addView(tvNotificationTriggersSummary, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button btnImportTrigger = makeCompactPillButton(getString(R.string.btn_import_short), Style.OUTLINED);
+        btnImportTrigger.setOnClickListener(v -> showImportSourceDialog(false));
+        LinearLayout.LayoutParams impTrigLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        impTrigLp.leftMargin = dp(8);
+        trigSummaryRow.addView(btnImportTrigger, impTrigLp);
+        cardTriggers.addView(trigSummaryRow);
 
         notificationTriggersContainer = new LinearLayout(this);
         notificationTriggersContainer.setOrientation(LinearLayout.VERTICAL);
@@ -2366,6 +2380,13 @@ public class MainActivity extends Activity {
         btnClipboardImport.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         btnClipboardImport.setOnClickListener(v -> importFromClipboard(true));
         cardRestore.addView(resBtnRow, rbLp);
+
+        LinearLayout cardReset = makeCard(root, getString(R.string.card_automation_reset));
+        TextView tvResetDesc = makeBodyText(cardReset, 12.5f, false);
+        tvResetDesc.setTextColor(colTextSecondary);
+        tvResetDesc.setText(getString(R.string.desc_automation_reset));
+        Button btnResetAll = makeMaterialButton(cardReset, getString(R.string.btn_reset_all_automation), Style.DANGER);
+        btnResetAll.setOnClickListener(v -> showResetAllAutomationDialog());
 
         return page;
     }
@@ -4202,13 +4223,15 @@ public class MainActivity extends Activity {
 
             LinearLayout btnRow = new LinearLayout(this);
             btnRow.setOrientation(LinearLayout.HORIZONTAL);
-            boolean hasScript = "script".equals(t.mode) || "automation".equals(t.mode);
+            boolean hasTargetRoutine = "automation".equals(t.mode) && t.automationId != null && !t.automationId.isEmpty();
+            boolean hasInlineScript = "script".equals(t.mode);
+            boolean hasSecondBtn = hasTargetRoutine || hasInlineScript;
             Button btnRunNow = makeMaterialButton(btnRow, getString(R.string.btn_run), Style.FILLED);
             btnRunNow.setSingleLine(true);
             btnRunNow.setEllipsize(android.text.TextUtils.TruncateAt.END);
             btnRunNow.setPadding(dp(6), 0, dp(6), 0);
             LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (hasScript) bLp.rightMargin = dp(6);
+            if (hasSecondBtn) bLp.rightMargin = dp(6);
             btnRunNow.setLayoutParams(bLp);
             btnRunNow.setOnClickListener(v -> {
                 btnRunNow.setEnabled(false);
@@ -4226,7 +4249,14 @@ public class MainActivity extends Activity {
                 }, "sched-run-now").start();
             });
 
-            if (hasScript) {
+            if (hasTargetRoutine) {
+                Button btnGotoTarget = makeMaterialButton(btnRow, getString(R.string.btn_goto_target), Style.OUTLINED);
+                btnGotoTarget.setSingleLine(true);
+                btnGotoTarget.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                btnGotoTarget.setPadding(dp(6), 0, dp(6), 0);
+                btnGotoTarget.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                btnGotoTarget.setOnClickListener(v -> navigateToRoutineAndHighlight(t.automationId));
+            } else if (hasInlineScript) {
                 Button btnScript = makeMaterialButton(btnRow, getString(R.string.btn_script), Style.OUTLINED);
                 btnScript.setSingleLine(true);
                 btnScript.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -4317,10 +4347,14 @@ public class MainActivity extends Activity {
             android.widget.ImageButton btnMore = makeMoreOverflowButton(v -> {
                 android.widget.PopupMenu popup = createThemedPopupMenu(v);
                 popup.getMenu().add(0, 1, 0, getString(R.string.btn_edit_short));
-                popup.getMenu().add(0, 2, 1, makeDangerMenuTitle(getString(R.string.btn_delete)));
+                popup.getMenu().add(0, 3, 1, getString(R.string.menu_share_a11ymcp));
+                popup.getMenu().add(0, 2, 2, makeDangerMenuTitle(getString(R.string.btn_delete)));
                 popup.setOnMenuItemClickListener(item -> {
                     if (item.getItemId() == 1) {
                         showEditTriggerDialog(t);
+                        return true;
+                    } else if (item.getItemId() == 3) {
+                        showShareSingleTriggerDialog(t);
                         return true;
                     } else if (item.getItemId() == 2) {
                         showCentered(new AlertDialog.Builder(this,
@@ -4426,7 +4460,8 @@ public class MainActivity extends Activity {
                 .append("|q=").append(q)
                 .append("|ro=").append(filterRunningRoutinesOnly ? "1" : "0")
                 .append("|run=").append(running ? activeId : "0")
-                .append("|rid=").append(activeRoutineId).append('|');
+                .append("|rid=").append(activeRoutineId)
+                .append("|hl=").append(highlightedRoutineId != null ? highlightedRoutineId : "").append('|');
         for (AutomationStore.Routine r : filtered) {
             sig.append(r.id).append(':').append(r.updatedMs).append(':')
                     .append(r.displayMode).append(':')
@@ -4442,6 +4477,7 @@ public class MainActivity extends Activity {
         lastAutomationsSignature = curSig;
 
         automationsContainer.removeAllViews();
+        routineRowViews.clear();
         if (filtered.isEmpty()) {
             TextView empty = makeBodyText(automationsContainer, 12.5f, false);
             int emptyRes = list.isEmpty()
@@ -4456,14 +4492,28 @@ public class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(dp(10), dp(8), dp(10), dp(8));
+            boolean isHighlighted = r.id != null && r.id.equals(highlightedRoutineId);
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(dp(10));
-            bg.setColor(colBg);
+            if (isHighlighted) {
+                int tint = android.graphics.Color.argb(
+                        isDark ? 36 : 24,
+                        android.graphics.Color.red(colPrimary),
+                        android.graphics.Color.green(colPrimary),
+                        android.graphics.Color.blue(colPrimary));
+                bg.setColor(tint);
+                bg.setStroke(dp(2), colPrimary);
+            } else {
+                bg.setColor(colBg);
+            }
             row.setBackground(bg);
             LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             rLp.topMargin = dp(6);
             row.setLayoutParams(rLp);
+            if (r.id != null && !r.id.isEmpty()) {
+                routineRowViews.put(r.id, row);
+            }
 
             LinearLayout titleRow = new LinearLayout(this);
             titleRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -5404,6 +5454,86 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void showShareSingleTriggerDialog(NotificationTriggerStore.Trigger tr) {
+        try {
+            String json = AutomationBackupHelper.exportSingleTrigger(this, tr.id);
+            String fileName = AutomationBackupHelper.makeSingleTriggerFileName(tr);
+            showShareSingleDialog(tr.name, fileName, json);
+        } catch (Throwable e) {
+            Toast.makeText(this, getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void navigateToRoutineAndHighlight(String routineId) {
+        if (routineId == null || routineId.isEmpty() || AutomationStore.getById(this, routineId) == null) {
+            Toast.makeText(this, getString(R.string.toast_target_routine_not_found), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (etAutomationSearch != null && etAutomationSearch.getText() != null
+                && etAutomationSearch.getText().length() > 0) {
+            etAutomationSearch.setText("");
+        }
+        filterRunningRoutinesOnly = false;
+        highlightedRoutineId = routineId;
+        lastAutomationsSignature = null;
+        refreshAutomationsCard();
+        if (pager != null) {
+            pager.goToPage(4, true);
+        }
+        Runnable scrollAction = () -> {
+            View targetView = routineRowViews.get(routineId);
+            if (svAutomations != null && targetView != null) {
+                int y = 0;
+                View v = targetView;
+                while (v != null && v != svAutomations) {
+                    y += v.getTop();
+                    android.view.ViewParent parent = v.getParent();
+                    v = (parent instanceof View) ? (View) parent : null;
+                }
+                svAutomations.smoothScrollTo(0, Math.max(0, y - dp(12)));
+            }
+        };
+        handler.postDelayed(scrollAction, 120L);
+        handler.postDelayed(() -> {
+            if (routineId.equals(highlightedRoutineId)) {
+                highlightedRoutineId = null;
+                lastAutomationsSignature = null;
+                refreshAutomationsCard();
+            }
+        }, 2200L);
+    }
+
+    private void showResetAllAutomationDialog() {
+        int rCnt = AutomationStore.list(this).size();
+        int tCnt = ScheduledTaskStore.list(this).size();
+        int trCnt = NotificationTriggerStore.list(this).size();
+        int vCnt = ScriptVarStore.loadAll(this).length();
+        showCentered(new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.dlg_reset_all_automation_title))
+                .setMessage(getString(R.string.dlg_reset_all_automation_msg_fmt, rCnt, tCnt, trCnt, vCnt))
+                .setPositiveButton(getString(R.string.btn_confirm_reset_all), (d, w) -> {
+                    ScriptRunner.stopCurrent("automation_reset_all");
+                    for (ScheduledTaskStore.Task oldTask : ScheduledTaskStore.list(this)) {
+                        ScheduledTaskScheduler.cancel(this, oldTask.id);
+                    }
+                    AutomationStore.replaceAll(this, java.util.Collections.emptyList());
+                    ScheduledTaskStore.replaceAll(this, java.util.Collections.emptyList());
+                    NotificationTriggerStore.replaceAll(this, java.util.Collections.emptyList());
+                    ScriptVarStore.clearAll(this);
+                    ScheduledTaskScheduler.syncAll(this);
+                    highlightedRoutineId = null;
+                    lastAutomationsSignature = null;
+                    lastScheduledTasksSignature = null;
+                    lastNotificationTriggersSignature = null;
+                    refreshUi();
+                    Toast.makeText(this, getString(R.string.toast_reset_all_automation_done), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .create());
+    }
+
     private void showShareSingleDialog(String title, String fileName, String jsonText) {
         final String[] opts = new String[]{
                 getString(R.string.opt_share_a11ymcp_file),
@@ -5536,6 +5666,7 @@ public class MainActivity extends Activity {
                             AutomationBackupHelper.importBundle(this, bundle, replace, dupOnConflict);
                     lastAutomationsSignature = null;
                     lastScheduledTasksSignature = null;
+                    lastNotificationTriggersSignature = null;
                     refreshUi();
                     Toast.makeText(this,
                             getString(R.string.toast_import_done_fmt,

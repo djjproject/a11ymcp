@@ -219,7 +219,7 @@ Protected by **TOTP + One-Time Pairing OTP + Bearer Sessions (24h / Unlimited)**
 | `a11y_automation_run` | Run a saved automation routine immediately via `ScriptRunner` | O |
 | `a11y_automation_stop` | Immediately interrupt and stop the currently running script/routine | O |
 
-- **Backup & Restore (`.zip`) & Single-item Share (`.a11ymcp`)**: Back up or restore (merge/overwrite) all routines, scheduled tasks, and script variables as a `.zip` in `Automate → Backup`, or share/import individual items via the card `⋮` overflow menu, clipboard JSON, or external `ACTION_VIEW` `.a11ymcp` file tap.
+- **Backup & Restore (`.zip`), Single-item Share (`.a11ymcp`) & Reset All**: Back up or restore (merge/overwrite) all routines, scheduled tasks, notification triggers, and script variables as a `.zip` in `Automate → Backup`, or wipe them all with **Reset all automations**. Share/import individual routines, scheduled tasks (schedule config only), or notification triggers (trigger config only) via the card `⋮` menu, `Import`, clipboard JSON, or `ACTION_VIEW` `.a11ymcp` files, and jump directly from a scheduled task to its linked routine with **Go to target**.
 - **Unlimited Script Execution & Boot Auto-Restore**: Scripts/routines default to unlimited execution (`timeout_sec = 0`), with a full-screen log/script viewer (line-wrapping enabled for logs). If the MCP server or Tailscale Funnel was running prior to reboot, it automatically restarts on `BOOT_COMPLETED`.
 
 ---

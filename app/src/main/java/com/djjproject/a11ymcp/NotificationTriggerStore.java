@@ -75,6 +75,14 @@ public final class NotificationTriggerStore {
     private NotificationTriggerStore() {
     }
 
+    public static synchronized Trigger getById(Context ctx, String id) {
+        if (ctx == null || id == null || id.isEmpty()) return null;
+        for (Trigger t : list(ctx)) {
+            if (id.equals(t.id)) return t;
+        }
+        return null;
+    }
+
     public static synchronized List<Trigger> list(Context ctx) {
         List<Trigger> out = new ArrayList<>();
         if (ctx == null) return out;
