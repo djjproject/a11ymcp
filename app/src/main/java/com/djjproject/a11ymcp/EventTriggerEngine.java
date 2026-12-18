@@ -11,8 +11,16 @@ import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.FileObserver;
+import android.telephony.TelephonyManager;
 import android.util.Log;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONObject;
@@ -25,6 +33,9 @@ import org.json.JSONObject;
  * - battery (ACTION_BATTERY_CHANGED with edge-triggered threshold crossing)
  * - wifi (ConnectivityManager.NetworkCallback on Wi-Fi transport)
  * - bluetooth (BluetoothDevice.ACTION_ACL_CONNECTED / DISCONNECTED)
+ * - broadcast (dynamic user-defined BroadcastReceiver actions)
+ * - call (TelephonyManager.ACTION_PHONE_STATE_CHANGED: ringing/offhook/idle/missed)
+ * - file_watch (FileObserver CREATE/CLOSE_WRITE on watched directories)
  */
 public final class EventTriggerEngine {
     private static final String TAG = "EventTriggerEngine";
@@ -39,8 +50,12 @@ public final class EventTriggerEngine {
     private static volatile String lastForegroundPkg = "";
     private static volatile int lastBatteryPct = -1;
     private static volatile String lastWifiSsid = "";
+    private static volatile String lastCallState = TelephonyManager.EXTRA_STATE_IDLE;
+    private static volatile String lastIncomingNumber = "";
     private static BroadcastReceiver systemReceiver = null;
+    private static BroadcastReceiver customBroadcastReceiver = null;
     private static ConnectivityManager.NetworkCallback wifiCallback = null;
+    private static final List<FileObserver> activeFileObservers = new ArrayList<>();
 
     private EventTriggerEngine() {
     }
@@ -51,12 +66,15 @@ public final class EventTriggerEngine {
         started = true;
         registerSystemReceiver(app);
         registerWifiCallback(app);
+        NotificationTriggerStore.setOnTriggersChangedListener(EventTriggerEngine::refreshDynamicWatchers);
+        refreshDynamicWatchers(app);
         Log.i(TAG, "EventTriggerEngine started");
     }
 
     public static synchronized void stop(Context ctx) {
         if (!started) return;
         started = false;
+        NotificationTriggerStore.setOnTriggersChangedListener(null);
         Context app = ctx != null ? ctx.getApplicationContext() : null;
         if (app != null && systemReceiver != null) {
             try {
@@ -65,6 +83,8 @@ public final class EventTriggerEngine {
             }
         }
         systemReceiver = null;
+        unregisterCustomBroadcastReceiver(app);
+        stopFileObservers();
         if (app != null && wifiCallback != null) {
             try {
                 ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -76,6 +96,13 @@ public final class EventTriggerEngine {
         }
         wifiCallback = null;
         Log.i(TAG, "EventTriggerEngine stopped");
+    }
+
+    public static synchronized void refreshDynamicWatchers(Context ctx) {
+        if (!started || ctx == null) return;
+        Context app = ctx.getApplicationContext();
+        refreshCustomBroadcastReceiver(app);
+        refreshFileObservers(app);
     }
 
     /**
@@ -134,6 +161,9 @@ public final class EventTriggerEngine {
         filter.addAction(Intent.ACTION_BATTERY_CHANGED);
         filter.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
         filter.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
+        if (!McpToolConfig.isLiteFlavor(app)) {
+            filter.addAction(TelephonyManager.ACTION_PHONE_STATE_CHANGED);
+        }
 
         systemReceiver = new BroadcastReceiver() {
             @Override
@@ -189,6 +219,13 @@ public final class EventTriggerEngine {
                     final String fName = devName;
                     final String fMac = devMac;
                     EXEC.execute(() -> handleBluetoothEvent(appCtx, btEv, fName, fMac));
+                } else if (TelephonyManager.ACTION_PHONE_STATE_CHANGED.equals(action)) {
+                    final String state = intent.getStringExtra(TelephonyManager.EXTRA_STATE);
+                    @SuppressWarnings("deprecation")
+                    final String number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER);
+                    if (state != null) {
+                        EXEC.execute(() -> handlePhoneStateEvent(appCtx, state, number));
+                    }
                 }
             }
         };
@@ -201,6 +238,213 @@ public final class EventTriggerEngine {
             }
         } catch (Throwable e) {
             Log.w(TAG, "registerSystemReceiver failed: " + e.getMessage());
+        }
+    }
+
+    private static void unregisterCustomBroadcastReceiver(Context app) {
+        if (app != null && customBroadcastReceiver != null) {
+            try {
+                app.unregisterReceiver(customBroadcastReceiver);
+            } catch (Throwable ignored) {
+            }
+        }
+        customBroadcastReceiver = null;
+    }
+
+    private static void refreshCustomBroadcastReceiver(Context app) {
+        unregisterCustomBroadcastReceiver(app);
+        Set<String> actions = new LinkedHashSet<>();
+        for (NotificationTriggerStore.Trigger t : NotificationTriggerStore.listByType(app, NotificationTriggerStore.TYPE_BROADCAST)) {
+            if (!t.enabled) continue;
+            String act = t.getConfig().optString("broadcast_action", "").trim();
+            if (!act.isEmpty()) {
+                actions.add(act);
+            }
+        }
+        if (actions.isEmpty()) return;
+        IntentFilter filter = new IntentFilter();
+        for (String a : actions) {
+            filter.addAction(a);
+        }
+        customBroadcastReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null || intent.getAction() == null) return;
+                final String act = intent.getAction();
+                final JSONObject extrasJson = new JSONObject();
+                try {
+                    Bundle b = intent.getExtras();
+                    if (b != null) {
+                        for (String k : b.keySet()) {
+                            Object val = b.get(k);
+                            extrasJson.put(k, val != null ? String.valueOf(val) : "");
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                final Context appCtx = context.getApplicationContext();
+                EXEC.execute(() -> handleCustomBroadcast(appCtx, act, extrasJson));
+            }
+        };
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                app.registerReceiver(customBroadcastReceiver, filter, Context.RECEIVER_EXPORTED);
+            } else {
+                app.registerReceiver(customBroadcastReceiver, filter);
+            }
+        } catch (Throwable e) {
+            Log.w(TAG, "refreshCustomBroadcastReceiver failed: " + e.getMessage());
+        }
+    }
+
+    private static void handleCustomBroadcast(Context app, String action, JSONObject extrasJson) {
+        try {
+            JSONObject ev = new JSONObject();
+            ev.put("action", action);
+            ev.put("extras", extrasJson);
+            NotificationTriggerStore.dispatchTriggers(
+                    app,
+                    NotificationTriggerStore.TYPE_BROADCAST,
+                    t -> {
+                        JSONObject cfg = t.getConfig();
+                        String wantAction = cfg.optString("broadcast_action", "").trim();
+                        if (!wantAction.equals(action)) return false;
+                        String extraKey = cfg.optString("extra_key", "").trim();
+                        String extraVal = cfg.optString("extra_value", "").trim();
+                        if (!extraKey.isEmpty()) {
+                            String got = extrasJson.optString(extraKey, "");
+                            if (!extraVal.isEmpty() && !got.contains(extraVal)) return false;
+                            if (extraVal.isEmpty() && !extrasJson.has(extraKey)) return false;
+                        }
+                        return true;
+                    },
+                    ev);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void handlePhoneStateEvent(Context app, String state, String number) {
+        try {
+            String prev = lastCallState != null ? lastCallState : TelephonyManager.EXTRA_STATE_IDLE;
+            if (number != null && !number.trim().isEmpty()) {
+                lastIncomingNumber = number.trim();
+            }
+            String curNumber = lastIncomingNumber;
+            String normalized;
+            boolean missed = false;
+            if (TelephonyManager.EXTRA_STATE_RINGING.equals(state)) {
+                normalized = "ringing";
+            } else if (TelephonyManager.EXTRA_STATE_OFFHOOK.equals(state)) {
+                normalized = "offhook";
+            } else {
+                normalized = "idle";
+                if (TelephonyManager.EXTRA_STATE_RINGING.equals(prev)) {
+                    missed = true;
+                }
+            }
+            lastCallState = state;
+            if ("idle".equals(normalized)) {
+                lastIncomingNumber = "";
+            }
+            final String fNorm = normalized;
+            final boolean fMissed = missed;
+            final String fNum = curNumber;
+            JSONObject ev = new JSONObject();
+            ev.put("call_event", fMissed ? "missed" : fNorm);
+            ev.put("state", fNorm);
+            ev.put("missed", fMissed);
+            ev.put("phone_number", fNum);
+            NotificationTriggerStore.dispatchTriggers(
+                    app,
+                    NotificationTriggerStore.TYPE_CALL,
+                    t -> {
+                        JSONObject cfg = t.getConfig();
+                        String want = cfg.optString("call_event", "ringing").trim().toLowerCase(Locale.ROOT);
+                        boolean evMatch = want.equals(fNorm) || ("missed".equals(want) && fMissed);
+                        if (!evMatch) return false;
+                        String phoneFilter = cfg.optString("phone_filter", "").trim();
+                        if (!phoneFilter.isEmpty()) {
+                            String normFilter = phoneFilter.replaceAll("[^0-9+]", "");
+                            String normGot = fNum.replaceAll("[^0-9+]", "");
+                            return !normGot.isEmpty() && normGot.contains(normFilter);
+                        }
+                        return true;
+                    },
+                    ev);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void stopFileObservers() {
+        for (FileObserver fo : activeFileObservers) {
+            try {
+                fo.stopWatching();
+            } catch (Throwable ignored) {
+            }
+        }
+        activeFileObservers.clear();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void refreshFileObservers(Context app) {
+        stopFileObservers();
+        if (McpToolConfig.isLiteFlavor(app)) return;
+        Set<String> dirs = new LinkedHashSet<>();
+        for (NotificationTriggerStore.Trigger t : NotificationTriggerStore.listByType(app, NotificationTriggerStore.TYPE_FILE_WATCH)) {
+            if (!t.enabled) continue;
+            String dirPath = t.getConfig().optString("watch_path", "").trim();
+            if (!dirPath.isEmpty()) {
+                File f = new File(dirPath);
+                if (f.isDirectory()) {
+                    dirs.add(f.getAbsolutePath());
+                }
+            }
+        }
+        for (final String dirPath : dirs) {
+            try {
+                FileObserver obs = new FileObserver(dirPath, FileObserver.CREATE | FileObserver.CLOSE_WRITE | FileObserver.MOVED_TO) {
+                    @Override
+                    public void onEvent(int event, String path) {
+                        if (path == null || path.trim().isEmpty()) return;
+                        final String fname = path.trim();
+                        final String fullPath = dirPath.endsWith("/") ? (dirPath + fname) : (dirPath + "/" + fname);
+                        final int evMask = event & FileObserver.ALL_EVENTS;
+                        EXEC.execute(() -> handleFileWatchEvent(app, dirPath, fname, fullPath, evMask));
+                    }
+                };
+                obs.startWatching();
+                activeFileObservers.add(obs);
+            } catch (Throwable e) {
+                Log.w(TAG, "FileObserver failed for " + dirPath + ": " + e.getMessage());
+            }
+        }
+    }
+
+    private static void handleFileWatchEvent(Context app, String dirPath, String fileName, String fullPath, int evMask) {
+        try {
+            String evName = (evMask == FileObserver.CLOSE_WRITE) ? "close_write"
+                    : ((evMask == FileObserver.MOVED_TO) ? "moved_to" : "create");
+            JSONObject ev = new JSONObject();
+            ev.put("watch_path", dirPath);
+            ev.put("file_name", fileName);
+            ev.put("file_path", fullPath);
+            ev.put("file_event", evName);
+            NotificationTriggerStore.dispatchTriggers(
+                    app,
+                    NotificationTriggerStore.TYPE_FILE_WATCH,
+                    t -> {
+                        JSONObject cfg = t.getConfig();
+                        String wantDir = cfg.optString("watch_path", "").trim();
+                        if (wantDir.isEmpty()) return false;
+                        if (!new File(wantDir).getAbsolutePath().equals(dirPath)) return false;
+                        String pattern = cfg.optString("file_pattern", "").trim().toLowerCase(Locale.ROOT);
+                        if (!pattern.isEmpty() && !fileName.toLowerCase(Locale.ROOT).contains(pattern)) {
+                            return false;
+                        }
+                        return true;
+                    },
+                    ev);
+        } catch (Throwable ignored) {
         }
     }
 
