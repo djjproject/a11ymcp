@@ -15,7 +15,7 @@
 </div>
 
 <p align="center">
-  <img src="./docs/hero_banner.jpg?v=33" alt="A11yMCP — On-Device Android MCP Server" width="100%" />
+  <img src="./docs/hero_banner.jpg?v=34" alt="A11yMCP — On-Device Android MCP Server" width="100%" />
 </p>
 
 
