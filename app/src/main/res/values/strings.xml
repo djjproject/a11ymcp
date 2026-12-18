@@ -838,4 +838,19 @@
     <string name="card_oss_android">앱 · Android / Shizuku</string>
     <string name="card_oss_go">내장 Tailscale · Go 네이티브 (libtsnet.so)</string>
     <string name="oss_license_text_title">%1$s 라이선스 전문</string>
+    <string name="ha_card_when">언제 (When)</string>
+    <string name="ha_when_desc">목록 중 하나라도 발생하면 실행됩니다 (OR)</string>
+    <string name="ha_btn_add_when">+ 트리거 추가</string>
+    <string name="ha_card_and_if">추가 조건 (And if · 선택)</string>
+    <string name="ha_cond_and">모두 충족 (AND)</string>
+    <string name="ha_cond_or">하나 이상 (OR)</string>
+    <string name="ha_btn_add_cond">+ 조건 추가</string>
+    <string name="ha_card_then_do">실행 (Then do)</string>
+    <string name="ha_empty_when">트리거를 1개 이상 추가하세요.</string>
+    <string name="ha_empty_cond">추가 조건 없음 (트리거 발생 시 즉시 실행)</string>
+    <string name="ha_dlg_when_item">트리거 블록 설정</string>
+    <string name="ha_dlg_cond_item">조건 블록 설정</string>
+    <string name="ha_noti_match_and">제목·내용 모두 (AND)</string>
+    <string name="ha_noti_match_or">제목·내용 중 하나 (OR)</string>
+    <string name="ha_toast_need_when">트리거(When)를 1개 이상 추가하세요.</string>
 </resources>

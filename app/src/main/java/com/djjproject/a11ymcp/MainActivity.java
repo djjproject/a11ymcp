@@ -5473,13 +5473,119 @@ public class MainActivity extends Activity {
         showCentered(pickerDlg);
     }
 
-    private void showEditTriggerDialog(NotificationTriggerStore.Trigger existing) {
-        final List<AutomationStore.Routine> routines = AutomationStore.list(this);
-        if (routines.isEmpty()) {
-            Toast.makeText(this, getString(R.string.toast_no_routines_for_trigger), Toast.LENGTH_SHORT).show();
-            return;
+    private String summarizeWhenItem(org.json.JSONObject item) {
+        if (item == null) return "";
+        String tKey = NotificationTriggerStore.normalizeType(item.optString("type", NotificationTriggerStore.TYPE_NOTIFICATION));
+        org.json.JSONObject cfg = item.optJSONObject("config");
+        if (cfg == null) cfg = new org.json.JSONObject();
+        if (NotificationTriggerStore.TYPE_NOTIFICATION.equals(tKey)) {
+            String pkg = cfg.optString("package_name", "").trim();
+            String ttl = cfg.optString("title", "").trim();
+            String txt = cfg.optString("text", "").trim();
+            boolean rx = cfg.optBoolean("use_regex", false);
+            boolean orM = "or".equalsIgnoreCase(cfg.optString("match_mode", "and"));
+            StringBuilder sb = new StringBuilder();
+            if (!pkg.isEmpty()) sb.append(pkg);
+            if (!ttl.isEmpty()) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append("제목:").append(ttl);
+            }
+            if (!txt.isEmpty()) {
+                if (sb.length() > 0) sb.append(orM && !ttl.isEmpty() ? " OR " : " · ");
+                sb.append("내용:").append(txt);
+            }
+            if (rx) sb.append(" [Regex]");
+            return sb.length() > 0 ? sb.toString() : "모든 알림";
+        } else if (NotificationTriggerStore.TYPE_APP_FOREGROUND.equals(tKey)) {
+            String ev = "exit".equals(cfg.optString("event", "enter")) ? "이탈" : "실행";
+            String pkg = cfg.optString("package_name", "").trim();
+            return (pkg.isEmpty() ? "모든 앱" : pkg) + " (" + ev + ")";
+        } else if (NotificationTriggerStore.TYPE_SCREEN.equals(tKey)) {
+            String ev = cfg.optString("screen_event", "unlock");
+            return "on".equals(ev) ? "화면 켜짐" : ("off".equals(ev) ? "화면 꺼짐" : "잠금해제");
+        } else if (NotificationTriggerStore.TYPE_POWER.equals(tKey)) {
+            return "disconnected".equals(cfg.optString("power_event", "connected")) ? "충전 해제" : "충전 연결";
+        } else if (NotificationTriggerStore.TYPE_BATTERY.equals(tKey)) {
+            String op = "gte".equals(cfg.optString("battery_op", "lte")) ? "이상" : "이하";
+            return cfg.optInt("battery_level", 20) + "% " + op;
+        } else if (NotificationTriggerStore.TYPE_WIFI.equals(tKey)) {
+            String ev = "disconnected".equals(cfg.optString("wifi_event", "connected")) ? "해제" : "연결";
+            String ssid = cfg.optString("ssid", "").trim();
+            return (ssid.isEmpty() ? "아무 Wi-Fi" : ssid) + " " + ev;
+        } else if (NotificationTriggerStore.TYPE_BLUETOOTH.equals(tKey)) {
+            String ev = "disconnected".equals(cfg.optString("bt_event", "connected")) ? "해제" : "연결";
+            String dn = cfg.optString("device_name", "").trim();
+            return (dn.isEmpty() ? "모든 기기" : dn) + " " + ev;
+        } else if (NotificationTriggerStore.TYPE_WEBHOOK.equals(tKey)) {
+            return "Webhook 호출 (/webhook/<id>)";
+        } else if (NotificationTriggerStore.TYPE_BROADCAST.equals(tKey)) {
+            String act = cfg.optString("broadcast_action", "").trim();
+            return act.isEmpty() ? "브로드캐스트" : act;
+        } else if (NotificationTriggerStore.TYPE_CALL.equals(tKey)) {
+            String ev = cfg.optString("call_event", "ringing");
+            String ph = cfg.optString("phone_filter", "").trim();
+            return ev + (ph.isEmpty() ? "" : (" · " + ph));
+        } else if (NotificationTriggerStore.TYPE_FILE_WATCH.equals(tKey)) {
+            String wp = cfg.optString("watch_path", "").trim();
+            String fp = cfg.optString("file_pattern", "").trim();
+            return wp + (fp.isEmpty() ? "" : (" (" + fp + ")"));
+        } else if (NotificationTriggerStore.TYPE_QUICK_TILE.equals(tKey)) {
+            return "퀵타일 #" + Math.max(1, Math.min(3, cfg.optInt("tile_slot", 1)));
         }
-        final boolean isCreate = (existing == null);
+        return tKey;
+    }
+
+    private String getCondTypeLabel(String type) {
+        if ("time".equals(type)) return "시간대";
+        if ("days".equals(type)) return "요일";
+        if ("battery".equals(type)) return "배터리";
+        if ("charging".equals(type)) return "충전";
+        if ("wifi".equals(type)) return "Wi-Fi";
+        if ("screen".equals(type)) return "화면";
+        if ("cooldown".equals(type)) return "쿨다운";
+        if ("once_per_day".equals(type)) return "하루 1회";
+        return type;
+    }
+
+    private String summarizeCondItem(org.json.JSONObject c) {
+        if (c == null) return "";
+        String t = c.optString("type", "");
+        if ("time".equals(t)) {
+            return c.optString("start", "09:00") + " ~ " + c.optString("end", "18:00");
+        } else if ("days".equals(t)) {
+            String[] dn = new String[]{"", "월", "화", "수", "목", "금", "토", "일"};
+            StringBuilder sb = new StringBuilder();
+            for (String tok : c.optString("days", "").split(",")) {
+                try {
+                    int d = Integer.parseInt(tok.trim());
+                    if (d >= 1 && d <= 7) {
+                        if (sb.length() > 0) sb.append('·');
+                        sb.append(dn[d]);
+                    }
+                } catch (Exception ignored) {}
+            }
+            return sb.length() > 0 ? sb.toString() : "매일";
+        } else if ("battery".equals(t)) {
+            return c.optInt("level", 20) + "% " + ("gte".equals(c.optString("op", "lte")) ? "이상" : "이하");
+        } else if ("charging".equals(t)) {
+            return "not_charging".equals(c.optString("state", "charging")) ? "미충전 상태" : "충전 중";
+        } else if ("wifi".equals(t)) {
+            String st = "disconnected".equals(c.optString("state", "connected")) ? "미연결" : "연결됨";
+            String ssid = c.optString("ssid", "").trim();
+            return (ssid.isEmpty() ? "아무 Wi-Fi" : ssid) + " " + st;
+        } else if ("screen".equals(t)) {
+            return "off".equals(c.optString("state", "on")) ? "화면 꺼짐" : "화면 켜짐";
+        } else if ("cooldown".equals(t)) {
+            return c.optLong("sec", 60L) + "초 대기";
+        } else if ("once_per_day".equals(t)) {
+            return "하루 1회만 실행";
+        }
+        return t;
+    }
+
+    private void showEditWhenItemDialog(
+            org.json.JSONObject existingItem,
+            java.util.function.Consumer<org.json.JSONObject> onDone) {
         final boolean isLite = McpToolConfig.isLiteFlavor(this);
         final java.util.List<String> typeKeys = new java.util.ArrayList<>();
         final java.util.List<String> typeLabels = new java.util.ArrayList<>();
@@ -5497,63 +5603,17 @@ public class MainActivity extends Activity {
         Button[] btnSaveHolder = new Button[1];
         Button[] btnCancelHolder = new Button[1];
         final android.app.Dialog dlg = createFullScreenEditorDialog(
-                getString(isCreate ? R.string.dlg_add_trigger_title : R.string.dlg_edit_trigger_title),
+                getString(R.string.ha_dlg_when_item),
                 bodyHolder, btnSaveHolder, btnCancelHolder);
         LinearLayout body = bodyHolder[0];
 
-        // --- Card 1: Basic Info ---
-        LinearLayout cardBasic = makeCard(body, getString(R.string.card_editor_basic));
-        EditText etName = makeOutlinedInput(cardBasic, getString(R.string.hint_routine_name), false);
-        etName.setSingleLine(true);
-        if (!isCreate && existing.name != null) etName.setText(existing.name);
-
-        TextView tvRoutLbl = makeBodyText(cardBasic, 12.5f, true);
-        tvRoutLbl.setText(getString(R.string.label_target_routine));
-        LinearLayout.LayoutParams rlLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rlLp.topMargin = dp(12);
-        tvRoutLbl.setLayoutParams(rlLp);
-
-        final int[] selRoutIdx = new int[]{0};
-        final String[] routNames = new String[routines.size()];
-        for (int i = 0; i < routines.size(); i++) {
-            routNames[i] = routines.get(i).name;
-            if (!isCreate && routines.get(i).id.equals(existing.automationId)) {
-                selRoutIdx[0] = i;
-            }
-        }
-        LinearLayout routRow = new LinearLayout(this);
-        routRow.setOrientation(LinearLayout.HORIZONTAL);
-        routRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams rrLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rrLp.topMargin = dp(6);
-        routRow.setLayoutParams(rrLp);
-
-        final TextView tvRoutinePicker = makeSelectorBox(routRow, routNames[selRoutIdx[0]] + "  ▾");
-        tvRoutinePicker.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        tvRoutinePicker.setOnClickListener(v -> showRoutinePickerDialog(routines, selRoutIdx[0], which -> {
-            selRoutIdx[0] = which;
-            tvRoutinePicker.setText(routNames[which] + "  ▾");
-        }));
-
-        Button btnGoTarget = makeCompactPillButton(getString(R.string.btn_go_target_short), Style.TONAL);
-        LinearLayout.LayoutParams goLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        goLp.leftMargin = dp(8);
-        btnGoTarget.setLayoutParams(goLp);
-        btnGoTarget.setOnClickListener(v -> {
-            AutomationStore.Routine target = routines.get(selRoutIdx[0]);
-            showAutomationDetailDialog(target, 0);
-        });
-        routRow.addView(btnGoTarget);
-        cardBasic.addView(routRow);
-
-        // --- Card 2: Trigger Source (3-column uniform chip grid) ---
+        // Card 1: Trigger Source (3-column chip grid)
         LinearLayout cardSource = makeCard(body, getString(R.string.card_editor_source));
         final int[] selTypeIdx = new int[]{0};
-        if (!isCreate) {
-            int idx = typeKeys.indexOf(existing.getEffectiveType());
+        final org.json.JSONObject initCfg = (existingItem != null && existingItem.optJSONObject("config") != null)
+                ? existingItem.optJSONObject("config") : new org.json.JSONObject();
+        if (existingItem != null) {
+            int idx = typeKeys.indexOf(NotificationTriggerStore.normalizeType(existingItem.optString("type", "")));
             if (idx >= 0) selTypeIdx[0] = idx;
         }
         final java.util.List<TextView> typeChips = new java.util.ArrayList<>();
@@ -5591,7 +5651,7 @@ public class MainActivity extends Activity {
             cardSource.addView(row);
         }
 
-        // --- Card 3: Condition ---
+        // Card 2: Trigger Condition
         LinearLayout cardCond = makeCard(body, getString(R.string.card_editor_condition));
         final TextView tvCfgHint = makeBodyText(cardCond, 12f, false);
         tvCfgHint.setTextColor(colTextSecondary);
@@ -5613,14 +5673,54 @@ public class MainActivity extends Activity {
         final EditText etCfg3 = makeOutlinedInput(cardCond, "", false);
         etCfg3.setSingleLine(true);
 
-        final org.json.JSONObject initCfg = !isCreate ? existing.getConfig() : new org.json.JSONObject();
-        final LinearLayout regexRowHolder = new LinearLayout(this);
-        regexRowHolder.setOrientation(LinearLayout.VERTICAL);
-        cardCond.addView(regexRowHolder);
+        final LinearLayout notiExtras = new LinearLayout(this);
+        notiExtras.setOrientation(LinearLayout.VERTICAL);
+        cardCond.addView(notiExtras);
+
         final Switch swUseRegex = makeEditorSwitchRow(
-                regexRowHolder,
-                getString(R.string.label_use_regex),
-                initCfg.optBoolean("use_regex", false));
+                notiExtras, getString(R.string.label_use_regex), initCfg.optBoolean("use_regex", false));
+
+        // Notification title/text AND vs OR toggle
+        final String[] notiMatchMode = new String[]{"or".equalsIgnoreCase(initCfg.optString("match_mode", "and")) ? "or" : "and"};
+        LinearLayout notiModeRow = new LinearLayout(this);
+        notiModeRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams nmLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        nmLp.topMargin = dp(8);
+        notiModeRow.setLayoutParams(nmLp);
+        final TextView pillNotiAnd = new TextView(this);
+        final TextView pillNotiOr = new TextView(this);
+        pillNotiAnd.setText(getString(R.string.ha_noti_match_and));
+        pillNotiOr.setText(getString(R.string.ha_noti_match_or));
+        for (TextView tv : new TextView[]{pillNotiAnd, pillNotiOr}) {
+            tv.setTextSize(12f);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setGravity(Gravity.CENTER);
+            tv.setPadding(dp(6), dp(8), dp(6), dp(8));
+        }
+        LinearLayout.LayoutParams naLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        naLp.rightMargin = dp(6);
+        notiModeRow.addView(pillNotiAnd, naLp);
+        notiModeRow.addView(pillNotiOr, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        notiExtras.addView(notiModeRow);
+
+        Runnable refreshNotiModePills = () -> {
+            boolean isOr = "or".equals(notiMatchMode[0]);
+            GradientDrawable bA = new GradientDrawable(); bA.setCornerRadius(dp(999));
+            GradientDrawable bO = new GradientDrawable(); bO.setCornerRadius(dp(999));
+            if (!isOr) {
+                bA.setColor(colPrimary); pillNotiAnd.setTextColor(colOnPrimary);
+                bO.setColor(colSurfaceAlt); bO.setStroke(dp(1), colOutline); pillNotiOr.setTextColor(colTextSecondary);
+            } else {
+                bO.setColor(colPrimary); pillNotiOr.setTextColor(colOnPrimary);
+                bA.setColor(colSurfaceAlt); bA.setStroke(dp(1), colOutline); pillNotiAnd.setTextColor(colTextSecondary);
+            }
+            pillNotiAnd.setBackground(bA);
+            pillNotiOr.setBackground(bO);
+        };
+        pillNotiAnd.setOnClickListener(v -> { notiMatchMode[0] = "and"; refreshNotiModePills.run(); });
+        pillNotiOr.setOnClickListener(v -> { notiMatchMode[0] = "or"; refreshNotiModePills.run(); });
+        refreshNotiModePills.run();
 
         Runnable updateRegexHints = () -> {
             if (NotificationTriggerStore.TYPE_NOTIFICATION.equals(typeKeys.get(selTypeIdx[0]))) {
@@ -5647,12 +5747,9 @@ public class MainActivity extends Activity {
                     GradientDrawable bg = new GradientDrawable();
                     bg.setCornerRadius(dp(999));
                     if (act) {
-                        bg.setColor(colPrimary);
-                        pills.get(i).setTextColor(colOnPrimary);
+                        bg.setColor(colPrimary); pills.get(i).setTextColor(colOnPrimary);
                     } else {
-                        bg.setColor(colSurfaceAlt);
-                        bg.setStroke(dp(1), colOutline);
-                        pills.get(i).setTextColor(colTextSecondary);
+                        bg.setColor(colSurfaceAlt); bg.setStroke(dp(1), colOutline); pills.get(i).setTextColor(colTextSecondary);
                     }
                     pills.get(i).setBackground(bg);
                 }
@@ -5665,15 +5762,11 @@ public class MainActivity extends Activity {
                 pill.setTypeface(Typeface.DEFAULT_BOLD);
                 pill.setGravity(Gravity.CENTER);
                 pill.setSingleLine(true);
-                pill.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 pill.setPadding(dp(6), dp(8), dp(6), dp(8));
                 LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
                 if (i < vals.length - 1) pLp.rightMargin = dp(6);
                 pill.setLayoutParams(pLp);
-                pill.setOnClickListener(v -> {
-                    selectedModeVal[0] = val;
-                    refreshPills.run();
-                });
+                pill.setOnClickListener(v -> { selectedModeVal[0] = val; refreshPills.run(); });
                 pills.add(pill);
                 modeSegRow.addView(pill);
             }
@@ -5686,12 +5779,9 @@ public class MainActivity extends Activity {
                 GradientDrawable bg = new GradientDrawable();
                 bg.setCornerRadius(dp(12));
                 if (act) {
-                    bg.setColor(colPrimary);
-                    typeChips.get(i).setTextColor(colOnPrimary);
+                    bg.setColor(colPrimary); typeChips.get(i).setTextColor(colOnPrimary);
                 } else {
-                    bg.setColor(colSurfaceAlt);
-                    bg.setStroke(dp(1), colOutline);
-                    typeChips.get(i).setTextColor(colTextSecondary);
+                    bg.setColor(colSurfaceAlt); bg.setStroke(dp(1), colOutline); typeChips.get(i).setTextColor(colTextSecondary);
                 }
                 typeChips.get(i).setBackground(bg);
             }
@@ -5701,29 +5791,22 @@ public class MainActivity extends Activity {
             etCfg2.setVisibility(View.GONE);
             etCfg3.setVisibility(View.GONE);
             etCfg1.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
-            regexRowHolder.setVisibility(View.GONE);
+            notiExtras.setVisibility(View.GONE);
             tvCfgHint.setVisibility(View.GONE);
             selectedModeVal[0] = "";
 
             if (NotificationTriggerStore.TYPE_NOTIFICATION.equals(tKey)) {
-                etCfg1.setVisibility(View.VISIBLE);
-                etCfg1.setHint(getString(R.string.hint_trig_noti_pkg));
-                etCfg2.setVisibility(View.VISIBLE);
-                etCfg3.setVisibility(View.VISIBLE);
-                regexRowHolder.setVisibility(View.VISIBLE);
-                if (!isCreate && NotificationTriggerStore.TYPE_NOTIFICATION.equals(existing.getEffectiveType())) {
-                    etCfg1.setText(existing.packageName);
-                    etCfg2.setText(existing.titleFilter);
-                    etCfg3.setText(existing.textFilter);
-                } else {
-                    etCfg1.setText(""); etCfg2.setText(""); etCfg3.setText("");
-                }
+                etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_noti_pkg));
+                etCfg2.setVisibility(View.VISIBLE); etCfg3.setVisibility(View.VISIBLE);
+                notiExtras.setVisibility(View.VISIBLE);
+                etCfg1.setText(initCfg.optString("package_name", ""));
+                etCfg2.setText(initCfg.optString("title", ""));
+                etCfg3.setText(initCfg.optString("text", ""));
                 updateRegexHints.run();
             } else if (NotificationTriggerStore.TYPE_APP_FOREGROUND.equals(tKey)) {
                 selectedModeVal[0] = "exit".equals(initCfg.optString("event", "enter")) ? "exit" : "enter";
                 populateModePills.accept(new String[]{"enter", "exit"}, new String[]{"앱 실행", "앱 이탈"});
-                etCfg1.setVisibility(View.VISIBLE);
-                etCfg1.setHint(getString(R.string.hint_trig_app_pkg));
+                etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_app_pkg));
                 etCfg1.setText(initCfg.optString("package_name", ""));
             } else if (NotificationTriggerStore.TYPE_SCREEN.equals(tKey)) {
                 String cur = initCfg.optString("screen_event", "unlock");
@@ -5735,56 +5818,43 @@ public class MainActivity extends Activity {
             } else if (NotificationTriggerStore.TYPE_BATTERY.equals(tKey)) {
                 selectedModeVal[0] = "gte".equals(initCfg.optString("battery_op", "lte")) ? "gte" : "lte";
                 populateModePills.accept(new String[]{"lte", "gte"}, new String[]{"이하 (%)", "이상 (%)"});
-                etCfg1.setVisibility(View.VISIBLE);
-                etCfg1.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                etCfg1.setVisibility(View.VISIBLE); etCfg1.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
                 etCfg1.setHint(getString(R.string.hint_trig_battery_pct));
                 etCfg1.setText(String.valueOf(initCfg.optInt("battery_level", 20)));
             } else if (NotificationTriggerStore.TYPE_WIFI.equals(tKey)) {
                 selectedModeVal[0] = "disconnected".equals(initCfg.optString("wifi_event", "connected")) ? "disconnected" : "connected";
                 populateModePills.accept(new String[]{"connected", "disconnected"}, new String[]{"연결", "해제"});
-                etCfg1.setVisibility(View.VISIBLE);
-                etCfg1.setHint(getString(R.string.hint_trig_wifi_ssid));
+                etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_wifi_ssid));
                 etCfg1.setText(initCfg.optString("ssid", ""));
             } else if (NotificationTriggerStore.TYPE_BLUETOOTH.equals(tKey)) {
                 selectedModeVal[0] = "disconnected".equals(initCfg.optString("bt_event", "connected")) ? "disconnected" : "connected";
                 populateModePills.accept(new String[]{"connected", "disconnected"}, new String[]{"연결", "해제"});
-                etCfg1.setVisibility(View.VISIBLE);
-                etCfg1.setHint(getString(R.string.hint_trig_bt_name));
+                etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_bt_name));
                 etCfg1.setText(initCfg.optString("device_name", ""));
-                etCfg2.setVisibility(View.VISIBLE);
-                etCfg2.setHint(getString(R.string.hint_trig_bt_mac));
+                etCfg2.setVisibility(View.VISIBLE); etCfg2.setHint(getString(R.string.hint_trig_bt_mac));
                 etCfg2.setText(initCfg.optString("mac", ""));
             } else if (NotificationTriggerStore.TYPE_WEBHOOK.equals(tKey)) {
                 tvCfgHint.setText(getString(R.string.hint_trig_webhook_info));
                 tvCfgHint.setVisibility(View.VISIBLE);
-                etCfg1.setVisibility(View.VISIBLE);
-                etCfg1.setHint(getString(R.string.hint_trig_webhook_secret));
+                etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_webhook_secret));
                 etCfg1.setText(initCfg.optString("webhook_secret", ""));
             } else if (NotificationTriggerStore.TYPE_BROADCAST.equals(tKey)) {
-                etCfg1.setVisibility(View.VISIBLE);
-                etCfg1.setHint(getString(R.string.hint_trig_bcast_action));
+                etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_bcast_action));
                 etCfg1.setText(initCfg.optString("broadcast_action", ""));
-                etCfg2.setVisibility(View.VISIBLE);
-                etCfg2.setHint(getString(R.string.hint_trig_bcast_key));
+                etCfg2.setVisibility(View.VISIBLE); etCfg2.setHint(getString(R.string.hint_trig_bcast_key));
                 etCfg2.setText(initCfg.optString("extra_key", ""));
-                etCfg3.setVisibility(View.VISIBLE);
-                etCfg3.setHint(getString(R.string.hint_trig_bcast_val));
+                etCfg3.setVisibility(View.VISIBLE); etCfg3.setHint(getString(R.string.hint_trig_bcast_val));
                 etCfg3.setText(initCfg.optString("extra_value", ""));
             } else if (NotificationTriggerStore.TYPE_CALL.equals(tKey)) {
                 String cur = initCfg.optString("call_event", "ringing");
                 selectedModeVal[0] = ("offhook".equals(cur) || "missed".equals(cur) || "idle".equals(cur)) ? cur : "ringing";
-                populateModePills.accept(
-                        new String[]{"ringing", "offhook", "missed", "idle"},
-                        new String[]{"수신", "통화", "부재", "종료"});
-                etCfg1.setVisibility(View.VISIBLE);
-                etCfg1.setHint(getString(R.string.hint_trig_call_phone));
+                populateModePills.accept(new String[]{"ringing", "offhook", "missed", "idle"}, new String[]{"수신", "통화", "부재", "종료"});
+                etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_call_phone));
                 etCfg1.setText(initCfg.optString("phone_filter", ""));
             } else if (NotificationTriggerStore.TYPE_FILE_WATCH.equals(tKey)) {
-                etCfg1.setVisibility(View.VISIBLE);
-                etCfg1.setHint(getString(R.string.hint_trig_watch_path));
+                etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_watch_path));
                 etCfg1.setText(initCfg.optString("watch_path", "/sdcard/Pictures/Screenshots"));
-                etCfg2.setVisibility(View.VISIBLE);
-                etCfg2.setHint(getString(R.string.hint_trig_file_pat));
+                etCfg2.setVisibility(View.VISIBLE); etCfg2.setHint(getString(R.string.hint_trig_file_pat));
                 etCfg2.setText(initCfg.optString("file_pattern", ""));
             } else if (NotificationTriggerStore.TYPE_QUICK_TILE.equals(tKey)) {
                 int slot = Math.max(1, Math.min(3, initCfg.optInt("tile_slot", 1)));
@@ -5795,170 +5865,13 @@ public class MainActivity extends Activity {
 
         for (int i = 0; i < typeChips.size(); i++) {
             final int idx = i;
-            typeChips.get(i).setOnClickListener(v -> {
-                selTypeIdx[0] = idx;
-                bindTypeFields.run();
-            });
+            typeChips.get(i).setOnClickListener(v -> { selTypeIdx[0] = idx; bindTypeFields.run(); });
         }
         bindTypeFields.run();
 
-        // --- Card 4: Collapsible Common Execution Guards ---
-        boolean hasExistingGuards = !isCreate && (existing.cooldownSec > 0
-                || existing.oncePerDay
-                || existing.oneShot
-                || existing.requireCharging
-                || (existing.activeDays != null && !existing.activeDays.trim().isEmpty())
-                || (existing.timeStart != null && !existing.timeStart.trim().isEmpty())
-                || (existing.timeEnd != null && !existing.timeEnd.trim().isEmpty())
-                || (existing.requireWifiSsid != null && !existing.requireWifiSsid.trim().isEmpty()));
-
-        LinearLayout cardGuards = makeCard(body, null);
-        LinearLayout guardHeader = new LinearLayout(this);
-        guardHeader.setOrientation(LinearLayout.HORIZONTAL);
-        guardHeader.setGravity(Gravity.CENTER_VERTICAL);
-        TextView tvGuardTitle = new TextView(this);
-        tvGuardTitle.setText(getString(R.string.card_editor_guards));
-        tvGuardTitle.setTextSize(15f);
-        tvGuardTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        tvGuardTitle.setTextColor(colTextPrimary);
-        guardHeader.addView(tvGuardTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView tvGuardChevron = new TextView(this);
-        tvGuardChevron.setText(hasExistingGuards ? "▴" : "▾");
-        tvGuardChevron.setTextSize(15f);
-        tvGuardChevron.setTextColor(colTextSecondary);
-        guardHeader.addView(tvGuardChevron);
-        cardGuards.addView(guardHeader);
-
-        final LinearLayout guardBody = new LinearLayout(this);
-        guardBody.setOrientation(LinearLayout.VERTICAL);
-        guardBody.setVisibility(hasExistingGuards ? View.VISIBLE : View.GONE);
-        LinearLayout.LayoutParams gbLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        gbLp.topMargin = dp(8);
-        cardGuards.addView(guardBody, gbLp);
-
-        guardHeader.setOnClickListener(v -> {
-            boolean open = (guardBody.getVisibility() != View.VISIBLE);
-            guardBody.setVisibility(open ? View.VISIBLE : View.GONE);
-            tvGuardChevron.setText(open ? "▴" : "▾");
-        });
-
-        // 7-day toggle chips
-        TextView tvDaysLbl = makeBodyText(guardBody, 12f, true);
-        tvDaysLbl.setText(getString(R.string.label_guard_days_picker));
-        final boolean[] daySelected = new boolean[7];
-        if (!isCreate && existing.activeDays != null && !existing.activeDays.trim().isEmpty()) {
-            for (String tok : existing.activeDays.split(",")) {
-                try {
-                    int d = Integer.parseInt(tok.trim());
-                    if (d >= 1 && d <= 7) daySelected[d - 1] = true;
-                } catch (Exception ignored) {}
-            }
-        }
-        String[] dayLabels = new String[]{"월", "화", "수", "목", "금", "토", "일"};
-        LinearLayout dayRow = new LinearLayout(this);
-        dayRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams drLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        drLp.topMargin = dp(6);
-        dayRow.setLayoutParams(drLp);
-        final TextView[] dayChips = new TextView[7];
-        Runnable refreshDayChips = () -> {
-            for (int i = 0; i < 7; i++) {
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(dp(10));
-                if (daySelected[i]) {
-                    bg.setColor(colPrimary);
-                    dayChips[i].setTextColor(colOnPrimary);
-                } else {
-                    bg.setColor(colSurfaceAlt);
-                    bg.setStroke(dp(1), colOutline);
-                    dayChips[i].setTextColor(colTextSecondary);
-                }
-                dayChips[i].setBackground(bg);
-            }
-        };
-        for (int i = 0; i < 7; i++) {
-            final int di = i;
-            TextView dc = new TextView(this);
-            dc.setText(dayLabels[i]);
-            dc.setTextSize(12.5f);
-            dc.setTypeface(Typeface.DEFAULT_BOLD);
-            dc.setGravity(Gravity.CENTER);
-            dc.setPadding(0, dp(8), 0, dp(8));
-            LinearLayout.LayoutParams dcLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i < 6) dcLp.rightMargin = dp(4);
-            dc.setLayoutParams(dcLp);
-            dc.setOnClickListener(v -> {
-                daySelected[di] = !daySelected[di];
-                refreshDayChips.run();
-            });
-            dayChips[i] = dc;
-            dayRow.addView(dc);
-        }
-        refreshDayChips.run();
-        guardBody.addView(dayRow);
-
-        // Aligned 50:50 Time Window row
-        TextView tvTimeLbl = makeBodyText(guardBody, 12f, true);
-        tvTimeLbl.setText(getString(R.string.label_guard_time_window));
-        LinearLayout.LayoutParams tlLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        tlLp.topMargin = dp(10);
-        tvTimeLbl.setLayoutParams(tlLp);
-
-        LinearLayout timeRow = new LinearLayout(this);
-        timeRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        trLp.topMargin = dp(6);
-        timeRow.setLayoutParams(trLp);
-
-        EditText etTimeStart = makeOutlinedInput(timeRow, getString(R.string.hint_guard_time_start), false);
-        etTimeStart.setSingleLine(true);
-        LinearLayout.LayoutParams tsLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        tsLp.topMargin = 0;
-        tsLp.rightMargin = dp(6);
-        etTimeStart.setLayoutParams(tsLp);
-
-        EditText etTimeEnd = makeOutlinedInput(timeRow, getString(R.string.hint_guard_time_end), false);
-        etTimeEnd.setSingleLine(true);
-        LinearLayout.LayoutParams teLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        teLp.topMargin = 0;
-        etTimeEnd.setLayoutParams(teLp);
-        if (!isCreate && existing.timeStart != null) etTimeStart.setText(existing.timeStart);
-        if (!isCreate && existing.timeEnd != null) etTimeEnd.setText(existing.timeEnd);
-        guardBody.addView(timeRow);
-
-        EditText etCooldown = makeOutlinedInput(guardBody, getString(R.string.hint_guard_cooldown), false);
-        etCooldown.setSingleLine(true);
-        etCooldown.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        if (!isCreate && existing.cooldownSec > 0) etCooldown.setText(String.valueOf(existing.cooldownSec));
-
-        EditText etReqWifi = makeOutlinedInput(guardBody, getString(R.string.hint_guard_wifi), false);
-        etReqWifi.setSingleLine(true);
-        if (!isCreate && existing.requireWifiSsid != null) etReqWifi.setText(existing.requireWifiSsid);
-
-        Switch swOnceDay = makeEditorSwitchRow(guardBody, getString(R.string.cb_guard_once_per_day), !isCreate && existing.oncePerDay);
-        Switch swReqCharge = makeEditorSwitchRow(guardBody, getString(R.string.cb_guard_require_charging), !isCreate && existing.requireCharging);
-        Switch swOneShot = makeEditorSwitchRow(guardBody, getString(R.string.cb_guard_one_shot), !isCreate && existing.oneShot);
-
         btnSaveHolder[0].setOnClickListener(v -> {
             try {
-                String newName = etName.getText() != null ? etName.getText().toString().trim() : "";
-                if (newName.isEmpty()) {
-                    Toast.makeText(this, getString(R.string.toast_name_required), Toast.LENGTH_SHORT).show();
-                    return;
-                }
                 String tKey = typeKeys.get(selTypeIdx[0]);
-                AutomationStore.Routine selRoutine = routines.get(selRoutIdx[0]);
-                org.json.JSONObject spec = new org.json.JSONObject();
-                if (!isCreate) spec.put("id", existing.id);
-                spec.put("name", newName);
-                spec.put("trigger_type", tKey);
-                spec.put("automation_id", selRoutine.id);
-                spec.put("enabled", isCreate || existing.enabled);
-
                 String c1 = etCfg1.getText() != null ? etCfg1.getText().toString().trim() : "";
                 String c2 = etCfg2.getText() != null ? etCfg2.getText().toString().trim() : "";
                 String c3 = etCfg3.getText() != null ? etCfg3.getText().toString().trim() : "";
@@ -5969,77 +5882,630 @@ public class MainActivity extends Activity {
                     if (rx) {
                         for (String pat : new String[]{c2, c3}) {
                             if (!pat.isEmpty()) {
-                                try {
-                                    java.util.regex.Pattern.compile(pat);
-                                } catch (java.util.regex.PatternSyntaxException pse) {
+                                try { java.util.regex.Pattern.compile(pat); }
+                                catch (java.util.regex.PatternSyntaxException pse) {
                                     Toast.makeText(this, getString(R.string.toast_invalid_regex, pse.getDescription()), Toast.LENGTH_LONG).show();
                                     return;
                                 }
                             }
                         }
                     }
-                    spec.put("package_name", c1);
-                    spec.put("title", c2);
-                    spec.put("text", c3);
-                    cfg.put("use_regex", rx);
-                } else if (NotificationTriggerStore.TYPE_APP_FOREGROUND.equals(tKey)) {
-                    cfg.put("event", modeVal);
                     cfg.put("package_name", c1);
+                    cfg.put("title", c2);
+                    cfg.put("text", c3);
+                    cfg.put("use_regex", rx);
+                    cfg.put("match_mode", notiMatchMode[0]);
+                } else if (NotificationTriggerStore.TYPE_APP_FOREGROUND.equals(tKey)) {
+                    cfg.put("event", modeVal); cfg.put("package_name", c1);
                 } else if (NotificationTriggerStore.TYPE_SCREEN.equals(tKey)) {
                     cfg.put("screen_event", modeVal);
                 } else if (NotificationTriggerStore.TYPE_POWER.equals(tKey)) {
                     cfg.put("power_event", modeVal);
                 } else if (NotificationTriggerStore.TYPE_BATTERY.equals(tKey)) {
                     cfg.put("battery_op", modeVal);
-                    int pct = 20;
-                    try { pct = Math.max(1, Math.min(100, Integer.parseInt(c1))); } catch (Exception ignored) {}
+                    int pct = 20; try { pct = Math.max(1, Math.min(100, Integer.parseInt(c1))); } catch (Exception ignored) {}
                     cfg.put("battery_level", pct);
                 } else if (NotificationTriggerStore.TYPE_WIFI.equals(tKey)) {
-                    cfg.put("wifi_event", modeVal);
-                    cfg.put("ssid", c1);
+                    cfg.put("wifi_event", modeVal); cfg.put("ssid", c1);
                 } else if (NotificationTriggerStore.TYPE_BLUETOOTH.equals(tKey)) {
-                    cfg.put("bt_event", modeVal);
-                    cfg.put("device_name", c1);
-                    cfg.put("mac", c2);
+                    cfg.put("bt_event", modeVal); cfg.put("device_name", c1); cfg.put("mac", c2);
                 } else if (NotificationTriggerStore.TYPE_WEBHOOK.equals(tKey)) {
                     cfg.put("webhook_secret", c1);
                 } else if (NotificationTriggerStore.TYPE_BROADCAST.equals(tKey)) {
-                    cfg.put("broadcast_action", c1);
-                    cfg.put("extra_key", c2);
-                    cfg.put("extra_value", c3);
+                    cfg.put("broadcast_action", c1); cfg.put("extra_key", c2); cfg.put("extra_value", c3);
                 } else if (NotificationTriggerStore.TYPE_CALL.equals(tKey)) {
-                    cfg.put("call_event", modeVal);
-                    cfg.put("phone_filter", c1);
+                    cfg.put("call_event", modeVal); cfg.put("phone_filter", c1);
                 } else if (NotificationTriggerStore.TYPE_FILE_WATCH.equals(tKey)) {
-                    cfg.put("watch_path", c1);
-                    cfg.put("file_pattern", c2);
+                    cfg.put("watch_path", c1); cfg.put("file_pattern", c2);
                 } else if (NotificationTriggerStore.TYPE_QUICK_TILE.equals(tKey)) {
-                    int slot = 1;
-                    try { slot = Integer.parseInt(modeVal); } catch (Exception ignored) {}
+                    int slot = 1; try { slot = Integer.parseInt(modeVal); } catch (Exception ignored) {}
                     cfg.put("tile_slot", slot);
                 }
-                spec.put("config", cfg);
+                org.json.JSONObject out = new org.json.JSONObject();
+                out.put("type", tKey);
+                out.put("config", cfg);
+                onDone.accept(out);
+                dlg.dismiss();
+            } catch (Throwable e) {
+                Toast.makeText(this, String.valueOf(e.getMessage()), Toast.LENGTH_SHORT).show();
+            }
+        });
+        dlg.show();
+    }
 
-                long cd = 0L;
-                String cdStr = etCooldown.getText() != null ? etCooldown.getText().toString().trim() : "";
-                if (!cdStr.isEmpty()) {
-                    try { cd = Math.max(0L, Long.parseLong(cdStr)); } catch (Exception ignored) {}
+    private void showEditConditionItemDialog(
+            org.json.JSONObject existingCond,
+            java.util.function.Consumer<org.json.JSONObject> onDone) {
+        final String[] condKeys = new String[]{"time", "days", "battery", "charging", "wifi", "screen", "cooldown", "once_per_day"};
+        final String[] condLabels = new String[]{"시간대", "요일", "배터리", "충전", "Wi-Fi", "화면", "쿨다운", "하루 1회"};
+        final int[] selIdx = new int[]{0};
+        if (existingCond != null) {
+            String cur = existingCond.optString("type", "time");
+            for (int i = 0; i < condKeys.length; i++) {
+                if (condKeys[i].equals(cur)) { selIdx[0] = i; break; }
+            }
+        }
+
+        LinearLayout[] bodyHolder = new LinearLayout[1];
+        Button[] btnSaveHolder = new Button[1];
+        Button[] btnCancelHolder = new Button[1];
+        final android.app.Dialog dlg = createFullScreenEditorDialog(
+                getString(R.string.ha_dlg_cond_item),
+                bodyHolder, btnSaveHolder, btnCancelHolder);
+        LinearLayout body = bodyHolder[0];
+
+        // Card 1: Condition Type (4x2 chip grid)
+        LinearLayout cardType = makeCard(body, getString(R.string.ha_card_and_if));
+        final TextView[] chips = new TextView[condKeys.length];
+        for (int r = 0; r < condKeys.length; r += 4) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rLp.topMargin = (r == 0) ? dp(4) : dp(6);
+            row.setLayoutParams(rLp);
+            for (int c = 0; c < 4; c++) {
+                int idx = r + c;
+                TextView ch = new TextView(this);
+                ch.setText(condLabels[idx]);
+                ch.setTextSize(12f);
+                ch.setTypeface(Typeface.DEFAULT_BOLD);
+                ch.setGravity(Gravity.CENTER);
+                ch.setSingleLine(true);
+                ch.setPadding(dp(4), dp(9), dp(4), dp(9));
+                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                if (c < 3) cLp.rightMargin = dp(6);
+                ch.setLayoutParams(cLp);
+                chips[idx] = ch;
+                row.addView(ch);
+            }
+            cardType.addView(row);
+        }
+
+        // Card 2: Condition Details
+        LinearLayout cardVal = makeCard(body, getString(R.string.card_editor_condition));
+        final LinearLayout timeRow = new LinearLayout(this);
+        timeRow.setOrientation(LinearLayout.HORIZONTAL);
+        EditText etStart = makeOutlinedInput(timeRow, getString(R.string.hint_guard_time_start), false);
+        etStart.setSingleLine(true);
+        LinearLayout.LayoutParams tsLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tsLp.topMargin = 0; tsLp.rightMargin = dp(6);
+        etStart.setLayoutParams(tsLp);
+        EditText etEnd = makeOutlinedInput(timeRow, getString(R.string.hint_guard_time_end), false);
+        etEnd.setSingleLine(true);
+        LinearLayout.LayoutParams teLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        teLp.topMargin = 0;
+        etEnd.setLayoutParams(teLp);
+        etStart.setText(existingCond != null ? existingCond.optString("start", "09:00") : "09:00");
+        etEnd.setText(existingCond != null ? existingCond.optString("end", "18:00") : "18:00");
+        cardVal.addView(timeRow);
+
+        // 7-day chips
+        final boolean[] daySel = new boolean[7];
+        if (existingCond != null && !existingCond.optString("days", "").isEmpty()) {
+            for (String tok : existingCond.optString("days", "").split(",")) {
+                try { int d = Integer.parseInt(tok.trim()); if (d >= 1 && d <= 7) daySel[d - 1] = true; } catch (Exception ignored) {}
+            }
+        } else {
+            for (int i = 0; i < 5; i++) daySel[i] = true;
+        }
+        final LinearLayout dayRow = new LinearLayout(this);
+        dayRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] dayLabels = new String[]{"월", "화", "수", "목", "금", "토", "일"};
+        final TextView[] dayChips = new TextView[7];
+        Runnable refreshDays = () -> {
+            for (int i = 0; i < 7; i++) {
+                GradientDrawable bg = new GradientDrawable(); bg.setCornerRadius(dp(10));
+                if (daySel[i]) { bg.setColor(colPrimary); dayChips[i].setTextColor(colOnPrimary); }
+                else { bg.setColor(colSurfaceAlt); bg.setStroke(dp(1), colOutline); dayChips[i].setTextColor(colTextSecondary); }
+                dayChips[i].setBackground(bg);
+            }
+        };
+        for (int i = 0; i < 7; i++) {
+            final int di = i;
+            TextView dc = new TextView(this);
+            dc.setText(dayLabels[i]); dc.setTextSize(12.5f); dc.setTypeface(Typeface.DEFAULT_BOLD);
+            dc.setGravity(Gravity.CENTER); dc.setPadding(0, dp(8), 0, dp(8));
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i < 6) dlp.rightMargin = dp(4);
+            dc.setLayoutParams(dlp);
+            dc.setOnClickListener(v -> { daySel[di] = !daySel[di]; refreshDays.run(); });
+            dayChips[i] = dc; dayRow.addView(dc);
+        }
+        refreshDays.run();
+        cardVal.addView(dayRow);
+
+        // Dual state toggle pills (reused for battery op, charging, wifi, screen)
+        final LinearLayout statePillRow = new LinearLayout(this);
+        statePillRow.setOrientation(LinearLayout.HORIZONTAL);
+        cardVal.addView(statePillRow);
+        final String[] stateVal = new String[]{""};
+
+        final EditText etSingle = makeOutlinedInput(cardVal, "", false);
+        etSingle.setSingleLine(true);
+
+        final TextView tvNoInput = makeBodyText(cardVal, 12.5f, false);
+        tvNoInput.setTextColor(colTextSecondary);
+        tvNoInput.setText("추가 입력 없이 하루 1회만 실행되도록 제한합니다.");
+
+        java.util.function.BiConsumer<String[], String[]> setupDualPills = (vals, labels) -> {
+            statePillRow.removeAllViews();
+            final TextView[] ps = new TextView[vals.length];
+            Runnable rf = () -> {
+                for (int i = 0; i < vals.length; i++) {
+                    boolean act = vals[i].equals(stateVal[0]);
+                    GradientDrawable bg = new GradientDrawable(); bg.setCornerRadius(dp(999));
+                    if (act) { bg.setColor(colPrimary); ps[i].setTextColor(colOnPrimary); }
+                    else { bg.setColor(colSurfaceAlt); bg.setStroke(dp(1), colOutline); ps[i].setTextColor(colTextSecondary); }
+                    ps[i].setBackground(bg);
                 }
-                StringBuilder daysSb = new StringBuilder();
-                for (int i = 0; i < 7; i++) {
-                    if (daySelected[i]) {
-                        if (daysSb.length() > 0) daysSb.append(',');
-                        daysSb.append(i + 1);
+            };
+            for (int i = 0; i < vals.length; i++) {
+                final String v0 = vals[i];
+                TextView p0 = new TextView(this);
+                p0.setText(labels[i]); p0.setTextSize(12.5f); p0.setTypeface(Typeface.DEFAULT_BOLD);
+                p0.setGravity(Gravity.CENTER); p0.setPadding(dp(8), dp(9), dp(8), dp(9));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                if (i < vals.length - 1) lp.rightMargin = dp(6);
+                p0.setLayoutParams(lp);
+                p0.setOnClickListener(v -> { stateVal[0] = v0; rf.run(); });
+                ps[i] = p0; statePillRow.addView(p0);
+            }
+            rf.run();
+        };
+
+        Runnable bindCond = () -> {
+            for (int i = 0; i < chips.length; i++) {
+                boolean act = (i == selIdx[0]);
+                GradientDrawable bg = new GradientDrawable(); bg.setCornerRadius(dp(12));
+                if (act) { bg.setColor(colPrimary); chips[i].setTextColor(colOnPrimary); }
+                else { bg.setColor(colSurfaceAlt); bg.setStroke(dp(1), colOutline); chips[i].setTextColor(colTextSecondary); }
+                chips[i].setBackground(bg);
+            }
+            String ck = condKeys[selIdx[0]];
+            timeRow.setVisibility(View.GONE);
+            dayRow.setVisibility(View.GONE);
+            statePillRow.setVisibility(View.GONE);
+            etSingle.setVisibility(View.GONE);
+            tvNoInput.setVisibility(View.GONE);
+            etSingle.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+
+            if ("time".equals(ck)) {
+                timeRow.setVisibility(View.VISIBLE);
+            } else if ("days".equals(ck)) {
+                dayRow.setVisibility(View.VISIBLE);
+            } else if ("battery".equals(ck)) {
+                statePillRow.setVisibility(View.VISIBLE);
+                stateVal[0] = (existingCond != null && "gte".equals(existingCond.optString("op", "lte"))) ? "gte" : "lte";
+                setupDualPills.accept(new String[]{"lte", "gte"}, new String[]{"이하 (%)", "이상 (%)"});
+                etSingle.setVisibility(View.VISIBLE);
+                etSingle.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                etSingle.setHint(getString(R.string.hint_trig_battery_pct));
+                etSingle.setText(String.valueOf(existingCond != null ? existingCond.optInt("level", 30) : 30));
+            } else if ("charging".equals(ck)) {
+                statePillRow.setVisibility(View.VISIBLE);
+                stateVal[0] = (existingCond != null && "not_charging".equals(existingCond.optString("state", "charging"))) ? "not_charging" : "charging";
+                setupDualPills.accept(new String[]{"charging", "not_charging"}, new String[]{"충전 중", "미충전 상태"});
+            } else if ("wifi".equals(ck)) {
+                statePillRow.setVisibility(View.VISIBLE);
+                stateVal[0] = (existingCond != null && "disconnected".equals(existingCond.optString("state", "connected"))) ? "disconnected" : "connected";
+                setupDualPills.accept(new String[]{"connected", "disconnected"}, new String[]{"Wi-Fi 연결됨", "Wi-Fi 미연결"});
+                etSingle.setVisibility(View.VISIBLE);
+                etSingle.setHint(getString(R.string.hint_trig_wifi_ssid));
+                etSingle.setText(existingCond != null ? existingCond.optString("ssid", "") : "");
+            } else if ("screen".equals(ck)) {
+                statePillRow.setVisibility(View.VISIBLE);
+                stateVal[0] = (existingCond != null && "off".equals(existingCond.optString("state", "on"))) ? "off" : "on";
+                setupDualPills.accept(new String[]{"on", "off"}, new String[]{"화면 켜짐", "화면 꺼짐"});
+            } else if ("cooldown".equals(ck)) {
+                etSingle.setVisibility(View.VISIBLE);
+                etSingle.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                etSingle.setHint(getString(R.string.hint_guard_cooldown));
+                etSingle.setText(String.valueOf(existingCond != null ? existingCond.optLong("sec", 60L) : 60L));
+            } else if ("once_per_day".equals(ck)) {
+                tvNoInput.setVisibility(View.VISIBLE);
+            }
+        };
+        for (int i = 0; i < chips.length; i++) {
+            final int idx = i;
+            chips[i].setOnClickListener(v -> { selIdx[0] = idx; bindCond.run(); });
+        }
+        bindCond.run();
+
+        btnSaveHolder[0].setOnClickListener(v -> {
+            try {
+                String ck = condKeys[selIdx[0]];
+                org.json.JSONObject out = new org.json.JSONObject();
+                out.put("type", ck);
+                if ("time".equals(ck)) {
+                    out.put("start", etStart.getText() != null ? etStart.getText().toString().trim() : "09:00");
+                    out.put("end", etEnd.getText() != null ? etEnd.getText().toString().trim() : "18:00");
+                } else if ("days".equals(ck)) {
+                    StringBuilder dsb = new StringBuilder();
+                    for (int i = 0; i < 7; i++) {
+                        if (daySel[i]) { if (dsb.length() > 0) dsb.append(','); dsb.append(i + 1); }
                     }
+                    out.put("days", dsb.toString());
+                } else if ("battery".equals(ck)) {
+                    out.put("op", stateVal[0]);
+                    int lv = 30; try { lv = Math.max(1, Math.min(100, Integer.parseInt(etSingle.getText().toString().trim()))); } catch (Exception ignored) {}
+                    out.put("level", lv);
+                } else if ("charging".equals(ck)) {
+                    out.put("state", stateVal[0]);
+                } else if ("wifi".equals(ck)) {
+                    out.put("state", stateVal[0]);
+                    out.put("ssid", etSingle.getText() != null ? etSingle.getText().toString().trim() : "");
+                } else if ("screen".equals(ck)) {
+                    out.put("state", stateVal[0]);
+                } else if ("cooldown".equals(ck)) {
+                    long sec = 60L; try { sec = Math.max(1L, Long.parseLong(etSingle.getText().toString().trim())); } catch (Exception ignored) {}
+                    out.put("sec", sec);
                 }
-                spec.put("cooldown_sec", cd);
-                spec.put("once_per_day", swOnceDay.isChecked());
+                onDone.accept(out);
+                dlg.dismiss();
+            } catch (Throwable e) {
+                Toast.makeText(this, String.valueOf(e.getMessage()), Toast.LENGTH_SHORT).show();
+            }
+        });
+        dlg.show();
+    }
+
+    private void showEditTriggerDialog(NotificationTriggerStore.Trigger existing) {
+        final List<AutomationStore.Routine> routines = AutomationStore.list(this);
+        if (routines.isEmpty()) {
+            Toast.makeText(this, getString(R.string.toast_no_routines_for_trigger), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final boolean isCreate = (existing == null);
+        final java.util.List<org.json.JSONObject> whenItems = new java.util.ArrayList<>();
+        final java.util.List<org.json.JSONObject> condItems = new java.util.ArrayList<>();
+        final String[] condMode = new String[]{"and"};
+        if (!isCreate) {
+            org.json.JSONArray wArr = existing.getEffectiveTriggers();
+            for (int i = 0; i < wArr.length(); i++) {
+                org.json.JSONObject o = wArr.optJSONObject(i);
+                if (o != null) {
+                    try { whenItems.add(new org.json.JSONObject(o.toString())); } catch (Exception ignored) {}
+                }
+            }
+            org.json.JSONArray cArr = existing.getEffectiveConditions();
+            for (int i = 0; i < cArr.length(); i++) {
+                org.json.JSONObject o = cArr.optJSONObject(i);
+                if (o != null) {
+                    try { condItems.add(new org.json.JSONObject(o.toString())); } catch (Exception ignored) {}
+                }
+            }
+            condMode[0] = "or".equalsIgnoreCase(existing.conditionMode) ? "or" : "and";
+        } else {
+            try {
+                org.json.JSONObject def = new org.json.JSONObject();
+                def.put("type", NotificationTriggerStore.TYPE_NOTIFICATION);
+                def.put("config", new org.json.JSONObject());
+                whenItems.add(def);
+            } catch (Exception ignored) {}
+        }
+
+        LinearLayout[] bodyHolder = new LinearLayout[1];
+        Button[] btnSaveHolder = new Button[1];
+        Button[] btnCancelHolder = new Button[1];
+        final android.app.Dialog dlg = createFullScreenEditorDialog(
+                getString(isCreate ? R.string.dlg_add_trigger_title : R.string.dlg_edit_trigger_title),
+                bodyHolder, btnSaveHolder, btnCancelHolder);
+        LinearLayout body = bodyHolder[0];
+
+        // --- Card 1: Basic Info ---
+        LinearLayout cardBasic = makeCard(body, getString(R.string.card_editor_basic));
+        EditText etName = makeOutlinedInput(cardBasic, getString(R.string.hint_routine_name), false);
+        etName.setSingleLine(true);
+        if (!isCreate && existing.name != null) etName.setText(existing.name);
+
+        // --- Card 2: WHEN (Multiple Triggers · OR) ---
+        LinearLayout cardWhen = makeCard(body, getString(R.string.ha_card_when));
+        TextView tvWhenDesc = makeBodyText(cardWhen, 12f, false);
+        tvWhenDesc.setText(getString(R.string.ha_when_desc));
+        tvWhenDesc.setTextColor(colTextSecondary);
+
+        final LinearLayout whenListBox = new LinearLayout(this);
+        whenListBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams wlLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        wlLp.topMargin = dp(8);
+        cardWhen.addView(whenListBox, wlLp);
+
+        final Runnable[] renderWhenHolder = new Runnable[1];
+        renderWhenHolder[0] = () -> {
+            whenListBox.removeAllViews();
+            if (whenItems.isEmpty()) {
+                TextView emp = makeBodyText(whenListBox, 12f, false);
+                emp.setText(getString(R.string.ha_empty_when));
+                emp.setTextColor(colTextSecondary);
+                return;
+            }
+            for (int i = 0; i < whenItems.size(); i++) {
+                final int idx = i;
+                org.json.JSONObject item = whenItems.get(i);
+                String tKey = NotificationTriggerStore.normalizeType(item.optString("type", NotificationTriggerStore.TYPE_NOTIFICATION));
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(10), dp(9), dp(8), dp(9));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(12));
+                bg.setColor(colSurfaceAlt);
+                bg.setStroke(dp(1), colOutline);
+                row.setBackground(bg);
+                LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                if (i > 0) rLp.topMargin = dp(6);
+                row.setLayoutParams(rLp);
+
+                TextView badge = new TextView(this);
+                badge.setText(getTriggerTypeLabel(tKey));
+                badge.setTextSize(11f);
+                badge.setTypeface(Typeface.DEFAULT_BOLD);
+                badge.setTextColor(colPrimary);
+                badge.setPadding(dp(8), dp(3), dp(8), dp(3));
+                GradientDrawable bBg = new GradientDrawable();
+                bBg.setCornerRadius(dp(999));
+                bBg.setColor(colTonalBg);
+                badge.setBackground(bBg);
+                row.addView(badge);
+
+                TextView tvSum = new TextView(this);
+                tvSum.setText(summarizeWhenItem(item));
+                tvSum.setTextSize(12.5f);
+                tvSum.setTextColor(colTextPrimary);
+                tvSum.setSingleLine(true);
+                tvSum.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                sLp.leftMargin = dp(8);
+                row.addView(tvSum, sLp);
+
+                TextView btnDel = new TextView(this);
+                btnDel.setText("✕");
+                btnDel.setTextSize(13f);
+                btnDel.setTextColor(colTextSecondary);
+                btnDel.setGravity(Gravity.CENTER);
+                btnDel.setPadding(dp(8), dp(4), dp(8), dp(4));
+                btnDel.setOnClickListener(v -> {
+                    whenItems.remove(idx);
+                    renderWhenHolder[0].run();
+                });
+                row.addView(btnDel);
+
+                row.setOnClickListener(v -> showEditWhenItemDialog(item, updated -> {
+                    whenItems.set(idx, updated);
+                    renderWhenHolder[0].run();
+                }));
+                whenListBox.addView(row);
+            }
+        };
+        renderWhenHolder[0].run();
+
+        Button btnAddWhen = makeCompactPillButton(getString(R.string.ha_btn_add_when), Style.TONAL);
+        LinearLayout.LayoutParams awLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        awLp.topMargin = dp(8);
+        btnAddWhen.setLayoutParams(awLp);
+        btnAddWhen.setOnClickListener(v -> showEditWhenItemDialog(null, created -> {
+            whenItems.add(created);
+            renderWhenHolder[0].run();
+        }));
+        cardWhen.addView(btnAddWhen);
+
+        // --- Card 3: AND IF (Multiple State Conditions · AND / OR) ---
+        LinearLayout cardConds = makeCard(body, getString(R.string.ha_card_and_if));
+        LinearLayout modeRow = new LinearLayout(this);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams mrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mrLp.topMargin = dp(4);
+        modeRow.setLayoutParams(mrLp);
+        final TextView pillAnd = new TextView(this);
+        final TextView pillOr = new TextView(this);
+        pillAnd.setText(getString(R.string.ha_cond_and));
+        pillOr.setText(getString(R.string.ha_cond_or));
+        for (TextView tv : new TextView[]{pillAnd, pillOr}) {
+            tv.setTextSize(12f); tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setGravity(Gravity.CENTER); tv.setPadding(dp(6), dp(8), dp(6), dp(8));
+        }
+        LinearLayout.LayoutParams paLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        paLp.rightMargin = dp(6);
+        modeRow.addView(pillAnd, paLp);
+        modeRow.addView(pillOr, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        cardConds.addView(modeRow);
+
+        Runnable refreshCondMode = () -> {
+            boolean isOr = "or".equals(condMode[0]);
+            GradientDrawable bA = new GradientDrawable(); bA.setCornerRadius(dp(999));
+            GradientDrawable bO = new GradientDrawable(); bO.setCornerRadius(dp(999));
+            if (!isOr) {
+                bA.setColor(colPrimary); pillAnd.setTextColor(colOnPrimary);
+                bO.setColor(colSurfaceAlt); bO.setStroke(dp(1), colOutline); pillOr.setTextColor(colTextSecondary);
+            } else {
+                bO.setColor(colPrimary); pillOr.setTextColor(colOnPrimary);
+                bA.setColor(colSurfaceAlt); bA.setStroke(dp(1), colOutline); pillAnd.setTextColor(colTextSecondary);
+            }
+            pillAnd.setBackground(bA);
+            pillOr.setBackground(bO);
+        };
+        pillAnd.setOnClickListener(v -> { condMode[0] = "and"; refreshCondMode.run(); });
+        pillOr.setOnClickListener(v -> { condMode[0] = "or"; refreshCondMode.run(); });
+        refreshCondMode.run();
+
+        final LinearLayout condListBox = new LinearLayout(this);
+        condListBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clLp.topMargin = dp(8);
+        cardConds.addView(condListBox, clLp);
+
+        final Runnable[] renderCondHolder = new Runnable[1];
+        renderCondHolder[0] = () -> {
+            condListBox.removeAllViews();
+            if (condItems.isEmpty()) {
+                TextView emp = makeBodyText(condListBox, 12f, false);
+                emp.setText(getString(R.string.ha_empty_cond));
+                emp.setTextColor(colTextSecondary);
+                return;
+            }
+            for (int i = 0; i < condItems.size(); i++) {
+                final int idx = i;
+                org.json.JSONObject cObj = condItems.get(i);
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(10), dp(9), dp(8), dp(9));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(12));
+                bg.setColor(colSurfaceAlt);
+                bg.setStroke(dp(1), colOutline);
+                row.setBackground(bg);
+                LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                if (i > 0) rLp.topMargin = dp(6);
+                row.setLayoutParams(rLp);
+
+                TextView badge = new TextView(this);
+                badge.setText(getCondTypeLabel(cObj.optString("type", "")));
+                badge.setTextSize(11f);
+                badge.setTypeface(Typeface.DEFAULT_BOLD);
+                badge.setTextColor(colPrimary);
+                badge.setPadding(dp(8), dp(3), dp(8), dp(3));
+                GradientDrawable bBg = new GradientDrawable();
+                bBg.setCornerRadius(dp(999));
+                bBg.setColor(colTonalBg);
+                badge.setBackground(bBg);
+                row.addView(badge);
+
+                TextView tvSum = new TextView(this);
+                tvSum.setText(summarizeCondItem(cObj));
+                tvSum.setTextSize(12.5f);
+                tvSum.setTextColor(colTextPrimary);
+                tvSum.setSingleLine(true);
+                tvSum.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                sLp.leftMargin = dp(8);
+                row.addView(tvSum, sLp);
+
+                TextView btnDel = new TextView(this);
+                btnDel.setText("✕");
+                btnDel.setTextSize(13f);
+                btnDel.setTextColor(colTextSecondary);
+                btnDel.setGravity(Gravity.CENTER);
+                btnDel.setPadding(dp(8), dp(4), dp(8), dp(4));
+                btnDel.setOnClickListener(v -> {
+                    condItems.remove(idx);
+                    renderCondHolder[0].run();
+                });
+                row.addView(btnDel);
+
+                row.setOnClickListener(v -> showEditConditionItemDialog(cObj, updated -> {
+                    condItems.set(idx, updated);
+                    renderCondHolder[0].run();
+                }));
+                condListBox.addView(row);
+            }
+        };
+        renderCondHolder[0].run();
+
+        Button btnAddCond = makeCompactPillButton(getString(R.string.ha_btn_add_cond), Style.OUTLINED);
+        LinearLayout.LayoutParams acLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        acLp.topMargin = dp(8);
+        btnAddCond.setLayoutParams(acLp);
+        btnAddCond.setOnClickListener(v -> showEditConditionItemDialog(null, created -> {
+            condItems.add(created);
+            renderCondHolder[0].run();
+        }));
+        cardConds.addView(btnAddCond);
+
+        // --- Card 4: THEN DO (Target Routine) ---
+        LinearLayout cardThen = makeCard(body, getString(R.string.ha_card_then_do));
+        final int[] selRoutIdx = new int[]{0};
+        final String[] routNames = new String[routines.size()];
+        for (int i = 0; i < routines.size(); i++) {
+            routNames[i] = routines.get(i).name;
+            if (!isCreate && routines.get(i).id.equals(existing.automationId)) {
+                selRoutIdx[0] = i;
+            }
+        }
+        LinearLayout routRow = new LinearLayout(this);
+        routRow.setOrientation(LinearLayout.HORIZONTAL);
+        routRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rrLp.topMargin = dp(4);
+        routRow.setLayoutParams(rrLp);
+
+        final TextView tvRoutinePicker = makeSelectorBox(routRow, routNames[selRoutIdx[0]] + "  ▾");
+        tvRoutinePicker.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tvRoutinePicker.setOnClickListener(v -> showRoutinePickerDialog(routines, selRoutIdx[0], which -> {
+            selRoutIdx[0] = which;
+            tvRoutinePicker.setText(routNames[which] + "  ▾");
+        }));
+
+        Button btnGoTarget = makeCompactPillButton(getString(R.string.btn_go_target_short), Style.TONAL);
+        LinearLayout.LayoutParams goLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        goLp.leftMargin = dp(8);
+        btnGoTarget.setLayoutParams(goLp);
+        btnGoTarget.setOnClickListener(v -> {
+            AutomationStore.Routine target = routines.get(selRoutIdx[0]);
+            showAutomationDetailDialog(target, 0);
+        });
+        routRow.addView(btnGoTarget);
+        cardThen.addView(routRow);
+
+        Switch swOneShot = makeEditorSwitchRow(cardThen, getString(R.string.cb_guard_one_shot), !isCreate && existing.oneShot);
+
+        btnSaveHolder[0].setOnClickListener(v -> {
+            try {
+                String newName = etName.getText() != null ? etName.getText().toString().trim() : "";
+                if (newName.isEmpty()) {
+                    Toast.makeText(this, getString(R.string.toast_name_required), Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (whenItems.isEmpty()) {
+                    Toast.makeText(this, getString(R.string.ha_toast_need_when), Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                AutomationStore.Routine selRoutine = routines.get(selRoutIdx[0]);
+                org.json.JSONObject spec = new org.json.JSONObject();
+                if (!isCreate) spec.put("id", existing.id);
+                spec.put("name", newName);
+                spec.put("automation_id", selRoutine.id);
+                spec.put("enabled", isCreate || existing.enabled);
                 spec.put("one_shot", swOneShot.isChecked());
-                spec.put("active_days", daysSb.toString());
-                spec.put("time_start", etTimeStart.getText() != null ? etTimeStart.getText().toString().trim() : "");
-                spec.put("time_end", etTimeEnd.getText() != null ? etTimeEnd.getText().toString().trim() : "");
-                spec.put("require_charging", swReqCharge.isChecked());
-                spec.put("require_wifi_ssid", etReqWifi.getText() != null ? etReqWifi.getText().toString().trim() : "");
+
+                org.json.JSONArray trArr = new org.json.JSONArray();
+                for (org.json.JSONObject it : whenItems) trArr.put(it);
+                spec.put("triggers", trArr);
+                spec.put("condition_mode", condMode[0]);
+
+                org.json.JSONArray cArr = new org.json.JSONArray();
+                for (org.json.JSONObject co : condItems) cArr.put(co);
+                spec.put("conditions", cArr);
 
                 NotificationTriggerStore.saveUnifiedTrigger(this, spec);
                 lastNotificationTriggersSignature = null;

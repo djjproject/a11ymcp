@@ -838,4 +838,19 @@
     <string name="card_oss_android">App · Android / Shizuku</string>
     <string name="card_oss_go">Embedded Tailscale · Go Native (libtsnet.so)</string>
     <string name="oss_license_text_title">%1$s License Text</string>
+    <string name="ha_card_when">When (Triggers)</string>
+    <string name="ha_when_desc">Fires when any trigger below occurs (OR)</string>
+    <string name="ha_btn_add_when">+ Add Trigger</string>
+    <string name="ha_card_and_if">And if (Conditions · Optional)</string>
+    <string name="ha_cond_and">All match (AND)</string>
+    <string name="ha_cond_or">Any match (OR)</string>
+    <string name="ha_btn_add_cond">+ Add Condition</string>
+    <string name="ha_card_then_do">Then do (Action)</string>
+    <string name="ha_empty_when">Add at least one trigger.</string>
+    <string name="ha_empty_cond">No conditions (runs immediately when triggered)</string>
+    <string name="ha_dlg_when_item">Configure Trigger</string>
+    <string name="ha_dlg_cond_item">Configure Condition</string>
+    <string name="ha_noti_match_and">Title &amp; Text (AND)</string>
+    <string name="ha_noti_match_or">Title or Text (OR)</string>
+    <string name="ha_toast_need_when">Add at least one trigger in When.</string>
 </resources>
