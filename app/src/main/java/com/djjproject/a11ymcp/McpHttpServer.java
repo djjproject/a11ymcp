@@ -1005,7 +1005,10 @@ public class McpHttpServer {
         trigSaveProps.put("require_wifi_ssid", propDef("string", "Only fire on Wi-Fi (* for any Wi-Fi, or exact SSID)"));
         trigSaveProps.put("one_shot", propDef("boolean", "Auto-disable after firing once (default false)"));
         trigSaveProps.put("enabled", propDef("boolean", "Enable or disable trigger (default true)"));
-        tools.put(toolDef("a11y_trigger_save", "Create or update a unified automation trigger with optional cooldown, once-per-day, schedule window, and state guards.", trigSaveProps));
+        trigSaveProps.put("triggers", propDef("array", "Home Assistant-style OR list of triggers [{type, config}]. Any trigger match fires the rule."));
+        trigSaveProps.put("condition_mode", propDef("string", "Combinator for conditions[]: and (default, all must pass) | or (any passes)"));
+        trigSaveProps.put("conditions", propDef("array", "Home Assistant-style state conditions [{type: time|days|battery|charging|wifi|screen|cooldown|once_per_day, ...}]"));
+        tools.put(toolDef("a11y_trigger_save", "Create or update a Home Assistant-style automation trigger rule (multiple OR triggers, AND/OR state conditions, target routine).", trigSaveProps));
 
         JSONObject trigDelProps = new JSONObject();
         trigDelProps.put("id", propDef("string", "Trigger ID to delete"));

@@ -123,6 +123,9 @@ public final class NotificationTriggerStore {
         public String timeEnd = "";
         public boolean requireCharging = false;
         public String requireWifiSsid = "";
+        public JSONArray triggers = new JSONArray();
+        public String conditionMode = "and"; // "and" | "or"
+        public JSONArray conditions = new JSONArray();
         public long createdMs = 0L;
         public long lastTriggeredMs = 0L;
         public int triggerCount = 0;
@@ -133,6 +136,90 @@ public final class NotificationTriggerStore {
 
         public JSONObject getConfig() {
             return config != null ? config : new JSONObject();
+        }
+
+        public JSONArray getEffectiveTriggers() {
+            if (triggers != null && triggers.length() > 0) {
+                return triggers;
+            }
+            JSONArray arr = new JSONArray();
+            try {
+                JSONObject item = new JSONObject();
+                String tType = getEffectiveType();
+                item.put("type", tType);
+                JSONObject cfg = config != null ? new JSONObject(config.toString()) : new JSONObject();
+                if (TYPE_NOTIFICATION.equals(tType)) {
+                    if (!cfg.has("package_name")) cfg.put("package_name", packageName != null ? packageName : "");
+                    if (!cfg.has("title")) cfg.put("title", titleFilter != null ? titleFilter : "");
+                    if (!cfg.has("text")) cfg.put("text", textFilter != null ? textFilter : "");
+                }
+                item.put("config", cfg);
+                arr.put(item);
+            } catch (Exception ignored) {
+            }
+            return arr;
+        }
+
+        public boolean hasTriggerType(String wantType) {
+            if (wantType == null) return false;
+            String norm = normalizeType(wantType);
+            JSONArray arr = getEffectiveTriggers();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject it = arr.optJSONObject(i);
+                if (it != null && norm.equals(normalizeType(it.optString("type", TYPE_NOTIFICATION)))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public JSONArray getEffectiveConditions() {
+            if (conditions != null && conditions.length() > 0) {
+                return conditions;
+            }
+            JSONArray arr = new JSONArray();
+            try {
+                if (activeDays != null && !activeDays.trim().isEmpty()) {
+                    JSONObject c = new JSONObject();
+                    c.put("type", "days");
+                    c.put("days", activeDays.trim());
+                    arr.put(c);
+                }
+                if (timeStart != null && !timeStart.trim().isEmpty()
+                        && timeEnd != null && !timeEnd.trim().isEmpty()) {
+                    JSONObject c = new JSONObject();
+                    c.put("type", "time");
+                    c.put("start", timeStart.trim());
+                    c.put("end", timeEnd.trim());
+                    arr.put(c);
+                }
+                if (requireCharging) {
+                    JSONObject c = new JSONObject();
+                    c.put("type", "charging");
+                    c.put("state", "charging");
+                    arr.put(c);
+                }
+                if (requireWifiSsid != null && !requireWifiSsid.trim().isEmpty()) {
+                    JSONObject c = new JSONObject();
+                    c.put("type", "wifi");
+                    c.put("state", "connected");
+                    c.put("ssid", requireWifiSsid.trim());
+                    arr.put(c);
+                }
+                if (cooldownSec > 0L) {
+                    JSONObject c = new JSONObject();
+                    c.put("type", "cooldown");
+                    c.put("sec", cooldownSec);
+                    arr.put(c);
+                }
+                if (oncePerDay) {
+                    JSONObject c = new JSONObject();
+                    c.put("type", "once_per_day");
+                    arr.put(c);
+                }
+            } catch (Exception ignored) {
+            }
+            return arr;
         }
 
         public JSONObject toJson() {
@@ -157,6 +244,9 @@ public final class NotificationTriggerStore {
                 o.put("time_end", timeEnd != null ? timeEnd : "");
                 o.put("require_charging", requireCharging);
                 o.put("require_wifi_ssid", requireWifiSsid != null ? requireWifiSsid : "");
+                o.put("triggers", triggers != null ? new JSONArray(triggers.toString()) : new JSONArray());
+                o.put("condition_mode", "or".equalsIgnoreCase(conditionMode) ? "or" : "and");
+                o.put("conditions", conditions != null ? new JSONArray(conditions.toString()) : new JSONArray());
                 o.put("created_ms", createdMs);
                 o.put("last_triggered_ms", lastTriggeredMs);
                 o.put("trigger_count", triggerCount);
@@ -196,6 +286,15 @@ public final class NotificationTriggerStore {
             t.timeEnd = o.optString("time_end", "");
             t.requireCharging = o.optBoolean("require_charging", false);
             t.requireWifiSsid = o.optString("require_wifi_ssid", "");
+            JSONArray trArr = o.optJSONArray("triggers");
+            if (trArr != null) {
+                try { t.triggers = new JSONArray(trArr.toString()); } catch (Exception ignored) { t.triggers = new JSONArray(); }
+            }
+            t.conditionMode = "or".equalsIgnoreCase(o.optString("condition_mode", "and")) ? "or" : "and";
+            JSONArray condArr = o.optJSONArray("conditions");
+            if (condArr != null) {
+                try { t.conditions = new JSONArray(condArr.toString()); } catch (Exception ignored) { t.conditions = new JSONArray(); }
+            }
             t.createdMs = o.optLong("created_ms", 0L);
             t.lastTriggeredMs = o.optLong("last_triggered_ms", 0L);
             t.triggerCount = o.optInt("trigger_count", 0);
@@ -237,7 +336,7 @@ public final class NotificationTriggerStore {
         String want = (triggerType != null && !triggerType.trim().isEmpty())
                 ? normalizeType(triggerType) : null;
         for (Trigger t : list(ctx)) {
-            if (want == null || want.equals(t.getEffectiveType())) {
+            if (want == null || t.hasTriggerType(want)) {
                 out.add(t);
             }
         }
@@ -370,6 +469,66 @@ public final class NotificationTriggerStore {
         if (spec.has("require_charging")) target.requireCharging = spec.optBoolean("require_charging", false);
         if (spec.has("require_wifi_ssid")) target.requireWifiSsid = spec.optString("require_wifi_ssid", "").trim();
 
+        if (spec.has("triggers")) {
+            JSONArray inTr = spec.optJSONArray("triggers");
+            JSONArray cleanTr = new JSONArray();
+            if (inTr != null) {
+                for (int i = 0; i < inTr.length(); i++) {
+                    JSONObject it = inTr.optJSONObject(i);
+                    if (it == null) continue;
+                    String itType = normalizeType(it.optString("type", it.optString("trigger_type", TYPE_NOTIFICATION)));
+                    JSONObject itCfg = it.optJSONObject("config");
+                    itCfg = itCfg != null ? new JSONObject(itCfg.toString()) : new JSONObject();
+                    // Allow flat shorthand fields directly on trigger item for AI convenience
+                    for (String k : new String[]{"package_name", "title", "text", "use_regex", "match_mode",
+                            "event", "screen_event", "power_event", "battery_op", "battery_level",
+                            "wifi_event", "ssid", "bt_event", "device_name", "mac", "webhook_secret",
+                            "broadcast_action", "extra_key", "extra_value", "call_event", "phone_filter",
+                            "watch_path", "file_pattern", "tile_slot"}) {
+                        if (it.has(k) && !itCfg.has(k)) {
+                            itCfg.put(k, it.get(k));
+                        }
+                    }
+                    if (TYPE_WEBHOOK.equals(itType) && itCfg.optString("webhook_secret", "").trim().isEmpty()) {
+                        itCfg.put("webhook_secret", generateWebhookSecret());
+                    }
+                    JSONObject normItem = new JSONObject();
+                    normItem.put("type", itType);
+                    normItem.put("config", itCfg);
+                    cleanTr.put(normItem);
+                }
+            }
+            target.triggers = cleanTr;
+            if (cleanTr.length() > 0) {
+                JSONObject first = cleanTr.optJSONObject(0);
+                if (first != null) {
+                    target.triggerType = normalizeType(first.optString("type", TYPE_NOTIFICATION));
+                    JSONObject fCfg = first.optJSONObject("config");
+                    target.config = fCfg != null ? new JSONObject(fCfg.toString()) : new JSONObject();
+                    if (TYPE_NOTIFICATION.equals(target.triggerType)) {
+                        target.packageName = target.config.optString("package_name", "").trim();
+                        target.titleFilter = target.config.optString("title", "").trim();
+                        target.textFilter = target.config.optString("text", "").trim();
+                    }
+                }
+            }
+        }
+        if (spec.has("condition_mode")) {
+            target.conditionMode = "or".equalsIgnoreCase(spec.optString("condition_mode", "and")) ? "or" : "and";
+        }
+        if (spec.has("conditions")) {
+            JSONArray inCond = spec.optJSONArray("conditions");
+            target.conditions = inCond != null ? new JSONArray(inCond.toString()) : new JSONArray();
+            // Clear legacy guard fields when explicit conditions[] is saved so empty conditions[] truly clears guards
+            target.activeDays = "";
+            target.timeStart = "";
+            target.timeEnd = "";
+            target.requireCharging = false;
+            target.requireWifiSsid = "";
+            target.cooldownSec = 0L;
+            target.oncePerDay = false;
+        }
+
         saveAll(ctx, all);
         notifyChanged(ctx);
         res.put("ok", true);
@@ -498,6 +657,31 @@ public final class NotificationTriggerStore {
         }
     }
 
+    public static int getBatteryPercent(Context ctx) {
+        if (ctx == null) return -1;
+        try {
+            Intent bat = ctx.getApplicationContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (bat == null) return -1;
+            int level = bat.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = bat.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            if (level < 0 || scale <= 0) return -1;
+            return Math.max(0, Math.min(100, (level * 100) / scale));
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    public static boolean isScreenInteractive(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getApplicationContext()
+                    .getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.isInteractive();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static boolean isWifiConnectedMatching(Context ctx, String expectedSsid) {
         if (ctx == null) return false;
         try {
@@ -538,53 +722,99 @@ public final class NotificationTriggerStore {
         }
     }
 
+    private static String evaluateSingleCondition(Context ctx, Trigger t, JSONObject c, long nowMs) {
+        if (c == null) return null;
+        String type = c.optString("type", "").trim().toLowerCase(Locale.ROOT);
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(nowMs);
+        if ("days".equals(type)) {
+            String days = c.optString("days", "").trim();
+            if (days.isEmpty()) return null;
+            int calDow = cal.get(Calendar.DAY_OF_WEEK);
+            int isoDow = (calDow == Calendar.SUNDAY) ? 7 : (calDow - 1);
+            for (String tok : days.split(",")) {
+                if (String.valueOf(isoDow).equals(tok.trim())) return null;
+            }
+            return "요일 제한 (" + days + ")";
+        } else if ("time".equals(type)) {
+            String ts = c.optString("start", "").trim();
+            String te = c.optString("end", "").trim();
+            int startMin = parseMinutesOfDay(ts);
+            int endMin = parseMinutesOfDay(te);
+            if (startMin < 0 || endMin < 0) return null;
+            int curMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+            boolean inRange = (startMin <= endMin)
+                    ? (curMin >= startMin && curMin <= endMin)
+                    : (curMin >= startMin || curMin <= endMin);
+            return inRange ? null : ("시간대 제한 (" + ts + "~" + te + ")");
+        } else if ("battery".equals(type)) {
+            int pct = getBatteryPercent(ctx);
+            if (pct < 0) return null;
+            String op = c.optString("op", "lte").trim().toLowerCase(Locale.ROOT);
+            int level = Math.max(1, Math.min(100, c.optInt("level", 20)));
+            boolean ok = "gte".equals(op) ? (pct >= level) : (pct <= level);
+            return ok ? null : ("배터리 조건 불일치 (현재 " + pct + "% / 조건 " + ("gte".equals(op) ? ">=" : "<=") + level + "%)");
+        } else if ("charging".equals(type)) {
+            boolean chg = isDeviceCharging(ctx);
+            String want = c.optString("state", "charging").trim().toLowerCase(Locale.ROOT);
+            boolean wantChg = !"not_charging".equals(want);
+            return (chg == wantChg) ? null : (wantChg ? "충전 중 아님" : "충전 중임");
+        } else if ("wifi".equals(type)) {
+            String want = c.optString("state", "connected").trim().toLowerCase(Locale.ROOT);
+            String ssid = c.optString("ssid", "").trim();
+            boolean conn = isWifiConnectedMatching(ctx, ssid);
+            if ("disconnected".equals(want)) {
+                return !conn ? null : ("Wi-Fi 연결됨" + (!ssid.isEmpty() ? (" (" + ssid + ")") : ""));
+            }
+            return conn ? null : ("Wi-Fi 조건 불일치" + (!ssid.isEmpty() ? (" (" + ssid + ")") : ""));
+        } else if ("screen".equals(type)) {
+            boolean on = isScreenInteractive(ctx);
+            String want = c.optString("state", "on").trim().toLowerCase(Locale.ROOT);
+            boolean wantOn = !"off".equals(want);
+            return (on == wantOn) ? null : (wantOn ? "화면 꺼짐 상태" : "화면 켜짐 상태");
+        }
+        return null;
+    }
+
     public static String getGuardBlockReason(Context ctx, Trigger t, long nowMs) {
         if (t == null || !t.enabled) return "비활성화";
         if (t.automationId == null || t.automationId.isEmpty()) return "대상 루틴 없음";
-        if (t.cooldownSec > 0L && t.lastTriggeredMs > 0L) {
-            long remSec = ((t.cooldownSec * 1000L) - (nowMs - t.lastTriggeredMs) + 999L) / 1000L;
-            if (remSec > 0L) {
-                return "쿨다운 대기 (" + remSec + "초 남음)";
-            }
-        }
+        JSONArray conds = t.getEffectiveConditions();
         String today = todayDateStr(nowMs);
-        if (t.oncePerDay && today.equals(t.lastTriggeredDate)) {
-            return "하루 1회 제한";
-        }
-        Calendar cal = Calendar.getInstance();
-        cal.setTimeInMillis(nowMs);
-        if (t.activeDays != null && !t.activeDays.trim().isEmpty()) {
-            int calDow = cal.get(Calendar.DAY_OF_WEEK); // Sun=1..Sat=7
-            int isoDow = (calDow == Calendar.SUNDAY) ? 7 : (calDow - 1); // Mon=1..Sun=7
-            boolean dayOk = false;
-            for (String tok : t.activeDays.split(",")) {
-                if (String.valueOf(isoDow).equals(tok.trim())) {
-                    dayOk = true;
-                    break;
+        List<JSONObject> stateConds = new ArrayList<>();
+        for (int i = 0; i < conds.length(); i++) {
+            JSONObject c = conds.optJSONObject(i);
+            if (c == null) continue;
+            String ct = c.optString("type", "").trim().toLowerCase(Locale.ROOT);
+            if ("cooldown".equals(ct)) {
+                long cd = Math.max(0L, c.optLong("sec", 0L));
+                if (cd > 0L && t.lastTriggeredMs > 0L) {
+                    long remSec = ((cd * 1000L) - (nowMs - t.lastTriggeredMs) + 999L) / 1000L;
+                    if (remSec > 0L) return "쿨다운 대기 (" + remSec + "초 남음)";
                 }
-            }
-            if (!dayOk) return "요일 제한 (" + t.activeDays + ")";
-        }
-        int startMin = parseMinutesOfDay(t.timeStart);
-        int endMin = parseMinutesOfDay(t.timeEnd);
-        if (startMin >= 0 && endMin >= 0) {
-            int curMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
-            if (startMin <= endMin) {
-                if (curMin < startMin || curMin > endMin) return "시간대 제한 (" + t.timeStart + "~" + t.timeEnd + ")";
+            } else if ("once_per_day".equals(ct)) {
+                if (today.equals(t.lastTriggeredDate)) return "하루 1회 제한";
             } else {
-                // Overnight window (e.g. 22:00 ~ 07:00)
-                if (curMin < startMin && curMin > endMin) return "시간대 제한 (" + t.timeStart + "~" + t.timeEnd + ")";
+                stateConds.add(c);
             }
         }
-        if (t.requireCharging && !isDeviceCharging(ctx)) {
-            return "충전 중 조건 불일치";
-        }
-        if (t.requireWifiSsid != null && !t.requireWifiSsid.trim().isEmpty()) {
-            if (!isWifiConnectedMatching(ctx, t.requireWifiSsid)) {
-                return "Wi-Fi 조건 불일치 (" + t.requireWifiSsid + ")";
+        if (stateConds.isEmpty()) return null;
+        boolean orMode = "or".equalsIgnoreCase(t.conditionMode);
+        if (orMode) {
+            List<String> reasons = new ArrayList<>();
+            for (JSONObject c : stateConds) {
+                String r = evaluateSingleCondition(ctx, t, c, nowMs);
+                if (r == null) return null; // OR: at least one condition passed!
+                reasons.add(r);
             }
+            return "OR 조건 미충족 (" + String.join(", ", reasons) + ")";
+        } else {
+            for (JSONObject c : stateConds) {
+                String r = evaluateSingleCondition(ctx, t, c, nowMs);
+                if (r != null) return r; // AND: first failing condition blocks
+            }
+            return null;
         }
-        return null;
     }
 
     public static boolean passesGuards(Context ctx, Trigger t, long nowMs) {
@@ -627,9 +857,35 @@ public final class NotificationTriggerStore {
         boolean changed = false;
         List<Trigger> toFire = new ArrayList<>();
         for (Trigger t : all) {
-            if (!normType.equals(t.getEffectiveType())) continue;
             if (!t.enabled || t.automationId == null || t.automationId.isEmpty()) continue;
-            if (matcher != null && !matcher.matches(t)) continue;
+            JSONArray effTriggers = t.getEffectiveTriggers();
+            boolean anyMatched = false;
+            for (int i = 0; i < effTriggers.length(); i++) {
+                JSONObject item = effTriggers.optJSONObject(i);
+                if (item == null) continue;
+                String itemType = normalizeType(item.optString("type", TYPE_NOTIFICATION));
+                if (!normType.equals(itemType)) continue;
+                if (matcher == null) {
+                    anyMatched = true;
+                    break;
+                }
+                Trigger view = new Trigger();
+                view.id = t.id;
+                view.name = t.name;
+                view.triggerType = itemType;
+                JSONObject iCfg = item.optJSONObject("config");
+                view.config = iCfg != null ? iCfg : new JSONObject();
+                if (TYPE_NOTIFICATION.equals(itemType)) {
+                    view.packageName = view.config.optString("package_name", t.packageName);
+                    view.titleFilter = view.config.optString("title", t.titleFilter);
+                    view.textFilter = view.config.optString("text", t.textFilter);
+                }
+                if (matcher.matches(view)) {
+                    anyMatched = true;
+                    break;
+                }
+            }
+            if (!anyMatched) continue;
             String blockReason = getGuardBlockReason(ctx, t, now);
             if (blockReason != null) {
                 String tLabel = (t.name != null && !t.name.isEmpty()) ? t.name : t.id;
@@ -717,13 +973,16 @@ public final class NotificationTriggerStore {
     public static synchronized void onNotificationPosted(Context ctx, JSONObject notifJson) {
         if (ctx == null || notifJson == null) return;
         dispatchTriggers(ctx, TYPE_NOTIFICATION, t -> {
-            boolean useRegex = t.getConfig().optBoolean("use_regex", false);
+            JSONObject cfg = t.getConfig();
+            boolean useRegex = cfg.optBoolean("use_regex", false);
+            boolean matchOr = "or".equalsIgnoreCase(cfg.optString("match_mode", "and"));
             return McpNotificationListenerService.matchesNotification(
                     notifJson,
                     t.packageName,
                     t.titleFilter,
                     t.textFilter,
-                    useRegex);
+                    useRegex,
+                    matchOr);
         }, notifJson);
     }
 }
