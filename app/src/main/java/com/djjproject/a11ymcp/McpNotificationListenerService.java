@@ -148,21 +148,58 @@ public class McpNotificationListenerService extends NotificationListenerService 
         return obj;
     }
 
+    private static boolean matchesField(String value, String filter, boolean useRegex) {
+        if (filter == null || filter.isEmpty()) return true;
+        String val = value != null ? value : "";
+        boolean regexMode = useRegex;
+        String patternStr = filter;
+        if (!regexMode && patternStr.length() >= 2 && patternStr.startsWith("/") && patternStr.endsWith("/")) {
+            regexMode = true;
+            patternStr = patternStr.substring(1, patternStr.length() - 1);
+        } else if (!regexMode && patternStr.regionMatches(true, 0, "regex:", 0, 6)) {
+            regexMode = true;
+            patternStr = patternStr.substring(6);
+        }
+        if (regexMode) {
+            if (patternStr.isEmpty()) return true;
+            try {
+                java.util.regex.Pattern p = java.util.regex.Pattern.compile(
+                        patternStr,
+                        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL);
+                return p.matcher(val).find();
+            } catch (java.util.regex.PatternSyntaxException e) {
+                return false;
+            }
+        }
+        return val.toLowerCase(java.util.Locale.ROOT)
+                .contains(patternStr.toLowerCase(java.util.Locale.ROOT));
+    }
+
     static boolean matchesNotification(
             JSONObject obj, String pkgFilter, String titleFilter, String textFilter) {
+        return matchesNotification(obj, pkgFilter, titleFilter, textFilter, false);
+    }
+
+    static boolean matchesNotification(
+            JSONObject obj, String pkgFilter, String titleFilter, String textFilter, boolean useRegex) {
         if (obj == null) return false;
-        if (!pkgFilter.isEmpty() && !pkgFilter.equals(obj.optString("package", ""))) {
+        String pkg = pkgFilter != null ? pkgFilter.trim() : "";
+        String tFilter = titleFilter != null ? titleFilter.trim() : "";
+        String xFilter = textFilter != null ? textFilter.trim() : "";
+        if (!pkg.isEmpty() && !pkg.equals(obj.optString("package", ""))) {
             return false;
         }
-        if (!titleFilter.isEmpty()) {
-            String title = obj.optString("title", "").toLowerCase(java.util.Locale.ROOT);
-            if (!title.contains(titleFilter)) return false;
+        if (!tFilter.isEmpty()) {
+            String title = obj.optString("title", "");
+            if (!matchesField(title, tFilter, useRegex)) return false;
         }
-        if (!textFilter.isEmpty()) {
-            String title = obj.optString("title", "").toLowerCase(java.util.Locale.ROOT);
-            String text = obj.optString("text", "").toLowerCase(java.util.Locale.ROOT);
-            String big = obj.optString("big_text", "").toLowerCase(java.util.Locale.ROOT);
-            if (!title.contains(textFilter) && !text.contains(textFilter) && !big.contains(textFilter)) {
+        if (!xFilter.isEmpty()) {
+            String title = obj.optString("title", "");
+            String text = obj.optString("text", "");
+            String big = obj.optString("big_text", "");
+            if (!matchesField(title, xFilter, useRegex)
+                    && !matchesField(text, xFilter, useRegex)
+                    && !matchesField(big, xFilter, useRegex)) {
                 return false;
             }
         }
