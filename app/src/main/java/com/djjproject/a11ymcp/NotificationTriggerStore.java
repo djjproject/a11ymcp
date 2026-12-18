@@ -2,36 +2,138 @@ package com.djjproject.a11ymcp;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
+import android.os.BatteryManager;
 import android.os.Build;
+import java.security.SecureRandom;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Persistent store for notification-driven automation triggers.
- * Fires an automation routine only when a matching notification arrives,
- * without holding ScriptRunner EXEC_LOCK or ScreenLeaseManager while waiting.
+ * Persistent store for unified event-driven automation triggers
+ * (notification, app_foreground, screen, power, battery, wifi, bluetooth,
+ * webhook, broadcast, call, file_watch, quick_tile).
+ * Preserves 100% backward compatibility with legacy notification triggers.
  */
 public final class NotificationTriggerStore {
     private static final String PREFS = "a11y_notification_triggers";
     private static final String KEY_ITEMS = "triggers_json";
 
+    public static final String TYPE_NOTIFICATION = "notification";
+    public static final String TYPE_APP_FOREGROUND = "app_foreground";
+    public static final String TYPE_SCREEN = "screen";
+    public static final String TYPE_POWER = "power";
+    public static final String TYPE_BATTERY = "battery";
+    public static final String TYPE_WIFI = "wifi";
+    public static final String TYPE_BLUETOOTH = "bluetooth";
+    public static final String TYPE_WEBHOOK = "webhook";
+    public static final String TYPE_BROADCAST = "broadcast";
+    public static final String TYPE_CALL = "call";
+    public static final String TYPE_FILE_WATCH = "file_watch";
+    public static final String TYPE_QUICK_TILE = "quick_tile";
+
+    public static final String[] ALL_TYPES = new String[]{
+            TYPE_NOTIFICATION,
+            TYPE_APP_FOREGROUND,
+            TYPE_SCREEN,
+            TYPE_POWER,
+            TYPE_BATTERY,
+            TYPE_WIFI,
+            TYPE_BLUETOOTH,
+            TYPE_WEBHOOK,
+            TYPE_BROADCAST,
+            TYPE_CALL,
+            TYPE_FILE_WATCH,
+            TYPE_QUICK_TILE
+    };
+
+    public interface TriggerMatcher {
+        boolean matches(Trigger t);
+    }
+
+    public interface OnTriggersChangedListener {
+        void onTriggersChanged(Context ctx);
+    }
+
+    private static volatile OnTriggersChangedListener changeListener = null;
+
+    public static void setOnTriggersChangedListener(OnTriggersChangedListener listener) {
+        changeListener = listener;
+    }
+
+    private static void notifyChanged(Context ctx) {
+        OnTriggersChangedListener l = changeListener;
+        if (l != null && ctx != null) {
+            try {
+                l.onTriggersChanged(ctx.getApplicationContext());
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    public static String normalizeType(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return TYPE_NOTIFICATION;
+        String t = raw.trim().toLowerCase(Locale.ROOT);
+        for (String known : ALL_TYPES) {
+            if (known.equals(t)) return known;
+        }
+        return TYPE_NOTIFICATION;
+    }
+
+    public static String generateWebhookSecret() {
+        byte[] buf = new byte[16];
+        new SecureRandom().nextBytes(buf);
+        StringBuilder sb = new StringBuilder(32);
+        for (byte b : buf) {
+            sb.append(String.format(Locale.US, "%02x", b & 0xff));
+        }
+        return sb.toString();
+    }
+
     public static final class Trigger {
         public String id = "";
         public String name = "";
         public String description = "";
+        public String triggerType = TYPE_NOTIFICATION;
         public String automationId = "";
         public String packageName = "";
         public String titleFilter = "";
         public String textFilter = "";
+        public JSONObject config = new JSONObject();
         public boolean oneShot = false;
         public boolean enabled = true;
+        public long cooldownSec = 0L;
+        public boolean oncePerDay = false;
+        public String lastTriggeredDate = "";
+        public String activeDays = "";
+        public String timeStart = "";
+        public String timeEnd = "";
+        public boolean requireCharging = false;
+        public String requireWifiSsid = "";
         public long createdMs = 0L;
         public long lastTriggeredMs = 0L;
         public int triggerCount = 0;
+
+        public String getEffectiveType() {
+            return normalizeType(triggerType);
+        }
+
+        public JSONObject getConfig() {
+            return config != null ? config : new JSONObject();
+        }
 
         public JSONObject toJson() {
             JSONObject o = new JSONObject();
@@ -39,12 +141,22 @@ public final class NotificationTriggerStore {
                 o.put("id", id);
                 o.put("name", name);
                 o.put("description", description != null ? description : "");
+                o.put("trigger_type", getEffectiveType());
                 o.put("automation_id", automationId);
-                o.put("package_name", packageName);
-                o.put("title", titleFilter);
-                o.put("text", textFilter);
+                o.put("package_name", packageName != null ? packageName : "");
+                o.put("title", titleFilter != null ? titleFilter : "");
+                o.put("text", textFilter != null ? textFilter : "");
+                o.put("config", config != null ? new JSONObject(config.toString()) : new JSONObject());
                 o.put("one_shot", oneShot);
                 o.put("enabled", enabled);
+                o.put("cooldown_sec", Math.max(0L, cooldownSec));
+                o.put("once_per_day", oncePerDay);
+                o.put("last_triggered_date", lastTriggeredDate != null ? lastTriggeredDate : "");
+                o.put("active_days", activeDays != null ? activeDays : "");
+                o.put("time_start", timeStart != null ? timeStart : "");
+                o.put("time_end", timeEnd != null ? timeEnd : "");
+                o.put("require_charging", requireCharging);
+                o.put("require_wifi_ssid", requireWifiSsid != null ? requireWifiSsid : "");
                 o.put("created_ms", createdMs);
                 o.put("last_triggered_ms", lastTriggeredMs);
                 o.put("trigger_count", triggerCount);
@@ -59,12 +171,31 @@ public final class NotificationTriggerStore {
             t.id = o.optString("id", "");
             t.name = o.optString("name", "");
             t.description = o.optString("description", "");
+            t.triggerType = normalizeType(o.optString("trigger_type", TYPE_NOTIFICATION));
             t.automationId = o.optString("automation_id", "");
             t.packageName = o.optString("package_name", "");
             t.titleFilter = o.optString("title", "");
             t.textFilter = o.optString("text", "");
+            JSONObject cfg = o.optJSONObject("config");
+            if (cfg != null) {
+                try {
+                    t.config = new JSONObject(cfg.toString());
+                } catch (Exception ignored) {
+                    t.config = new JSONObject();
+                }
+            } else {
+                t.config = new JSONObject();
+            }
             t.oneShot = o.optBoolean("one_shot", false);
             t.enabled = o.optBoolean("enabled", true);
+            t.cooldownSec = Math.max(0L, o.optLong("cooldown_sec", 0L));
+            t.oncePerDay = o.optBoolean("once_per_day", false);
+            t.lastTriggeredDate = o.optString("last_triggered_date", "");
+            t.activeDays = o.optString("active_days", "");
+            t.timeStart = o.optString("time_start", "");
+            t.timeEnd = o.optString("time_end", "");
+            t.requireCharging = o.optBoolean("require_charging", false);
+            t.requireWifiSsid = o.optString("require_wifi_ssid", "");
             t.createdMs = o.optLong("created_ms", 0L);
             t.lastTriggeredMs = o.optLong("last_triggered_ms", 0L);
             t.triggerCount = o.optInt("trigger_count", 0);
@@ -101,6 +232,18 @@ public final class NotificationTriggerStore {
         return out;
     }
 
+    public static synchronized List<Trigger> listByType(Context ctx, String triggerType) {
+        List<Trigger> out = new ArrayList<>();
+        String want = (triggerType != null && !triggerType.trim().isEmpty())
+                ? normalizeType(triggerType) : null;
+        for (Trigger t : list(ctx)) {
+            if (want == null || want.equals(t.getEffectiveType())) {
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
     private static synchronized void saveAll(Context ctx, List<Trigger> items) {
         JSONArray arr = new JSONArray();
         for (Trigger t : items) {
@@ -123,41 +266,112 @@ public final class NotificationTriggerStore {
             String textFilter,
             boolean oneShot,
             boolean enabled) throws Exception {
+        JSONObject spec = new JSONObject();
+        spec.put("id", id != null ? id : "");
+        spec.put("name", name != null ? name : "");
+        spec.put("trigger_type", TYPE_NOTIFICATION);
+        spec.put("automation_id", automationId != null ? automationId : "");
+        spec.put("package_name", packageName != null ? packageName : "");
+        spec.put("title", titleFilter != null ? titleFilter : "");
+        spec.put("text", textFilter != null ? textFilter : "");
+        spec.put("one_shot", oneShot);
+        spec.put("enabled", enabled);
+        return saveUnifiedTrigger(ctx, spec);
+    }
+
+    public static synchronized JSONObject saveUnifiedTrigger(Context ctx, JSONObject spec) throws Exception {
         JSONObject res = new JSONObject();
-        if (automationId == null || automationId.trim().isEmpty()) {
+        if (ctx == null || spec == null) {
+            res.put("ok", false);
+            res.put("error", "invalid arguments");
+            return res;
+        }
+        String automationId = spec.optString("automation_id", "").trim();
+        if (automationId.isEmpty()) {
             res.put("ok", false);
             res.put("error", "automation_id is required");
             return res;
         }
+        String reqId = spec.optString("id", "").trim();
         List<Trigger> all = list(ctx);
         long now = System.currentTimeMillis();
         Trigger target = null;
-        if (id != null && !id.trim().isEmpty()) {
+        if (!reqId.isEmpty()) {
             for (Trigger t : all) {
-                if (id.trim().equals(t.id)) {
+                if (reqId.equals(t.id)) {
                     target = t;
                     break;
                 }
             }
         }
         boolean created = false;
+        String type = spec.has("trigger_type")
+                ? normalizeType(spec.optString("trigger_type", TYPE_NOTIFICATION))
+                : (target != null ? target.getEffectiveType() : TYPE_NOTIFICATION);
+
         if (target == null) {
             target = new Trigger();
-            target.id = (id != null && !id.trim().isEmpty())
-                    ? id.trim()
-                    : "ntrig_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+            String prefix = TYPE_NOTIFICATION.equals(type) ? "ntrig_" : "trig_";
+            target.id = !reqId.isEmpty()
+                    ? reqId
+                    : prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
             target.createdMs = now;
             all.add(0, target);
             created = true;
         }
-        target.name = (name != null && !name.trim().isEmpty()) ? name.trim() : target.id;
-        target.automationId = automationId.trim();
-        target.packageName = packageName != null ? packageName.trim() : "";
-        target.titleFilter = titleFilter != null ? titleFilter.trim() : "";
-        target.textFilter = textFilter != null ? textFilter.trim() : "";
-        target.oneShot = oneShot;
-        target.enabled = enabled;
+
+        String name = spec.optString("name", "").trim();
+        if (!name.isEmpty()) {
+            target.name = name;
+        } else if (target.name == null || target.name.isEmpty()) {
+            target.name = target.id;
+        }
+        if (spec.has("description")) {
+            target.description = spec.optString("description", "").trim();
+        }
+        target.triggerType = type;
+        target.automationId = automationId;
+
+        if (spec.has("package_name")) target.packageName = spec.optString("package_name", "").trim();
+        if (spec.has("title")) target.titleFilter = spec.optString("title", "").trim();
+        if (spec.has("text")) target.textFilter = spec.optString("text", "").trim();
+
+        JSONObject prevCfg = target.config != null ? target.config : new JSONObject();
+        if (spec.has("config") && spec.optJSONObject("config") != null) {
+            JSONObject incomingCfg = new JSONObject(spec.optJSONObject("config").toString());
+            if (TYPE_WEBHOOK.equals(type)) {
+                String sec = incomingCfg.optString("webhook_secret", "").trim();
+                if (sec.isEmpty()) {
+                    sec = prevCfg.optString("webhook_secret", "").trim();
+                }
+                if (sec.isEmpty()) {
+                    sec = generateWebhookSecret();
+                }
+                incomingCfg.put("webhook_secret", sec);
+            }
+            target.config = incomingCfg;
+        } else {
+            if (TYPE_WEBHOOK.equals(type)) {
+                String sec = prevCfg.optString("webhook_secret", "").trim();
+                if (sec.isEmpty()) {
+                    prevCfg.put("webhook_secret", generateWebhookSecret());
+                }
+            }
+            target.config = prevCfg;
+        }
+
+        if (spec.has("one_shot")) target.oneShot = spec.optBoolean("one_shot", false);
+        if (spec.has("enabled")) target.enabled = spec.optBoolean("enabled", true);
+        if (spec.has("cooldown_sec")) target.cooldownSec = Math.max(0L, spec.optLong("cooldown_sec", 0L));
+        if (spec.has("once_per_day")) target.oncePerDay = spec.optBoolean("once_per_day", false);
+        if (spec.has("active_days")) target.activeDays = spec.optString("active_days", "").trim();
+        if (spec.has("time_start")) target.timeStart = spec.optString("time_start", "").trim();
+        if (spec.has("time_end")) target.timeEnd = spec.optString("time_end", "").trim();
+        if (spec.has("require_charging")) target.requireCharging = spec.optBoolean("require_charging", false);
+        if (spec.has("require_wifi_ssid")) target.requireWifiSsid = spec.optString("require_wifi_ssid", "").trim();
+
         saveAll(ctx, all);
+        notifyChanged(ctx);
         res.put("ok", true);
         res.put("created", created);
         res.put("trigger", target.toJson());
@@ -171,6 +385,7 @@ public final class NotificationTriggerStore {
             if (id.equals(t.id)) {
                 t.enabled = enabled;
                 saveAll(ctx, all);
+                notifyChanged(ctx);
                 return true;
             }
         }
@@ -188,6 +403,7 @@ public final class NotificationTriggerStore {
                 t.name = cleanName;
                 t.description = cleanDesc;
                 saveAll(ctx, all);
+                notifyChanged(ctx);
                 return true;
             }
         }
@@ -205,20 +421,33 @@ public final class NotificationTriggerStore {
             }
         }
         saveAll(ctx, next);
+        notifyChanged(ctx);
     }
 
     public static synchronized boolean upsertImported(Context ctx, Trigger incoming) {
         if (ctx == null || incoming == null || incoming.id.isEmpty()) return false;
+        if (TYPE_WEBHOOK.equals(incoming.getEffectiveType())) {
+            JSONObject cfg = incoming.getConfig();
+            if (cfg.optString("webhook_secret", "").trim().isEmpty()) {
+                try {
+                    cfg.put("webhook_secret", generateWebhookSecret());
+                    incoming.config = cfg;
+                } catch (Exception ignored) {
+                }
+            }
+        }
         List<Trigger> all = list(ctx);
         for (int i = 0; i < all.size(); i++) {
             if (incoming.id.equals(all.get(i).id)) {
                 all.set(i, incoming);
                 saveAll(ctx, all);
+                notifyChanged(ctx);
                 return true;
             }
         }
         all.add(0, incoming);
         saveAll(ctx, all);
+        notifyChanged(ctx);
         return false;
     }
 
@@ -232,53 +461,215 @@ public final class NotificationTriggerStore {
                 removed = true;
             }
         }
-        if (removed) saveAll(ctx, all);
+        if (removed) {
+            saveAll(ctx, all);
+            notifyChanged(ctx);
+        }
         return removed;
     }
 
-    public static synchronized void onNotificationPosted(Context ctx, JSONObject notifJson) {
-        if (ctx == null || notifJson == null) return;
+    private static String todayDateStr(long nowMs) {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(nowMs));
+    }
+
+    private static int parseMinutesOfDay(String hhmm) {
+        if (hhmm == null) return -1;
+        String[] parts = hhmm.trim().split(":");
+        if (parts.length != 2) return -1;
+        try {
+            int h = Integer.parseInt(parts[0].trim());
+            int m = Integer.parseInt(parts[1].trim());
+            if (h < 0 || h > 23 || m < 0 || m > 59) return -1;
+            return h * 60 + m;
+        } catch (Exception ignored) {
+            return -1;
+        }
+    }
+
+    public static boolean isDeviceCharging(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            Intent bat = ctx.getApplicationContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (bat == null) return false;
+            int plugged = bat.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+            return plugged != 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isWifiConnectedMatching(Context ctx, String expectedSsid) {
+        if (ctx == null) return false;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            Network active = cm.getActiveNetwork();
+            if (active == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+            if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                return false;
+            }
+            if (expectedSsid == null || expectedSsid.trim().isEmpty() || "*".equals(expectedSsid.trim())) {
+                return true;
+            }
+            String curSsid = getCurrentWifiSsid(ctx);
+            return !curSsid.isEmpty() && curSsid.equalsIgnoreCase(expectedSsid.trim());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    public static String getCurrentWifiSsid(Context ctx) {
+        if (ctx == null) return "";
+        try {
+            WifiManager wm = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm == null) return "";
+            WifiInfo info = wm.getConnectionInfo();
+            if (info == null) return "";
+            String ssid = info.getSSID();
+            if (ssid == null || ssid.isEmpty() || "<unknown ssid>".equalsIgnoreCase(ssid)) return "";
+            if (ssid.startsWith("\"") && ssid.endsWith("\"") && ssid.length() >= 2) {
+                ssid = ssid.substring(1, ssid.length() - 1);
+            }
+            return ssid.trim();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    public static boolean passesGuards(Context ctx, Trigger t, long nowMs) {
+        if (t == null || !t.enabled || t.automationId == null || t.automationId.isEmpty()) return false;
+        if (t.cooldownSec > 0L && t.lastTriggeredMs > 0L) {
+            if ((nowMs - t.lastTriggeredMs) < (t.cooldownSec * 1000L)) {
+                return false;
+            }
+        }
+        String today = todayDateStr(nowMs);
+        if (t.oncePerDay && today.equals(t.lastTriggeredDate)) {
+            return false;
+        }
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(nowMs);
+        if (t.activeDays != null && !t.activeDays.trim().isEmpty()) {
+            int calDow = cal.get(Calendar.DAY_OF_WEEK); // Sun=1..Sat=7
+            int isoDow = (calDow == Calendar.SUNDAY) ? 7 : (calDow - 1); // Mon=1..Sun=7
+            boolean dayOk = false;
+            for (String tok : t.activeDays.split(",")) {
+                if (String.valueOf(isoDow).equals(tok.trim())) {
+                    dayOk = true;
+                    break;
+                }
+            }
+            if (!dayOk) return false;
+        }
+        int startMin = parseMinutesOfDay(t.timeStart);
+        int endMin = parseMinutesOfDay(t.timeEnd);
+        if (startMin >= 0 && endMin >= 0) {
+            int curMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+            if (startMin <= endMin) {
+                if (curMin < startMin || curMin > endMin) return false;
+            } else {
+                // Overnight window (e.g. 22:00 ~ 07:00)
+                if (curMin < startMin && curMin > endMin) return false;
+            }
+        }
+        if (t.requireCharging && !isDeviceCharging(ctx)) {
+            return false;
+        }
+        if (t.requireWifiSsid != null && !t.requireWifiSsid.trim().isEmpty()) {
+            if (!isWifiConnectedMatching(ctx, t.requireWifiSsid)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void launchRoutineForTrigger(Context ctx, Trigger t, JSONObject eventPayload) {
+        try {
+            JSONObject args = new JSONObject();
+            args.put("trigger_id", t.id);
+            args.put("trigger_type", t.getEffectiveType());
+            if (eventPayload != null) {
+                args.put("event", eventPayload);
+                if (TYPE_NOTIFICATION.equals(t.getEffectiveType())) {
+                    args.put("notification", eventPayload);
+                }
+            }
+            Intent svc = new Intent(ctx, McpBridgeService.class);
+            svc.setAction(McpBridgeService.ACTION_RUN_AUTOMATION);
+            svc.putExtra(McpBridgeService.EXTRA_AUTOMATION_ID, t.automationId);
+            svc.putExtra(McpBridgeService.EXTRA_AUTOMATION_ARGS, args.toString());
+            svc.putExtra(McpBridgeService.EXTRA_AUTOMATION_SOURCE, "trigger:" + t.getEffectiveType());
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ctx.startForegroundService(svc);
+            } else {
+                ctx.startService(svc);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static synchronized int dispatchTriggers(
+            Context ctx, String triggerType, TriggerMatcher matcher, JSONObject eventPayload) {
+        if (ctx == null || triggerType == null) return 0;
+        String normType = normalizeType(triggerType);
         List<Trigger> all = list(ctx);
-        if (all.isEmpty()) return;
-        boolean changed = false;
+        if (all.isEmpty()) return 0;
         long now = System.currentTimeMillis();
+        String today = todayDateStr(now);
+        boolean changed = false;
         List<Trigger> toFire = new ArrayList<>();
         for (Trigger t : all) {
-            if (!t.enabled || t.automationId.isEmpty()) continue;
-            if (McpNotificationListenerService.matchesNotification(
-                    notifJson,
-                    t.packageName,
-                    t.titleFilter.toLowerCase(java.util.Locale.ROOT),
-                    t.textFilter.toLowerCase(java.util.Locale.ROOT))) {
-                t.lastTriggeredMs = now;
-                t.triggerCount++;
-                if (t.oneShot) {
-                    t.enabled = false;
-                }
-                changed = true;
-                toFire.add(t);
+            if (!normType.equals(t.getEffectiveType())) continue;
+            if (!passesGuards(ctx, t, now)) continue;
+            if (matcher != null && !matcher.matches(t)) continue;
+            t.lastTriggeredMs = now;
+            t.lastTriggeredDate = today;
+            t.triggerCount++;
+            if (t.oneShot) {
+                t.enabled = false;
             }
+            changed = true;
+            toFire.add(t);
         }
         if (changed) {
             saveAll(ctx, all);
         }
         for (Trigger t : toFire) {
-            try {
-                JSONObject args = new JSONObject();
-                args.put("notification", notifJson);
-                args.put("trigger_id", t.id);
-                Intent svc = new Intent(ctx, McpBridgeService.class);
-                svc.setAction(McpBridgeService.ACTION_RUN_AUTOMATION);
-                svc.putExtra(McpBridgeService.EXTRA_AUTOMATION_ID, t.automationId);
-                svc.putExtra(McpBridgeService.EXTRA_AUTOMATION_ARGS, args.toString());
-                svc.putExtra(McpBridgeService.EXTRA_AUTOMATION_SOURCE, "notification_trigger");
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    ctx.startForegroundService(svc);
-                } else {
-                    ctx.startService(svc);
-                }
-            } catch (Throwable ignored) {
-            }
+            launchRoutineForTrigger(ctx, t, eventPayload);
         }
+        return toFire.size();
+    }
+
+    public static synchronized boolean fireById(Context ctx, String triggerId, JSONObject eventPayload, boolean ignoreGuards) {
+        if (ctx == null || triggerId == null || triggerId.isEmpty()) return false;
+        List<Trigger> all = list(ctx);
+        long now = System.currentTimeMillis();
+        String today = todayDateStr(now);
+        for (Trigger t : all) {
+            if (!triggerId.equals(t.id)) continue;
+            if (!t.enabled || t.automationId == null || t.automationId.isEmpty()) return false;
+            if (!ignoreGuards && !passesGuards(ctx, t, now)) return false;
+            t.lastTriggeredMs = now;
+            t.lastTriggeredDate = today;
+            t.triggerCount++;
+            if (t.oneShot) {
+                t.enabled = false;
+            }
+            saveAll(ctx, all);
+            launchRoutineForTrigger(ctx, t, eventPayload);
+            return true;
+        }
+        return false;
+    }
+
+    public static synchronized void onNotificationPosted(Context ctx, JSONObject notifJson) {
+        if (ctx == null || notifJson == null) return;
+        dispatchTriggers(ctx, TYPE_NOTIFICATION, t -> McpNotificationListenerService.matchesNotification(
+                notifJson,
+                t.packageName,
+                t.titleFilter.toLowerCase(Locale.ROOT),
+                t.textFilter.toLowerCase(Locale.ROOT)), notifJson);
     }
 }

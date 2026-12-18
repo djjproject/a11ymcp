@@ -144,6 +144,9 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_notification_trigger_list", R.string.tool_a11y_notification_trigger_list_label, catNoti, R.string.tool_a11y_notification_trigger_list_desc));
         list.add(new ToolInfo("a11y_notification_trigger_save", R.string.tool_a11y_notification_trigger_save_label, catNoti, R.string.tool_a11y_notification_trigger_save_desc));
         list.add(new ToolInfo("a11y_notification_trigger_delete", R.string.tool_a11y_notification_trigger_delete_label, catNoti, R.string.tool_a11y_notification_trigger_delete_desc));
+        list.add(new ToolInfo("a11y_trigger_list", R.string.tool_a11y_trigger_list_label, catNoti, R.string.tool_a11y_trigger_list_desc));
+        list.add(new ToolInfo("a11y_trigger_save", R.string.tool_a11y_trigger_save_label, catNoti, R.string.tool_a11y_trigger_save_desc));
+        list.add(new ToolInfo("a11y_trigger_delete", R.string.tool_a11y_trigger_delete_label, catNoti, R.string.tool_a11y_trigger_delete_desc));
         list.add(new ToolInfo("a11y_notification_action", R.string.tool_a11y_notification_action_label, catNoti, R.string.tool_a11y_notification_action_desc));
         list.add(new ToolInfo("a11y_cancel_notification", R.string.tool_a11y_cancel_notification_label, catNoti, R.string.tool_a11y_cancel_notification_desc));
         list.add(new ToolInfo("a11y_notify", R.string.tool_a11y_notify_label, catNoti, R.string.tool_a11y_notify_desc));

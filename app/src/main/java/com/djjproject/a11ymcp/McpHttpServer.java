@@ -885,6 +885,35 @@ public class McpHttpServer {
         nTrigDelProps.put("id", propDef("string", "Trigger ID to delete"));
         tools.put(toolDef("a11y_notification_trigger_delete", "Delete a notification trigger by ID.", nTrigDelProps));
 
+        JSONObject trigListProps = new JSONObject();
+        trigListProps.put("trigger_type", propDef("string", "Optional filter by trigger_type (notification, app_foreground, screen, power, battery, wifi, bluetooth, webhook, broadcast, call, file_watch, quick_tile)"));
+        tools.put(toolDef("a11y_trigger_list", "List unified event-driven automation triggers across all trigger types.", trigListProps));
+
+        JSONObject trigSaveProps = new JSONObject();
+        trigSaveProps.put("id", propDef("string", "Optional trigger ID to update"));
+        trigSaveProps.put("name", propDef("string", "Trigger display name"));
+        trigSaveProps.put("description", propDef("string", "Optional description"));
+        trigSaveProps.put("trigger_type", propDef("string", "Trigger source type: notification, app_foreground, screen, power, battery, wifi, bluetooth, webhook, broadcast, call, file_watch, quick_tile"));
+        trigSaveProps.put("automation_id", propDef("string", "Target automation routine ID to execute"));
+        trigSaveProps.put("package_name", propDef("string", "Notification package filter (when trigger_type=notification)"));
+        trigSaveProps.put("title", propDef("string", "Notification title filter (when trigger_type=notification)"));
+        trigSaveProps.put("text", propDef("string", "Notification text filter (when trigger_type=notification)"));
+        trigSaveProps.put("config", propDef("object", "Type-specific config JSON (e.g. package_name/event for app_foreground, screen_event, power_event, battery_op/battery_level, wifi_event/ssid, bt_event/device_name, webhook_secret, broadcast_action, call_event/phone_filter, watch_path/file_pattern, tile_slot)"));
+        trigSaveProps.put("cooldown_sec", propDef("integer", "Minimum seconds between repeated firings (default 0)"));
+        trigSaveProps.put("once_per_day", propDef("boolean", "Fire at most once per calendar day (default false)"));
+        trigSaveProps.put("active_days", propDef("string", "Comma-separated ISO weekdays 1=Mon..7=Sun (empty = every day)"));
+        trigSaveProps.put("time_start", propDef("string", "Active window start HH:mm (empty = always)"));
+        trigSaveProps.put("time_end", propDef("string", "Active window end HH:mm (empty = always)"));
+        trigSaveProps.put("require_charging", propDef("boolean", "Only fire while device is charging (default false)"));
+        trigSaveProps.put("require_wifi_ssid", propDef("string", "Only fire on Wi-Fi (* for any Wi-Fi, or exact SSID)"));
+        trigSaveProps.put("one_shot", propDef("boolean", "Auto-disable after firing once (default false)"));
+        trigSaveProps.put("enabled", propDef("boolean", "Enable or disable trigger (default true)"));
+        tools.put(toolDef("a11y_trigger_save", "Create or update a unified automation trigger with optional cooldown, once-per-day, schedule window, and state guards.", trigSaveProps));
+
+        JSONObject trigDelProps = new JSONObject();
+        trigDelProps.put("id", propDef("string", "Trigger ID to delete"));
+        tools.put(toolDef("a11y_trigger_delete", "Delete an automation trigger by ID.", trigDelProps));
+
         JSONObject notiCancelProps = new JSONObject();
         notiCancelProps.put("key", propDef("string", "Notification key to dismiss"));
         notiCancelProps.put("all", propDef("boolean", "Set true to dismiss all clearable notifications"));
@@ -1988,6 +2017,37 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_notification_trigger_delete".equals(name)) {
+            boolean removed = NotificationTriggerStore.delete(ctx, args.optString("id", ""));
+            JSONObject out = new JSONObject();
+            out.put("ok", removed);
+            out.put("id", args.optString("id", ""));
+            content.put(textContent(out.toString()));
+            res.put("isError", !removed);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_trigger_list".equals(name)) {
+            JSONObject out = new JSONObject();
+            JSONArray arr = new JSONArray();
+            String filterType = args.optString("trigger_type", "").trim();
+            for (NotificationTriggerStore.Trigger t : NotificationTriggerStore.listByType(ctx, filterType)) {
+                arr.put(t.toJson());
+            }
+            out.put("ok", true);
+            out.put("count", arr.length());
+            out.put("triggers", arr);
+            content.put(textContent(out.toString()));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_trigger_save".equals(name)) {
+            JSONObject out = NotificationTriggerStore.saveUnifiedTrigger(ctx, args);
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_trigger_delete".equals(name)) {
             boolean removed = NotificationTriggerStore.delete(ctx, args.optString("id", ""));
             JSONObject out = new JSONObject();
             out.put("ok", removed);

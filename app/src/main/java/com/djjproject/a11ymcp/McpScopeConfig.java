@@ -41,6 +41,9 @@ public final class McpScopeConfig {
         m.put("a11y_notification_trigger_list", Scope.READ);
         m.put("a11y_notification_trigger_save", Scope.CONTROL);
         m.put("a11y_notification_trigger_delete", Scope.CONTROL);
+        m.put("a11y_trigger_list", Scope.READ);
+        m.put("a11y_trigger_save", Scope.CONTROL);
+        m.put("a11y_trigger_delete", Scope.CONTROL);
         m.put("a11y_device_status", Scope.READ);
         m.put("a11y_wifi_info", Scope.READ);
         m.put("a11y_bluetooth_devices", Scope.READ);
