@@ -735,4 +735,10 @@
     <string name="dlg_reset_all_automation_msg_fmt">This will delete %1$d routine(s), %2$d scheduled task(s), %3$d notification trigger(s), and %4$d script variable(s).\n\nThis cannot be undone. Save a full backup (.zip) first if needed.</string>
     <string name="btn_confirm_reset_all">Delete all</string>
     <string name="toast_reset_all_automation_done">All automation data has been reset.</string>
+    <string name="tool_a11y_trigger_list_label">List unified triggers</string>
+    <string name="tool_a11y_trigger_list_desc">Lists event-driven automation triggers across all supported trigger types.</string>
+    <string name="tool_a11y_trigger_save_label">Save unified trigger</string>
+    <string name="tool_a11y_trigger_save_desc">Creates or updates an event trigger with cooldown, once-per-day, schedule window, and state guards.</string>
+    <string name="tool_a11y_trigger_delete_label">Delete unified trigger</string>
+    <string name="tool_a11y_trigger_delete_desc">Deletes an automation trigger by ID.</string>
 </resources>

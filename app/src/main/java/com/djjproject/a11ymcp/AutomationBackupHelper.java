@@ -119,6 +119,7 @@ public final class AutomationBackupHelper {
     private static JSONObject cleanTriggerJson(NotificationTriggerStore.Trigger tr) throws Exception {
         JSONObject o = tr.toJson();
         o.put("last_triggered_ms", 0L);
+        o.put("last_triggered_date", "");
         o.put("trigger_count", 0);
         return o;
     }
