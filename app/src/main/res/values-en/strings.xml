@@ -748,4 +748,49 @@
     <string name="toast_qs_tile_unbound_fmt">No trigger bound to Quick Tile %1$d.</string>
     <string name="toast_qs_tile_fired_fmt">Trigger fired: %1$s</string>
     <string name="toast_qs_tile_blocked_fmt">Skipped by guard: %1$s</string>
+    <string name="btn_add_trigger">+ Add</string>
+    <string name="dlg_add_trigger_title">Add Trigger</string>
+    <string name="menu_copy_webhook_url">Copy Webhook URL</string>
+    <string name="toast_no_routines_for_trigger">Save at least one automation routine first.</string>
+    <string name="label_trigger_type">Trigger source</string>
+    <string name="label_target_routine">Target routine</string>
+    <string name="label_trigger_guards">Common guards (optional)</string>
+    <string name="trig_type_notification">Notification</string>
+    <string name="trig_type_app">App</string>
+    <string name="trig_type_screen">Screen</string>
+    <string name="trig_type_power">Power</string>
+    <string name="trig_type_battery">Battery</string>
+    <string name="trig_type_wifi">Wi-Fi</string>
+    <string name="trig_type_bluetooth">Bluetooth</string>
+    <string name="trig_type_webhook">Webhook</string>
+    <string name="trig_type_broadcast">Broadcast</string>
+    <string name="trig_type_call">Call</string>
+    <string name="trig_type_file_watch">Folder</string>
+    <string name="trig_type_quick_tile">Quick Tile</string>
+    <string name="guard_once_per_day_short">1/day</string>
+    <string name="guard_charging_short">Charging</string>
+    <string name="hint_trig_noti_pkg">Package name (empty = any)</string>
+    <string name="hint_trig_noti_title">Title substring filter (optional)</string>
+    <string name="hint_trig_noti_text">Text substring filter (optional)</string>
+    <string name="hint_trig_app_pkg">Package name (e.g. com.android.chrome)</string>
+    <string name="hint_trig_battery_pct">Battery threshold % (e.g. 20)</string>
+    <string name="hint_trig_wifi_ssid">Wi-Fi SSID (empty = any Wi-Fi)</string>
+    <string name="hint_trig_bt_name">Bluetooth device name contains (optional)</string>
+    <string name="hint_trig_bt_mac">Bluetooth MAC address (optional)</string>
+    <string name="hint_trig_webhook_info">After saving, copy the Webhook URL (/webhook/&lt;id&gt;) from the ⋮ menu. Accepts secret token or Bearer/OAuth token.</string>
+    <string name="hint_trig_webhook_secret">Secret token (empty = auto-generate 32 hex)</string>
+    <string name="hint_trig_bcast_action">Broadcast action (e.g. com.example.MY_EVENT)</string>
+    <string name="hint_trig_bcast_key">Extra key filter (optional)</string>
+    <string name="hint_trig_bcast_val">Extra value substring (optional)</string>
+    <string name="hint_trig_call_phone">Phone number filter (empty = any)</string>
+    <string name="hint_trig_watch_path">Directory path (e.g. /sdcard/Pictures/Screenshots)</string>
+    <string name="hint_trig_file_pat">Filename substring (optional, e.g. .png)</string>
+    <string name="hint_guard_cooldown">Cooldown seconds (e.g. 60)</string>
+    <string name="hint_guard_days">Active days 1=Mon..7=Sun (e.g. 1,2,3,4,5)</string>
+    <string name="hint_guard_time_start">Start HH:mm</string>
+    <string name="hint_guard_time_end">End HH:mm</string>
+    <string name="hint_guard_wifi">Require Wi-Fi (* or SSID, optional)</string>
+    <string name="cb_guard_once_per_day">Once per day</string>
+    <string name="cb_guard_require_charging">Only while charging</string>
+    <string name="cb_guard_one_shot">Auto-disable after firing once</string>
 </resources>
