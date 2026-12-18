@@ -860,4 +860,77 @@
     <string name="ha_noti_match_and">제목·내용 모두 (AND)</string>
     <string name="ha_noti_match_or">제목·내용 중 하나 (OR)</string>
     <string name="ha_toast_need_when">트리거(When)를 1개 이상 추가하세요.</string>
+
+    <string name="header_ver_build_fmt">v%1$s · 빌드: %2$d</string>
+
+    <string name="dash_pill_a11y">접근성</string>
+    <string name="dash_pill_noti">알림</string>
+    <string name="dash_row_display">디스플레이</string>
+    <string name="dash_row_mcp_server">MCP 서버</string>
+    <string name="dash_row_new_auth">신규 인증</string>
+
+    <string name="auth_gate_sub">신규 인증 상시 허용 · OFF 시 OTP로만 허용</string>
+    <string name="btn_oauth_open_verify">Device 인증 (/verify)</string>
+    <string name="oauth_badge_active_otp">● 활성 · OTP %1$s</string>
+    <string name="oauth_badge_active">● 페어링 활성</string>
+    <string name="oauth_badge_waiting">○ 페어링 대기</string>
+    <string name="oauth_count_fmt">등록 클라이언트 %1$d개 · 활성 토큰 %2$d개 · PKCE S256</string>
+
+    <string name="funnel_guide_toggle_closed">Funnel 오류 시 관리자 콘솔 설정 가이드  ▾</string>
+    <string name="funnel_guide_toggle_open">Funnel 오류 시 관리자 콘솔 설정 가이드  ▴</string>
+
+    <string name="day_mon">월</string>
+    <string name="day_tue">화</string>
+    <string name="day_wed">수</string>
+    <string name="day_thu">목</string>
+    <string name="day_fri">금</string>
+    <string name="day_sat">토</string>
+    <string name="day_sun">일</string>
+    <string name="sched_change_time">시각 변경  ▾</string>
+    <string name="sched_am">오전</string>
+    <string name="sched_pm">오후</string>
+
+    <string name="trig_mode_app_enter">앱 실행</string>
+    <string name="trig_mode_app_exit">앱 이탈</string>
+    <string name="trig_mode_screen_unlock">잠금해제</string>
+    <string name="trig_mode_screen_on">화면 켜짐</string>
+    <string name="trig_mode_screen_off">화면 꺼짐</string>
+    <string name="trig_mode_power_on">충전 연결</string>
+    <string name="trig_mode_power_off">충전 해제</string>
+    <string name="trig_mode_bat_lte">이하 (%)</string>
+    <string name="trig_mode_bat_gte">이상 (%)</string>
+    <string name="trig_mode_connected">연결</string>
+    <string name="trig_mode_disconnected">해제</string>
+    <string name="trig_mode_call_ring">수신</string>
+    <string name="trig_mode_call_active">통화</string>
+    <string name="trig_mode_call_missed">부재</string>
+    <string name="trig_mode_call_ended">종료</string>
+    <string name="trig_mode_tile_fmt">타일 #%1$d</string>
+
+    <string name="trig_sum_all_noti">모든 알림</string>
+    <string name="trig_sum_noti_text_prefix">내용:</string>
+    <string name="trig_sum_app_enter">실행</string>
+    <string name="trig_sum_app_exit">이탈</string>
+    <string name="trig_sum_all_apps">모든 앱</string>
+    <string name="trig_sum_bat_lte">이하</string>
+    <string name="trig_sum_bat_gte">이상</string>
+    <string name="trig_sum_any_wifi">아무 Wi-Fi</string>
+    <string name="trig_sum_any_bt">모든 기기</string>
+    <string name="trig_sum_webhook">Webhook 호출 (/webhook/&lt;id&gt;)</string>
+    <string name="trig_sum_broadcast">브로드캐스트</string>
+    <string name="trig_sum_tile_fmt">퀵타일 #%1$d</string>
+
+    <string name="cond_type_time">시간대</string>
+    <string name="cond_type_days">요일</string>
+    <string name="cond_type_battery">배터리</string>
+    <string name="cond_type_charging">충전</string>
+    <string name="cond_type_wifi">Wi-Fi</string>
+    <string name="cond_type_screen">화면</string>
+    <string name="cond_type_cooldown">쿨다운</string>
+    <string name="cond_type_once_day">하루 1회</string>
+    <string name="cond_charging_on">충전 중</string>
+    <string name="cond_charging_off">미충전 상태</string>
+    <string name="cond_wifi_on">Wi-Fi 연결됨</string>
+    <string name="cond_wifi_off">Wi-Fi 미연결</string>
+    <string name="cond_once_per_day_desc">추가 입력 없이 하루 1회만 실행되도록 제한합니다.</string>
 </resources>

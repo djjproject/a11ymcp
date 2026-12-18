@@ -520,7 +520,7 @@ public class MainActivity extends Activity {
                 long vCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                         ? pi.getLongVersionCode()
                         : pi.versionCode;
-                verLabel = "v" + pi.versionName + " · 빌드: " + vCode;
+                verLabel = getString(R.string.header_ver_build_fmt, pi.versionName, vCode);
             }
         } catch (Throwable ignored) {
         }
@@ -1192,8 +1192,8 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         java.util.List<Object[]> pills = new ArrayList<>();
-        pills.add(new Object[]{"접근성", a11yOk ? "ON" : "OFF", a11yOk ? colGreen : colRed, a11yOk ? colGreenBg : colRedBg});
-        pills.add(new Object[]{"알림", notiOk ? "ON" : "OFF", notiOk ? colGreen : colRed, notiOk ? colGreenBg : colRedBg});
+        pills.add(new Object[]{getString(R.string.dash_pill_a11y), a11yOk ? "ON" : "OFF", a11yOk ? colGreen : colRed, a11yOk ? colGreenBg : colRedBg});
+        pills.add(new Object[]{getString(R.string.dash_pill_noti), notiOk ? "ON" : "OFF", notiOk ? colGreen : colRed, notiOk ? colGreenBg : colRedBg});
         if (!isLite) {
             int sCol = shizukuState == 2 ? colGreen : (shizukuState == 1 ? colAmber : colRed);
             int sBg = shizukuState == 2 ? colGreenBg : (shizukuState == 1 ? colAmberBg : colRedBg);
@@ -1288,10 +1288,10 @@ public class MainActivity extends Activity {
         };
 
         if (!isLite && dispLine != null && !dispLine.isEmpty()) {
-            addRow.accept("디스플레이", new CharSequence[]{dispLine, ""});
+            addRow.accept(getString(R.string.dash_row_display), new CharSequence[]{dispLine, ""});
         }
-        addRow.accept("MCP 서버", new CharSequence[]{(srvRunning ? "● " : "○ ") + srvLine, srvRunning ? "green" : "red"});
-        addRow.accept("신규 인증", new CharSequence[]{authGateLine, authOpen ? "amber" : ""});
+        addRow.accept(getString(R.string.dash_row_mcp_server), new CharSequence[]{(srvRunning ? "● " : "○ ") + srvLine, srvRunning ? "green" : "red"});
+        addRow.accept(getString(R.string.dash_row_new_auth), new CharSequence[]{authGateLine, authOpen ? "amber" : ""});
 
         boolean tsOk = tsLine != null && (tsLine.toLowerCase(Locale.ROOT).contains("running")
                 || tsLine.contains("실행") || tsLine.contains("연결"));
@@ -1729,7 +1729,7 @@ public class MainActivity extends Activity {
         gateTxtCol.addView(tvGateTitle);
 
         TextView tvGateSub = new TextView(this);
-        tvGateSub.setText("신규 인증 상시 허용 · OFF 시 OTP로만 허용");
+        tvGateSub.setText(getString(R.string.auth_gate_sub));
         tvGateSub.setTextSize(11.5f);
         tvGateSub.setTextColor(colTextSecondary);
         LinearLayout.LayoutParams gsLp = new LinearLayout.LayoutParams(
@@ -2023,7 +2023,7 @@ public class MainActivity extends Activity {
         guideBox.setVisibility(View.GONE);
 
         TextView tvGuideToggle = new TextView(this);
-        tvGuideToggle.setText("Funnel 오류 시 관리자 콘솔 설정 가이드  ▾");
+        tvGuideToggle.setText(getString(R.string.funnel_guide_toggle_closed));
         tvGuideToggle.setTextSize(12f);
         tvGuideToggle.setTextColor(colTextSecondary);
         tvGuideToggle.setPadding(dp(4), dp(12), dp(4), dp(4));
@@ -2031,8 +2031,8 @@ public class MainActivity extends Activity {
             boolean show = guideBox.getVisibility() != View.VISIBLE;
             guideBox.setVisibility(show ? View.VISIBLE : View.GONE);
             tvGuideToggle.setText(show
-                    ? "Funnel 오류 시 관리자 콘솔 설정 가이드  ▴"
-                    : "Funnel 오류 시 관리자 콘솔 설정 가이드  ▾");
+                    ? getString(R.string.funnel_guide_toggle_open)
+                    : getString(R.string.funnel_guide_toggle_closed));
         });
         cardTsnet.addView(tvGuideToggle);
         cardTsnet.addView(guideBox, new LinearLayout.LayoutParams(
@@ -2305,7 +2305,7 @@ public class MainActivity extends Activity {
         secLp.topMargin = dp(8);
         cardOAuth.addView(secRow, secLp);
 
-        Button btnOAuthGenOtp = makeCompactPillButton("8자리 OTP 생성", Style.TONAL);
+        Button btnOAuthGenOtp = makeCompactPillButton(getString(R.string.btn_oauth_gen_otp), Style.TONAL);
         btnOAuthGenOtp.setOnClickListener(v -> {
             String code = auth.generatePairingOtp();
             copyText("pairing_otp", code);
@@ -2315,7 +2315,7 @@ public class MainActivity extends Activity {
         o1Lp.rightMargin = dp(6);
         secRow.addView(btnOAuthGenOtp, o1Lp);
 
-        Button btnOpenVerify = makeCompactPillButton("Device 인증 (/verify)", Style.OUTLINED);
+        Button btnOpenVerify = makeCompactPillButton(getString(R.string.btn_oauth_open_verify), Style.OUTLINED);
         btnOpenVerify.setOnClickListener(v -> {
             String baseUrl = resolveBaseUrl(TsnetBridge.getStatus());
             try {
@@ -2716,6 +2716,8 @@ public class MainActivity extends Activity {
 
         LinearLayout cardScheduled = makeCard(root, getString(R.string.card_scheduled));
         tvScheduledTasksSummary = makeBodyText(cardScheduled, 12.5f, false);
+        tvScheduledTasksSummary.setTextIsSelectable(false);
+        tvScheduledTasksSummary.setFocusable(false);
         tvScheduledTasksSummary.setTextColor(colTextSecondary);
         tvScheduledTasksSummary.setSingleLine(true);
 
@@ -2762,6 +2764,8 @@ public class MainActivity extends Activity {
 
         LinearLayout cardTriggers = makeCard(root, getString(R.string.card_triggers));
         tvNotificationTriggersSummary = makeBodyText(cardTriggers, 12.5f, false);
+        tvNotificationTriggersSummary.setTextIsSelectable(false);
+        tvNotificationTriggersSummary.setFocusable(false);
         tvNotificationTriggersSummary.setTextColor(colTextSecondary);
         tvNotificationTriggersSummary.setSingleLine(true);
 
@@ -3731,7 +3735,7 @@ public class MainActivity extends Activity {
                 setTextIfChanged(navLabels.get(4), getString(hInfo.updateAvailable ? R.string.nav_settings_update : NAV_TITLE_RES[4]));
             }
             String baseVer = (hInfo.currentVersion != null && !hInfo.currentVersion.isEmpty())
-                    ? ("v" + hInfo.currentVersion + " · 빌드: " + hInfo.currentCode + (badge.isEmpty() ? "" : "  " + badge.trim()))
+                    ? (getString(R.string.header_ver_build_fmt, hInfo.currentVersion, hInfo.currentCode) + (badge.isEmpty() ? "" : "  " + badge.trim()))
                     : "";
             setTextIfChanged(tvHeaderSubtitle, baseVer);
         }
@@ -3886,8 +3890,8 @@ public class MainActivity extends Activity {
             int mBg = colSurfaceAlt;
             if (tvOAuthStatusBadge != null) {
                 String badgeTxt = oaReady
-                        ? (pair != null ? ("● 활성 · OTP " + pair) : "● 페어링 활성")
-                        : "○ 페어링 대기";
+                        ? (pair != null ? getString(R.string.oauth_badge_active_otp, pair) : getString(R.string.oauth_badge_active))
+                        : getString(R.string.oauth_badge_waiting);
                 setTextIfChanged(tvOAuthStatusBadge, badgeTxt);
                 tvOAuthStatusBadge.setTextColor(oaReady ? gFg : mFg);
                 GradientDrawable bBg = new GradientDrawable();
@@ -3897,7 +3901,7 @@ public class MainActivity extends Activity {
             }
             if (tvOAuthCountBadge != null) {
                 setTextIfChanged(tvOAuthCountBadge,
-                        "등록 클라이언트 " + oauthMgr.getClientCount() + "개 · 활성 토큰 " + oauthMgr.getActiveTokens().size() + "개 · PKCE S256");
+                        getString(R.string.oauth_count_fmt, oauthMgr.getClientCount(), oauthMgr.getActiveTokens().size()));
             }
         }
 
@@ -6532,35 +6536,35 @@ public class MainActivity extends Activity {
             }
             if (!txt.isEmpty()) {
                 if (sb.length() > 0) sb.append(orM && !ttl.isEmpty() ? " OR " : " · ");
-                sb.append("내용:").append(txt);
+                sb.append(getString(R.string.trig_sum_noti_text_prefix)).append(txt);
             }
             if (rx) sb.append(" [Regex]");
-            return sb.length() > 0 ? sb.toString() : "모든 알림";
+            return sb.length() > 0 ? sb.toString() : getString(R.string.trig_sum_all_noti);
         } else if (NotificationTriggerStore.TYPE_APP_FOREGROUND.equals(tKey)) {
-            String ev = "exit".equals(cfg.optString("event", "enter")) ? "이탈" : "실행";
+            String ev = "exit".equals(cfg.optString("event", "enter")) ? getString(R.string.trig_sum_app_exit) : getString(R.string.trig_sum_app_enter);
             String pkg = cfg.optString("package_name", "").trim();
-            return (pkg.isEmpty() ? "모든 앱" : pkg) + " (" + ev + ")";
+            return (pkg.isEmpty() ? getString(R.string.trig_sum_all_apps) : pkg) + " (" + ev + ")";
         } else if (NotificationTriggerStore.TYPE_SCREEN.equals(tKey)) {
             String ev = cfg.optString("screen_event", "unlock");
-            return "on".equals(ev) ? "화면 켜짐" : ("off".equals(ev) ? "화면 꺼짐" : "잠금해제");
+            return "on".equals(ev) ? getString(R.string.trig_mode_screen_on) : ("off".equals(ev) ? getString(R.string.trig_mode_screen_off) : getString(R.string.trig_mode_screen_unlock));
         } else if (NotificationTriggerStore.TYPE_POWER.equals(tKey)) {
-            return "disconnected".equals(cfg.optString("power_event", "connected")) ? "충전 해제" : "충전 연결";
+            return "disconnected".equals(cfg.optString("power_event", "connected")) ? getString(R.string.trig_mode_power_off) : getString(R.string.trig_mode_power_on);
         } else if (NotificationTriggerStore.TYPE_BATTERY.equals(tKey)) {
-            String op = "gte".equals(cfg.optString("battery_op", "lte")) ? "이상" : "이하";
+            String op = "gte".equals(cfg.optString("battery_op", "lte")) ? getString(R.string.trig_sum_bat_gte) : getString(R.string.trig_sum_bat_lte);
             return cfg.optInt("battery_level", 20) + "% " + op;
         } else if (NotificationTriggerStore.TYPE_WIFI.equals(tKey)) {
-            String ev = "disconnected".equals(cfg.optString("wifi_event", "connected")) ? "해제" : "연결";
+            String ev = "disconnected".equals(cfg.optString("wifi_event", "connected")) ? getString(R.string.trig_mode_disconnected) : getString(R.string.trig_mode_connected);
             String ssid = cfg.optString("ssid", "").trim();
-            return (ssid.isEmpty() ? "아무 Wi-Fi" : ssid) + " " + ev;
+            return (ssid.isEmpty() ? getString(R.string.trig_sum_any_wifi) : ssid) + " " + ev;
         } else if (NotificationTriggerStore.TYPE_BLUETOOTH.equals(tKey)) {
-            String ev = "disconnected".equals(cfg.optString("bt_event", "connected")) ? "해제" : "연결";
+            String ev = "disconnected".equals(cfg.optString("bt_event", "connected")) ? getString(R.string.trig_mode_disconnected) : getString(R.string.trig_mode_connected);
             String dn = cfg.optString("device_name", "").trim();
-            return (dn.isEmpty() ? "모든 기기" : dn) + " " + ev;
+            return (dn.isEmpty() ? getString(R.string.trig_sum_any_bt) : dn) + " " + ev;
         } else if (NotificationTriggerStore.TYPE_WEBHOOK.equals(tKey)) {
-            return "Webhook 호출 (/webhook/<id>)";
+            return getString(R.string.trig_sum_webhook);
         } else if (NotificationTriggerStore.TYPE_BROADCAST.equals(tKey)) {
             String act = cfg.optString("broadcast_action", "").trim();
-            return act.isEmpty() ? "브로드캐스트" : act;
+            return act.isEmpty() ? getString(R.string.trig_sum_broadcast) : act;
         } else if (NotificationTriggerStore.TYPE_CALL.equals(tKey)) {
             String ev = cfg.optString("call_event", "ringing");
             String ph = cfg.optString("phone_filter", "").trim();
@@ -6570,20 +6574,20 @@ public class MainActivity extends Activity {
             String fp = cfg.optString("file_pattern", "").trim();
             return wp + (fp.isEmpty() ? "" : (" (" + fp + ")"));
         } else if (NotificationTriggerStore.TYPE_QUICK_TILE.equals(tKey)) {
-            return "퀵타일 #" + Math.max(1, Math.min(3, cfg.optInt("tile_slot", 1)));
+            return getString(R.string.trig_sum_tile_fmt, Math.max(1, Math.min(3, cfg.optInt("tile_slot", 1))));
         }
         return tKey;
     }
 
     private String getCondTypeLabel(String type) {
-        if ("time".equals(type)) return "시간대";
-        if ("days".equals(type)) return "요일";
-        if ("battery".equals(type)) return "배터리";
-        if ("charging".equals(type)) return "충전";
+        if ("time".equals(type)) return getString(R.string.cond_type_time);
+        if ("days".equals(type)) return getString(R.string.cond_type_days);
+        if ("battery".equals(type)) return getString(R.string.cond_type_battery);
+        if ("charging".equals(type)) return getString(R.string.cond_type_charging);
         if ("wifi".equals(type)) return "Wi-Fi";
-        if ("screen".equals(type)) return "화면";
-        if ("cooldown".equals(type)) return "쿨다운";
-        if ("once_per_day".equals(type)) return "하루 1회";
+        if ("screen".equals(type)) return getString(R.string.cond_type_screen);
+        if ("cooldown".equals(type)) return getString(R.string.cond_type_cooldown);
+        if ("once_per_day".equals(type)) return getString(R.string.cond_type_once_day);
         return type;
     }
 
@@ -6854,7 +6858,7 @@ public class MainActivity extends Activity {
                 updateRegexHints.run();
             } else if (NotificationTriggerStore.TYPE_APP_FOREGROUND.equals(tKey)) {
                 selectedModeVal[0] = "exit".equals(initCfg.optString("event", "enter")) ? "exit" : "enter";
-                populateModePills.accept(new String[]{"enter", "exit"}, new String[]{"앱 실행", "앱 이탈"});
+                populateModePills.accept(new String[]{"enter", "exit"}, new String[]{getString(R.string.trig_mode_app_enter), getString(R.string.trig_mode_app_exit)});
                 etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_app_pkg) + "  ▾");
                 etCfg1.setFocusable(false); etCfg1.setFocusableInTouchMode(false); etCfg1.setCursorVisible(false);
                 etCfg1.setOnClickListener(v -> showSingleAppPickerDialog(
@@ -6865,24 +6869,24 @@ public class MainActivity extends Activity {
             } else if (NotificationTriggerStore.TYPE_SCREEN.equals(tKey)) {
                 String cur = initCfg.optString("screen_event", "unlock");
                 selectedModeVal[0] = ("on".equals(cur) || "off".equals(cur)) ? cur : "unlock";
-                populateModePills.accept(new String[]{"unlock", "on", "off"}, new String[]{"잠금해제", "화면 켜짐", "화면 꺼짐"});
+                populateModePills.accept(new String[]{"unlock", "on", "off"}, new String[]{getString(R.string.trig_mode_screen_unlock), getString(R.string.trig_mode_screen_on), getString(R.string.trig_mode_screen_off)});
             } else if (NotificationTriggerStore.TYPE_POWER.equals(tKey)) {
                 selectedModeVal[0] = "disconnected".equals(initCfg.optString("power_event", "connected")) ? "disconnected" : "connected";
-                populateModePills.accept(new String[]{"connected", "disconnected"}, new String[]{"충전 연결", "충전 해제"});
+                populateModePills.accept(new String[]{"connected", "disconnected"}, new String[]{getString(R.string.trig_mode_power_on), getString(R.string.trig_mode_power_off)});
             } else if (NotificationTriggerStore.TYPE_BATTERY.equals(tKey)) {
                 selectedModeVal[0] = "gte".equals(initCfg.optString("battery_op", "lte")) ? "gte" : "lte";
-                populateModePills.accept(new String[]{"lte", "gte"}, new String[]{"이하 (%)", "이상 (%)"});
+                populateModePills.accept(new String[]{"lte", "gte"}, new String[]{getString(R.string.trig_mode_bat_lte), getString(R.string.trig_mode_bat_gte)});
                 etCfg1.setVisibility(View.VISIBLE); etCfg1.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
                 etCfg1.setHint(getString(R.string.hint_trig_battery_pct));
                 etCfg1.setText(String.valueOf(initCfg.optInt("battery_level", 20)));
             } else if (NotificationTriggerStore.TYPE_WIFI.equals(tKey)) {
                 selectedModeVal[0] = "disconnected".equals(initCfg.optString("wifi_event", "connected")) ? "disconnected" : "connected";
-                populateModePills.accept(new String[]{"connected", "disconnected"}, new String[]{"연결", "해제"});
+                populateModePills.accept(new String[]{"connected", "disconnected"}, new String[]{getString(R.string.trig_mode_connected), getString(R.string.trig_mode_disconnected)});
                 etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_wifi_ssid));
                 etCfg1.setText(initCfg.optString("ssid", ""));
             } else if (NotificationTriggerStore.TYPE_BLUETOOTH.equals(tKey)) {
                 selectedModeVal[0] = "disconnected".equals(initCfg.optString("bt_event", "connected")) ? "disconnected" : "connected";
-                populateModePills.accept(new String[]{"connected", "disconnected"}, new String[]{"연결", "해제"});
+                populateModePills.accept(new String[]{"connected", "disconnected"}, new String[]{getString(R.string.trig_mode_connected), getString(R.string.trig_mode_disconnected)});
                 etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_bt_name));
                 etCfg1.setText(initCfg.optString("device_name", ""));
                 etCfg2.setVisibility(View.VISIBLE); etCfg2.setHint(getString(R.string.hint_trig_bt_mac));
@@ -6902,7 +6906,7 @@ public class MainActivity extends Activity {
             } else if (NotificationTriggerStore.TYPE_CALL.equals(tKey)) {
                 String cur = initCfg.optString("call_event", "ringing");
                 selectedModeVal[0] = ("offhook".equals(cur) || "missed".equals(cur) || "idle".equals(cur)) ? cur : "ringing";
-                populateModePills.accept(new String[]{"ringing", "offhook", "missed", "idle"}, new String[]{"수신", "통화", "부재", "종료"});
+                populateModePills.accept(new String[]{"ringing", "offhook", "missed", "idle"}, new String[]{getString(R.string.trig_mode_call_ring), getString(R.string.trig_mode_call_active), getString(R.string.trig_mode_call_missed), getString(R.string.trig_mode_call_ended)});
                 etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_call_phone));
                 etCfg1.setText(initCfg.optString("phone_filter", ""));
             } else if (NotificationTriggerStore.TYPE_FILE_WATCH.equals(tKey)) {
@@ -6913,7 +6917,7 @@ public class MainActivity extends Activity {
             } else if (NotificationTriggerStore.TYPE_QUICK_TILE.equals(tKey)) {
                 int slot = Math.max(1, Math.min(3, initCfg.optInt("tile_slot", 1)));
                 selectedModeVal[0] = String.valueOf(slot);
-                populateModePills.accept(new String[]{"1", "2", "3"}, new String[]{"타일 #1", "타일 #2", "타일 #3"});
+                populateModePills.accept(new String[]{"1", "2", "3"}, new String[]{getString(R.string.trig_mode_tile_fmt, 1), getString(R.string.trig_mode_tile_fmt, 2), getString(R.string.trig_mode_tile_fmt, 3)});
             }
         };
 
@@ -6991,7 +6995,7 @@ public class MainActivity extends Activity {
             org.json.JSONObject existingCond,
             java.util.function.Consumer<org.json.JSONObject> onDone) {
         final String[] condKeys = new String[]{"time", "days", "battery", "charging", "wifi", "screen", "cooldown", "once_per_day"};
-        final String[] condLabels = new String[]{"시간대", "요일", "배터리", "충전", "Wi-Fi", "화면", "쿨다운", "하루 1회"};
+        final String[] condLabels = new String[]{getString(R.string.cond_type_time), getString(R.string.cond_type_days), getString(R.string.cond_type_battery), getString(R.string.cond_type_charging), getString(R.string.cond_type_wifi), getString(R.string.cond_type_screen), getString(R.string.cond_type_cooldown), getString(R.string.cond_type_once_day)};
         final int[] selIdx = new int[]{0};
         if (existingCond != null) {
             String cur = existingCond.optString("type", "time");
@@ -7065,7 +7069,7 @@ public class MainActivity extends Activity {
         }
         final LinearLayout dayRow = new LinearLayout(this);
         dayRow.setOrientation(LinearLayout.HORIZONTAL);
-        String[] dayLabels = new String[]{"월", "화", "수", "목", "금", "토", "일"};
+        String[] dayLabels = new String[]{getString(R.string.day_mon), getString(R.string.day_tue), getString(R.string.day_wed), getString(R.string.day_thu), getString(R.string.day_fri), getString(R.string.day_sat), getString(R.string.day_sun)};
         final TextView[] dayChips = new TextView[7];
         Runnable refreshDays = () -> {
             for (int i = 0; i < 7; i++) {
@@ -7100,7 +7104,7 @@ public class MainActivity extends Activity {
 
         final TextView tvNoInput = makeBodyText(cardVal, 12.5f, false);
         tvNoInput.setTextColor(colTextSecondary);
-        tvNoInput.setText("추가 입력 없이 하루 1회만 실행되도록 제한합니다.");
+        tvNoInput.setText(getString(R.string.cond_once_per_day_desc));
 
         java.util.function.BiConsumer<String[], String[]> setupDualPills = (vals, labels) -> {
             statePillRow.removeAllViews();
@@ -7151,7 +7155,7 @@ public class MainActivity extends Activity {
             } else if ("battery".equals(ck)) {
                 statePillRow.setVisibility(View.VISIBLE);
                 stateVal[0] = (existingCond != null && "gte".equals(existingCond.optString("op", "lte"))) ? "gte" : "lte";
-                setupDualPills.accept(new String[]{"lte", "gte"}, new String[]{"이하 (%)", "이상 (%)"});
+                setupDualPills.accept(new String[]{"lte", "gte"}, new String[]{getString(R.string.trig_mode_bat_lte), getString(R.string.trig_mode_bat_gte)});
                 etSingle.setVisibility(View.VISIBLE);
                 etSingle.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
                 etSingle.setHint(getString(R.string.hint_trig_battery_pct));
@@ -7159,18 +7163,18 @@ public class MainActivity extends Activity {
             } else if ("charging".equals(ck)) {
                 statePillRow.setVisibility(View.VISIBLE);
                 stateVal[0] = (existingCond != null && "not_charging".equals(existingCond.optString("state", "charging"))) ? "not_charging" : "charging";
-                setupDualPills.accept(new String[]{"charging", "not_charging"}, new String[]{"충전 중", "미충전 상태"});
+                setupDualPills.accept(new String[]{"charging", "not_charging"}, new String[]{getString(R.string.cond_charging_on), getString(R.string.cond_charging_off)});
             } else if ("wifi".equals(ck)) {
                 statePillRow.setVisibility(View.VISIBLE);
                 stateVal[0] = (existingCond != null && "disconnected".equals(existingCond.optString("state", "connected"))) ? "disconnected" : "connected";
-                setupDualPills.accept(new String[]{"connected", "disconnected"}, new String[]{"Wi-Fi 연결됨", "Wi-Fi 미연결"});
+                setupDualPills.accept(new String[]{"connected", "disconnected"}, new String[]{getString(R.string.cond_wifi_on), getString(R.string.cond_wifi_off)});
                 etSingle.setVisibility(View.VISIBLE);
                 etSingle.setHint(getString(R.string.hint_trig_wifi_ssid));
                 etSingle.setText(existingCond != null ? existingCond.optString("ssid", "") : "");
             } else if ("screen".equals(ck)) {
                 statePillRow.setVisibility(View.VISIBLE);
                 stateVal[0] = (existingCond != null && "off".equals(existingCond.optString("state", "on"))) ? "off" : "on";
-                setupDualPills.accept(new String[]{"on", "off"}, new String[]{"화면 켜짐", "화면 꺼짐"});
+                setupDualPills.accept(new String[]{"on", "off"}, new String[]{getString(R.string.trig_mode_screen_on), getString(R.string.trig_mode_screen_off)});
             } else if ("cooldown".equals(ck)) {
                 etSingle.setVisibility(View.VISIBLE);
                 etSingle.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -7701,7 +7705,7 @@ public class MainActivity extends Activity {
         } else {
             for (int i = 0; i < 5; i++) daySelected[i] = true; // Mon-Fri default
         }
-        String[] dayLabels = new String[]{"월", "화", "수", "목", "금", "토", "일"};
+        String[] dayLabels = new String[]{getString(R.string.day_mon), getString(R.string.day_tue), getString(R.string.day_wed), getString(R.string.day_thu), getString(R.string.day_fri), getString(R.string.day_sat), getString(R.string.day_sun)};
         LinearLayout dayRow = new LinearLayout(this);
         dayRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams drLp = new LinearLayout.LayoutParams(
@@ -7796,7 +7800,7 @@ public class MainActivity extends Activity {
         clkLeft.addView(tvClockDigits);
 
         TextView tvClockHint = new TextView(this);
-        tvClockHint.setText("시각 변경  ▾");
+        tvClockHint.setText(getString(R.string.sched_change_time));
         tvClockHint.setTextSize(12f);
         tvClockHint.setTypeface(Typeface.DEFAULT_BOLD);
         tvClockHint.setTextColor(colPrimary);
@@ -7813,7 +7817,7 @@ public class MainActivity extends Activity {
             boolean pm = h >= 12;
             int h12 = h % 12;
             if (h12 == 0) h12 = 12;
-            tvAmPm.setText(pm ? "오후" : "오전");
+            tvAmPm.setText(pm ? getString(R.string.sched_pm) : getString(R.string.sched_am));
             tvClockDigits.setText(String.format(Locale.US, "%d:%02d", h12, m));
         };
         syncClockUi.run();
