@@ -793,4 +793,11 @@
     <string name="cb_guard_once_per_day">하루 1회만 실행</string>
     <string name="cb_guard_require_charging">충전 중일 때만 실행</string>
     <string name="cb_guard_one_shot">1회 실행 후 자동 비활성화</string>
+    <string name="log_filter_all">전체</string>
+    <string name="log_filter_server">서버</string>
+    <string name="log_filter_sched">예약</string>
+    <string name="log_filter_trigger">트리거</string>
+    <string name="log_stats_filtered_fmt">로그 크기: %1$s · 표시: %2$d건</string>
+    <string name="log_empty_filtered">선택한 필터에 해당하는 로그가 없습니다.</string>
+    <string name="btn_view_logs">로그</string>
 </resources>

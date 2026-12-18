@@ -256,6 +256,17 @@ public class McpBridgeService extends Service {
         McpHttpServer.clearDiskLogs(ctx);
     }
 
+    public static void appendLog(Context ctx, String tag, String msg) {
+        try {
+            String line = McpHttpServer.appendExternalLog(ctx != null ? ctx.getApplicationContext() : null, tag, msg);
+            McpHttpServer srv = server;
+            if (srv != null) {
+                srv.appendMemoryLine(line);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         boolean isLiteFlavor = McpToolConfig.isLiteFlavor(this);
@@ -318,8 +329,21 @@ public class McpBridgeService extends Service {
                             try { parsedArgs = new org.json.JSONObject(rawArgs); } catch (Throwable ignored) {}
                         }
                         String src = (rawSource != null && !rawSource.isEmpty()) ? rawSource : "user";
-                        AutomationStore.runById(getApplicationContext(), autoId.trim(), parsedArgs, src);
+                        org.json.JSONObject out = AutomationStore.runById(getApplicationContext(), autoId.trim(), parsedArgs, src);
+                        if (src.startsWith("trigger:")) {
+                            boolean ok = out != null && out.optBoolean("ok", false);
+                            long dur = out != null ? out.optLong("duration_ms", 0L) : 0L;
+                            String err = out != null ? out.optString("error", "") : "";
+                            AutomationStore.Routine r = AutomationStore.getById(getApplicationContext(), autoId.trim());
+                            String rName = (r != null && r.name != null && !r.name.isEmpty()) ? r.name : autoId.trim();
+                            appendLog(getApplicationContext(), "TRIGGER",
+                                    (ok ? "완료: " : "실패: ") + rName + " (" + src + ", " + String.format(java.util.Locale.US, "%.1fs", dur / 1000.0) + ")"
+                                            + (!ok && !err.isEmpty() ? (" — " + err) : ""));
+                        }
                     } catch (Throwable t) {
+                        if (rawSource != null && rawSource.startsWith("trigger:")) {
+                            appendLog(getApplicationContext(), "TRIGGER", "오류: " + autoId + " — " + t.getMessage());
+                        }
                         Log.w(TAG, "Automation run error: " + t.getMessage());
                     } finally {
                         if (wl != null && wl.isHeld()) {

@@ -538,16 +538,18 @@ public final class NotificationTriggerStore {
         }
     }
 
-    public static boolean passesGuards(Context ctx, Trigger t, long nowMs) {
-        if (t == null || !t.enabled || t.automationId == null || t.automationId.isEmpty()) return false;
+    public static String getGuardBlockReason(Context ctx, Trigger t, long nowMs) {
+        if (t == null || !t.enabled) return "비활성화";
+        if (t.automationId == null || t.automationId.isEmpty()) return "대상 루틴 없음";
         if (t.cooldownSec > 0L && t.lastTriggeredMs > 0L) {
-            if ((nowMs - t.lastTriggeredMs) < (t.cooldownSec * 1000L)) {
-                return false;
+            long remSec = ((t.cooldownSec * 1000L) - (nowMs - t.lastTriggeredMs) + 999L) / 1000L;
+            if (remSec > 0L) {
+                return "쿨다운 대기 (" + remSec + "초 남음)";
             }
         }
         String today = todayDateStr(nowMs);
         if (t.oncePerDay && today.equals(t.lastTriggeredDate)) {
-            return false;
+            return "하루 1회 제한";
         }
         Calendar cal = Calendar.getInstance();
         cal.setTimeInMillis(nowMs);
@@ -561,28 +563,32 @@ public final class NotificationTriggerStore {
                     break;
                 }
             }
-            if (!dayOk) return false;
+            if (!dayOk) return "요일 제한 (" + t.activeDays + ")";
         }
         int startMin = parseMinutesOfDay(t.timeStart);
         int endMin = parseMinutesOfDay(t.timeEnd);
         if (startMin >= 0 && endMin >= 0) {
             int curMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
             if (startMin <= endMin) {
-                if (curMin < startMin || curMin > endMin) return false;
+                if (curMin < startMin || curMin > endMin) return "시간대 제한 (" + t.timeStart + "~" + t.timeEnd + ")";
             } else {
                 // Overnight window (e.g. 22:00 ~ 07:00)
-                if (curMin < startMin && curMin > endMin) return false;
+                if (curMin < startMin && curMin > endMin) return "시간대 제한 (" + t.timeStart + "~" + t.timeEnd + ")";
             }
         }
         if (t.requireCharging && !isDeviceCharging(ctx)) {
-            return false;
+            return "충전 중 조건 불일치";
         }
         if (t.requireWifiSsid != null && !t.requireWifiSsid.trim().isEmpty()) {
             if (!isWifiConnectedMatching(ctx, t.requireWifiSsid)) {
-                return false;
+                return "Wi-Fi 조건 불일치 (" + t.requireWifiSsid + ")";
             }
         }
-        return true;
+        return null;
+    }
+
+    public static boolean passesGuards(Context ctx, Trigger t, long nowMs) {
+        return getGuardBlockReason(ctx, t, nowMs) == null;
     }
 
     private static void launchRoutineForTrigger(Context ctx, Trigger t, JSONObject eventPayload) {
@@ -622,8 +628,15 @@ public final class NotificationTriggerStore {
         List<Trigger> toFire = new ArrayList<>();
         for (Trigger t : all) {
             if (!normType.equals(t.getEffectiveType())) continue;
-            if (!passesGuards(ctx, t, now)) continue;
+            if (!t.enabled || t.automationId == null || t.automationId.isEmpty()) continue;
             if (matcher != null && !matcher.matches(t)) continue;
+            String blockReason = getGuardBlockReason(ctx, t, now);
+            if (blockReason != null) {
+                String tLabel = (t.name != null && !t.name.isEmpty()) ? t.name : t.id;
+                McpBridgeService.appendLog(ctx, "TRIGGER",
+                        "가드 차단: " + tLabel + " (" + normType + ") — " + blockReason);
+                continue;
+            }
             t.lastTriggeredMs = now;
             t.lastTriggeredDate = today;
             t.triggerCount++;
@@ -637,9 +650,37 @@ public final class NotificationTriggerStore {
             saveAll(ctx, all);
         }
         for (Trigger t : toFire) {
+            logTriggerFired(ctx, t, eventPayload);
             launchRoutineForTrigger(ctx, t, eventPayload);
         }
         return toFire.size();
+    }
+
+    private static void logTriggerFired(Context ctx, Trigger t, JSONObject eventPayload) {
+        String tLabel = (t.name != null && !t.name.isEmpty()) ? t.name : t.id;
+        AutomationStore.Routine r = AutomationStore.getById(ctx, t.automationId);
+        String rName = (r != null && r.name != null && !r.name.isEmpty()) ? r.name : t.automationId;
+        String extra = "";
+        if (eventPayload != null) {
+            if (TYPE_NOTIFICATION.equals(t.getEffectiveType())) {
+                String pkg = eventPayload.optString("package", "");
+                String title = eventPayload.optString("title", "");
+                if (!pkg.isEmpty() || !title.isEmpty()) {
+                    extra = " [" + pkg + (!title.isEmpty() ? (": " + title) : "") + "]";
+                }
+            } else {
+                String ev = eventPayload.optString("event",
+                        eventPayload.optString("action",
+                                eventPayload.optString("ssid",
+                                        eventPayload.optString("file", ""))));
+                if (!ev.isEmpty()) {
+                    extra = " [" + ev + "]";
+                }
+            }
+        }
+        McpBridgeService.appendLog(ctx, "TRIGGER",
+                "발동: " + tLabel + " (" + t.getEffectiveType() + ") → " + rName
+                        + " (#" + t.triggerCount + ")" + extra);
     }
 
     public static synchronized boolean fireById(Context ctx, String triggerId, JSONObject eventPayload, boolean ignoreGuards) {
@@ -650,7 +691,15 @@ public final class NotificationTriggerStore {
         for (Trigger t : all) {
             if (!triggerId.equals(t.id)) continue;
             if (!t.enabled || t.automationId == null || t.automationId.isEmpty()) return false;
-            if (!ignoreGuards && !passesGuards(ctx, t, now)) return false;
+            if (!ignoreGuards) {
+                String blockReason = getGuardBlockReason(ctx, t, now);
+                if (blockReason != null) {
+                    String tLabel = (t.name != null && !t.name.isEmpty()) ? t.name : t.id;
+                    McpBridgeService.appendLog(ctx, "TRIGGER",
+                            "가드 차단: " + tLabel + " (" + t.getEffectiveType() + ") — " + blockReason);
+                    return false;
+                }
+            }
             t.lastTriggeredMs = now;
             t.lastTriggeredDate = today;
             t.triggerCount++;
@@ -658,6 +707,7 @@ public final class NotificationTriggerStore {
                 t.enabled = false;
             }
             saveAll(ctx, all);
+            logTriggerFired(ctx, t, eventPayload);
             launchRoutineForTrigger(ctx, t, eventPayload);
             return true;
         }
