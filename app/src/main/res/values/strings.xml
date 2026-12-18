@@ -21,6 +21,9 @@
     <string name="nav_logs">로그</string>
     <string name="nav_settings">설정</string>
     <string name="nav_settings_update">설정 ●</string>
+    <string name="sub_control">제어</string>
+    <string name="sub_display">디스플레이</string>
+    <string name="sub_safety">안전</string>
     <string name="sub_auth">인증</string>
     <string name="sub_tailscale">Tailscale</string>
     <string name="sub_sessions">세션목록</string>
