@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./docs/icon.png" width="104" alt="A11yMCP Icon" />
+<img src="./docs/logo.svg" width="104" alt="A11yMCP Icon" />
 
 # A11yMCP
 
