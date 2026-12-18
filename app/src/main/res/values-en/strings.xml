@@ -21,6 +21,9 @@
     <string name="nav_logs">Logs</string>
     <string name="nav_settings">Settings</string>
     <string name="nav_settings_update">Settings ●</string>
+    <string name="sub_control">Control</string>
+    <string name="sub_display">Display</string>
+    <string name="sub_safety">Safety</string>
     <string name="sub_auth">Auth</string>
     <string name="sub_tailscale">Tailscale</string>
     <string name="sub_sessions">Sessions</string>

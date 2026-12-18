@@ -95,8 +95,10 @@ public class MainActivity extends Activity {
     private final List<TextView> navLabels = new ArrayList<>();
     private final List<LinearLayout> tabScrollRoots = new ArrayList<>();
     private final List<Integer> tabScrollTopPads = new ArrayList<>();
-    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4, 4 };
-    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 0, 1, 2, 0, 1, 2, 3, 0, 0, 1, 2 };
+    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4, 4 };
+    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 1, 2, 0, 1, 2, 0, 1, 2, 3, 0, 0, 1, 2 };
+    private int activeControlSubTab = 0;
+    private int lastHeaderShizukuState = -1;
     private static final int REQ_CREATE_BACKUP_ZIP = 9101;
     private static final int REQ_CREATE_SINGLE_EXPORT = 9102;
     private static final int REQ_OPEN_IMPORT_FILE = 9103;
@@ -544,8 +546,8 @@ public class MainActivity extends Activity {
         btnHeaderUpdate.setLayoutParams(updLp);
         btnHeaderUpdate.setVisibility(View.GONE);
         btnHeaderUpdate.setOnClickListener(v -> {
-            pager.goToPage(10, true);
-            updatePageSelection(9);
+            pager.goToPage(12, true);
+            updatePageSelection(12);
         });
         headerTopRow.addView(btnHeaderUpdate);
 
@@ -610,18 +612,20 @@ public class MainActivity extends Activity {
         pager = new SwipePagerView(this);
         pager.setOnPageChangedListener(this::updatePageSelection);
 
-        pager.addPage(buildTabStatusAndControl());       // 0: 제어/상태
-        pager.addPage(buildTabAuth());                   // 1: 연결 · 인증
-        pager.addPage(buildTabTailscale());              // 2: 연결 · Tailscale
-        pager.addPage(buildTabAuthenticatedList());      // 3: 연결 · 세션목록
-        pager.addPage(buildTabAutomations());            // 4: 자동화 · 루틴
-        pager.addPage(buildTabScheduledTasks());         // 5: 자동화 · 예약작업
-        pager.addPage(buildTabNotificationTriggers());   // 6: 자동화 · 트리거
-        pager.addPage(buildTabAutomationBackup());       // 7: 자동화 · 백업·복구
-        pager.addPage(buildTabLogs());                   // 8: 로그
-        pager.addPage(buildTabPermissions());            // 9: 설정 · 권한·정책
-        pager.addPage(buildTabVersion());                // 10: 설정 · 버전
-        pager.addPage(buildTabLicenses());               // 11: 설정 · 오픈소스 라이선스
+        pager.addPage(buildTabStatusAndControl());       // 0: 제어/상태 · 제어
+        pager.addPage(buildTabDisplayAndOverlay());      // 1: 제어/상태 · 디스플레이
+        pager.addPage(buildTabSafety());                 // 2: 제어/상태 · 안전
+        pager.addPage(buildTabAuth());                   // 3: 연결 · 인증
+        pager.addPage(buildTabTailscale());              // 4: 연결 · Tailscale
+        pager.addPage(buildTabAuthenticatedList());      // 5: 연결 · 세션목록
+        pager.addPage(buildTabAutomations());            // 6: 자동화 · 루틴
+        pager.addPage(buildTabScheduledTasks());         // 7: 자동화 · 예약작업
+        pager.addPage(buildTabNotificationTriggers());   // 8: 자동화 · 트리거
+        pager.addPage(buildTabAutomationBackup());       // 9: 자동화 · 백업·복구
+        pager.addPage(buildTabLogs());                   // 10: 로그
+        pager.addPage(buildTabPermissions());            // 11: 설정 · 권한·정책
+        pager.addPage(buildTabVersion());                // 12: 설정 · 버전
+        pager.addPage(buildTabLicenses());               // 13: 설정 · 오픈소스 라이선스
 
         // Root FrameLayout: full-bleed pager underneath translucent top chrome + floating bottom pill
         android.widget.FrameLayout rootContainer = new android.widget.FrameLayout(this);
@@ -722,7 +726,7 @@ public class MainActivity extends Activity {
         int topPad = isCompositeSubPage ? dp(2) : dp(12);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), topPad, dp(16), dp(96) + navBarBottomInset);
+        root.setPadding(dp(16), topPad, dp(16), dp(76) + navBarBottomInset);
         tabScrollRoots.add(root);
         tabScrollTopPads.add(topPad);
         tabScrollIsComposite.add(isCompositeSubPage);
@@ -861,35 +865,47 @@ public class MainActivity extends Activity {
             case "status":
                 page = 0;
                 break;
-            case "connect":
-            case "auth":
+            case "display":
                 page = 1;
                 break;
-            case "tailscale":
+            case "safety":
                 page = 2;
                 break;
-            case "sessions":
+            case "connect":
+            case "auth":
                 page = 3;
+                break;
+            case "tailscale":
+                page = 4;
+                break;
+            case "sessions":
+                page = 5;
                 break;
             case "automation":
             case "routines":
-                page = 4;
-                break;
-            case "schedules":
-                page = 5;
-                break;
-            case "backup":
                 page = 6;
                 break;
-            case "logs":
+            case "schedules":
                 page = 7;
+                break;
+            case "triggers":
+                page = 8;
+                break;
+            case "backup":
+                page = 9;
+                break;
+            case "logs":
+                page = 10;
                 break;
             case "settings":
             case "permissions":
-                page = 8;
+                page = 11;
                 break;
             case "version":
-                page = 9;
+                page = 12;
+                break;
+            case "licenses":
+                page = 13;
                 break;
         }
         if (page >= 0) {
@@ -951,13 +967,16 @@ public class MainActivity extends Activity {
             }
         };
 
-        registerSubTabGroup(barWrap, 1, 1,
+        registerSubTabGroup(barWrap, 0, 0,
+                new String[]{getString(R.string.sub_control), getString(R.string.sub_display), getString(R.string.sub_safety)},
+                new int[]{R.drawable.ic_nav_control, R.drawable.ic_sub_display, R.drawable.ic_sub_safety});
+        registerSubTabGroup(barWrap, 1, 3,
                 new String[]{getString(R.string.sub_auth), getString(R.string.sub_tailscale), getString(R.string.sub_sessions)},
                 new int[]{R.drawable.ic_sub_auth, R.drawable.ic_sub_tailscale, R.drawable.ic_sub_sessions});
-        registerSubTabGroup(barWrap, 2, 4,
+        registerSubTabGroup(barWrap, 2, 6,
                 new String[]{getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_trigger), getString(R.string.sub_backup)},
                 new int[]{R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_trigger, R.drawable.ic_sub_backup});
-        registerSubTabGroup(barWrap, 4, 9,
+        registerSubTabGroup(barWrap, 4, 11,
                 new String[]{getString(R.string.sub_policy), getString(R.string.sub_version), getString(R.string.sub_licenses)},
                 new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_version, R.drawable.ic_sub_licenses});
         return barWrap;
@@ -994,7 +1013,8 @@ public class MainActivity extends Activity {
 
         topSubTabHighlighters.put(navTabIdx, () -> {
             int activeSub = 0;
-            if (navTabIdx == 1) activeSub = activeConnectSubTab;
+            if (navTabIdx == 0) activeSub = activeControlSubTab;
+            else if (navTabIdx == 1) activeSub = activeConnectSubTab;
             else if (navTabIdx == 2) activeSub = activeAutomationSubTab;
             else if (navTabIdx == 4) activeSub = activeSettingsSubTab;
 
@@ -1026,10 +1046,11 @@ public class MainActivity extends Activity {
     }
 
     private int getTargetPageForNavTab(int navIdx) {
-        if (navIdx == 1) return 1 + Math.max(0, Math.min(2, activeConnectSubTab));
-        if (navIdx == 2) return 4 + Math.max(0, Math.min(3, activeAutomationSubTab));
-        if (navIdx == 3) return 8;
-        if (navIdx == 4) return 9 + Math.max(0, Math.min(1, activeSettingsSubTab));
+        if (navIdx == 0) return Math.max(0, Math.min(2, activeControlSubTab));
+        if (navIdx == 1) return 3 + Math.max(0, Math.min(2, activeConnectSubTab));
+        if (navIdx == 2) return 6 + Math.max(0, Math.min(3, activeAutomationSubTab));
+        if (navIdx == 3) return 10;
+        if (navIdx == 4) return 11 + Math.max(0, Math.min(2, activeSettingsSubTab));
         return 0;
     }
 
@@ -1038,14 +1059,15 @@ public class MainActivity extends Activity {
         currentPage = clamped;
         int navTab = PAGE_TO_NAV_TAB[clamped];
         int subTab = PAGE_TO_SUB_TAB[clamped];
-        if (navTab == 1) activeConnectSubTab = subTab;
+        if (navTab == 0) activeControlSubTab = subTab;
+        else if (navTab == 1) activeConnectSubTab = subTab;
         else if (navTab == 2) activeAutomationSubTab = subTab;
         else if (navTab == 4) activeSettingsSubTab = subTab;
 
         updateTabHighlight(navTab);
 
         if (topSubTabBar != null) {
-            boolean showTop = (navTab == 1 || navTab == 2 || navTab == 4);
+            boolean showTop = (navTab == 0 || navTab == 1 || navTab == 2 || navTab == 4);
             topSubTabBar.setVisibility(showTop ? View.VISIBLE : View.GONE);
             for (java.util.Map.Entry<Integer, HorizontalScrollView> e : topSubTabBars.entrySet()) {
                 e.getValue().setVisibility(showTop && e.getKey() == navTab ? View.VISIBLE : View.GONE);
@@ -1055,7 +1077,7 @@ public class MainActivity extends Activity {
                 if (hl != null) hl.run();
             }
         }
-        if (clamped == 8 && svLogs != null) {
+        if (clamped == 10 && svLogs != null) {
             scrollLogsToBottom();
         }
     }
@@ -1121,7 +1143,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyBottomInsetPadding() {
-        int padBottom = dp(96) + navBarBottomInset;
+        int padBottom = dp(76) + navBarBottomInset;
         int hdrPad = topHeaderHeight > 0 ? topHeaderHeight : dp(70);
         int subPad = topSubTabHeight > 0 ? topSubTabHeight : dp(56);
         for (int i = 0; i < tabScrollRoots.size(); i++) {
@@ -1134,7 +1156,7 @@ public class MainActivity extends Activity {
             }
         }
         if (logsPageRoot != null) {
-            logsPageRoot.setPadding(dp(14), hdrPad + dp(10), dp(14), dp(96) + navBarBottomInset);
+            logsPageRoot.setPadding(dp(14), hdrPad + dp(10), dp(14), dp(84) + navBarBottomInset);
         }
         if (floatingBottomNav != null && floatingBottomNav.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
             android.widget.FrameLayout.LayoutParams lp =
@@ -1296,10 +1318,10 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Tab 1: 상태 및 제어
+    // Tab 0-0: 제어/상태 · 제어 (상태 대시보드 + 서버 제어 + 빠른 디스플레이)
     private View buildTabStatusAndControl() {
         LinearLayout[] holder = new LinearLayout[1];
-        ScrollView page = makeTabScrollPage(holder);
+        ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
         LinearLayout topStatusCard = new LinearLayout(this);
@@ -1381,21 +1403,6 @@ public class MainActivity extends Activity {
             refreshUi();
         });
 
-        segVolumeKillswitch = makeSegmentedSection(
-                cardControl,
-                getString(R.string.label_vol_killswitch),
-                new String[]{getString(R.string.opt_killswitch_on), getString(R.string.opt_off)},
-                new String[]{"on", "off"},
-                tag -> {
-                    boolean next = "on".equals(tag);
-                    VolumePause.setKillswitchEnabled(this, next);
-                    McpAccessibilityService.syncHardwarePause();
-                    Toast.makeText(this,
-                            getString(R.string.toast_vol_killswitch, getString(next ? R.string.opt_on : R.string.opt_off)),
-                            Toast.LENGTH_SHORT).show();
-                    refreshUi();
-                });
-
         LinearLayout cardVd = makeCard(root, getString(R.string.card_display));
         final String phoneResLabel = getPhoneResolutionLabel();
         segLaunchMode = makeSegmentedSection(
@@ -1431,7 +1438,20 @@ public class MainActivity extends Activity {
             VirtualDisplayOverlay.open(this, "", ShizukuBridge.isDesktopVirtualDisplay(this));
             refreshUi();
         });
+        if (McpToolConfig.isLiteFlavor(this)) {
+            cardVd.setVisibility(View.GONE);
+        }
 
+        return page;
+    }
+
+    // Tab 0-1: 제어/상태 · 디스플레이 (가상 디스플레이 세부 + 화면 오버레이)
+    private View buildTabDisplayAndOverlay() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder, true);
+        LinearLayout root = holder[0];
+
+        LinearLayout cardVd = makeCard(root, getString(R.string.card_display));
         segVdVisibility = makeSegmentedSection(
                 cardVd,
                 getString(R.string.label_vd_window),
@@ -1611,7 +1631,31 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
+        return page;
+    }
+
+    // Tab 0-2: 제어/상태 · 안전 (볼륨 킬스위치 + 안전 가드)
+    private View buildTabSafety() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder, true);
+        LinearLayout root = holder[0];
+
         LinearLayout cardSafety = makeCard(root, getString(R.string.card_safety));
+        segVolumeKillswitch = makeSegmentedSection(
+                cardSafety,
+                getString(R.string.label_vol_killswitch),
+                new String[]{getString(R.string.opt_killswitch_on), getString(R.string.opt_off)},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    VolumePause.setKillswitchEnabled(this, next);
+                    McpAccessibilityService.syncHardwarePause();
+                    Toast.makeText(this,
+                            getString(R.string.toast_vol_killswitch, getString(next ? R.string.opt_on : R.string.opt_off)),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
         segRiskGuard = makeSegmentedSection(
                 cardSafety,
                 getString(R.string.label_risk_guard),
@@ -2849,7 +2893,7 @@ public class MainActivity extends Activity {
         updateLogFilterChips();
         refreshUi();
         if (pager != null) {
-            pager.goToPage(8, true);
+            pager.goToPage(10, true);
         }
         if (svLogs != null) {
             scrollLogsToBottom();
@@ -3370,10 +3414,38 @@ public class MainActivity extends Activity {
         boolean a11yOk = McpAccessibilityService.isRunning();
         boolean notiOk = McpNotificationListenerService.isRunning();
         boolean shizukuAvail = ShizukuBridge.isAvailable();
-        if (btnHeaderShizuku != null) {
-            btnHeaderShizuku.setColorFilter(shizukuAvail ? colPrimary : colTextSecondary);
-        }
         boolean shizukuPerm = shizukuAvail && ShizukuBridge.hasPermission();
+        if (btnHeaderShizuku != null) {
+            int shState = shizukuAvail ? (shizukuPerm ? 2 : 1) : 0;
+            if (shState != lastHeaderShizukuState) {
+                lastHeaderShizukuState = shState;
+                int iconCol;
+                int bgCol;
+                int strokeCol;
+                if (shState == 2) {
+                    // ON + permitted: vivid emerald green
+                    iconCol = isDark ? 0xFF34D399 : 0xFF059669;
+                    bgCol = isDark ? 0x3334D399 : 0x2210B981;
+                    strokeCol = isDark ? 0xCC34D399 : 0xAA059669;
+                } else if (shState == 1) {
+                    // Running, permission needed: amber
+                    iconCol = isDark ? 0xFFFBBF24 : 0xFFD97706;
+                    bgCol = isDark ? 0x33FBBF24 : 0x22D97706;
+                    strokeCol = isDark ? 0xCCFBBF24 : 0xAAD97706;
+                } else {
+                    // OFF / stopped: clear muted red
+                    iconCol = isDark ? 0xCCF87171 : 0xCCDC2626;
+                    bgCol = isDark ? 0x24F87171 : 0x18DC2626;
+                    strokeCol = isDark ? 0x77F87171 : 0x55DC2626;
+                }
+                GradientDrawable shBg = new GradientDrawable();
+                shBg.setCornerRadius(dp(12));
+                shBg.setColor(bgCol);
+                shBg.setStroke(dp(1), strokeCol);
+                btnHeaderShizuku.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), shBg, shBg));
+                btnHeaderShizuku.setColorFilter(iconCol);
+            }
+        }
         boolean overlayOk = Settings.canDrawOverlays(this);
         int vdId = ShizukuBridge.getVirtualDisplayId();
         boolean srvOk = McpBridgeService.isServerRunning();
@@ -8222,7 +8294,7 @@ public class MainActivity extends Activity {
         lastAutomationsSignature = null;
         refreshAutomationsCard();
         if (pager != null) {
-            pager.goToPage(4, true);
+            pager.goToPage(6, true);
         }
         Runnable scrollAction = () -> {
             View targetView = routineRowViews.get(routineId);
