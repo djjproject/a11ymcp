@@ -218,7 +218,7 @@
     <string name="title_mcp_url_qr">MCP URL QR Code</string>
     <string name="toast_qr_fail">Failed to generate QR code: %1$s</string>
     <string name="btn_open_verify">Open Device verify page (/verify)</string>
-    <string name="btn_oauth_gen_otp">Generate 8-digit pairing OTP (5 min)</string>
+    <string name="btn_oauth_gen_otp">Generate 8-digit OTP</string>
     <string name="btn_copy_oauth_prompt">Copy OAuth pairing prompt for AI</string>
     <string name="card_oauth_policy">Token Expiry Policy · Management</string>
     <string name="label_oauth_ttl">Access / Refresh lifetime (default: 24h / 90d)</string>
