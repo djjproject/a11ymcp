@@ -8964,7 +8964,22 @@ public class MainActivity extends Activity {
                     }
                 }
 
-                // 7) Include base URL & OAuth 2.0 metadata endpoints
+                // 7) Ensure libtsnet.so is loaded and wait briefly for Tailscale Funnel URL if started
+                if (!isLite && tsStart && !tsHost.isEmpty()) {
+                    try { TsnetBridge.ensureLoaded(); } catch (Throwable ignored) {}
+                    for (int wi = 0; wi < 40; wi++) {
+                        try { Thread.sleep(500); } catch (InterruptedException ignored) { break; }
+                        String st = TsnetBridge.getStatus();
+                        String cand = resolveBaseUrl(st);
+                        if (cand != null && cand.startsWith("https://")) {
+                            result.put("tsnet_ready", true);
+                            break;
+                        }
+                    }
+                    result.put("tsnet_status_raw", String.valueOf(TsnetBridge.getStatus()));
+                }
+
+                // 8) Include base URL & OAuth 2.0 metadata endpoints
                 String baseUrl = resolveBaseUrl(TsnetBridge.getStatus());
                 if (baseUrl == null || baseUrl.trim().isEmpty()) {
                     baseUrl = "http://127.0.0.1:" + port;

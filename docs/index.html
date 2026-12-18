@@ -2036,24 +2036,41 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
           }
         }
 
-        // 2. Shizuku Wireless Debugging + Auto Start
+        // 2. Shizuku-Next Permissions + First Launch + Wireless Debugging + Auto Start
         if (document.getElementById('oc-shizuku-auto').checked) {
-          ocLog('무선 디버깅 활성화 & Shizuku 데몬 자동 기동 시도...');
+          const szPkg = 'moe.shizuku.privileged.api';
+          ocLog('Shizuku-Next 필수/확장 권한 일괄 승인 중...');
           await ocShell('settings put global adb_wifi_enabled 1').catch(() => {});
           await ocShell('settings put global adb_allowed_connection_time 0').catch(() => {});
-          await ocShell('pm grant moe.shizuku.privileged.api android.permission.WRITE_SECURE_SETTINGS').catch(() => {});
-          const sOut = await ocShell('sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh 2>&1 || true');
-          if (sOut && sOut.includes('No such file')) {
-            const apkPath = await ocShell('pm path moe.shizuku.privileged.api 2>/dev/null | head -n1 | cut -d: -f2');
+          for (const sp of [
+            'android.permission.POST_NOTIFICATIONS',
+            'android.permission.NEARBY_WIFI_DEVICES',
+            'android.permission.DUMP',
+            'android.permission.WRITE_SECURE_SETTINGS'
+          ]) {
+            await ocShell(`pm grant ${szPkg} ${sp}`).catch(() => {});
+          }
+          await ocShell(`appops set ${szPkg} GET_USAGE_STATS allow`).catch(() => {});
+          await ocShell(`appops set ${szPkg} SCHEDULE_EXACT_ALARM allow`).catch(() => {});
+          await ocShell(`dumpsys deviceidle whitelist +${szPkg}`).catch(() => {});
+
+          ocLog('Shizuku-Next 1회 초기 실행 중...');
+          await ocShell(`monkey -p ${szPkg} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`).catch(() => {});
+          await new Promise(r => setTimeout(r, 1500));
+
+          ocLog('Shizuku 데몬 자동 기동 시도...');
+          const sOut = await ocShell(`sh /sdcard/Android/data/${szPkg}/start.sh 2>&1 || true`);
+          if (sOut && (sOut.includes('No such file') || sOut.includes('not found'))) {
+            const apkPath = await ocShell(`pm path ${szPkg} 2>/dev/null | head -n1 | cut -d: -f2`);
             if (apkPath) {
               const libDir = apkPath.replace(/\/base\.apk$/, '/lib/arm64');
-              const s2 = await ocShell(`${libDir}/libshizuku.so 2>&1 || true`);
-              ocLog('Shizuku lib 실행 결과: ' + (s2 || 'OK').slice(0, 120));
+              const s2 = await ocShell(`"${libDir}/libshizuku.so" 2>&1 || true`);
+              ocLog('Shizuku lib 실행 결과: ' + (s2 || 'OK').slice(0, 140));
             } else {
-              ocLog('안내: Shizuku 앱이 아직 설치되지 않았습니다.');
+              ocLog('안내: Shizuku-Next 앱이 아직 설치되지 않았습니다.');
             }
           } else {
-            ocLog('Shizuku 시작 결과: ' + (sOut || 'OK').slice(0, 120));
+            ocLog('Shizuku 시작 결과: ' + (sOut || 'OK').slice(0, 140));
           }
         }
 
@@ -2100,7 +2117,7 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
         // 4. Poll logcat for RESULT JSON
         ocLog('앱 응답 및 OAuth 2.0 페어링 토큰 수신 대기 중...');
         let result = null;
-        for (let i = 0; i < 15; i++) {
+        for (let i = 0; i < 35; i++) {
           await new Promise(r => setTimeout(r, 800));
           const logOut = await ocShell('logcat -d -s A11yMCPProvision:I');
           const m = logOut.match(/RESULT:(\{.*\})/);
@@ -2120,6 +2137,7 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
         }
 
         ocLog(`완료! 보안검증=${result.auth_verified || '-'}, 포트=${result.port}, 모드=${result.display_mode || '-'}, 루틴=${result.imported_routines || 0}개, Tailscale=${result.tsnet_started ? '시작됨' : '미실행'}`);
+        if (result.tsnet_started && !result.tsnet_ready) ocLog('Tailscale 상태: ' + String(result.tsnet_status_raw || '연결 중').slice(0, 180));
         document.getElementById('oc-result-card').classList.remove('hidden');
         document.getElementById('oc-res-flavor').textContent = (result.flavor || 'full').toUpperCase();
         document.getElementById('oc-res-mcp').value = result.mcp_url || '';
