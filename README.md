@@ -115,8 +115,6 @@
   AI가 바로 읽고 호출할 수 있는 전체 도구 카탈로그 (Full 121개 / Lite 82개)
 - **[REST API & 알림 Webhook (`docs/API.md`)](./docs/API.md)**  
   `/api/*` 엔드포인트 JSON 예시 및 HMAC 서명 Webhook 페이로드
-- **[버전 & 릴리스 노트 (`docs/screenshots/15_version_update.png`)](./docs/screenshots/15_version_update.png)**  
-  Full은 Shizuku로 자동 업데이트 후 재실행되며, `설정 → 오픈소스`에서 라이선스 전문을 볼 수 있습니다.
 
 ---
 
