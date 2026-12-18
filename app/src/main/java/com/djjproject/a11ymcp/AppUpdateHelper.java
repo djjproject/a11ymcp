@@ -303,7 +303,7 @@ public class AppUpdateHelper {
                     entry.tagName = obj.optString("tag_name", "").trim();
                     entry.name = obj.optString("name", entry.tagName).trim();
                     String pub = obj.optString("published_at", "").trim();
-                    entry.publishedAt = pub.length() >= 10 ? pub.substring(0, 10) : pub;
+                    entry.publishedAt = formatUtcIsoToLocalDate(pub);
                     entry.body = obj.optString("body", "").trim();
                     entry.htmlUrl = obj.optString("html_url", RELEASE_PAGE_URL).trim();
                     JSONArray assets = obj.optJSONArray("assets");
@@ -756,5 +756,21 @@ public class AppUpdateHelper {
 
     private static void postComplete(InstallCallback cb, boolean ok, String msg) {
         if (cb != null) mainHandler.post(() -> cb.onComplete(ok, msg));
+    }
+
+    private static String formatUtcIsoToLocalDate(String isoUtc) {
+        if (isoUtc == null || isoUtc.isEmpty()) return "";
+        try {
+            java.text.SimpleDateFormat inFmt = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US);
+            inFmt.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            java.util.Date d = inFmt.parse(isoUtc);
+            if (d != null) {
+                java.text.SimpleDateFormat outFmt = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+                outFmt.setTimeZone(java.util.TimeZone.getDefault());
+                return outFmt.format(d);
+            }
+        } catch (Throwable ignored) {
+        }
+        return isoUtc.length() >= 10 ? isoUtc.substring(0, 10) : isoUtc;
     }
 }
