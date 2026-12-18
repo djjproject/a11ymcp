@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./docs/logo.svg" width="104" alt="A11yMCP Icon" />
+<img src="./docs/logo.svg?v=30" width="104" alt="A11yMCP Icon" />
 
 # A11yMCP
 
@@ -15,7 +15,7 @@
 </div>
 
 <p align="center">
-  <img src="./docs/hero_banner.jpg" alt="A11yMCP — On-Device Android MCP Server" width="100%" />
+  <img src="./docs/hero_banner.jpg?v=30" alt="A11yMCP — On-Device Android MCP Server" width="100%" />
 </p>
 
 
