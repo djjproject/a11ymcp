@@ -145,11 +145,24 @@ public class McpHttpServer {
     private synchronized void log(String msg) {
         String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
         String line = "[" + ts + "] " + msg;
+        appendMemoryLine(line);
+        appendLogLineToDisk(ctx, line);
+    }
+
+    public synchronized void appendMemoryLine(String line) {
+        if (line == null || line.isEmpty()) return;
         logs.addLast(line);
         while (logs.size() > MAX_MEMORY_LOG_LINES) {
             logs.removeFirst();
         }
+    }
+
+    public static String appendExternalLog(Context ctx, String tag, String msg) {
+        String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
+        String cleanTag = (tag != null && !tag.trim().isEmpty()) ? ("[" + tag.trim() + "] ") : "";
+        String line = "[" + ts + "] " + cleanTag + (msg != null ? msg : "");
         appendLogLineToDisk(ctx, line);
+        return line;
     }
 
     private static File getLogDir(Context ctx) {

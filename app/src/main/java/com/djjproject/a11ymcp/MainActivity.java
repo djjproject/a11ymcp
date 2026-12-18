@@ -133,6 +133,8 @@ public class MainActivity extends Activity {
     private TextView tvLogs;
     private TextView tvLogStats;
     private ScrollView svLogs;
+    private int logFilterMode = 0; // 0=all, 1=server, 2=sched, 3=trigger
+    private final java.util.List<TextView> logFilterChips = new java.util.ArrayList<>();
     private TextView tvVersionInfo;
     private TextView tvReleaseNotes;
     private View versionNotesDivider;
@@ -1017,7 +1019,7 @@ public class MainActivity extends Activity {
                 if (hl != null) hl.run();
             }
         }
-        if (clamped == 7 && svLogs != null) {
+        if (clamped == 8 && svLogs != null) {
             scrollLogsToBottom();
         }
     }
@@ -2442,6 +2444,44 @@ public class MainActivity extends Activity {
         tvLogStats = makeBodyText(cardLogs, 12f, false);
         tvLogStats.setTextColor(colTextSecondary);
 
+        LinearLayout filterRow = new LinearLayout(this);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        filterRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams fRowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fRowLp.topMargin = dp(8);
+        filterRow.setLayoutParams(fRowLp);
+        logFilterChips.clear();
+        String[] filterLabels = new String[]{
+                getString(R.string.log_filter_all),
+                getString(R.string.log_filter_server),
+                getString(R.string.log_filter_sched),
+                getString(R.string.log_filter_trigger)
+        };
+        for (int i = 0; i < filterLabels.length; i++) {
+            final int modeIdx = i;
+            TextView chip = new TextView(this);
+            chip.setText(filterLabels[i]);
+            chip.setTextSize(12f);
+            chip.setTypeface(Typeface.DEFAULT_BOLD);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setPadding(dp(8), dp(7), dp(8), dp(7));
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i < filterLabels.length - 1) cLp.rightMargin = dp(6);
+            chip.setLayoutParams(cLp);
+            chip.setOnClickListener(v -> {
+                logFilterMode = modeIdx;
+                updateLogFilterChips();
+                refreshUi();
+                if (svLogs != null) scrollLogsToBottom();
+            });
+            logFilterChips.add(chip);
+            filterRow.addView(chip);
+        }
+        updateLogFilterChips();
+        cardLogs.addView(filterRow);
+
         LinearLayout btnRow = new LinearLayout(this);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -2496,6 +2536,36 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         return page;
+    }
+
+    private void updateLogFilterChips() {
+        for (int i = 0; i < logFilterChips.size(); i++) {
+            TextView chip = logFilterChips.get(i);
+            boolean active = (i == logFilterMode);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(999));
+            if (active) {
+                bg.setColor(colPrimary);
+                chip.setTextColor(colOnPrimary);
+            } else {
+                bg.setColor(colSurfaceAlt);
+                bg.setStroke(dp(1), colOutline);
+                chip.setTextColor(colTextSecondary);
+            }
+            chip.setBackground(bg);
+        }
+    }
+
+    private void openLogsTabWithFilter(int filterMode) {
+        logFilterMode = Math.max(0, Math.min(3, filterMode));
+        updateLogFilterChips();
+        refreshUi();
+        if (pager != null) {
+            pager.goToPage(8, true);
+        }
+        if (svLogs != null) {
+            scrollLogsToBottom();
+        }
     }
 
     // Tab 6: 버전 및 업데이트
@@ -3147,26 +3217,41 @@ public class MainActivity extends Activity {
             renderSessionsList(activeSessions, oauthTokens);
         }
 
-        // Logs (Tab 5)
+        // Logs (Tab 8)
+        List<String> logs = McpBridgeService.getRecentLogs(this);
+        List<String> filteredLogs = new java.util.ArrayList<>();
+        for (String l : logs) {
+            if (l == null) continue;
+            boolean isSched = l.contains("[SCHED]");
+            boolean isTrig = l.contains("[TRIGGER]");
+            if (logFilterMode == 0
+                    || (logFilterMode == 1 && !isSched && !isTrig)
+                    || (logFilterMode == 2 && isSched)
+                    || (logFilterMode == 3 && isTrig)) {
+                filteredLogs.add(l);
+            }
+        }
         if (tvLogStats != null) {
             long bytes = McpHttpServer.getTotalLogSizeBytes(this);
             String sizeStr = bytes < 1024L * 1024L
                     ? String.format(Locale.US, "%.1f KB", bytes / 1024.0)
                     : String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0));
-            setTextIfChanged(tvLogStats, getString(R.string.log_stats_fmt, sizeStr));
+            setTextIfChanged(tvLogStats, getString(R.string.log_stats_filtered_fmt, sizeStr, filteredLogs.size()));
         }
-        List<String> logs = McpBridgeService.getRecentLogs(this);
         StringBuilder sb = new StringBuilder();
-        if (logs.isEmpty()) {
-            sb.append(getString(R.string.log_empty));
+        if (filteredLogs.isEmpty()) {
+            sb.append(getString(logFilterMode == 0 ? R.string.log_empty : R.string.log_empty_filtered));
         } else {
-            for (String l : logs) {
+            for (String l : filteredLogs) {
                 sb.append(l).append('\n');
             }
         }
         String newLogText = sb.toString().trim();
         if (tvLogs != null && !newLogText.equals(tvLogs.getText().toString())) {
-            boolean wasEmpty = tvLogs.getText().length() == 0 || getString(R.string.log_empty).equals(tvLogs.getText().toString());
+            String curTxt = tvLogs.getText().toString();
+            boolean wasEmpty = curTxt.isEmpty()
+                    || getString(R.string.log_empty).equals(curTxt)
+                    || getString(R.string.log_empty_filtered).equals(curTxt);
             boolean atBottom = wasEmpty || svLogs == null || svLogs.getHeight() == 0;
             if (!atBottom && svLogs.getChildCount() > 0) {
                 View child = svLogs.getChildAt(0);

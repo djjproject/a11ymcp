@@ -43,15 +43,19 @@ public final class ScheduledTaskExecutor {
             }
 
             long now = System.currentTimeMillis();
+            String taskLabel = (task.name != null && !task.name.isEmpty()) ? task.name : task.id;
             if (!manualRun && McpHttpServer.isPaused()) {
                 task.lastRunMs = now;
                 task.lastStatus = "일시정지됨 (건너뜀)";
                 updateNextRunAndSave(ctx, task, now, false);
+                McpBridgeService.appendLog(ctx, "SCHED", "건너뜀: " + taskLabel + " — 일시정지 상태");
                 res.put("ok", false);
                 res.put("skipped", true);
                 res.put("status", task.lastStatus);
                 return res;
             }
+            McpBridgeService.appendLog(ctx, "SCHED",
+                    "시작: " + taskLabel + " (" + task.mode + (manualRun ? ", 수동" : ", 예약") + ")");
 
             boolean ok = false;
             String statusText;
@@ -60,7 +64,7 @@ public final class ScheduledTaskExecutor {
                 ok = autoOut.optBoolean("ok", false);
                 String err = autoOut.optString("error", "");
                 statusText = ok
-                        ? ("성공 (루틴 " + autoOut.optLong("duration_ms", 0L) + "ms)")
+                        ? ("성공 (루틴 " + String.format(java.util.Locale.US, "%.1fs", autoOut.optLong("duration_ms", 0L) / 1000.0) + ")")
                         : ("오류: " + (!err.isEmpty() ? err : "실행 실패"));
                 res.put("automation_result", autoOut);
             } else if ("script".equals(task.mode)) {
@@ -69,7 +73,7 @@ public final class ScheduledTaskExecutor {
                 ok = scOut.optBoolean("ok", false);
                 String err = scOut.optString("error", "");
                 statusText = ok
-                        ? ("성공 (스크립트 " + scOut.optLong("duration_ms", 0L) + "ms)")
+                        ? ("성공 (스크립트 " + String.format(java.util.Locale.US, "%.1fs", scOut.optLong("duration_ms", 0L) / 1000.0) + ")")
                         : ("오류: " + (!err.isEmpty() ? err : "실행 실패"));
                 res.put("script_result", scOut);
             } else if ("webhook".equals(task.mode)) {
@@ -114,15 +118,19 @@ public final class ScheduledTaskExecutor {
             task.lastRunMs = System.currentTimeMillis();
             task.lastStatus = statusText;
             updateNextRunAndSave(ctx, task, System.currentTimeMillis(), manualRun);
+            McpBridgeService.appendLog(ctx, "SCHED",
+                    (ok ? "완료: " : "실패: ") + taskLabel + " — " + statusText);
             res.put("ok", ok);
             res.put("task_id", task.id);
             res.put("status", statusText);
             res.put("next_run_ms", task.nextRunMs);
         } catch (Throwable t) {
             try {
+                String taskLabel = (task.name != null && !task.name.isEmpty()) ? task.name : task.id;
                 task.lastRunMs = System.currentTimeMillis();
                 task.lastStatus = "오류: " + t.getMessage();
                 updateNextRunAndSave(ctx, task, System.currentTimeMillis(), manualRun);
+                McpBridgeService.appendLog(ctx, "SCHED", "오류: " + taskLabel + " — " + t.getMessage());
                 res.put("ok", false);
                 res.put("error", t.toString());
             } catch (Exception ignored) {
