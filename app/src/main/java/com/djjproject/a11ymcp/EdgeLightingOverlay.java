@@ -38,29 +38,28 @@ public final class EdgeLightingOverlay {
 
     private static final long IDLE_TTL_MS = 5_000L;
     private static final long FADE_OUT_MS = 220L;
-    private static final long ROTATE_PERIOD_MS = 2600L;
+    private static final long ROTATE_PERIOD_MS = 1800L;
 
-    // Vivid Gemini / Google AI spectrum visible on both light and dark apps
+    // Dynamic Island Gemini 5-color spectrum (matches VirtualDisplayOverlay.DynamicIslandPillView)
     private static final int[] GEMINI_COLORS = {
-            0xFF00E5FF,
-            0xFF2979FF,
-            0xFF9333EA,
-            0xFFF43F5E,
-            0xFF38BDF8,
-            0xFF00E5FF
+            0xFF4285F4,
+            0xFF9B72CB,
+            0xFFD96570,
+            0xFFFBBC05,
+            0xFF34A853,
+            0xFF4285F4
     };
-    private static final float[] GEMINI_POS = {0f, 0.22f, 0.48f, 0.72f, 0.88f, 1f};
+    private static final float[] GEMINI_POS = {0f, 0.2f, 0.4f, 0.6f, 0.8f, 1f};
 
-    // Sleek 2-layer edge glow: 1 soft outer halo + 1 crisp core line
-    private static final float[] BAND_PAD_DP = {4.5f};
-    private static final float[] BAND_WIDTH_DP = {9f};
-    private static final float[] BAND_ALPHA = {0.38f};
-    private static final float CORE_DP = 3.0f;
+    // Sleek Dynamic Island-style crisp Gemini rim + subtle soft outer halo
+    private static final float[] BAND_PAD_DP = {3.5f};
+    private static final float[] BAND_WIDTH_DP = {6.5f};
+    private static final float[] BAND_ALPHA = {0.26f};
+    private static final float CORE_DP = 2.2f;
 
-    private static final int LABEL_FILL = 0xFF090E1A;
-    private static final int LABEL_STROKE = 0xFF38BDF8;
+    private static final int LABEL_FILL = 0xEB101218;
     private static final int LABEL_TEXT = 0xFFFFFFFF;
-    private static final int LABEL_DOT = 0xFF00E5FF;
+    private static final int LABEL_DOT = 0xFF34A853;
 
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static EdgeView activeView;
@@ -295,7 +294,11 @@ public final class EdgeLightingOverlay {
         private final Path outlinePath = new Path();
         private final Path[] bandPaths = new Path[]{new Path()};
         private final Matrix sweepMatrix = new Matrix();
+        private final Matrix pillSweepMatrix = new Matrix();
         private SweepGradient sweepShader;
+        private SweepGradient pillSweepShader;
+        private float lastPillCx = -1f;
+        private float lastPillCy = -1f;
         private int lastW = -1;
         private int lastH = -1;
         private int navBottomInset = 0;
@@ -331,14 +334,13 @@ public final class EdgeLightingOverlay {
             pillPaint.setColor(LABEL_FILL);
 
             pillStrokePaint.setStyle(Paint.Style.STROKE);
-            pillStrokePaint.setStrokeWidth(2.2f * density);
-            pillStrokePaint.setColor(LABEL_STROKE);
+            pillStrokePaint.setStrokeWidth(2.0f * density);
 
             dotPaint.setStyle(Paint.Style.FILL);
             dotPaint.setColor(LABEL_DOT);
 
             labelPaint.setColor(LABEL_TEXT);
-            labelPaint.setTextSize(15f * dm.scaledDensity);
+            labelPaint.setTextSize(13.5f * dm.scaledDensity);
             labelPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         }
 
@@ -386,7 +388,7 @@ public final class EdgeLightingOverlay {
                     if (c3 != null && c3.getRadius() > 0) bl = c3.getRadius();
                 }
             }
-            float pad = 2.5f * density;
+            float pad = 1.5f * density;
             RectF rect = new RectF(pad, pad, w - pad, h - pad);
             float[] radii = {tl, tl, tr, tr, br, br, bl, bl};
             outlinePath.reset();
@@ -458,24 +460,35 @@ public final class EdgeLightingOverlay {
             corePaint.setAlpha(Math.min(255, Math.round(255 * masterAlpha)));
             canvas.drawPath(outlinePath, corePaint);
 
-            // 3. Solid, high-contrast bottom status pill ("A11yMCP 제어 중 · <client>")
+            // 3. Dynamic Island-style status pill ("A11yMCP 제어 중 · <client>") with rotating Gemini rim
             String statusLabel = getStatusLabel();
             float textW = labelPaint.measureText(statusLabel);
             Paint.FontMetrics fm = labelPaint.getFontMetrics();
             float textH = fm.descent - fm.ascent;
-            float dotR = 5f * density;
-            float padX = 16f * density;
-            float padY = 9f * density;
-            float gap = 9f * density;
+            float dotR = 4.2f * density;
+            float padX = 14f * density;
+            float padY = 8f * density;
+            float gap = 8f * density;
             float pillW = padX * 2 + dotR * 2 + gap + textW;
-            float pillH = Math.max(36f * density, textH + padY * 2);
+            float pillH = Math.max(34f * density, textH + padY * 2);
 
             float cx = getWidth() * 0.5f;
             float bottomBase = getHeight() - Math.max(navBottomInset, (int) (18f * density)) - 18f * density;
             pillRect.set(cx - pillW * 0.5f, bottomBase - pillH, cx + pillW * 0.5f, bottomBase);
             float pillRadius = pillH * 0.5f;
 
-            pillPaint.setAlpha(Math.round(255 * masterAlpha));
+            float pillCx = pillRect.centerX();
+            float pillCy = pillRect.centerY();
+            if (pillSweepShader == null || Math.abs(pillCx - lastPillCx) > 0.5f || Math.abs(pillCy - lastPillCy) > 0.5f) {
+                lastPillCx = pillCx;
+                lastPillCy = pillCy;
+                pillSweepShader = new SweepGradient(pillCx, pillCy, GEMINI_COLORS, GEMINI_POS);
+                pillStrokePaint.setShader(pillSweepShader);
+            }
+            pillSweepMatrix.setRotate(angle, pillCx, pillCy);
+            pillSweepShader.setLocalMatrix(pillSweepMatrix);
+
+            pillPaint.setAlpha(Math.round(Color.alpha(LABEL_FILL) * masterAlpha));
             canvas.drawRoundRect(pillRect, pillRadius, pillRadius, pillPaint);
 
             pillStrokePaint.setAlpha(Math.round(255 * masterAlpha));
