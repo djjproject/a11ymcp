@@ -337,7 +337,7 @@
     <string name="dlg_no_code">(No code)</string>
     <string name="cb_line_numbers">Line #</string>
     <string name="card_scheduled">Scheduled Automation Tasks</string>
-    <string name="sched_summary_fmt">Active: %1$d / Total: %2$d (create &amp; edit via AI MCP tools)</string>
+    <string name="sched_summary_fmt">Active: %1$d / Total: %2$d</string>
     <string name="sched_empty">No scheduled tasks. Ask your AI to create a scheduled automation.</string>
     <string name="badge_routine">[Routine]</string>
     <string name="badge_script">[Script]</string>
@@ -551,7 +551,7 @@
     <string name="tool_a11y_notification_trigger_delete_label">Delete notification trigger</string>
     <string name="tool_a11y_notification_trigger_delete_desc">Deletes a registered notification trigger by ID.</string>
     <string name="card_triggers">Notification Triggers</string>
-    <string name="triggers_summary_fmt">Registered triggers: %1$d</string>
+    <string name="triggers_summary_fmt">Active: %1$d / Total: %2$d</string>
     <string name="triggers_empty">No notification triggers registered. Ask your AI to register a trigger for incoming notifications.</string>
     <string name="badge_one_shot">[One-shot]</string>
     <string name="badge_repeat">[Repeat]</string>
