@@ -682,6 +682,7 @@ public class MainActivity extends Activity {
         applyReturnTabExtra(getIntent());
         setContentView(rootContainer);
         handleIncomingViewIntent(getIntent());
+        handleProvisionIntent(getIntent());
 
         // Run native tsnet load + auto-start off the UI thread so main UI is immediately interactive
         TsnetBridge.preloadAsync(() -> runOnUiThread(() -> {
@@ -851,6 +852,7 @@ public class MainActivity extends Activity {
         setIntent(intent);
         applyReturnTabExtra(intent);
         handleIncomingViewIntent(intent);
+        handleProvisionIntent(intent);
     }
 
     private void applyReturnTabExtra(Intent intent) {
@@ -8754,6 +8756,245 @@ public class MainActivity extends Activity {
         } catch (Throwable e) {
             Toast.makeText(this, getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())), Toast.LENGTH_SHORT).show();
         }
+    }
+
+
+    private void handleProvisionIntent(Intent intent) {
+        if (intent == null) return;
+        String b64 = intent.getStringExtra("provision_b64");
+        String filePath = intent.getStringExtra("provision_file");
+        if ((b64 == null || b64.trim().isEmpty()) && (filePath == null || filePath.trim().isEmpty())) {
+            return;
+        }
+        intent.removeExtra("provision_b64");
+        intent.removeExtra("provision_file");
+
+        new Thread(() -> {
+            org.json.JSONObject result = new org.json.JSONObject();
+            try {
+                // Security gate: require matching SHA-256 written to Settings.Global by ADB/WebUSB shell UID.
+                // Third-party apps cannot write Settings.Global (SecurityException), preventing spoofed intents.
+                String payloadForHash = (b64 != null && !b64.trim().isEmpty()) ? b64.trim() : filePath.trim();
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                byte[] digest = md.digest(payloadForHash.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                StringBuilder hexSb = new StringBuilder(64);
+                for (byte db : digest) hexSb.append(String.format(Locale.US, "%02x", db & 0xff));
+                String actualHash = hexSb.toString();
+
+                String expectedHash = android.provider.Settings.Global.getString(
+                        getContentResolver(), "a11ymcp_provision_sha256");
+                if (expectedHash == null) expectedHash = "";
+                expectedHash = expectedHash.trim().toLowerCase(Locale.US);
+
+                SharedPreferences provPrefs = getSharedPreferences("a11y_mcp_provision", MODE_PRIVATE);
+                java.util.Set<String> consumed = new java.util.HashSet<>(
+                        provPrefs.getStringSet("consumed_hashes", new java.util.HashSet<>()));
+
+                if (expectedHash.isEmpty() || !OtpAuthManager.constantTimeEquals(expectedHash, actualHash)) {
+                    result.put("ok", false);
+                    result.put("error", "unauthorized_provision_hash");
+                    android.util.Log.i("A11yMCPProvision", "RESULT:" + result.toString());
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                            "보안 차단: ADB 해시 검증 실패", Toast.LENGTH_LONG).show());
+                    return;
+                }
+                if (consumed.contains(actualHash)) {
+                    result.put("ok", false);
+                    result.put("error", "provision_hash_already_used");
+                    android.util.Log.i("A11yMCPProvision", "RESULT:" + result.toString());
+                    return;
+                }
+                consumed.add(actualHash);
+                provPrefs.edit()
+                        .putStringSet("consumed_hashes", consumed)
+                        .putBoolean("provisioned", true)
+                        .putLong("last_provision_ms", System.currentTimeMillis())
+                        .apply();
+                result.put("auth_verified", "adb_settings_global_sha256");
+
+                String jsonStr;
+                if (b64 != null && !b64.trim().isEmpty()) {
+                    byte[] raw = android.util.Base64.decode(b64.trim(), android.util.Base64.DEFAULT);
+                    jsonStr = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+                } else {
+                    java.io.File pf = new java.io.File(filePath.trim());
+                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                    try (java.io.FileInputStream fis = new java.io.FileInputStream(pf)) {
+                        byte[] buf = new byte[4096];
+                        int n;
+                        while ((n = fis.read(buf)) > 0) bos.write(buf, 0, n);
+                    }
+                    jsonStr = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                }
+                org.json.JSONObject cfg = new org.json.JSONObject(jsonStr);
+                Context appCtx = getApplicationContext();
+                SharedPreferences prefs = uiPrefs != null ? uiPrefs : getSharedPreferences(UI_PREFS, MODE_PRIVATE);
+                SharedPreferences.Editor ed = prefs.edit();
+                boolean isLite = McpToolConfig.isLiteFlavor(appCtx);
+
+                // 1) Display & Virtual Display settings
+                if (!isLite && cfg.has("display_mode")) {
+                    String dm = cfg.optString("display_mode", "virtual").trim().toLowerCase(Locale.US);
+                    if ("virtual".equals(dm) || "desktop".equals(dm) || "main".equals(dm)) {
+                        ShizukuBridge.setLaunchMode(appCtx, dm);
+                        result.put("display_mode", dm);
+                    }
+                }
+                if (!isLite && cfg.has("vd_isolate_focus")) {
+                    ShizukuBridge.setVdIsolateFocus(appCtx, cfg.optBoolean("vd_isolate_focus", true));
+                }
+                if (!isLite && cfg.has("vd_screen_off_run")) {
+                    ShizukuBridge.setVdScreenOffRun(appCtx, cfg.optBoolean("vd_screen_off_run", false));
+                }
+                if (!isLite && cfg.has("vd_show_window")) {
+                    ShizukuBridge.setVdShowWindow(appCtx, cfg.optBoolean("vd_show_window", true));
+                }
+                if (!isLite && cfg.has("vd_drift_recovery")) {
+                    ShizukuBridge.setVdDriftRecoveryEnabled(appCtx, cfg.optBoolean("vd_drift_recovery", true));
+                }
+
+                // 2) Safety & Auth settings
+                if (cfg.has("disconnect_alert")) {
+                    McpBridgeService.setDisconnectAlertEnabled(appCtx, cfg.optBoolean("disconnect_alert", true));
+                }
+                if (cfg.has("remote_paused")) {
+                    McpBridgeService.setPaused(appCtx, cfg.optBoolean("remote_paused", false));
+                }
+                OtpAuthManager authMgr = OtpAuthManager.getInstance(appCtx);
+                if (cfg.has("auth_always_enabled")) {
+                    authMgr.setAuthAlwaysEnabled(cfg.optBoolean("auth_always_enabled", false));
+                }
+                if (cfg.has("session_unlimited")) {
+                    authMgr.setSessionUnlimited(cfg.optBoolean("session_unlimited", false));
+                }
+
+                // 3) MCP Port & Start Server
+                int port = McpBridgeService.getServerPort(appCtx);
+                if (cfg.has("port")) {
+                    int p = cfg.optInt("port", port);
+                    if (p >= 1024 && p <= 65535) {
+                        port = p;
+                        ed.putInt("mcp_port", port);
+                    }
+                }
+                boolean startServer = cfg.optBoolean("start_server", true);
+                if (startServer) {
+                    Intent srvIntent = new Intent(appCtx, McpBridgeService.class);
+                    srvIntent.setAction(McpBridgeService.ACTION_START);
+                    srvIntent.putExtra(McpBridgeService.EXTRA_MCP_PORT, port);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        appCtx.startForegroundService(srvIntent);
+                    } else {
+                        appCtx.startService(srvIntent);
+                    }
+                }
+
+                // 4) Tailscale Hostname / Auth Key / Funnel (unattended)
+                String tsHost = cfg.optString("tsnet_hostname", "").trim();
+                String tsKey = cfg.optString("tsnet_auth_key", "").trim();
+                boolean tsFunnel = cfg.optBoolean("tsnet_funnel", true);
+                boolean tsStart = cfg.optBoolean("tsnet_start", !tsKey.isEmpty());
+                if (!tsHost.isEmpty()) {
+                    ed.putString("ts_hostname", tsHost);
+                    result.put("tsnet_hostname", tsHost);
+                }
+                if (cfg.has("tsnet_funnel")) {
+                    ed.putBoolean("use_funnel", tsFunnel);
+                }
+                ed.apply();
+
+                if (!isLite && tsStart && !tsHost.isEmpty()) {
+                    Intent tsIntent = new Intent(appCtx, McpBridgeService.class);
+                    tsIntent.setAction(McpBridgeService.ACTION_START_TSNET);
+                    tsIntent.putExtra(McpBridgeService.EXTRA_HOSTNAME, tsHost);
+                    tsIntent.putExtra(McpBridgeService.EXTRA_AUTH_KEY, tsKey);
+                    tsIntent.putExtra(McpBridgeService.EXTRA_USE_FUNNEL, tsFunnel);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        appCtx.startForegroundService(tsIntent);
+                    } else {
+                        appCtx.startService(tsIntent);
+                    }
+                    result.put("tsnet_started", true);
+                }
+
+                // 5) Optional preset routines array
+                int importedRoutines = 0;
+                org.json.JSONArray rArr = cfg.optJSONArray("routines");
+                if (rArr != null) {
+                    for (int i = 0; i < rArr.length(); i++) {
+                        org.json.JSONObject rObj = rArr.optJSONObject(i);
+                        if (rObj == null) continue;
+                        String rCode = rObj.optString("code", "");
+                        if (rCode.trim().isEmpty()) continue;
+                        org.json.JSONArray tags = rObj.optJSONArray("tags");
+                        if (tags == null) tags = new org.json.JSONArray();
+                        AutomationStore.saveRoutine(
+                                appCtx,
+                                rObj.optString("id", ""),
+                                rObj.optString("name", "Preset Routine"),
+                                rObj.optString("description", ""),
+                                rCode,
+                                rObj.optInt("timeout_sec", 0),
+                                tags,
+                                rObj.optString("display_mode", "default"));
+                        importedRoutines++;
+                    }
+                }
+                result.put("imported_routines", importedRoutines);
+
+                // 6) Generate 8-digit pairing OTP & mint OAuth/Bearer token
+                String clientName = cfg.optString("client_name", "WebUSB-OAuth2").trim();
+                if (clientName.isEmpty()) clientName = "WebUSB-OAuth2";
+                boolean genOtp = cfg.optBoolean("generate_otp", true);
+                boolean mintTok = cfg.optBoolean("mint_token", true);
+                String otp = "";
+                if (genOtp || mintTok) {
+                    otp = authMgr.generatePairingOtp();
+                    result.put("otp", otp);
+                }
+                if (mintTok && !otp.isEmpty()) {
+                    String minted = authMgr.exchangeOtpForToken(otp, clientName);
+                    if (minted != null && !minted.isEmpty()) {
+                        result.put("bearer_token", minted);
+                        result.put("token_type", "Bearer");
+                        result.put("unlimited", authMgr.isSessionUnlimited());
+                    }
+                    if (genOtp) {
+                        result.put("otp", authMgr.generatePairingOtp());
+                    }
+                }
+
+                // 7) Include base URL & OAuth 2.0 metadata endpoints
+                String baseUrl = resolveBaseUrl(TsnetBridge.getStatus());
+                if (baseUrl == null || baseUrl.trim().isEmpty()) {
+                    baseUrl = "http://127.0.0.1:" + port;
+                }
+                result.put("ok", true);
+                result.put("port", port);
+                result.put("flavor", isLite ? "lite" : "full");
+                result.put("base_url", baseUrl);
+                result.put("mcp_url", baseUrl + "/mcp");
+                result.put("oauth_metadata_url", baseUrl + "/.well-known/oauth-authorization-server");
+                result.put("verify_url", baseUrl + "/verify");
+
+                android.util.Log.i("A11yMCPProvision", "RESULT:" + result.toString());
+                runOnUiThread(() -> {
+                    Toast.makeText(MainActivity.this,
+                            "사전 설정 적용 완료 (routines: " + result.optInt("imported_routines", 0) + ")",
+                            Toast.LENGTH_LONG).show();
+                    refreshUi();
+                });
+            } catch (Throwable e) {
+                try {
+                    result.put("ok", false);
+                    result.put("error", String.valueOf(e.getMessage()));
+                } catch (Exception ignored) {}
+                android.util.Log.i("A11yMCPProvision", "RESULT:" + result.toString());
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        "사전 설정 오류: " + e.getMessage(),
+                        Toast.LENGTH_LONG).show());
+            }
+        }, "adb-provision").start();
     }
 
     private void handleIncomingViewIntent(Intent intent) {
