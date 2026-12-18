@@ -14,6 +14,11 @@
 
 </div>
 
+<p align="center">
+  <img src="./docs/hero_banner.jpg" alt="A11yMCP — On-Device Android MCP Server" width="100%" />
+</p>
+
+
 > **For AI Agents**  
 > Read **[docs/TOOLS.md](./docs/TOOLS.md)** for the full MCP tool reference and **[docs/API.md](./docs/API.md)** for REST API / Webhook payloads.
 

@@ -14,6 +14,11 @@
 
 </div>
 
+<p align="center">
+  <img src="./docs/hero_banner.jpg" alt="A11yMCP — On-Device Android MCP Server" width="100%" />
+</p>
+
+
 > **AI 에이전트 안내**  
 > 도구 사용법과 파라미터는 **[docs/TOOLS.md](./docs/TOOLS.md)**, HTTP/Webhook 규격은 **[docs/API.md](./docs/API.md)** 를 참고하세요.
 
