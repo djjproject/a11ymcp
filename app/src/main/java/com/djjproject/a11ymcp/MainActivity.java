@@ -520,7 +520,7 @@ public class MainActivity extends Activity {
                 long vCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                         ? pi.getLongVersionCode()
                         : pi.versionCode;
-                verLabel = "v" + pi.versionName + " (" + vCode + ")";
+                verLabel = "v" + pi.versionName + " · 빌드: " + vCode;
             }
         } catch (Throwable ignored) {
         }
@@ -3731,7 +3731,7 @@ public class MainActivity extends Activity {
                 setTextIfChanged(navLabels.get(4), getString(hInfo.updateAvailable ? R.string.nav_settings_update : NAV_TITLE_RES[4]));
             }
             String baseVer = (hInfo.currentVersion != null && !hInfo.currentVersion.isEmpty())
-                    ? ("v" + hInfo.currentVersion + " (" + hInfo.currentCode + ")" + (badge.isEmpty() ? "" : "  " + badge.trim()))
+                    ? ("v" + hInfo.currentVersion + " · 빌드: " + hInfo.currentCode + (badge.isEmpty() ? "" : "  " + badge.trim()))
                     : "";
             setTextIfChanged(tvHeaderSubtitle, baseVer);
         }
