@@ -5,26 +5,29 @@
       <stop offset="100%" stop-color="#08132B" />
     </linearGradient>
     <clipPath id="squircle">
-      <rect x="0" y="0" width="108" height="108" rx="26" ry="26" />
+      <rect x="0" y="0" width="108" height="108" rx="24" ry="24" />
     </clipPath>
   </defs>
   <g clip-path="url(#squircle)">
     <rect x="0" y="0" width="108" height="108" fill="url(#bg)" />
-    <!-- Tilted steel-blue back Material card -->
-    <g transform="rotate(-8 50 52)">
-      <path d="M34,27 L62,27 Q69,27 69,34 L69,67 Q69,74 62,74 L34,74 Q27,74 27,67 L27,34 Q27,27 34,27 Z" fill="#3B5B9A" />
+    <!-- Scaled up 1.38x around center (54,54) for bold, balanced fill -->
+    <g transform="translate(54 54) scale(1.38) translate(-52 -53)">
+      <!-- Tilted steel-blue back Material card -->
+      <g transform="rotate(-8 50 52)">
+        <path d="M34,27 L62,27 Q69,27 69,34 L69,67 Q69,74 62,74 L34,74 Q27,74 27,67 L27,34 Q27,27 34,27 Z" fill="#3B5B9A" />
+      </g>
+      <!-- Elevation shadow for front card -->
+      <path d="M43,34 L71,34 Q79,34 79,42 L79,74 Q79,82 71,82 L43,82 Q35,82 35,74 L35,42 Q35,34 43,34 Z" fill="#3A040B1C" />
+      <!-- Front crisp off-white Material surface card -->
+      <path d="M41,31 L69,31 Q77,31 77,39 L77,71 Q77,79 69,79 L41,79 Q33,79 33,71 L33,39 Q33,31 41,31 Z" fill="#F3F7FF" />
+      <!-- Top Material toggle switch track -->
+      <rect x="39" y="39" width="32" height="14" rx="7" fill="#DCE8FF" stroke="#1A73E8" stroke-width="2.2" />
+      <!-- Active Material toggle thumb -->
+      <circle cx="64" cy="46" r="4.8" fill="#1A73E8" />
+      <!-- Bottom concentric Material touch target -->
+      <circle cx="55" cy="66" r="8.5" fill="#EBF2FF" stroke="#8AB4F8" stroke-width="1.5" />
+      <circle cx="55" cy="66" r="5.7" fill="none" stroke="#1A73E8" stroke-width="1.7" />
+      <circle cx="55" cy="66" r="3.1" fill="#1A73E8" />
     </g>
-    <!-- Elevation shadow for front card -->
-    <path d="M43,34 L71,34 Q79,34 79,42 L79,74 Q79,82 71,82 L43,82 Q35,82 35,74 L35,42 Q35,34 43,34 Z" fill="#3A040B1C" />
-    <!-- Front crisp off-white Material surface card -->
-    <path d="M41,31 L69,31 Q77,31 77,39 L77,71 Q77,79 69,79 L41,79 Q33,79 33,71 L33,39 Q33,31 41,31 Z" fill="#F3F7FF" />
-    <!-- Top Material toggle switch track -->
-    <rect x="39" y="39" width="32" height="14" rx="7" fill="#DCE8FF" stroke="#1A73E8" stroke-width="2.2" />
-    <!-- Active Material toggle thumb -->
-    <circle cx="64" cy="46" r="4.8" fill="#1A73E8" />
-    <!-- Bottom concentric Material touch target -->
-    <circle cx="55" cy="66" r="8.5" fill="#EBF2FF" stroke="#8AB4F8" stroke-width="1.5" />
-    <circle cx="55" cy="66" r="5.7" fill="none" stroke="#1A73E8" stroke-width="1.7" />
-    <circle cx="55" cy="66" r="3.1" fill="#1A73E8" />
   </g>
 </svg>
