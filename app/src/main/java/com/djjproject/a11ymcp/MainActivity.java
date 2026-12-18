@@ -8969,14 +8969,15 @@ public class MainActivity extends Activity {
                     try { TsnetBridge.ensureLoaded(); } catch (Throwable ignored) {}
                     for (int wi = 0; wi < 40; wi++) {
                         try { Thread.sleep(500); } catch (InterruptedException ignored) { break; }
-                        String st = TsnetBridge.getStatus();
+                        TsnetBridge.Status st = TsnetBridge.getStatus();
                         String cand = resolveBaseUrl(st);
                         if (cand != null && cand.startsWith("https://")) {
                             result.put("tsnet_ready", true);
                             break;
                         }
                     }
-                    result.put("tsnet_status_raw", String.valueOf(TsnetBridge.getStatus()));
+                    TsnetBridge.Status finSt = TsnetBridge.getStatus();
+                    result.put("tsnet_status_raw", finSt != null ? (finSt.state + (finSt.error != null && !finSt.error.isEmpty() ? ": " + finSt.error : "")) : "null");
                 }
 
                 // 8) Include base URL & OAuth 2.0 metadata endpoints
