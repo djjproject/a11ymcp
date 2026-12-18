@@ -158,5 +158,38 @@
                 <action android:name="com.djjproject.a11ymcp.ACTION_RUN_SCHEDULED_TASK" />
             </intent-filter>
         </receiver>
+
+        <service
+            android:name=".QuickTriggerTileService$Tile1"
+            android:exported="true"
+            android:icon="@drawable/ic_sub_trigger"
+            android:label="@string/qs_tile_1_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".QuickTriggerTileService$Tile2"
+            android:exported="true"
+            android:icon="@drawable/ic_sub_trigger"
+            android:label="@string/qs_tile_2_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".QuickTriggerTileService$Tile3"
+            android:exported="true"
+            android:icon="@drawable/ic_sub_trigger"
+            android:label="@string/qs_tile_3_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
