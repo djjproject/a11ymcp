@@ -861,7 +861,7 @@
     <string name="ha_noti_match_or">제목·내용 중 하나 (OR)</string>
     <string name="ha_toast_need_when">트리거(When)를 1개 이상 추가하세요.</string>
 
-    <string name="header_ver_build_fmt">v%1$s · 빌드: %2$d</string>
+    <string name="header_ver_build_fmt">v%1$s · 빌드%2$d</string>
 
     <string name="dash_pill_a11y">접근성</string>
     <string name="dash_pill_noti">알림</string>

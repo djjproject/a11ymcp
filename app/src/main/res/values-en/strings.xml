@@ -861,7 +861,7 @@
     <string name="ha_noti_match_or">Title or Text (OR)</string>
     <string name="ha_toast_need_when">Add at least one trigger in When.</string>
 
-    <string name="header_ver_build_fmt">v%1$s · Build: %2$d</string>
+    <string name="header_ver_build_fmt">v%1$s · Build %2$d</string>
 
     <string name="dash_pill_a11y">Accessibility</string>
     <string name="dash_pill_noti">Notifications</string>

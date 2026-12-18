@@ -1220,7 +1220,10 @@ public class MainActivity extends Activity {
             tvL.setTextSize(10.5f);
             tvL.setTextColor(colMuted);
             tvL.setSingleLine(true);
-            tile.addView(tvL);
+            tvL.setGravity(Gravity.CENTER_HORIZONTAL);
+            tvL.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tile.addView(tvL, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
             TextView tvV = new TextView(this);
             tvV.setText("● " + pVal);
