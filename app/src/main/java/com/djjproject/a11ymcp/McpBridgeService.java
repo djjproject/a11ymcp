@@ -266,6 +266,7 @@ public class McpBridgeService extends Service {
             WadbWatchdog.getInstance().start(this);
         }
         ScheduledTaskScheduler.syncAll(this);
+        EventTriggerEngine.start(getApplicationContext());
         BackgroundMuteManager.getInstance().restoreAllIfVdClosed(this);
         ShizukuBridge.setShellListener(new ShizukuBridge.ShellListener() {
             @Override
@@ -947,6 +948,7 @@ public class McpBridgeService extends Service {
 
     @Override
     public void onDestroy() {
+        EventTriggerEngine.stop(getApplicationContext());
         BackgroundMuteManager.getInstance().restoreAll(this);
         activeService = null;
         isControlling = false;
