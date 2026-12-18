@@ -84,7 +84,11 @@ public class MainActivity extends Activity {
     private int colTextSecondary;
     private int colRipple;
 
-    private LinearLayout mainShell;
+    private android.view.ViewGroup mainShell;
+    private LinearLayout topChromeOverlay;
+    private int topHeaderHeight = 0;
+    private int topSubTabHeight = 0;
+    private final java.util.List<Boolean> tabScrollIsComposite = new java.util.ArrayList<>();
     private LinearLayout floatingBottomNav;
     private final List<LinearLayout> navItems = new ArrayList<>();
     private final List<android.widget.ImageView> navIcons = new ArrayList<>();
@@ -460,15 +464,21 @@ public class MainActivity extends Activity {
             }
         }
 
-        LinearLayout shell = new LinearLayout(this);
-        shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackgroundColor(colBg);
+        // Translucent Floating Top Chrome (Header + Divider + Optional Sub-Tab Bar)
+        topChromeOverlay = new LinearLayout(this);
+        topChromeOverlay.setOrientation(LinearLayout.VERTICAL);
+        int glassTop = isDark ? 0xDC111318 : 0xE0F5F7FA;
+        int glassBot = isDark ? 0xB8111318 : 0xC2F5F7FA;
+        GradientDrawable topGlassBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{glassTop, glassBot});
+        topChromeOverlay.setBackground(topGlassBg);
+        topChromeOverlay.setElevation(dp(4));
 
         // Compact Material 3 Header
-        LinearLayout header = new LinearLayout(this);
+        final LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setPadding(dp(16), dp(14), dp(16), dp(8));
-        shell.addView(header, new LinearLayout.LayoutParams(
+        topChromeOverlay.addView(header, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout headerTopRow = new LinearLayout(this);
@@ -575,10 +585,10 @@ public class MainActivity extends Activity {
         });
         headerTopRow.addView(btnGithub);
 
-        // Subtle divider
+        // Subtle translucent divider
         View divider = new View(this);
-        divider.setBackgroundColor(isDark ? 0xFF2B303A : 0xFFE3E7EE);
-        shell.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+        divider.setBackgroundColor(isDark ? 0x552B303A : 0x66D0D7E2);
+        topChromeOverlay.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
 
         // Top Sub-Tab Bar (Icon Chips, shown only for composite tab groups)
         topSubTabBar = buildTopSubTabBar();
@@ -587,13 +597,11 @@ public class MainActivity extends Activity {
         topBarLp.topMargin = dp(10);
         topBarLp.bottomMargin = dp(10);
         topSubTabBar.setVisibility(View.GONE);
-        shell.addView(topSubTabBar, topBarLp);
+        topChromeOverlay.addView(topSubTabBar, topBarLp);
 
-        // Swipeable 10-Page Pager (unified continuous swipe across all tabs and sub-tabs)
+        // Swipeable 11-Page Pager (full-bleed behind translucent top chrome and floating bottom pill)
         pager = new SwipePagerView(this);
         pager.setOnPageChangedListener(this::updatePageSelection);
-        shell.addView(pager, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         pager.addPage(buildTabStatusAndControl());       // 0: 제어/상태
         pager.addPage(buildTabAuth());                   // 1: 연결 · 인증
@@ -607,12 +615,31 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabPermissions());            // 9: 설정 · 권한·정책
         pager.addPage(buildTabVersion());                // 10: 설정 · 버전
 
-        // Root FrameLayout with iOS-style Floating Pill Bottom Navigation Bar
-        mainShell = shell;
+        // Root FrameLayout: full-bleed pager underneath translucent top chrome + floating bottom pill
         android.widget.FrameLayout rootContainer = new android.widget.FrameLayout(this);
-        rootContainer.addView(shell, new android.widget.FrameLayout.LayoutParams(
+        rootContainer.setBackgroundColor(colBg);
+        mainShell = rootContainer;
+        rootContainer.addView(pager, new android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+
+        android.widget.FrameLayout.LayoutParams topChromeLp = new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT);
+        topChromeLp.gravity = Gravity.TOP;
+        rootContainer.addView(topChromeOverlay, topChromeLp);
+
+        topChromeOverlay.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
+            int hdrH = header.getHeight() + dp(1);
+            int subH = (topSubTabBar != null && topSubTabBar.getVisibility() == View.VISIBLE && topSubTabBar.getHeight() > 0)
+                    ? (topSubTabBar.getHeight() + dp(20))
+                    : topSubTabHeight;
+            if (hdrH != topHeaderHeight || subH != topSubTabHeight) {
+                topHeaderHeight = hdrH;
+                topSubTabHeight = subH;
+                applyBottomInsetPadding();
+            }
+        });
 
         floatingBottomNav = buildFloatingBottomNav();
         android.widget.FrameLayout.LayoutParams navLp = new android.widget.FrameLayout.LayoutParams(
@@ -690,6 +717,7 @@ public class MainActivity extends Activity {
         root.setPadding(dp(16), topPad, dp(16), dp(96) + navBarBottomInset);
         tabScrollRoots.add(root);
         tabScrollTopPads.add(topPad);
+        tabScrollIsComposite.add(isCompositeSubPage);
         sv.addView(root, new android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT));
@@ -1086,15 +1114,19 @@ public class MainActivity extends Activity {
 
     private void applyBottomInsetPadding() {
         int padBottom = dp(96) + navBarBottomInset;
+        int hdrPad = topHeaderHeight > 0 ? topHeaderHeight : dp(70);
+        int subPad = topSubTabHeight > 0 ? topSubTabHeight : dp(56);
         for (int i = 0; i < tabScrollRoots.size(); i++) {
             LinearLayout root = tabScrollRoots.get(i);
             if (root != null) {
-                int topPad = i < tabScrollTopPads.size() ? tabScrollTopPads.get(i) : dp(12);
+                int baseTop = i < tabScrollTopPads.size() ? tabScrollTopPads.get(i) : dp(12);
+                boolean isComp = i < tabScrollIsComposite.size() && Boolean.TRUE.equals(tabScrollIsComposite.get(i));
+                int topPad = hdrPad + (isComp ? subPad : 0) + baseTop;
                 root.setPadding(dp(16), topPad, dp(16), padBottom);
             }
         }
         if (logsPageRoot != null) {
-            logsPageRoot.setPadding(dp(14), dp(12), dp(14), dp(96) + navBarBottomInset);
+            logsPageRoot.setPadding(dp(14), hdrPad + dp(10), dp(14), dp(96) + navBarBottomInset);
         }
         if (floatingBottomNav != null && floatingBottomNav.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
             android.widget.FrameLayout.LayoutParams lp =
