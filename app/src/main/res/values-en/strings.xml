@@ -813,4 +813,22 @@
     <string name="guard_configured_badge">Active</string>
     <string name="guard_optional_badge">Optional</string>
     <string name="toast_invalid_regex">Invalid regex pattern: %1$s</string>
+    <string name="btn_add_sched">+ Add</string>
+    <string name="dlg_add_sched_title">Add Scheduled Task</string>
+    <string name="dlg_edit_sched_title">Edit Scheduled Task</string>
+    <string name="card_editor_schedule">Schedule</string>
+    <string name="sched_type_daily">Daily</string>
+    <string name="sched_type_weekly">Weekly</string>
+    <string name="sched_type_interval">Interval</string>
+    <string name="sched_type_once">Once</string>
+    <string name="hint_sched_hour">Hour (0-23)</string>
+    <string name="hint_sched_minute">Minute (0-59)</string>
+    <string name="hint_sched_interval">Interval minutes (e.g. 30)</string>
+    <string name="label_sched_time">Run Time</string>
+    <string name="label_sched_days">Days of Week</string>
+    <string name="toast_sched_saved">Scheduled task saved.</string>
+    <string name="toast_sched_invalid_time">Enter a valid hour (0-23) and minute (0-59).</string>
+    <string name="toast_sched_select_day">Select at least one day for weekly schedule.</string>
+    <string name="toast_no_routines_for_sched">No routines available. Create a routine first.</string>
+    <string name="btn_edit">Edit</string>
 </resources>
