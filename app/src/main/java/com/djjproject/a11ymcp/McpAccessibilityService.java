@@ -184,6 +184,7 @@ public class McpAccessibilityService extends AccessibilityService {
         if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             return;
         }
+        EventTriggerEngine.onWindowPackageChanged(this, event.getPackageName());
         if (!ShizukuBridge.isPreferVirtualDisplay(this)) {
             return;
         }
