@@ -736,14 +736,8 @@ public class VirtualDisplayOverlay {
         islandStepTv.setSingleLine(true);
         islandStepTv.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams stepLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f);
+        stepLp.rightMargin = dp(8);
         pillRow.addView(islandStepTv, stepLp);
-
-        TextView sepTv = new TextView(appCtx);
-        sepTv.setText("|");
-        sepTv.setTextColor(0x55FFFFFF);
-        sepTv.setTextSize(11f);
-        sepTv.setPadding(dp(6), 0, dp(6), 0);
-        pillRow.addView(sepTv);
 
         islandAppTv = new TextView(appCtx);
         islandAppTv.setText(currentIslandApp);
