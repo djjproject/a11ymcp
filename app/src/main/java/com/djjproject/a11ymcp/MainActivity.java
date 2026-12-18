@@ -126,6 +126,8 @@ public class MainActivity extends Activity {
     private android.widget.ImageView btnHeaderUpdate;
     private android.widget.ImageView btnHeaderShizuku;
     private TextView tvTopStatus;
+    private LinearLayout topStatusContainer;
+    private String lastTopStatusSignature = "";
     private TextView tvTsnet;
     private TextView tvPairing;
     private TextView tvOAuthInfo;
@@ -467,12 +469,14 @@ public class MainActivity extends Activity {
         // Translucent Floating Top Chrome (Header + Divider + Optional Sub-Tab Bar)
         topChromeOverlay = new LinearLayout(this);
         topChromeOverlay.setOrientation(LinearLayout.VERTICAL);
-        int glassTop = isDark ? 0xDC111318 : 0xE0F5F7FA;
-        int glassBot = isDark ? 0xB8111318 : 0xC2F5F7FA;
+        int[] topFadeColors = isDark
+                ? new int[]{0xFF111318, 0xF2111318, 0xCC111318, 0x55111318, 0x00111318}
+                : new int[]{0xFFF5F7FA, 0xF2F5F7FA, 0xCCF5F7FA, 0x55F5F7FA, 0x00F5F7FA};
         GradientDrawable topGlassBg = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{glassTop, glassBot});
+                GradientDrawable.Orientation.TOP_BOTTOM, topFadeColors);
         topChromeOverlay.setBackground(topGlassBg);
-        topChromeOverlay.setElevation(dp(4));
+        topChromeOverlay.setPadding(0, 0, 0, dp(16));
+        topChromeOverlay.setElevation(0f);
 
         // Compact Material 3 Header
         final LinearLayout header = new LinearLayout(this);
@@ -585,17 +589,20 @@ public class MainActivity extends Activity {
         });
         headerTopRow.addView(btnGithub);
 
-        // Subtle translucent divider
+        // Soft feathered horizontal divider (fades at edges)
         View divider = new View(this);
-        divider.setBackgroundColor(isDark ? 0x552B303A : 0x66D0D7E2);
+        int divMid = isDark ? 0x442B303A : 0x55D0D7E2;
+        GradientDrawable divBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0x00000000, divMid, divMid, 0x00000000});
+        divider.setBackground(divBg);
         topChromeOverlay.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
 
         // Top Sub-Tab Bar (Icon Chips, shown only for composite tab groups)
         topSubTabBar = buildTopSubTabBar();
         LinearLayout.LayoutParams topBarLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        topBarLp.topMargin = dp(10);
-        topBarLp.bottomMargin = dp(10);
+        topBarLp.topMargin = dp(8);
+        topBarLp.bottomMargin = dp(4);
         topSubTabBar.setVisibility(View.GONE);
         topChromeOverlay.addView(topSubTabBar, topBarLp);
 
@@ -633,7 +640,7 @@ public class MainActivity extends Activity {
         topChromeOverlay.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
             int hdrH = header.getHeight() + dp(1);
             int subH = (topSubTabBar != null && topSubTabBar.getVisibility() == View.VISIBLE && topSubTabBar.getHeight() > 0)
-                    ? (topSubTabBar.getHeight() + dp(20))
+                    ? (topSubTabBar.getHeight() + dp(14))
                     : topSubTabHeight;
             if (hdrH != topHeaderHeight || subH != topSubTabHeight) {
                 topHeaderHeight = hdrH;
@@ -1137,6 +1144,158 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void renderTopStatusDashboard(
+            boolean a11yOk, boolean notiOk, boolean isLite,
+            String shizukuVal, int shizukuState,
+            String dispLine, boolean srvRunning, String srvLine,
+            boolean authOpen, String authGateLine,
+            String tsLabel, String tsLine, String tsUrlLine) {
+        if (topStatusContainer == null) return;
+        topStatusContainer.removeAllViews();
+
+        int colGreen = isDark ? 0xFF81C995 : 0xFF137333;
+        int colGreenBg = isDark ? 0x2681C995 : 0x1A137333;
+        int colAmber = isDark ? 0xFFFDD663 : 0xFFB06000;
+        int colAmberBg = isDark ? 0x26FDD663 : 0x1AB06000;
+        int colRed = isDark ? 0xFFF28B82 : 0xFFC5221F;
+        int colRedBg = isDark ? 0x26F28B82 : 0x1AC5221F;
+        int colMuted = colTextSecondary;
+
+        // 1) Top compact service status pills row
+        LinearLayout pillRow = new LinearLayout(this);
+        pillRow.setOrientation(LinearLayout.HORIZONTAL);
+        topStatusContainer.addView(pillRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        java.util.List<Object[]> pills = new ArrayList<>();
+        pills.add(new Object[]{"접근성", a11yOk ? "ON" : "OFF", a11yOk ? colGreen : colRed, a11yOk ? colGreenBg : colRedBg});
+        pills.add(new Object[]{"알림", notiOk ? "ON" : "OFF", notiOk ? colGreen : colRed, notiOk ? colGreenBg : colRedBg});
+        if (!isLite) {
+            int sCol = shizukuState == 2 ? colGreen : (shizukuState == 1 ? colAmber : colRed);
+            int sBg = shizukuState == 2 ? colGreenBg : (shizukuState == 1 ? colAmberBg : colRedBg);
+            pills.add(new Object[]{"Shizuku", shizukuVal, sCol, sBg});
+        }
+        for (int i = 0; i < pills.size(); i++) {
+            Object[] p = pills.get(i);
+            String pLabel = (String) p[0];
+            String pVal = (String) p[1];
+            int fg = (Integer) p[2];
+            int bgCol = (Integer) p[3];
+
+            LinearLayout tile = new LinearLayout(this);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setGravity(Gravity.CENTER_HORIZONTAL);
+            tile.setPadding(dp(8), dp(7), dp(8), dp(7));
+            GradientDrawable tBg = new GradientDrawable();
+            tBg.setCornerRadius(dp(11));
+            tBg.setColor(bgCol);
+            tile.setBackground(tBg);
+
+            TextView tvL = new TextView(this);
+            tvL.setText(pLabel);
+            tvL.setTextSize(10.5f);
+            tvL.setTextColor(colMuted);
+            tvL.setSingleLine(true);
+            tile.addView(tvL);
+
+            TextView tvV = new TextView(this);
+            tvV.setText("● " + pVal);
+            tvV.setTextSize(12f);
+            tvV.setTypeface(Typeface.DEFAULT_BOLD);
+            tvV.setTextColor(fg);
+            tvV.setSingleLine(true);
+            tvV.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            vLp.topMargin = dp(2);
+            tile.addView(tvV, vLp);
+
+            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i < pills.size() - 1) tLp.rightMargin = dp(6);
+            pillRow.addView(tile, tLp);
+        }
+
+        // Subtle divider
+        View div = new View(this);
+        div.setBackgroundColor(isDark ? 0x552B303A : 0x66D0D7E2);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+        divLp.topMargin = dp(10);
+        divLp.bottomMargin = dp(8);
+        topStatusContainer.addView(div, divLp);
+
+        // 2) Structured key-value info rows
+        java.util.function.BiConsumer<String, CharSequence[]> addRow = (key, valAndAccent) -> {
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(dp(2), dp(3), dp(2), dp(3));
+
+            TextView tvK = new TextView(this);
+            tvK.setText(key);
+            tvK.setTextSize(12f);
+            tvK.setTextColor(colMuted);
+            r.addView(tvK, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+            TextView tvVal = new TextView(this);
+            tvVal.setText(valAndAccent[0]);
+            tvVal.setTextSize(12f);
+            tvVal.setGravity(Gravity.END);
+            tvVal.setSingleLine(true);
+            tvVal.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            String accent = valAndAccent.length > 1 && valAndAccent[1] != null ? valAndAccent[1].toString() : "";
+            if ("green".equals(accent)) {
+                tvVal.setTextColor(colGreen);
+                tvVal.setTypeface(Typeface.DEFAULT_BOLD);
+            } else if ("amber".equals(accent)) {
+                tvVal.setTextColor(colAmber);
+                tvVal.setTypeface(Typeface.DEFAULT_BOLD);
+            } else if ("red".equals(accent)) {
+                tvVal.setTextColor(colRed);
+                tvVal.setTypeface(Typeface.DEFAULT_BOLD);
+            } else {
+                tvVal.setTextColor(colTextPrimary);
+                tvVal.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            }
+            LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            valLp.leftMargin = dp(10);
+            r.addView(tvVal, valLp);
+            topStatusContainer.addView(r);
+        };
+
+        if (!isLite && dispLine != null && !dispLine.isEmpty()) {
+            addRow.accept("디스플레이", new CharSequence[]{dispLine, ""});
+        }
+        addRow.accept("MCP 서버", new CharSequence[]{(srvRunning ? "● " : "○ ") + srvLine, srvRunning ? "green" : "red"});
+        addRow.accept("신규 인증", new CharSequence[]{authGateLine, authOpen ? "amber" : ""});
+
+        boolean tsOk = tsLine != null && (tsLine.toLowerCase(Locale.ROOT).contains("running")
+                || tsLine.contains("실행") || tsLine.contains("연결"));
+        addRow.accept(tsLabel, new CharSequence[]{(tsOk ? "● " : "○ ") + tsLine, tsOk ? "green" : ""});
+
+        if (tsUrlLine != null && !tsUrlLine.trim().isEmpty()) {
+            final String cleanUrl = tsUrlLine.trim();
+            TextView tvUrlChip = new TextView(this);
+            tvUrlChip.setText(cleanUrl);
+            tvUrlChip.setTextSize(11.5f);
+            tvUrlChip.setTypeface(Typeface.MONOSPACE);
+            tvUrlChip.setTextColor(colPrimary);
+            tvUrlChip.setSingleLine(true);
+            tvUrlChip.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            tvUrlChip.setPadding(dp(10), dp(6), dp(10), dp(6));
+            GradientDrawable uBg = new GradientDrawable();
+            uBg.setCornerRadius(dp(9));
+            uBg.setColor(colSurfaceAlt);
+            uBg.setStroke(dp(1), colOutline);
+            tvUrlChip.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), uBg, uBg));
+            tvUrlChip.setOnClickListener(v -> copyText("tailscale_url", cleanUrl));
+            LinearLayout.LayoutParams uLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            uLp.topMargin = dp(6);
+            topStatusContainer.addView(tvUrlChip, uLp);
+        }
+    }
+
     // Tab 1: 상태 및 제어
     private View buildTabStatusAndControl() {
         LinearLayout[] holder = new LinearLayout[1];
@@ -1145,7 +1304,7 @@ public class MainActivity extends Activity {
 
         LinearLayout topStatusCard = new LinearLayout(this);
         topStatusCard.setOrientation(LinearLayout.VERTICAL);
-        topStatusCard.setPadding(dp(14), dp(10), dp(14), dp(10));
+        topStatusCard.setPadding(dp(14), dp(12), dp(14), dp(12));
         GradientDrawable topBg = new GradientDrawable();
         topBg.setColor(colSurface);
         topBg.setCornerRadius(dp(16));
@@ -1157,11 +1316,9 @@ public class MainActivity extends Activity {
         topStatusCard.setLayoutParams(topLp);
         root.addView(topStatusCard);
 
+        topStatusContainer = topStatusCard;
         tvTopStatus = new TextView(this);
-        tvTopStatus.setTextSize(12.5f);
-        tvTopStatus.setTextColor(colTextPrimary);
-        tvTopStatus.setLineSpacing(dp(2), 1f);
-        enableWebLinks(tvTopStatus);
+        tvTopStatus.setVisibility(View.GONE);
         topStatusCard.addView(tvTopStatus);
 
         LinearLayout cardControl = makeCard(root, getString(R.string.card_server_control));
@@ -2145,10 +2302,30 @@ public class MainActivity extends Activity {
         etWebhookUrl.setText(WebhookDispatcher.getUrl(this));
         EditText etWebhookSecret = makeOutlinedInput(cardWebhook, getString(R.string.hint_webhook_secret), true);
         etWebhookSecret.setText(WebhookDispatcher.getSecret(this));
-        EditText etWebhookPkgs = makeOutlinedInput(cardWebhook, getString(R.string.hint_webhook_pkgs), false);
-        etWebhookPkgs.setText(WebhookDispatcher.getAllowedPackages(this));
 
-        Button btnSaveWebhook = makeMaterialButton(cardWebhook, getString(R.string.btn_save_webhook), Style.TONAL);
+        final String[] webhookPkgsRef = new String[]{WebhookDispatcher.getAllowedPackages(this)};
+        Button btnPickWebhookApps = makeMaterialButton(cardWebhook, "", Style.OUTLINED);
+        Runnable updateWebhookPickLabel = () -> {
+            java.util.List<String> cur = parseCsvPackages(webhookPkgsRef[0]);
+            if (cur.isEmpty()) {
+                btnPickWebhookApps.setText(getString(R.string.btn_webhook_pick_apps_all));
+            } else {
+                btnPickWebhookApps.setText(getString(R.string.btn_webhook_pick_apps_count, cur.size()));
+            }
+        };
+        updateWebhookPickLabel.run();
+        btnPickWebhookApps.setOnClickListener(v -> showWebhookAppPickerDialog(webhookPkgsRef, updateWebhookPickLabel));
+
+        LinearLayout whActionRow = new LinearLayout(this);
+        whActionRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams whRowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        whRowLp.topMargin = dp(8);
+        whActionRow.setLayoutParams(whRowLp);
+
+        Button btnSaveWebhook = makeCompactPillButton(getString(R.string.btn_save_webhook), Style.TONAL);
+        LinearLayout.LayoutParams w1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f);
+        w1Lp.rightMargin = dp(6);
         btnSaveWebhook.setOnClickListener(v -> {
             String u = etWebhookUrl.getText().toString().trim();
             if (!u.isEmpty() && !WebhookDispatcher.isSafeWebhookUrl(u)) {
@@ -2157,12 +2334,13 @@ public class MainActivity extends Activity {
             }
             WebhookDispatcher.saveConfig(this, u,
                     etWebhookSecret.getText().toString(),
-                    etWebhookPkgs.getText().toString());
+                    webhookPkgsRef[0]);
             Toast.makeText(this, getString(R.string.toast_webhook_saved), Toast.LENGTH_SHORT).show();
             refreshUi();
         });
 
-        Button btnTestWebhook = makeMaterialButton(cardWebhook, getString(R.string.btn_test_webhook), Style.OUTLINED);
+        Button btnTestWebhook = makeCompactPillButton(getString(R.string.btn_test_webhook), Style.OUTLINED);
+        LinearLayout.LayoutParams w2Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         btnTestWebhook.setOnClickListener(v -> {
             String u = etWebhookUrl.getText().toString().trim();
             if (u.isEmpty()) {
@@ -2171,13 +2349,17 @@ public class MainActivity extends Activity {
             }
             WebhookDispatcher.saveConfig(this, u,
                     etWebhookSecret.getText().toString(),
-                    etWebhookPkgs.getText().toString());
+                    webhookPkgsRef[0]);
             WebhookDispatcher.sendTest(this, () -> handler.post(() -> {
                 refreshUi();
                 Toast.makeText(this, getString(R.string.toast_webhook_test_fmt, WebhookDispatcher.getLastStatusSummary()),
                         Toast.LENGTH_SHORT).show();
             }));
         });
+
+        whActionRow.addView(btnSaveWebhook, w1Lp);
+        whActionRow.addView(btnTestWebhook, w2Lp);
+        cardWebhook.addView(whActionRow);
 
         return page;
     }
@@ -2487,27 +2669,108 @@ public class MainActivity extends Activity {
     }
 
     // Tab 3: 로그
+    private android.widget.ImageView makeCardIconAction(int iconRes, String label, int tintColor, int bgColor, int strokeColor, Runnable onClick) {
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setContentDescription(label);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            iv.setTooltipText(label);
+        }
+        iv.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        iv.setImageResource(iconRes);
+        iv.setColorFilter(tintColor);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        bg.setColor(bgColor);
+        bg.setStroke(dp(1), strokeColor);
+        iv.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), bg, bg));
+        iv.setOnClickListener(v -> onClick.run());
+        return iv;
+    }
+
     private View buildTabLogs() {
         logsPageRoot = new LinearLayout(this);
         LinearLayout page = logsPageRoot;
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(14), dp(8), dp(14), dp(86) + navBarBottomInset);
 
-        LinearLayout cardLogs = makeCard(page, getString(R.string.card_logs));
+        LinearLayout cardLogs = makeCard(page, null);
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
         cardLogs.setLayoutParams(cardLp);
 
-        tvLogStats = makeBodyText(cardLogs, 12f, false);
-        tvLogStats.setTextColor(colTextSecondary);
+        // Clean header row: Title + stats on left, compact icon actions on right
+        LinearLayout headerRow = new LinearLayout(this);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        cardLogs.addView(headerRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
+        LinearLayout titleCol = new LinearLayout(this);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        headerRow.addView(titleCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(getString(R.string.card_logs));
+        tvTitle.setTextSize(15.5f);
+        tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tvTitle.setTextColor(colTextPrimary);
+        titleCol.addView(tvTitle);
+
+        tvLogStats = new TextView(this);
+        tvLogStats.setTextSize(11.5f);
+        tvLogStats.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams statsLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        statsLp.topMargin = dp(2);
+        titleCol.addView(tvLogStats, statsLp);
+
+        android.widget.ImageView btnCopyLogs = makeCardIconAction(
+                R.drawable.ic_log_copy, getString(R.string.btn_copy),
+                colTextSecondary, colSurfaceAlt, colOutline,
+                () -> copyText("mcp_logs", tvLogs.getText().toString()));
+        LinearLayout.LayoutParams ic1Lp = new LinearLayout.LayoutParams(dp(34), dp(34));
+        ic1Lp.leftMargin = dp(8);
+        headerRow.addView(btnCopyLogs, ic1Lp);
+
+        android.widget.ImageView btnExportLogs = makeCardIconAction(
+                R.drawable.ic_log_share, getString(R.string.btn_export_share),
+                colPrimary, colSurfaceAlt, colOutline,
+                this::exportLogsAsync);
+        LinearLayout.LayoutParams ic2Lp = new LinearLayout.LayoutParams(dp(34), dp(34));
+        ic2Lp.leftMargin = dp(6);
+        headerRow.addView(btnExportLogs, ic2Lp);
+
+        int dangerTint = isDark ? 0xFFF28B82 : 0xFFD93025;
+        int dangerBg = isDark ? 0x336E1E1A : 0x1AD93025;
+        int dangerStroke = isDark ? 0x66A33B34 : 0x44D93025;
+        android.widget.ImageView btnClearLogs = makeCardIconAction(
+                R.drawable.ic_log_delete, getString(R.string.btn_reset),
+                dangerTint, dangerBg, dangerStroke,
+                () -> {
+                    McpBridgeService.clearLogs(this);
+                    refreshUi();
+                    Toast.makeText(this, getString(R.string.toast_logs_cleared), Toast.LENGTH_SHORT).show();
+                });
+        LinearLayout.LayoutParams ic3Lp = new LinearLayout.LayoutParams(dp(34), dp(34));
+        ic3Lp.leftMargin = dp(6);
+        headerRow.addView(btnClearLogs, ic3Lp);
+
+        // Sleek unified segmented control for log category filtering
         LinearLayout filterRow = new LinearLayout(this);
         filterRow.setOrientation(LinearLayout.HORIZONTAL);
         filterRow.setGravity(Gravity.CENTER_VERTICAL);
+        filterRow.setPadding(dp(3), dp(3), dp(3), dp(3));
+        GradientDrawable segTrackBg = new GradientDrawable();
+        segTrackBg.setCornerRadius(dp(12));
+        segTrackBg.setColor(colSurfaceAlt);
+        segTrackBg.setStroke(dp(1), colOutline);
+        filterRow.setBackground(segTrackBg);
         LinearLayout.LayoutParams fRowLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        fRowLp.topMargin = dp(8);
+        fRowLp.topMargin = dp(10);
+        fRowLp.bottomMargin = dp(10);
         filterRow.setLayoutParams(fRowLp);
+
         logFilterChips.clear();
         String[] filterLabels = new String[]{
                 getString(R.string.log_filter_all),
@@ -2520,12 +2783,11 @@ public class MainActivity extends Activity {
             TextView chip = new TextView(this);
             chip.setText(filterLabels[i]);
             chip.setTextSize(12f);
-            chip.setTypeface(Typeface.DEFAULT_BOLD);
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
-            chip.setPadding(dp(8), dp(7), dp(8), dp(7));
+            chip.setMaxLines(1);
+            chip.setPadding(dp(6), dp(6), dp(6), dp(6));
             LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i < filterLabels.length - 1) cLp.rightMargin = dp(6);
             chip.setLayoutParams(cLp);
             chip.setOnClickListener(v -> {
                 logFilterMode = modeIdx;
@@ -2538,38 +2800,6 @@ public class MainActivity extends Activity {
         }
         updateLogFilterChips();
         cardLogs.addView(filterRow);
-
-        LinearLayout btnRow = new LinearLayout(this);
-        btnRow.setOrientation(LinearLayout.HORIZONTAL);
-        btnRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rowLp.topMargin = dp(8);
-        rowLp.bottomMargin = dp(8);
-        btnRow.setLayoutParams(rowLp);
-
-        Button btnCopyLogs = makeCompactPillButton(getString(R.string.btn_copy), Style.OUTLINED);
-        Button btnExportLogs = makeCompactPillButton(getString(R.string.btn_export_share), Style.TONAL);
-        Button btnClearLogs = makeCompactPillButton(getString(R.string.btn_reset), Style.DANGER);
-
-        LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        b1Lp.rightMargin = dp(6);
-        LinearLayout.LayoutParams b2Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f);
-        b2Lp.rightMargin = dp(6);
-        LinearLayout.LayoutParams b3Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-
-        btnCopyLogs.setOnClickListener(v -> copyText("mcp_logs", tvLogs.getText().toString()));
-        btnExportLogs.setOnClickListener(v -> exportLogsAsync());
-        btnClearLogs.setOnClickListener(v -> {
-            McpBridgeService.clearLogs(this);
-            refreshUi();
-            Toast.makeText(this, getString(R.string.toast_logs_cleared), Toast.LENGTH_SHORT).show();
-        });
-
-        btnRow.addView(btnCopyLogs, b1Lp);
-        btnRow.addView(btnExportLogs, b2Lp);
-        btnRow.addView(btnClearLogs, b3Lp);
-        cardLogs.addView(btnRow);
 
         svLogs = new ScrollView(this);
         svLogs.setVerticalScrollBarEnabled(true);
@@ -2599,17 +2829,18 @@ public class MainActivity extends Activity {
         for (int i = 0; i < logFilterChips.size(); i++) {
             TextView chip = logFilterChips.get(i);
             boolean active = (i == logFilterMode);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(999));
             if (active) {
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(9));
                 bg.setColor(colPrimary);
+                chip.setBackground(bg);
                 chip.setTextColor(colOnPrimary);
+                chip.setTypeface(Typeface.DEFAULT_BOLD);
             } else {
-                bg.setColor(colSurfaceAlt);
-                bg.setStroke(dp(1), colOutline);
+                chip.setBackground(null);
                 chip.setTextColor(colTextSecondary);
+                chip.setTypeface(Typeface.DEFAULT);
             }
-            chip.setBackground(bg);
         }
     }
 
@@ -2901,24 +3132,42 @@ public class MainActivity extends Activity {
         tvIntro.setText(getString(R.string.oss_intro));
         tvIntro.setTextColor(colTextSecondary);
 
+        HorizontalScrollView licScroll = new HorizontalScrollView(this);
+        licScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout.LayoutParams lsLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lsLp.topMargin = dp(10);
+        licScroll.setLayoutParams(lsLp);
+
         LinearLayout licBtnRow = new LinearLayout(this);
         licBtnRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lbLp.topMargin = dp(10);
-        licBtnRow.setLayoutParams(lbLp);
+        licBtnRow.setGravity(Gravity.CENTER_VERTICAL);
         String[] licKeys = new String[]{"MIT", "Apache 2.0", "BSD-3-Clause", "ISC"};
         for (int i = 0; i < licKeys.length; i++) {
             final String lk = licKeys[i];
-            Button b = makeCompactPillButton(lk, Style.TONAL);
-            b.setTextSize(11f);
-            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i < licKeys.length - 1) bLp.rightMargin = dp(5);
-            b.setLayoutParams(bLp);
-            b.setOnClickListener(v -> showFullLicenseTextDialog(lk));
-            licBtnRow.addView(b);
+            TextView chip = new TextView(this);
+            chip.setText(lk);
+            chip.setTextSize(12f);
+            chip.setTypeface(Typeface.DEFAULT_BOLD);
+            chip.setTextColor(colTextPrimary);
+            chip.setSingleLine(true);
+            chip.setMaxLines(1);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(12), dp(7), dp(12), dp(7));
+            GradientDrawable cBg = new GradientDrawable();
+            cBg.setCornerRadius(dp(999));
+            cBg.setColor(colSurfaceAlt);
+            cBg.setStroke(dp(1), colOutline);
+            chip.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), cBg, cBg));
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i < licKeys.length - 1) bLp.rightMargin = dp(6);
+            chip.setLayoutParams(bLp);
+            chip.setOnClickListener(v -> showFullLicenseTextDialog(lk));
+            licBtnRow.addView(chip);
         }
-        cardIntro.addView(licBtnRow);
+        licScroll.addView(licBtnRow);
+        cardIntro.addView(licScroll);
 
         LinearLayout cardAndroid = makeCard(root, getString(R.string.card_oss_android));
         String[][] androidLibs = new String[][]{
@@ -3190,47 +3439,37 @@ public class MainActivity extends Activity {
         }
         boolean useFunnel = uiPrefs == null || uiPrefs.getBoolean("use_funnel", true);
         String tsLabel = useFunnel ? "Tailscale Funnel" : "Tailscale (Tailnet)";
-        String statusText;
-        if (McpToolConfig.isLiteFlavor(this)) {
-            statusText = getString(R.string.status_lite_fmt,
-                    getString(a11yOk ? R.string.status_connected_on : R.string.status_inactive),
-                    getString(notiOk ? R.string.status_connected_on : R.string.status_inactive),
-                    srvLine,
-                    authGateLine)
-                    + "\n• " + tsLabel + ": " + tsLine;
-        } else {
-            String effectiveDispLine;
+        boolean isLiteStatus = McpToolConfig.isLiteFlavor(this);
+        boolean isSrvRunningNow = McpBridgeService.isServerRunning();
+        String effectiveDispLine = "";
+        String shizukuPillVal = "";
+        int shizukuPillState = 0; // 0=off, 1=warn, 2=ok
+        if (!isLiteStatus) {
             if (!shizukuPerm && !ShizukuBridge.MODE_MAIN.equals(launchMode)) {
                 effectiveDispLine = getString(R.string.status_lite_fallback_disp);
             } else {
                 effectiveDispLine = modeLabel + (ShizukuBridge.MODE_MAIN.equals(launchMode) ? "" : getString(vdShow ? R.string.status_tag_popup : R.string.status_tag_bubble));
             }
-            String shizukuStatus = (!shizukuAvail
-                    ? getString(R.string.status_shizuku_not_running)
-                    : (shizukuPerm ? getString(R.string.status_shizuku_ok) : getString(R.string.status_shizuku_perm_needed)))
-                    + (vdId > 0 ? " / VD=" + vdId : "");
-            statusText = getString(R.string.status_full_fmt,
-                    getString(a11yOk ? R.string.status_connected_on : R.string.status_inactive),
-                    getString(notiOk ? R.string.status_connected_on : R.string.status_inactive),
-                    shizukuStatus,
-                    effectiveDispLine,
-                    srvLine,
-                    authGateLine)
-                    + "\n• " + tsLabel + ": " + tsLine;
-        }
-        if (tsUrlLine.isEmpty()) {
-            setTextIfChanged(tvTopStatus, statusText);
-        } else {
-            String fullText = statusText + "\n" + tsUrlLine;
-            if (!fullText.equals(tvTopStatus.getText().toString())) {
-                android.text.SpannableStringBuilder ssb = new android.text.SpannableStringBuilder(statusText);
-                int urlStart = ssb.length() + 1;
-                ssb.append('\n').append(tsUrlLine);
-                int indentPx = Math.round(tvTopStatus.getPaint().measureText("• "));
-                ssb.setSpan(new android.text.style.LeadingMarginSpan.Standard(indentPx),
-                        urlStart, ssb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                tvTopStatus.setText(ssb);
+            if (!shizukuAvail) {
+                shizukuPillVal = "OFF";
+                shizukuPillState = 0;
+            } else if (shizukuPerm) {
+                shizukuPillVal = vdId > 0 ? ("OK · VD" + vdId) : "OK";
+                shizukuPillState = 2;
+            } else {
+                shizukuPillVal = "권한필요";
+                shizukuPillState = 1;
             }
+        }
+        String topStatusSig = a11yOk + "|" + notiOk + "|" + shizukuPillVal + "|" + shizukuPillState + "|"
+                + effectiveDispLine + "|" + isSrvRunningNow + "|" + srvLine + "|"
+                + authAlways + "|" + authWindow + "|" + authGateLine + "|"
+                + tsLabel + "|" + tsLine + "|" + tsUrlLine + "|" + isLiteStatus;
+        if (topStatusContainer != null && !topStatusSig.equals(lastTopStatusSignature)) {
+            lastTopStatusSignature = topStatusSig;
+            renderTopStatusDashboard(a11yOk, notiOk, isLiteStatus, shizukuPillVal, shizukuPillState,
+                    effectiveDispLine, isSrvRunningNow, srvLine, (authAlways || authWindow), authGateLine,
+                    tsLabel, tsLine, tsUrlLine);
         }
         setSelectedSegmentByTag(segVdVisibility, vdShow ? "on" : "off");
         setSelectedSegmentByTag(segLaunchMode, launchMode);
@@ -4007,6 +4246,451 @@ public class MainActivity extends Activity {
                 renderListRef[0].run();
             });
         }, "a11ymcp-load-apps").start();
+    }
+
+    private static java.util.List<String> parseCsvPackages(String csv) {
+        java.util.List<String> out = new ArrayList<>();
+        if (csv == null) return out;
+        for (String part : csv.split("[,\n]")) {
+            String p = part.trim();
+            if (!p.isEmpty() && !out.contains(p)) out.add(p);
+        }
+        return out;
+    }
+
+    private void showWebhookAppPickerDialog(final String[] webhookPkgsRef, final Runnable onChanged) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(12), dp(16), dp(8));
+        root.setBackgroundColor(colSurface);
+
+        TextView tvHint = new TextView(this);
+        tvHint.setText(getString(R.string.dlg_webhook_apps_hint));
+        tvHint.setTextSize(12.5f);
+        tvHint.setTextColor(colTextSecondary);
+        root.addView(tvHint);
+
+        EditText etSearch = makeOutlinedInput(root, getString(R.string.hint_search_apps), false);
+
+        LinearLayout filterRow = new LinearLayout(this);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fLp.topMargin = dp(8);
+        filterRow.setLayoutParams(fLp);
+        root.addView(filterRow);
+
+        Button btnOnlyChecked = makeCompactPillButton(getString(R.string.btn_only_selected_off), Style.OUTLINED);
+        LinearLayout.LayoutParams ocLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        ocLp.rightMargin = dp(6);
+        btnOnlyChecked.setLayoutParams(ocLp);
+        filterRow.addView(btnOnlyChecked);
+
+        Button btnClearAll = makeCompactPillButton(getString(R.string.btn_reset), Style.OUTLINED);
+        LinearLayout.LayoutParams caLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        caLp.leftMargin = dp(6);
+        btnClearAll.setLayoutParams(caLp);
+        filterRow.addView(btnClearAll);
+
+        TextView tvCount = new TextView(this);
+        tvCount.setTextSize(12f);
+        tvCount.setTextColor(colTextSecondary);
+        tvCount.setPadding(dp(2), dp(8), dp(2), dp(4));
+        root.addView(tvCount);
+
+        ScrollView sv = new ScrollView(this);
+        LinearLayout listContainer = new LinearLayout(this);
+        listContainer.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(listContainer);
+        LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(340));
+        sv.setLayoutParams(svLp);
+        root.addView(sv);
+
+        final java.util.LinkedHashSet<String> selected = new java.util.LinkedHashSet<>(parseCsvPackages(webhookPkgsRef[0]));
+        final boolean[] onlySelectedRef = new boolean[]{false};
+        final List<String[]> allApps = new ArrayList<>();
+        final java.util.concurrent.ExecutorService iconExec = java.util.concurrent.Executors.newFixedThreadPool(2);
+
+        Runnable syncOut = () -> {
+            StringBuilder sb = new StringBuilder();
+            for (String p : selected) {
+                if (sb.length() > 0) sb.append(", ");
+                sb.append(p);
+            }
+            webhookPkgsRef[0] = sb.toString();
+            if (onChanged != null) onChanged.run();
+        };
+
+        final Runnable[] renderListRef = new Runnable[1];
+        renderListRef[0] = () -> {
+            String q = etSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
+            tvCount.setText(getString(R.string.app_count_allowed_fmt, selected.size(), allApps.size()));
+
+            listContainer.removeAllViews();
+            List<String[]> filtered = new ArrayList<>();
+            for (String[] item : allApps) {
+                boolean isSel = selected.contains(item[1]);
+                if (onlySelectedRef[0] && !isSel) continue;
+                if (!q.isEmpty()
+                        && !item[0].toLowerCase(Locale.ROOT).contains(q)
+                        && !item[1].toLowerCase(Locale.ROOT).contains(q)) {
+                    continue;
+                }
+                filtered.add(item);
+            }
+            filtered.sort((a, b) -> {
+                boolean sa = selected.contains(a[1]);
+                boolean sb = selected.contains(b[1]);
+                if (sa != sb) return sa ? -1 : 1;
+                return a[0].compareToIgnoreCase(b[0]);
+            });
+
+            if (filtered.isEmpty()) {
+                TextView empty = new TextView(this);
+                empty.setText(getString(R.string.label_no_apps));
+                empty.setTextSize(13f);
+                empty.setTextColor(colTextSecondary);
+                empty.setPadding(dp(4), dp(12), dp(4), dp(12));
+                listContainer.addView(empty);
+                return;
+            }
+
+            for (String[] item : filtered) {
+                final String label = item[0];
+                final String pkg = item[1];
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(4), dp(8), dp(4), dp(8));
+
+                android.widget.ImageView ivIcon = new android.widget.ImageView(this);
+                ivIcon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+                iconLp.rightMargin = dp(10);
+                ivIcon.setTag(pkg);
+                android.graphics.drawable.Drawable cachedIcon = APP_ICON_CACHE.get(pkg);
+                if (cachedIcon != null) {
+                    ivIcon.setImageDrawable(cachedIcon);
+                } else {
+                    ivIcon.setImageResource(android.R.drawable.sym_def_app_icon);
+                    if (!iconExec.isShutdown()) {
+                        iconExec.execute(() -> {
+                            try {
+                                android.graphics.drawable.Drawable loaded = getPackageManager().getApplicationIcon(pkg);
+                                if (loaded != null) {
+                                    APP_ICON_CACHE.put(pkg, loaded);
+                                    runOnUiThread(() -> {
+                                        if (pkg.equals(ivIcon.getTag())) {
+                                            ivIcon.setImageDrawable(loaded);
+                                        }
+                                    });
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        });
+                    }
+                }
+                row.addView(ivIcon, iconLp);
+
+                LinearLayout txtCol = new LinearLayout(this);
+                txtCol.setOrientation(LinearLayout.VERTICAL);
+                txtCol.setPadding(0, 0, dp(8), 0);
+                TextView tvName = new TextView(this);
+                tvName.setText(label);
+                tvName.setTextSize(13.5f);
+                tvName.setTextColor(colTextPrimary);
+                TextView tvPkg = new TextView(this);
+                tvPkg.setText(pkg);
+                tvPkg.setTextSize(11f);
+                tvPkg.setTypeface(Typeface.MONOSPACE);
+                tvPkg.setTextColor(colTextSecondary);
+                txtCol.addView(tvName);
+                txtCol.addView(tvPkg);
+
+                Switch sw = new Switch(this);
+                styleMaterialSwitch(sw);
+                boolean isSel = selected.contains(pkg);
+                sw.setChecked(isSel);
+                tvName.setTypeface(Typeface.create("sans-serif-medium", isSel ? Typeface.BOLD : Typeface.NORMAL));
+                sw.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                    if (isChecked) selected.add(pkg);
+                    else selected.remove(pkg);
+                    tvName.setTypeface(Typeface.create("sans-serif-medium", isChecked ? Typeface.BOLD : Typeface.NORMAL));
+                    tvCount.setText(getString(R.string.app_count_allowed_fmt, selected.size(), allApps.size()));
+                    syncOut.run();
+                });
+
+                row.addView(txtCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                row.addView(sw);
+                row.setOnClickListener(v -> sw.setChecked(!sw.isChecked()));
+                listContainer.addView(row);
+            }
+        };
+
+        btnOnlyChecked.setOnClickListener(v -> {
+            onlySelectedRef[0] = !onlySelectedRef[0];
+            btnOnlyChecked.setText(getString(onlySelectedRef[0] ? R.string.btn_only_selected_on : R.string.btn_only_selected_off));
+            renderListRef[0].run();
+        });
+
+        btnClearAll.setOnClickListener(v -> {
+            selected.clear();
+            syncOut.run();
+            renderListRef[0].run();
+        });
+
+        etSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                renderListRef[0].run();
+            }
+        });
+
+        AlertDialog whAppDlg = new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.dlg_webhook_apps_title))
+                .setView(root)
+                .setPositiveButton(getString(R.string.btn_close), (d, w) -> syncOut.run())
+                .create();
+        whAppDlg.setOnDismissListener(d -> iconExec.shutdownNow());
+        showCentered(whAppDlg);
+
+        new Thread(() -> {
+            List<String[]> loaded = new ArrayList<>();
+            try {
+                PackageManager pm = getPackageManager();
+                Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
+                mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+                List<android.content.pm.ResolveInfo> infos = pm.queryIntentActivities(mainIntent, 0);
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for (android.content.pm.ResolveInfo ri : infos) {
+                    if (ri.activityInfo == null || ri.activityInfo.packageName == null) continue;
+                    String pkg = ri.activityInfo.packageName;
+                    if (!seen.add(pkg)) continue;
+                    CharSequence cs = ri.loadLabel(pm);
+                    String label = (cs != null && cs.length() > 0) ? cs.toString() : pkg;
+                    loaded.add(new String[]{label, pkg});
+                }
+            } catch (Throwable ignored) {
+            }
+            runOnUiThread(() -> {
+                allApps.clear();
+                allApps.addAll(loaded);
+                renderListRef[0].run();
+            });
+        }, "a11ymcp-load-wh-apps").start();
+    }
+
+    private void showSingleAppPickerDialog(final String currentPkg, final boolean allowAll, final java.util.function.Consumer<String> onPicked) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(12), dp(16), dp(8));
+        root.setBackgroundColor(colSurface);
+
+        EditText etSearch = makeOutlinedInput(root, getString(R.string.hint_search_apps), false);
+
+        LinearLayout quickRow = new LinearLayout(this);
+        quickRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams qLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        qLp.topMargin = dp(8);
+        quickRow.setLayoutParams(qLp);
+        root.addView(quickRow);
+
+        ScrollView sv = new ScrollView(this);
+        LinearLayout listContainer = new LinearLayout(this);
+        listContainer.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(listContainer);
+        LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(340));
+        svLp.topMargin = dp(8);
+        sv.setLayoutParams(svLp);
+        root.addView(sv);
+
+        final List<String[]> allApps = new ArrayList<>();
+        final java.util.concurrent.ExecutorService iconExec = java.util.concurrent.Executors.newFixedThreadPool(2);
+        final AlertDialog[] dlgRef = new AlertDialog[1];
+
+        if (allowAll) {
+            Button btnAll = makeCompactPillButton("전체 앱 (비우기)", Style.OUTLINED);
+            LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            aLp.rightMargin = dp(6);
+            btnAll.setLayoutParams(aLp);
+            btnAll.setOnClickListener(v -> {
+                if (onPicked != null) onPicked.accept("");
+                if (dlgRef[0] != null) dlgRef[0].dismiss();
+            });
+            quickRow.addView(btnAll);
+        }
+
+        Button btnManual = makeCompactPillButton("직접 입력", Style.TONAL);
+        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        btnManual.setLayoutParams(mLp);
+        btnManual.setOnClickListener(v -> {
+            if (dlgRef[0] != null) dlgRef[0].dismiss();
+            LinearLayout mBox = new LinearLayout(this);
+            mBox.setOrientation(LinearLayout.VERTICAL);
+            mBox.setPadding(dp(18), dp(10), dp(18), dp(4));
+            EditText etMan = makeOutlinedInput(mBox, "com.example.app", false);
+            etMan.setText(currentPkg != null ? currentPkg : "");
+            AlertDialog mDlg = new AlertDialog.Builder(this,
+                    isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                            : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setTitle("패키지명 직접 입력")
+                    .setView(mBox)
+                    .setPositiveButton(getString(R.string.btn_save), (d, w) -> {
+                        if (onPicked != null) onPicked.accept(etMan.getText().toString().trim());
+                    })
+                    .setNegativeButton(getString(R.string.btn_cancel), null)
+                    .create();
+            showCentered(mDlg);
+        });
+        quickRow.addView(btnManual);
+
+        final Runnable[] renderRef = new Runnable[1];
+        renderRef[0] = () -> {
+            String q = etSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
+            listContainer.removeAllViews();
+            List<String[]> filtered = new ArrayList<>();
+            for (String[] item : allApps) {
+                if (!q.isEmpty()
+                        && !item[0].toLowerCase(Locale.ROOT).contains(q)
+                        && !item[1].toLowerCase(Locale.ROOT).contains(q)) {
+                    continue;
+                }
+                filtered.add(item);
+            }
+            filtered.sort((a, b) -> {
+                boolean sa = a[1].equals(currentPkg);
+                boolean sb = b[1].equals(currentPkg);
+                if (sa != sb) return sa ? -1 : 1;
+                return a[0].compareToIgnoreCase(b[0]);
+            });
+            if (filtered.isEmpty()) {
+                TextView empty = new TextView(this);
+                empty.setText(getString(R.string.label_no_apps));
+                empty.setTextSize(13f);
+                empty.setTextColor(colTextSecondary);
+                empty.setPadding(dp(4), dp(12), dp(4), dp(12));
+                listContainer.addView(empty);
+                return;
+            }
+            for (String[] item : filtered) {
+                final String label = item[0];
+                final String pkg = item[1];
+                boolean isCur = pkg.equals(currentPkg);
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(8), dp(8), dp(8), dp(8));
+                if (isCur) {
+                    GradientDrawable rBg = new GradientDrawable();
+                    rBg.setCornerRadius(dp(10));
+                    rBg.setColor(colTonalBg);
+                    row.setBackground(rBg);
+                }
+
+                android.widget.ImageView ivIcon = new android.widget.ImageView(this);
+                ivIcon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+                iconLp.rightMargin = dp(10);
+                ivIcon.setTag(pkg);
+                android.graphics.drawable.Drawable cachedIcon = APP_ICON_CACHE.get(pkg);
+                if (cachedIcon != null) {
+                    ivIcon.setImageDrawable(cachedIcon);
+                } else {
+                    ivIcon.setImageResource(android.R.drawable.sym_def_app_icon);
+                    if (!iconExec.isShutdown()) {
+                        iconExec.execute(() -> {
+                            try {
+                                android.graphics.drawable.Drawable loaded = getPackageManager().getApplicationIcon(pkg);
+                                if (loaded != null) {
+                                    APP_ICON_CACHE.put(pkg, loaded);
+                                    runOnUiThread(() -> {
+                                        if (pkg.equals(ivIcon.getTag())) ivIcon.setImageDrawable(loaded);
+                                    });
+                                }
+                            } catch (Throwable ignored) {}
+                        });
+                    }
+                }
+                row.addView(ivIcon, iconLp);
+
+                LinearLayout txtCol = new LinearLayout(this);
+                txtCol.setOrientation(LinearLayout.VERTICAL);
+                TextView tvName = new TextView(this);
+                tvName.setText(label);
+                tvName.setTextSize(13.5f);
+                tvName.setTextColor(isCur ? colPrimary : colTextPrimary);
+                tvName.setTypeface(Typeface.create("sans-serif-medium", isCur ? Typeface.BOLD : Typeface.NORMAL));
+                TextView tvPkg = new TextView(this);
+                tvPkg.setText(pkg);
+                tvPkg.setTextSize(11f);
+                tvPkg.setTypeface(Typeface.MONOSPACE);
+                tvPkg.setTextColor(colTextSecondary);
+                txtCol.addView(tvName);
+                txtCol.addView(tvPkg);
+                row.addView(txtCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                if (isCur) {
+                    TextView tvChk = new TextView(this);
+                    tvChk.setText("✓");
+                    tvChk.setTextSize(15f);
+                    tvChk.setTypeface(Typeface.DEFAULT_BOLD);
+                    tvChk.setTextColor(colPrimary);
+                    row.addView(tvChk);
+                }
+
+                row.setOnClickListener(v -> {
+                    if (onPicked != null) onPicked.accept(pkg);
+                    if (dlgRef[0] != null) dlgRef[0].dismiss();
+                });
+                listContainer.addView(row);
+            }
+        };
+
+        etSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) { renderRef[0].run(); }
+        });
+
+        dlgRef[0] = new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("앱 선택")
+                .setView(root)
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .create();
+        dlgRef[0].setOnDismissListener(d -> iconExec.shutdownNow());
+        showCentered(dlgRef[0]);
+
+        new Thread(() -> {
+            List<String[]> loaded = new ArrayList<>();
+            try {
+                PackageManager pm = getPackageManager();
+                Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
+                mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+                List<android.content.pm.ResolveInfo> infos = pm.queryIntentActivities(mainIntent, 0);
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for (android.content.pm.ResolveInfo ri : infos) {
+                    if (ri.activityInfo == null || ri.activityInfo.packageName == null) continue;
+                    String pkg = ri.activityInfo.packageName;
+                    if (!seen.add(pkg)) continue;
+                    CharSequence cs = ri.loadLabel(pm);
+                    String label = (cs != null && cs.length() > 0) ? cs.toString() : pkg;
+                    loaded.add(new String[]{label, pkg});
+                }
+            } catch (Throwable ignored) {}
+            runOnUiThread(() -> {
+                allApps.clear();
+                allApps.addAll(loaded);
+                renderRef[0].run();
+            });
+        }, "a11ymcp-load-single-app").start();
     }
 
     private void showToolSettingsDialog() {
@@ -5226,24 +5910,12 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(colBg);
 
-        // Top app bar
+        // Top app bar (Title on left, Close button on right)
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setBackgroundColor(colSurface);
-        topBar.setPadding(dp(12), dp(12), dp(14), dp(12));
-
-        TextView btnClose = new TextView(this);
-        btnClose.setText("✕");
-        btnClose.setTextSize(17f);
-        btnClose.setTextColor(colTextPrimary);
-        btnClose.setGravity(Gravity.CENTER);
-        GradientDrawable closeBg = new GradientDrawable();
-        closeBg.setShape(GradientDrawable.OVAL);
-        closeBg.setColor(colSurfaceAlt);
-        btnClose.setBackground(closeBg);
-        btnClose.setOnClickListener(v -> dlg.dismiss());
-        topBar.addView(btnClose, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        topBar.setPadding(dp(16), dp(12), dp(12), dp(12));
 
         TextView tvTitle = new TextView(this);
         tvTitle.setText(title);
@@ -5253,8 +5925,20 @@ public class MainActivity extends Activity {
         tvTitle.setSingleLine(true);
         tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        titleLp.leftMargin = dp(12);
+        titleLp.rightMargin = dp(12);
         topBar.addView(tvTitle, titleLp);
+
+        TextView btnClose = new TextView(this);
+        btnClose.setText("✕");
+        btnClose.setTextSize(16f);
+        btnClose.setTextColor(colTextPrimary);
+        btnClose.setGravity(Gravity.CENTER);
+        GradientDrawable closeBg = new GradientDrawable();
+        closeBg.setShape(GradientDrawable.OVAL);
+        closeBg.setColor(colSurfaceAlt);
+        btnClose.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), closeBg, closeBg));
+        btnClose.setOnClickListener(v -> dlg.dismiss());
+        topBar.addView(btnClose, new LinearLayout.LayoutParams(dp(36), dp(36)));
         root.addView(topBar, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -5791,12 +6475,21 @@ public class MainActivity extends Activity {
             etCfg2.setVisibility(View.GONE);
             etCfg3.setVisibility(View.GONE);
             etCfg1.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+            etCfg1.setFocusable(true);
+            etCfg1.setFocusableInTouchMode(true);
+            etCfg1.setCursorVisible(true);
+            etCfg1.setOnClickListener(null);
             notiExtras.setVisibility(View.GONE);
             tvCfgHint.setVisibility(View.GONE);
             selectedModeVal[0] = "";
 
             if (NotificationTriggerStore.TYPE_NOTIFICATION.equals(tKey)) {
-                etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_noti_pkg));
+                etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_noti_pkg) + "  ▾");
+                etCfg1.setFocusable(false); etCfg1.setFocusableInTouchMode(false); etCfg1.setCursorVisible(false);
+                etCfg1.setOnClickListener(v -> showSingleAppPickerDialog(
+                        etCfg1.getText() != null ? etCfg1.getText().toString().trim() : "",
+                        true,
+                        picked -> etCfg1.setText(picked)));
                 etCfg2.setVisibility(View.VISIBLE); etCfg3.setVisibility(View.VISIBLE);
                 notiExtras.setVisibility(View.VISIBLE);
                 etCfg1.setText(initCfg.optString("package_name", ""));
@@ -5806,7 +6499,12 @@ public class MainActivity extends Activity {
             } else if (NotificationTriggerStore.TYPE_APP_FOREGROUND.equals(tKey)) {
                 selectedModeVal[0] = "exit".equals(initCfg.optString("event", "enter")) ? "exit" : "enter";
                 populateModePills.accept(new String[]{"enter", "exit"}, new String[]{"앱 실행", "앱 이탈"});
-                etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_app_pkg));
+                etCfg1.setVisibility(View.VISIBLE); etCfg1.setHint(getString(R.string.hint_trig_app_pkg) + "  ▾");
+                etCfg1.setFocusable(false); etCfg1.setFocusableInTouchMode(false); etCfg1.setCursorVisible(false);
+                etCfg1.setOnClickListener(v -> showSingleAppPickerDialog(
+                        etCfg1.getText() != null ? etCfg1.getText().toString().trim() : "",
+                        false,
+                        picked -> etCfg1.setText(picked)));
                 etCfg1.setText(initCfg.optString("package_name", ""));
             } else if (NotificationTriggerStore.TYPE_SCREEN.equals(tKey)) {
                 String cur = initCfg.optString("screen_event", "unlock");

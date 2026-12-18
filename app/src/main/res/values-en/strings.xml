@@ -411,6 +411,10 @@
     <string name="hint_webhook_url">https://... or http://pc.tailnet.ts.net:8080/hook</string>
     <string name="hint_webhook_secret">Signing Secret (optional, X-A11yMCP-Signature)</string>
     <string name="hint_webhook_pkgs">Allowed packages (e.g. com.kakao.talk, com.nhn.* — empty for all)</string>
+    <string name="btn_webhook_pick_apps_all">Select allowed apps · All apps</string>
+    <string name="btn_webhook_pick_apps_count">Select allowed apps · %1$d selected</string>
+    <string name="dlg_webhook_apps_title">Select Webhook Allowed Apps</string>
+    <string name="dlg_webhook_apps_hint">Only notifications from selected apps are pushed to the Webhook. Leave empty to allow all apps.</string>
     <string name="btn_save_webhook">Save Webhook settings</string>
     <string name="toast_webhook_invalid_url">Invalid URL (http/https only, loopback blocked)</string>
     <string name="toast_webhook_saved">Webhook settings saved</string>
