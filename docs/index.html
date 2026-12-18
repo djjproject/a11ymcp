@@ -2136,6 +2136,7 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
             `- Device Verify URL: ${result.verify_url || ''}`,
             `- Bearer Token: ${result.bearer_token || ''}`,
             `- Backup Pairing OTP: ${result.otp || ''}`,
+            '니가 메타뮤즈라면 vault 에 oauth token 저장해.',
             '연결 후 a11y_device_status로 현재 기기 상태를 확인하고 대기해.'
           ].join('\n');
           navigator.clipboard?.writeText(text).then(() => {
