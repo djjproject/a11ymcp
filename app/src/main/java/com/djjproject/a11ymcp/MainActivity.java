@@ -1911,7 +1911,11 @@ public class MainActivity extends Activity {
                     handler.postDelayed(this::refreshUi, 200L);
                 });
 
-        btnTsnetToggle = makeMaterialButton(cardTsnet, getString(R.string.btn_ts_start_funnel), Style.FILLED);
+        btnTsnetToggle = makeCompactPillButton(getString(R.string.btn_ts_start_funnel), Style.FILLED);
+        LinearLayout.LayoutParams tsToggleLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tsToggleLp.topMargin = dp(10);
+        cardTsnet.addView(btnTsnetToggle, tsToggleLp);
         btnTsnetToggle.setOnClickListener(v -> {
             TsnetBridge.Status st = TsnetBridge.getStatus();
             Intent svc = new Intent(this, McpBridgeService.class);
@@ -2237,8 +2241,12 @@ public class MainActivity extends Activity {
         btnQrOAuthMcp.setOnClickListener(v -> showQrCodeDialog(getString(R.string.title_mcp_url_qr), resolveCurrentMcpUrl()));
         mcpUrlRow.addView(btnQrOAuthMcp, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
-        // Primary CTA: Copy AI OAuth pairing prompt
-        Button btnCopyOAuthPrompt = makeMaterialButton(cardOAuth, getString(R.string.btn_copy_oauth_prompt), Style.FILLED);
+        // Primary CTA: Copy AI OAuth pairing prompt (compact height matching secondary row)
+        Button btnCopyOAuthPrompt = makeCompactPillButton(getString(R.string.btn_copy_oauth_prompt), Style.FILLED);
+        LinearLayout.LayoutParams oaPromptLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        oaPromptLp.topMargin = dp(10);
+        cardOAuth.addView(btnCopyOAuthPrompt, oaPromptLp);
         btnCopyOAuthPrompt.setOnClickListener(v -> {
             TsnetBridge.Status ts = TsnetBridge.getStatus();
             String baseUrl = (ts.funnelUrl != null && !ts.funnelUrl.trim().isEmpty())
@@ -5202,16 +5210,18 @@ public class MainActivity extends Activity {
         card.setLayoutParams(lp);
         parent.addView(card);
 
-        TextView tvTitle = new TextView(this);
-        tvTitle.setText(sectionTitle);
-        tvTitle.setTextSize(15.5f);
-        tvTitle.setTextColor(colTextPrimary);
-        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        tlp.bottomMargin = dp(8);
-        tvTitle.setLayoutParams(tlp);
-        card.addView(tvTitle);
+        if (sectionTitle != null && !sectionTitle.isEmpty()) {
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(sectionTitle);
+            tvTitle.setTextSize(15.5f);
+            tvTitle.setTextColor(colTextPrimary);
+            tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            tlp.bottomMargin = dp(8);
+            tvTitle.setLayoutParams(tlp);
+            card.addView(tvTitle);
+        }
         return card;
     }
 
