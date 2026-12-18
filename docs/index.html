@@ -692,6 +692,174 @@
     </div>
   </section>
 
+  <!-- ONE-CLICK PROVISIONING (Below 5-Step Installer) -->
+  <section id="oneclick-provision" class="mx-auto max-w-6xl px-4 pb-14 sm:px-6">
+    <div class="glass-card rounded-2xl p-5 sm:p-7 space-y-6 border border-emerald-500/30">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800 pb-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">One-Click Batch Setup</span>
+          <h2 class="text-xl sm:text-2xl font-bold text-white mt-0.5">원스텝 자동 세팅 (대량 기기 사전 설정)</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1">USB로 연결된 기기에 권한 일괄 승인, Shizuku 무선 디버깅·데몬 기동, 앱 기본 설정, Tailscale Auth Key 무인 로그인, 공통 루틴, <strong>OAuth 2.0 페어링 토큰 표시</strong>까지 한 번에 실행합니다.</p>
+        </div>
+        <div id="oc-status-badge" class="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300 shrink-0">
+          <span id="oc-status-dot" class="h-2 w-2 rounded-full bg-slate-500"></span>
+          <span id="oc-status-text">USB 연결 대기</span>
+        </div>
+      </div>
+
+      <div class="grid gap-5 lg:grid-cols-12">
+        <!-- Left: All Preset Options -->
+        <div class="lg:col-span-7 space-y-4">
+          <!-- Tailscale Unattended -->
+          <div class="rounded-xl border border-cyan-500/25 bg-slate-900/70 p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="text-xs font-bold uppercase tracking-wider text-cyan-400">1. Tailscale 무인 연결 (별칭 + Auth Key)</div>
+              <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                <input id="oc-ts-start" type="checkbox" checked class="accent-emerald-500" />
+                자동 연결
+              </label>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="block space-y-1 text-xs">
+                <span class="text-slate-300 font-semibold">Hostname (별칭)</span>
+                <input id="oc-ts-host" type="text" value="a11y-{serial}" placeholder="예: a11y-{serial} 또는 phone-01" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none" />
+                <span class="text-[11px] text-slate-500"><code class="text-slate-400">{serial}</code> 입력 시 기기 시리얼 뒷자리로 자동 치환</span>
+              </label>
+              <label class="block space-y-1 text-xs">
+                <span class="text-slate-300 font-semibold">Auth Key (토큰)</span>
+                <input id="oc-ts-key" type="password" placeholder="tskey-auth-..." class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none" />
+                <span class="text-[11px] text-slate-500">브라우저 메모리에서만 사용 (서버 전송 없음)</span>
+              </label>
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input id="oc-ts-funnel" type="checkbox" checked class="accent-emerald-500" />
+              Tailscale Funnel 활성화 (외부 HTTPS 엔드포인트 자동 오픈)
+            </label>
+          </div>
+
+          <!-- App Settings -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-400">2. 앱 기본 사전 설정</div>
+            <div class="grid gap-3 sm:grid-cols-3">
+              <label class="block space-y-1 text-xs">
+                <span class="text-slate-300 font-semibold">MCP 포트</span>
+                <input id="oc-port" type="number" min="1024" max="65535" value="8765" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none" />
+              </label>
+              <label class="block space-y-1 text-xs">
+                <span class="text-slate-300 font-semibold">기본 디스플레이</span>
+                <select id="oc-display-mode" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none">
+                  <option value="virtual" selected>가상 (virtual)</option>
+                  <option value="desktop">데스크탑 (desktop)</option>
+                  <option value="main">자체 (main)</option>
+                </select>
+              </label>
+              <label class="block space-y-1 text-xs">
+                <span class="text-slate-300 font-semibold">OAuth 클라이언트명</span>
+                <input id="oc-client-name" type="text" value="WebUSB-OAuth2" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+              </label>
+            </div>
+            <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-xs text-slate-300 pt-1">
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-start-server" type="checkbox" checked class="accent-emerald-500" />MCP 서버 자동 시작</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-auth-always" type="checkbox" class="accent-emerald-500" />신규 인증 상시 허용</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-sess-unlim" type="checkbox" checked class="accent-emerald-500" />세션 무제한</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-vd-isolate" type="checkbox" checked class="accent-emerald-500" />VD 포커스 격리</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-vd-screenoff" type="checkbox" class="accent-emerald-500" />화면 꺼짐 실행</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-vd-window" type="checkbox" checked class="accent-emerald-500" />VD PiP 창 표시</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-vd-drift" type="checkbox" checked class="accent-emerald-500" />VD 이탈 자동 복구</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-disc-alert" type="checkbox" checked class="accent-emerald-500" />연결 끊김 알림</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-mint-token" type="checkbox" checked class="accent-emerald-500" />OAuth/Bearer 즉시 발급</label>
+            </div>
+          </div>
+
+          <!-- System Permissions & Shizuku Wireless Debugging -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-amber-400">3. 시스템 권한 &amp; Shizuku 무선 디버깅 자동화</div>
+            <div class="grid gap-2 sm:grid-cols-2 text-xs text-slate-300">
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-a11y" type="checkbox" checked class="accent-emerald-500" />접근성 서비스 자동 활성화</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-noti" type="checkbox" checked class="accent-emerald-500" />알림 리스너 자동 활성화</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-overlay" type="checkbox" checked class="accent-emerald-500" />다른 앱 위에 표시(PiP) 허용</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-battery" type="checkbox" checked class="accent-emerald-500" />배터리 최적화 제외</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-runtime" type="checkbox" checked class="accent-emerald-500" />런타임 권한 일괄 승인</label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-shizuku-auto" type="checkbox" checked class="accent-emerald-500" />무선 디버깅 ON + Shizuku 자동 기동</label>
+            </div>
+          </div>
+
+          <!-- Optional Routines JSON -->
+          <details class="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-xs">
+            <summary class="cursor-pointer font-bold text-slate-300 hover:text-white">4. 공통 자동화 루틴 JSON 사전 주입 (선택)</summary>
+            <div class="mt-3 space-y-2">
+              <textarea id="oc-routines-json" rows="4" placeholder='[{"name":"배터리 체크","description":"20% 미만 절전","code":"const st=call("a11y_device_status",{}); log(st.battery_pct); return st;","display_mode":"default"}]' class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 font-mono text-[11px] text-slate-200 focus:border-emerald-500 focus:outline-none"></textarea>
+              <p class="text-[11px] text-slate-500">배열(<code class="text-slate-400">[...]</code>) 형식으로 넣으면 앱에 자동 등록됩니다.</p>
+            </div>
+          </details>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <button id="btn-oc-connect" type="button" class="flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm font-bold text-white hover:border-emerald-500/50 transition">
+              USB 기기 연결 (또는 위 1단계 재사용)
+            </button>
+            <button id="btn-oc-apply" type="button" class="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400 transition shadow-lg shadow-emerald-500/20">
+              원스텝 세팅 일괄 실행
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Live Log & OAuth 2.0 Result Card -->
+        <div class="lg:col-span-5 flex flex-col gap-4">
+          <div class="rounded-xl border border-slate-800 bg-[#05080f] p-4 flex-1 flex flex-col gap-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-slate-300">원스텝 실행 로그</span>
+              <button type="button" onclick="document.getElementById('oc-log').textContent=''" class="text-[11px] text-slate-500 hover:text-slate-300">지우기</button>
+            </div>
+            <pre id="oc-log" class="h-56 overflow-y-auto rounded-lg bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-300 whitespace-pre-wrap">USB 기기를 연결한 뒤 [원스텝 세팅 일괄 실행]을 누르세요.</pre>
+          </div>
+
+          <!-- OAuth 2.0 Pairing Result -->
+          <div id="oc-result-card" class="hidden rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-3 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-emerald-300">OAuth 2.0 · 페어링 정보 발급 완료</span>
+              <span id="oc-res-flavor" class="rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-200 uppercase">FULL</span>
+            </div>
+            <div class="space-y-2">
+              <div>
+                <div class="text-[11px] text-slate-400">MCP 엔드포인트 URL</div>
+                <div class="flex items-center gap-1.5 mt-0.5">
+                  <input id="oc-res-mcp" readonly class="w-full rounded bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-cyan-300 border border-slate-700" />
+                  <button type="button" onclick="ocCopy('oc-res-mcp')" class="shrink-0 rounded bg-slate-800 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-700">복사</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <div class="text-[11px] text-slate-400">8자리 페어링 OTP</div>
+                  <div class="flex items-center gap-1 mt-0.5">
+                    <input id="oc-res-otp" readonly class="w-full rounded bg-slate-950 px-2.5 py-1.5 font-mono text-xs font-bold text-amber-300 border border-slate-700" />
+                    <button type="button" onclick="ocCopy('oc-res-otp')" class="shrink-0 rounded bg-slate-800 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-700">복사</button>
+                  </div>
+                </div>
+                <div>
+                  <div class="text-[11px] text-slate-400">OAuth Verify URL</div>
+                  <div class="flex items-center gap-1 mt-0.5">
+                    <input id="oc-res-verify" readonly class="w-full rounded bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 border border-slate-700" />
+                    <button type="button" onclick="ocCopy('oc-res-verify')" class="shrink-0 rounded bg-slate-800 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-700">복사</button>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div class="text-[11px] text-slate-400">발급된 Bearer / OAuth 2.0 토큰</div>
+                <div class="flex items-center gap-1.5 mt-0.5">
+                  <input id="oc-res-token" readonly class="w-full rounded bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-emerald-300 border border-slate-700" />
+                  <button type="button" onclick="ocCopy('oc-res-token')" class="shrink-0 rounded bg-slate-800 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-700">복사</button>
+                </div>
+              </div>
+              <button type="button" id="btn-oc-copy-prompt" class="w-full rounded-lg bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 transition">
+                AI 에이전트용 OAuth 2.0 페어링 프롬프트 전체 복사
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Editions Comparison (Lite vs Full) -->
   <section id="editions" class="border-t border-slate-800/70 mx-auto max-w-6xl px-4 py-14 sm:px-6">
     <div class="mb-8 space-y-2">
@@ -1729,6 +1897,218 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
       renderTools();
       renderConnection();
     });
+  
+    // --- One-Click Batch Provisioning (Below 5-Step Installer) ---
+    function ocLog(msg) {
+      const el = document.getElementById('oc-log');
+      if (!el) return;
+      const ts = new Date().toTimeString().slice(0, 8);
+      el.textContent += `\n[${ts}] ${msg}`;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function ocCopy(inputId) {
+      const el = document.getElementById(inputId);
+      if (!el || !el.value) return;
+      navigator.clipboard?.writeText(el.value).catch(() => {});
+    }
+
+    function ocUpdateBadge() {
+      const dot = document.getElementById('oc-status-dot');
+      const txt = document.getElementById('oc-status-text');
+      if (!dot || !txt) return;
+      if (state.adb) {
+        dot.className = 'h-2 w-2 rounded-full bg-emerald-400';
+        txt.textContent = 'USB 연결됨';
+      } else {
+        dot.className = 'h-2 w-2 rounded-full bg-slate-500';
+        txt.textContent = 'USB 연결 대기';
+      }
+    }
+
+    async function ocShell(cmd) {
+      const sh = await state.adb.shell(cmd);
+      return (await readShell(sh)).trim();
+    }
+
+    function ocToBase64Utf8(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
+    document.getElementById('btn-oc-connect')?.addEventListener('click', async () => {
+      document.getElementById('btn-usb-connect')?.click();
+      setTimeout(ocUpdateBadge, 800);
+    });
+
+    document.getElementById('btn-oc-apply')?.addEventListener('click', async () => {
+      ocUpdateBadge();
+      if (!state.adb) {
+        ocLog('오류: 먼저 USB 기기를 연결하세요. (위 1단계 또는 연결 버튼 클릭)');
+        return;
+      }
+      const btn = document.getElementById('btn-oc-apply');
+      btn.disabled = true;
+      document.getElementById('oc-log').textContent = '원스텝 사전 설정을 시작합니다...';
+
+      try {
+        const pkg = 'com.djjproject.a11ymcp';
+        const serialRaw = await ocShell('getprop ro.serialno').catch(() => 'dev');
+        const serialShort = (serialRaw || 'dev').replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase() || 'dev';
+
+        // 1. System Permissions
+        if (document.getElementById('oc-perm-a11y').checked) {
+          ocLog('접근성 서비스 활성화 중...');
+          const svc = `${pkg}/${pkg}.McpAccessibilityService`;
+          const cur = await ocShell('settings get secure enabled_accessibility_services');
+          const next = (!cur || cur === 'null' || cur === '') ? svc : (cur.includes(svc) ? cur : `${cur}:${svc}`);
+          await ocShell(`settings put secure enabled_accessibility_services "${next}"`);
+          await ocShell('settings put secure accessibility_enabled 1');
+        }
+        if (document.getElementById('oc-perm-noti').checked) {
+          ocLog('알림 리스너 허용 중...');
+          await ocShell(`cmd notification allow_listener ${pkg}/${pkg}.McpNotificationListenerService`);
+        }
+        if (document.getElementById('oc-perm-overlay').checked) {
+          ocLog('다른 앱 위에 표시(PiP) 권한 허용 중...');
+          await ocShell(`appops set ${pkg} SYSTEM_ALERT_WINDOW allow`);
+        }
+        if (document.getElementById('oc-perm-battery').checked) {
+          ocLog('배터리 최적화 제외 등록 중...');
+          await ocShell(`dumpsys deviceidle whitelist +${pkg}`);
+        }
+        if (document.getElementById('oc-perm-runtime').checked) {
+          ocLog('런타임 권한 일괄 승인 중...');
+          const perms = [
+            'android.permission.POST_NOTIFICATIONS',
+            'android.permission.READ_PHONE_STATE',
+            'android.permission.READ_CALL_LOG',
+            'android.permission.BLUETOOTH_CONNECT',
+            'android.permission.ACCESS_FINE_LOCATION',
+            'android.permission.RECORD_AUDIO',
+            'android.permission.CAMERA'
+          ];
+          for (const p of perms) {
+            await ocShell(`pm grant ${pkg} ${p}`).catch(() => {});
+          }
+        }
+
+        // 2. Shizuku Wireless Debugging + Auto Start
+        if (document.getElementById('oc-shizuku-auto').checked) {
+          ocLog('무선 디버깅 활성화 & Shizuku 데몬 자동 기동 시도...');
+          await ocShell('settings put global adb_wifi_enabled 1').catch(() => {});
+          await ocShell('settings put global adb_allowed_connection_time 0').catch(() => {});
+          await ocShell('pm grant moe.shizuku.privileged.api android.permission.WRITE_SECURE_SETTINGS').catch(() => {});
+          const sOut = await ocShell('sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh 2>&1 || true');
+          if (sOut && sOut.includes('No such file')) {
+            const apkPath = await ocShell('pm path moe.shizuku.privileged.api 2>/dev/null | head -n1 | cut -d: -f2');
+            if (apkPath) {
+              const libDir = apkPath.replace(/\/base\.apk$/, '/lib/arm64');
+              const s2 = await ocShell(`${libDir}/libshizuku.so 2>&1 || true`);
+              ocLog('Shizuku lib 실행 결과: ' + (s2 || 'OK').slice(0, 120));
+            } else {
+              ocLog('안내: Shizuku 앱이 아직 설치되지 않았습니다.');
+            }
+          } else {
+            ocLog('Shizuku 시작 결과: ' + (sOut || 'OK').slice(0, 120));
+          }
+        }
+
+        // 3. Build Preset JSON & launch MainActivity with provision_b64
+        const hostTpl = (document.getElementById('oc-ts-host').value || '').trim();
+        const tsHost = hostTpl.replace(/\{serial\}/g, serialShort);
+        const tsKey = (document.getElementById('oc-ts-key').value || '').trim();
+        const routinesRaw = (document.getElementById('oc-routines-json').value || '').trim();
+        let routinesArr = [];
+        if (routinesRaw) {
+          routinesArr = JSON.parse(routinesRaw);
+          if (!Array.isArray(routinesArr)) throw new Error('루틴 JSON은 배열 [...] 형식이어야 합니다.');
+        }
+
+        const preset = {
+          port: parseInt(document.getElementById('oc-port').value || '8765', 10),
+          display_mode: document.getElementById('oc-display-mode').value,
+          start_server: document.getElementById('oc-start-server').checked,
+          auth_always_enabled: document.getElementById('oc-auth-always').checked,
+          session_unlimited: document.getElementById('oc-sess-unlim').checked,
+          vd_isolate_focus: document.getElementById('oc-vd-isolate').checked,
+          vd_screen_off_run: document.getElementById('oc-vd-screenoff').checked,
+          vd_show_window: document.getElementById('oc-vd-window').checked,
+          vd_drift_recovery: document.getElementById('oc-vd-drift').checked,
+          disconnect_alert: document.getElementById('oc-disc-alert').checked,
+          tsnet_hostname: tsHost,
+          tsnet_auth_key: tsKey,
+          tsnet_funnel: document.getElementById('oc-ts-funnel').checked,
+          tsnet_start: document.getElementById('oc-ts-start').checked && !!tsHost,
+          client_name: (document.getElementById('oc-client-name').value || 'WebUSB-OAuth2').trim(),
+          generate_otp: true,
+          mint_token: document.getElementById('oc-mint-token').checked,
+          routines: routinesArr
+        };
+
+        ocLog('보안 해시(Settings.Global SHA-256) 등록 후 앱에 사전 설정 전달 중...');
+        await ocShell('logcat -c -s A11yMCPProvision:I').catch(() => {});
+        const b64 = ocToBase64Utf8(JSON.stringify(preset));
+        const hashBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(b64));
+        const hashHex = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        await ocShell(`settings put global a11ymcp_provision_sha256 ${hashHex}`);
+        await ocShell(`am start -W -n ${pkg}/${pkg}.MainActivity --es provision_b64 "${b64}"`);
+
+        // 4. Poll logcat for RESULT JSON
+        ocLog('앱 응답 및 OAuth 2.0 페어링 토큰 수신 대기 중...');
+        let result = null;
+        for (let i = 0; i < 15; i++) {
+          await new Promise(r => setTimeout(r, 800));
+          const logOut = await ocShell('logcat -d -s A11yMCPProvision:I');
+          const m = logOut.match(/RESULT:(\{.*\})/);
+          if (m && m[1]) {
+            result = JSON.parse(m[1]);
+            break;
+          }
+        }
+        await ocShell('settings delete global a11ymcp_provision_sha256').catch(() => {});
+        if (!result) {
+          ocLog('경고: 시간 내에 A11yMCPProvision 응답을 받지 못했습니다. 앱이 최신(v2026.12.19-02 이상)인지 확인하세요.');
+          return;
+        }
+        if (!result.ok) {
+          ocLog('사전 설정 오류: ' + (result.error || 'unknown'));
+          return;
+        }
+
+        ocLog(`완료! 보안검증=${result.auth_verified || '-'}, 포트=${result.port}, 모드=${result.display_mode || '-'}, 루틴=${result.imported_routines || 0}개, Tailscale=${result.tsnet_started ? '시작됨' : '미실행'}`);
+        document.getElementById('oc-result-card').classList.remove('hidden');
+        document.getElementById('oc-res-flavor').textContent = (result.flavor || 'full').toUpperCase();
+        document.getElementById('oc-res-mcp').value = result.mcp_url || '';
+        document.getElementById('oc-res-otp').value = result.otp || '';
+        document.getElementById('oc-res-verify').value = result.verify_url || '';
+        document.getElementById('oc-res-token').value = result.bearer_token || '(발급 안 함)';
+
+        const promptBtn = document.getElementById('btn-oc-copy-prompt');
+        promptBtn.onclick = () => {
+          const text = [
+            'A11yMCP 서버와 OAuth 2.0 / Bearer 토큰으로 연결해 줘.',
+            `- MCP Endpoint: ${result.mcp_url || ''}`,
+            `- OAuth 2.0 Metadata: ${result.oauth_metadata_url || ''}`,
+            `- Device Verify URL: ${result.verify_url || ''}`,
+            `- Bearer Token: ${result.bearer_token || ''}`,
+            `- Backup Pairing OTP: ${result.otp || ''}`,
+            '연결 후 a11y_device_status로 현재 기기 상태를 확인하고 대기해.'
+          ].join('\n');
+          navigator.clipboard?.writeText(text).then(() => {
+            promptBtn.textContent = '복사 완료!';
+            setTimeout(() => promptBtn.textContent = 'AI 에이전트용 OAuth 2.0 페어링 프롬프트 전체 복사', 1800);
+          });
+        };
+      } catch (err) {
+        ocLog('예외 발생: ' + (err && err.message ? err.message : String(err)));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
   </script>
 </body>
 </html>
