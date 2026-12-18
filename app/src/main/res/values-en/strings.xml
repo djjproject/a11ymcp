@@ -860,4 +860,77 @@
     <string name="ha_noti_match_and">Title &amp; Text (AND)</string>
     <string name="ha_noti_match_or">Title or Text (OR)</string>
     <string name="ha_toast_need_when">Add at least one trigger in When.</string>
+
+    <string name="header_ver_build_fmt">v%1$s · Build: %2$d</string>
+
+    <string name="dash_pill_a11y">Accessibility</string>
+    <string name="dash_pill_noti">Notifications</string>
+    <string name="dash_row_display">Display</string>
+    <string name="dash_row_mcp_server">MCP Server</string>
+    <string name="dash_row_new_auth">New Auth</string>
+
+    <string name="auth_gate_sub">Always allow new auth · When OFF, OTP only</string>
+    <string name="btn_oauth_open_verify">Device Auth (/verify)</string>
+    <string name="oauth_badge_active_otp">● Active · OTP %1$s</string>
+    <string name="oauth_badge_active">● Pairing active</string>
+    <string name="oauth_badge_waiting">○ Waiting to pair</string>
+    <string name="oauth_count_fmt">Clients: %1$d · Active tokens: %2$d · PKCE S256</string>
+
+    <string name="funnel_guide_toggle_closed">Admin Console setup guide if Funnel fails  ▾</string>
+    <string name="funnel_guide_toggle_open">Admin Console setup guide if Funnel fails  ▴</string>
+
+    <string name="day_mon">Mon</string>
+    <string name="day_tue">Tue</string>
+    <string name="day_wed">Wed</string>
+    <string name="day_thu">Thu</string>
+    <string name="day_fri">Fri</string>
+    <string name="day_sat">Sat</string>
+    <string name="day_sun">Sun</string>
+    <string name="sched_change_time">Change time  ▾</string>
+    <string name="sched_am">AM</string>
+    <string name="sched_pm">PM</string>
+
+    <string name="trig_mode_app_enter">App launched</string>
+    <string name="trig_mode_app_exit">App closed</string>
+    <string name="trig_mode_screen_unlock">Unlocked</string>
+    <string name="trig_mode_screen_on">Screen on</string>
+    <string name="trig_mode_screen_off">Screen off</string>
+    <string name="trig_mode_power_on">Connected</string>
+    <string name="trig_mode_power_off">Disconnected</string>
+    <string name="trig_mode_bat_lte">Below (%)</string>
+    <string name="trig_mode_bat_gte">Above (%)</string>
+    <string name="trig_mode_connected">Connected</string>
+    <string name="trig_mode_disconnected">Disconnected</string>
+    <string name="trig_mode_call_ring">Incoming</string>
+    <string name="trig_mode_call_active">Active</string>
+    <string name="trig_mode_call_missed">Missed</string>
+    <string name="trig_mode_call_ended">Ended</string>
+    <string name="trig_mode_tile_fmt">Tile #%1$d</string>
+
+    <string name="trig_sum_all_noti">All notifications</string>
+    <string name="trig_sum_noti_text_prefix">Text:</string>
+    <string name="trig_sum_app_enter">Launched</string>
+    <string name="trig_sum_app_exit">Closed</string>
+    <string name="trig_sum_all_apps">All apps</string>
+    <string name="trig_sum_bat_lte">or below</string>
+    <string name="trig_sum_bat_gte">or above</string>
+    <string name="trig_sum_any_wifi">Any Wi-Fi</string>
+    <string name="trig_sum_any_bt">Any device</string>
+    <string name="trig_sum_webhook">Webhook call (/webhook/&lt;id&gt;)</string>
+    <string name="trig_sum_broadcast">Broadcast</string>
+    <string name="trig_sum_tile_fmt">Quick Tile #%1$d</string>
+
+    <string name="cond_type_time">Time</string>
+    <string name="cond_type_days">Days</string>
+    <string name="cond_type_battery">Battery</string>
+    <string name="cond_type_charging">Charging</string>
+    <string name="cond_type_wifi">Wi-Fi</string>
+    <string name="cond_type_screen">Screen</string>
+    <string name="cond_type_cooldown">Cooldown</string>
+    <string name="cond_type_once_day">Once/day</string>
+    <string name="cond_charging_on">Charging</string>
+    <string name="cond_charging_off">Not charging</string>
+    <string name="cond_wifi_on">Wi-Fi connected</string>
+    <string name="cond_wifi_off">Wi-Fi disconnected</string>
+    <string name="cond_once_per_day_desc">Limits execution to once per day with no extra input.</string>
 </resources>
