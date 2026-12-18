@@ -10,7 +10,7 @@
 [![Tools](https://img.shields.io/badge/MCP%20Tools-121%20Full%20%2F%2082%20Lite-34d399)](./docs/TOOLS.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-**[Web Setup Wizard](https://djjproject.github.io/a11ymcp/)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[121 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[한국어](./README.md)**
+**[Web Setup Wizard](https://djjproject.github.io/a11ymcp/)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[121 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[Routines Guide](./docs/ROUTINES.md)** · **[한국어](./README.md)**
 
 </div>
 
