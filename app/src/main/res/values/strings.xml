@@ -831,4 +831,5 @@
     <string name="toast_sched_select_day">매주 반복은 요일을 1개 이상 선택하세요.</string>
     <string name="toast_no_routines_for_sched">예약할 루틴이 없습니다. 먼저 루틴을 만들어 주세요.</string>
     <string name="btn_edit">편집</string>
+    <string name="hint_search_routine">루틴 이름 검색...</string>
 </resources>

@@ -5197,6 +5197,110 @@ public class MainActivity extends Activity {
         return sw;
     }
 
+    private void showRoutinePickerDialog(
+            final List<AutomationStore.Routine> routines,
+            final int selectedIdx,
+            final java.util.function.IntConsumer onSelected) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), dp(4));
+
+        EditText etSearch = makeOutlinedInput(box, getString(R.string.hint_search_routine), false);
+        etSearch.setSingleLine(true);
+        LinearLayout.LayoutParams sLp = (LinearLayout.LayoutParams) etSearch.getLayoutParams();
+        sLp.topMargin = dp(2);
+        sLp.bottomMargin = dp(8);
+        etSearch.setLayoutParams(sLp);
+
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(true);
+        int maxListH = (int) (getResources().getDisplayMetrics().heightPixels * 0.45f);
+        LinearLayout listBox = new LinearLayout(this);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(listBox, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        box.addView(sv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, maxListH));
+
+        final AlertDialog pickerDlg = new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.label_target_routine))
+                .setView(box)
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .create();
+
+        Runnable renderList = () -> {
+            String q = etSearch.getText() != null ? etSearch.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
+            listBox.removeAllViews();
+            int shown = 0;
+            for (int i = 0; i < routines.size(); i++) {
+                AutomationStore.Routine r = routines.get(i);
+                String rName = r.name != null ? r.name : r.id;
+                if (!q.isEmpty() && !rName.toLowerCase(Locale.ROOT).contains(q)
+                        && (r.id == null || !r.id.toLowerCase(Locale.ROOT).contains(q))) {
+                    continue;
+                }
+                final int idx = i;
+                boolean isSel = (i == selectedIdx);
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(12), dp(10), dp(12), dp(10));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(10));
+                bg.setColor(isSel ? colTonalBg : android.graphics.Color.TRANSPARENT);
+                row.setBackground(bg);
+                LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                rLp.bottomMargin = dp(4);
+                row.setLayoutParams(rLp);
+
+                TextView tv = new TextView(this);
+                tv.setText(rName);
+                tv.setTextSize(13.5f);
+                tv.setTextColor(isSel ? colPrimary : colTextPrimary);
+                tv.setTypeface(isSel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                tv.setSingleLine(true);
+                tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                row.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                if (isSel) {
+                    TextView chk = new TextView(this);
+                    chk.setText("✓");
+                    chk.setTextSize(14f);
+                    chk.setTypeface(Typeface.DEFAULT_BOLD);
+                    chk.setTextColor(colPrimary);
+                    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    cLp.leftMargin = dp(8);
+                    row.addView(chk, cLp);
+                }
+
+                row.setOnClickListener(v -> {
+                    onSelected.accept(idx);
+                    pickerDlg.dismiss();
+                });
+                listBox.addView(row);
+                shown++;
+            }
+            if (shown == 0) {
+                TextView empty = makeBodyText(listBox, 12.5f, false);
+                empty.setTextColor(colTextSecondary);
+                empty.setPadding(dp(8), dp(16), dp(8), dp(16));
+                empty.setText("—");
+            }
+        };
+
+        etSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { renderList.run(); }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+        renderList.run();
+        showCentered(pickerDlg);
+    }
+
     private void showEditTriggerDialog(NotificationTriggerStore.Trigger existing) {
         final List<AutomationStore.Routine> routines = AutomationStore.list(this);
         if (routines.isEmpty()) {
@@ -5256,17 +5360,10 @@ public class MainActivity extends Activity {
 
         final TextView tvRoutinePicker = makeSelectorBox(routRow, routNames[selRoutIdx[0]] + "  ▾");
         tvRoutinePicker.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        tvRoutinePicker.setOnClickListener(v -> showCentered(new AlertDialog.Builder(this,
-                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                .setTitle(getString(R.string.label_target_routine))
-                .setSingleChoiceItems(routNames, selRoutIdx[0], (d, which) -> {
-                    selRoutIdx[0] = which;
-                    tvRoutinePicker.setText(routNames[which] + "  ▾");
-                    d.dismiss();
-                })
-                .setNegativeButton(getString(R.string.btn_cancel), null)
-                .create()));
+        tvRoutinePicker.setOnClickListener(v -> showRoutinePickerDialog(routines, selRoutIdx[0], which -> {
+            selRoutIdx[0] = which;
+            tvRoutinePicker.setText(routNames[which] + "  ▾");
+        }));
 
         Button btnGoTarget = makeCompactPillButton(getString(R.string.btn_go_target_short), Style.TONAL);
         LinearLayout.LayoutParams goLp = new LinearLayout.LayoutParams(
@@ -5275,7 +5372,6 @@ public class MainActivity extends Activity {
         btnGoTarget.setLayoutParams(goLp);
         btnGoTarget.setOnClickListener(v -> {
             AutomationStore.Routine target = routines.get(selRoutIdx[0]);
-            dlg.dismiss();
             showAutomationDetailDialog(target, 0);
         });
         routRow.addView(btnGoTarget);
@@ -5835,17 +5931,10 @@ public class MainActivity extends Activity {
 
             final TextView tvRoutinePicker = makeSelectorBox(routRow, routNames[selRoutIdx[0]] + "  ▾");
             tvRoutinePicker.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            tvRoutinePicker.setOnClickListener(v -> showCentered(new AlertDialog.Builder(this,
-                    isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                            : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                    .setTitle(getString(R.string.label_target_routine))
-                    .setSingleChoiceItems(routNames, selRoutIdx[0], (d, which) -> {
-                        selRoutIdx[0] = which;
-                        tvRoutinePicker.setText(routNames[which] + "  ▾");
-                        d.dismiss();
-                    })
-                    .setNegativeButton(getString(R.string.btn_cancel), null)
-                    .create()));
+            tvRoutinePicker.setOnClickListener(v -> showRoutinePickerDialog(routines, selRoutIdx[0], which -> {
+                selRoutIdx[0] = which;
+                tvRoutinePicker.setText(routNames[which] + "  ▾");
+            }));
 
             Button btnGoTarget = makeCompactPillButton(getString(R.string.btn_go_target_short), Style.TONAL);
             LinearLayout.LayoutParams goLp = new LinearLayout.LayoutParams(
@@ -5854,7 +5943,6 @@ public class MainActivity extends Activity {
             btnGoTarget.setLayoutParams(goLp);
             btnGoTarget.setOnClickListener(v -> {
                 AutomationStore.Routine target = routines.get(selRoutIdx[0]);
-                dlg.dismiss();
                 showAutomationDetailDialog(target, 0);
             });
             routRow.addView(btnGoTarget);

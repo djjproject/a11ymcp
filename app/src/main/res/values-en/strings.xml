@@ -831,4 +831,5 @@
     <string name="toast_sched_select_day">Select at least one day for weekly schedule.</string>
     <string name="toast_no_routines_for_sched">No routines available. Create a routine first.</string>
     <string name="btn_edit">Edit</string>
+    <string name="hint_search_routine">Search routines...</string>
 </resources>
