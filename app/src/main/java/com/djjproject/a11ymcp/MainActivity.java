@@ -196,6 +196,8 @@ public class MainActivity extends Activity {
     private Button btnMcpPort;
     private Style lastServerBtnStyle = null;
     private LinearLayout segAuthAccept;
+    private Switch swAuthAccept;
+    private boolean updatingAuthSwitch = false;
     private TextView tvAuthAcceptNote;
     private Button btnTsnetToggle;
     private Style lastTsnetBtnStyle = null;
@@ -597,13 +599,7 @@ public class MainActivity extends Activity {
         });
         headerTopRow.addView(btnGithub);
 
-        // Soft feathered horizontal divider (fades at edges)
-        View divider = new View(this);
-        int divMid = isDark ? 0x442B303A : 0x55D0D7E2;
-        GradientDrawable divBg = new GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0x00000000, divMid, divMid, 0x00000000});
-        divider.setBackground(divBg);
-        topChromeOverlay.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+        // No divider line between top header and sub-tab bar for seamless float
 
         // Top Sub-Tab Bar (Icon Chips, shown only for composite tab groups)
         topSubTabBar = buildTopSubTabBar();
@@ -729,7 +725,7 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(false);
         sv.setClipToPadding(false);
-        int topPad = isCompositeSubPage ? dp(2) : dp(12);
+        int topPad = isCompositeSubPage ? dp(4) : dp(12);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), topPad, dp(16), dp(76) + navBarBottomInset);
@@ -1162,7 +1158,7 @@ public class MainActivity extends Activity {
             }
         }
         if (logsPageRoot != null) {
-            logsPageRoot.setPadding(dp(14), hdrPad + dp(10), dp(14), dp(84) + navBarBottomInset);
+            logsPageRoot.setPadding(dp(16), hdrPad + dp(12), dp(16), dp(82) + navBarBottomInset);
         }
         if (floatingBottomNav != null && floatingBottomNav.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams) {
             android.widget.FrameLayout.LayoutParams lp =
@@ -1714,22 +1710,63 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
-        LinearLayout cardAuthGate = makeCard(root, getString(R.string.card_auth_gate));
-        segAuthAccept = makeSegmentedSection(
-                cardAuthGate,
-                getString(R.string.label_new_auth_req),
-                new String[]{getString(R.string.opt_auth_always), getString(R.string.opt_auth_blocked)},
-                new String[]{"on", "off"},
-                tag -> {
-                    boolean next = "on".equals(tag);
-                    auth.setAuthAlwaysEnabled(next);
-                    Toast.makeText(this,
-                            getString(next ? R.string.toast_auth_gate_on : R.string.toast_auth_gate_off),
-                            Toast.LENGTH_SHORT).show();
-                    refreshUi();
-                });
-        tvAuthAcceptNote = makeBodyText(cardAuthGate, 12.5f, false);
+        LinearLayout cardAuthGate = makeCard(root, null);
+        LinearLayout gateRow = new LinearLayout(this);
+        gateRow.setOrientation(LinearLayout.HORIZONTAL);
+        gateRow.setGravity(Gravity.CENTER_VERTICAL);
+        cardAuthGate.addView(gateRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout gateTxtCol = new LinearLayout(this);
+        gateTxtCol.setOrientation(LinearLayout.VERTICAL);
+        gateRow.addView(gateTxtCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView tvGateTitle = new TextView(this);
+        tvGateTitle.setText(getString(R.string.card_auth_gate));
+        tvGateTitle.setTextSize(15f);
+        tvGateTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tvGateTitle.setTextColor(colTextPrimary);
+        gateTxtCol.addView(tvGateTitle);
+
+        TextView tvGateSub = new TextView(this);
+        tvGateSub.setText("신규 인증 상시 허용 · OFF 시 OTP로만 허용");
+        tvGateSub.setTextSize(11.5f);
+        tvGateSub.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams gsLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        gsLp.topMargin = dp(2);
+        gateTxtCol.addView(tvGateSub, gsLp);
+
+        swAuthAccept = new Switch(this);
+        styleMaterialSwitch(swAuthAccept);
+        swAuthAccept.setOnCheckedChangeListener((btn, isChecked) -> {
+            if (updatingAuthSwitch) return;
+            auth.setAuthAlwaysEnabled(isChecked);
+            Toast.makeText(this,
+                    getString(isChecked ? R.string.toast_auth_gate_on : R.string.toast_auth_gate_off),
+                    Toast.LENGTH_SHORT).show();
+            refreshUi();
+        });
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        swLp.leftMargin = dp(10);
+        gateRow.addView(swAuthAccept, swLp);
+        gateRow.setOnClickListener(v -> swAuthAccept.setChecked(!swAuthAccept.isChecked()));
+
+        tvAuthAcceptNote = new TextView(this);
+        tvAuthAcceptNote.setTextSize(11.5f);
+        tvAuthAcceptNote.setTypeface(Typeface.DEFAULT_BOLD);
+        tvAuthAcceptNote.setTextColor(isDark ? 0xFFFDD663 : 0xFFB06000);
+        tvAuthAcceptNote.setPadding(dp(10), dp(5), dp(10), dp(5));
+        GradientDrawable noteBg = new GradientDrawable();
+        noteBg.setCornerRadius(dp(999));
+        noteBg.setColor(isDark ? 0x26FDD663 : 0x1AB06000);
+        tvAuthAcceptNote.setBackground(noteBg);
         tvAuthAcceptNote.setVisibility(View.GONE);
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        noteLp.topMargin = dp(8);
+        cardAuthGate.addView(tvAuthAcceptNote, noteLp);
 
         LinearLayout otpGroup = new LinearLayout(this);
         otpGroup.setOrientation(LinearLayout.VERTICAL);
@@ -3813,12 +3850,16 @@ public class MainActivity extends Activity {
             applyTopButtonIcon(btnServerToggle, R.drawable.ic_srv_power, desiredSrvStyle);
         }
 
-        // Auth (Tab 1)
-        setSelectedSegmentByTag(segAuthAccept, authAlways ? "on" : "off");
+        // Auth (Tab 3)
+        if (swAuthAccept != null && swAuthAccept.isChecked() != authAlways) {
+            updatingAuthSwitch = true;
+            swAuthAccept.setChecked(authAlways);
+            updatingAuthSwitch = false;
+        }
         if (tvAuthAcceptNote != null) {
             if (!authAlways && authWindow) {
                 tvAuthAcceptNote.setVisibility(View.VISIBLE);
-                setTextIfChanged(tvAuthAcceptNote, getString(R.string.auth_accept_note_fmt, authWinRem));
+                setTextIfChanged(tvAuthAcceptNote, "● 1회용 인증 허용 중 · " + authWinRem + "초 남음");
             } else {
                 tvAuthAcceptNote.setVisibility(View.GONE);
             }
@@ -5206,7 +5247,7 @@ public class MainActivity extends Activity {
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(14);
+        lp.bottomMargin = dp(12);
         card.setLayoutParams(lp);
         parent.addView(card);
 
