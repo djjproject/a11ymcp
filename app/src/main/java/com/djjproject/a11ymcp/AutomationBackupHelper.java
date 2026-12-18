@@ -76,6 +76,12 @@ public final class AutomationBackupHelper {
         return "task_" + sanitizeFileName(name, id) + ".a11ymcp";
     }
 
+    public static String makeSingleTriggerFileName(NotificationTriggerStore.Trigger tr) {
+        String name = tr != null ? tr.name : "";
+        String id = tr != null ? tr.id : "trigger";
+        return "trigger_" + sanitizeFileName(name, id) + ".a11ymcp";
+    }
+
     public static String makeBackupZipName() {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US);
         return "a11ymcp_backup_" + sdf.format(new Date()) + ".zip";
@@ -107,6 +113,13 @@ public final class AutomationBackupHelper {
         JSONObject o = t.toJson();
         o.put("last_run_ms", 0L);
         o.put("last_status", "대기 중");
+        return o;
+    }
+
+    private static JSONObject cleanTriggerJson(NotificationTriggerStore.Trigger tr) throws Exception {
+        JSONObject o = tr.toJson();
+        o.put("last_triggered_ms", 0L);
+        o.put("trigger_count", 0);
         return o;
     }
 
@@ -144,23 +157,39 @@ public final class AutomationBackupHelper {
         root.put("exported_at_ms", now);
         root.put("app_version", getAppVersionName(ctx));
 
-        JSONArray routines = new JSONArray();
-        if ("automation".equals(t.mode) && t.automationId != null && !t.automationId.isEmpty()) {
-            AutomationStore.Routine linked = AutomationStore.getById(ctx, t.automationId);
-            if (linked != null) {
-                routines.put(cleanRoutineJson(linked));
-            }
-        }
-        root.put("routines", routines);
+        root.put("routines", new JSONArray());
         JSONArray tasks = new JSONArray();
         tasks.put(cleanTaskJson(t));
         root.put("scheduled_tasks", tasks);
+        root.put("notification_triggers", new JSONArray());
+        return root.toString(2);
+    }
+
+    public static String exportSingleTrigger(Context ctx, String triggerId) throws Exception {
+        NotificationTriggerStore.Trigger tr = NotificationTriggerStore.getById(ctx, triggerId);
+        if (tr == null) {
+            throw new IllegalArgumentException("Notification trigger not found: " + triggerId);
+        }
+        long now = System.currentTimeMillis();
+        JSONObject root = new JSONObject();
+        root.put("format", FORMAT_BUNDLE);
+        root.put("version", 1);
+        root.put("type", "notification_trigger");
+        root.put("exported_at", formatExportedAt(now));
+        root.put("exported_at_ms", now);
+        root.put("app_version", getAppVersionName(ctx));
+        root.put("routines", new JSONArray());
+        root.put("scheduled_tasks", new JSONArray());
+        JSONArray triggers = new JSONArray();
+        triggers.put(cleanTriggerJson(tr));
+        root.put("notification_triggers", triggers);
         return root.toString(2);
     }
 
     public static void writeFullBackupZip(Context ctx, OutputStream out, boolean includeScriptVars) throws Exception {
         List<AutomationStore.Routine> routines = AutomationStore.list(ctx);
         List<ScheduledTaskStore.Task> tasks = ScheduledTaskStore.list(ctx);
+        List<NotificationTriggerStore.Trigger> triggers = NotificationTriggerStore.list(ctx);
         JSONObject vars = includeScriptVars ? ScriptVarStore.loadAll(ctx) : null;
         long now = System.currentTimeMillis();
         String exportedAt = formatExportedAt(now);
@@ -175,6 +204,7 @@ public final class AutomationBackupHelper {
             manifest.put("app_version", appVer);
             manifest.put("routine_count", routines.size());
             manifest.put("task_count", tasks.size());
+            manifest.put("trigger_count", triggers.size());
             manifest.put("has_script_vars", vars != null && vars.length() > 0);
             writeZipEntry(zos, "manifest.json", manifest.toString(2).getBytes(StandardCharsets.UTF_8));
 
@@ -213,13 +243,21 @@ public final class AutomationBackupHelper {
             if (includeScriptVars && vars != null) {
                 writeZipEntry(zos, "script_vars.json", vars.toString(2).getBytes(StandardCharsets.UTF_8));
             }
-            List<NotificationTriggerStore.Trigger> triggers = NotificationTriggerStore.list(ctx);
-            if (!triggers.isEmpty()) {
+            for (NotificationTriggerStore.Trigger tr : triggers) {
+                JSONObject bundle = new JSONObject();
+                bundle.put("format", FORMAT_BUNDLE);
+                bundle.put("version", 1);
+                bundle.put("type", "notification_trigger");
+                bundle.put("exported_at", exportedAt);
+                bundle.put("exported_at_ms", now);
+                bundle.put("app_version", appVer);
+                bundle.put("routines", new JSONArray());
+                bundle.put("scheduled_tasks", new JSONArray());
                 JSONArray trigArr = new JSONArray();
-                for (NotificationTriggerStore.Trigger tr : triggers) {
-                    trigArr.put(tr.toJson());
-                }
-                writeZipEntry(zos, "notification_triggers.json", trigArr.toString(2).getBytes(StandardCharsets.UTF_8));
+                trigArr.put(cleanTriggerJson(tr));
+                bundle.put("notification_triggers", trigArr);
+                String entryName = "triggers/" + tr.id + "_" + sanitizeFileName(tr.name, tr.id) + ".a11ymcp";
+                writeZipEntry(zos, entryName, bundle.toString(2).getBytes(StandardCharsets.UTF_8));
             }
             zos.finish();
         }
@@ -251,7 +289,7 @@ public final class AutomationBackupHelper {
         bundle.isFullZip = false;
         bundle.exportedAt = obj.optString("exported_at", "");
         bundle.appVersion = obj.optString("app_version", "");
-        collectFromBundleJson(obj, bundle, new LinkedHashMap<>(), new LinkedHashMap<>());
+        collectFromBundleJson(obj, bundle, new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>());
         if (obj.has("script_vars") && obj.optJSONObject("script_vars") != null) {
             bundle.scriptVars = obj.optJSONObject("script_vars");
         }
@@ -263,6 +301,7 @@ public final class AutomationBackupHelper {
         bundle.isFullZip = true;
         Map<String, AutomationStore.Routine> routineMap = new LinkedHashMap<>();
         Map<String, ScheduledTaskStore.Task> taskMap = new LinkedHashMap<>();
+        Map<String, NotificationTriggerStore.Trigger> triggerMap = new LinkedHashMap<>();
         long totalRead = 0L;
 
         try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(raw))) {
@@ -302,19 +341,20 @@ public final class AutomationBackupHelper {
                         for (int i = 0; i < tArr.length(); i++) {
                             NotificationTriggerStore.Trigger tr = NotificationTriggerStore.Trigger.fromJson(tArr.optJSONObject(i));
                             if (tr != null && !tr.id.isEmpty()) {
-                                bundle.notificationTriggers.add(tr);
+                                triggerMap.put(tr.id, tr);
                             }
                         }
                     }
-                } else if ((name.startsWith("routines/") || name.startsWith("scheduled_tasks/"))
+                } else if ((name.startsWith("routines/") || name.startsWith("scheduled_tasks/") || name.startsWith("triggers/"))
                         && name.endsWith(".a11ymcp")) {
                     JSONObject obj = new JSONObject(content);
-                    collectFromBundleJson(obj, bundle, routineMap, taskMap);
+                    collectFromBundleJson(obj, bundle, routineMap, taskMap, triggerMap);
                 }
             }
         }
         bundle.routines.addAll(routineMap.values());
         bundle.scheduledTasks.addAll(taskMap.values());
+        bundle.notificationTriggers.addAll(triggerMap.values());
         return bundle;
     }
 
@@ -322,7 +362,8 @@ public final class AutomationBackupHelper {
             JSONObject obj,
             ParsedBundle bundle,
             Map<String, AutomationStore.Routine> routineMap,
-            Map<String, ScheduledTaskStore.Task> taskMap) {
+            Map<String, ScheduledTaskStore.Task> taskMap,
+            Map<String, NotificationTriggerStore.Trigger> triggerMap) {
         JSONArray rArr = obj.optJSONArray("routines");
         if (rArr != null) {
             for (int i = 0; i < rArr.length(); i++) {
@@ -345,6 +386,19 @@ public final class AutomationBackupHelper {
                         taskMap.put(t.id, t);
                     } else {
                         bundle.scheduledTasks.add(t);
+                    }
+                }
+            }
+        }
+        JSONArray trArr = obj.optJSONArray("notification_triggers");
+        if (trArr != null) {
+            for (int i = 0; i < trArr.length(); i++) {
+                NotificationTriggerStore.Trigger tr = NotificationTriggerStore.Trigger.fromJson(trArr.optJSONObject(i));
+                if (tr != null && !tr.id.isEmpty()) {
+                    if (bundle.isFullZip) {
+                        triggerMap.put(tr.id, tr);
+                    } else {
+                        bundle.notificationTriggers.add(tr);
                     }
                 }
             }
