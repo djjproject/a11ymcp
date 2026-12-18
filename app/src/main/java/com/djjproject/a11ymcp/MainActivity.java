@@ -131,6 +131,12 @@ public class MainActivity extends Activity {
     private LinearLayout topStatusContainer;
     private String lastTopStatusSignature = "";
     private TextView tvTsnet;
+    private TextView tvTsStatusBadge;
+    private TextView tvTsUrlChip;
+    private TextView tvTsErrorBanner;
+    private TextView tvOAuthStatusBadge;
+    private TextView tvOAuthCountBadge;
+    private TextView tvOAuthUrlChip;
     private TextView tvPairing;
     private TextView tvOAuthInfo;
     private LinearLayout segOAuthTtl;
@@ -1407,7 +1413,7 @@ public class MainActivity extends Activity {
         final String phoneResLabel = getPhoneResolutionLabel();
         segLaunchMode = makeSegmentedSection(
                 cardVd,
-                getString(R.string.label_launch_display),
+                null,
                 new String[]{
                         getString(R.string.opt_disp_virtual, phoneResLabel),
                         getString(R.string.opt_disp_desktop),
@@ -1733,7 +1739,7 @@ public class MainActivity extends Activity {
 
         LinearLayout segAuthMode = makeSegmentedSection(
                 root,
-                getString(R.string.label_auth_method),
+                null,
                 new String[]{getString(R.string.opt_auth_oauth), getString(R.string.opt_auth_otp)},
                 new String[]{"oauth", "otp"},
                 tag -> {
@@ -1800,9 +1806,76 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
-        LinearLayout cardTsnet = makeCard(root, getString(R.string.card_tsnet));
-        tvTsnet = makeBodyText(cardTsnet, 13f, true);
-        enableWebLinks(tvTsnet);
+        LinearLayout cardTsnet = makeCard(root, null);
+
+        // Header row: Title + live status pill
+        LinearLayout tsHdr = new LinearLayout(this);
+        tsHdr.setOrientation(LinearLayout.HORIZONTAL);
+        tsHdr.setGravity(Gravity.CENTER_VERTICAL);
+        cardTsnet.addView(tsHdr, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView tvTsTitle = new TextView(this);
+        tvTsTitle.setText(getString(R.string.card_tsnet));
+        tvTsTitle.setTextSize(15.5f);
+        tvTsTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tvTsTitle.setTextColor(colTextPrimary);
+        tsHdr.addView(tvTsTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        tvTsStatusBadge = new TextView(this);
+        tvTsStatusBadge.setTextSize(11f);
+        tvTsStatusBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        tvTsStatusBadge.setSingleLine(true);
+        tvTsStatusBadge.setPadding(dp(9), dp(4), dp(9), dp(4));
+        tsHdr.addView(tvTsStatusBadge);
+
+        // Hidden legacy ref
+        tvTsnet = new TextView(this);
+        tvTsnet.setVisibility(View.GONE);
+        cardTsnet.addView(tvTsnet);
+
+        // Tappable single-line URL copy chip
+        tvTsUrlChip = new TextView(this);
+        tvTsUrlChip.setTextSize(12f);
+        tvTsUrlChip.setTypeface(Typeface.MONOSPACE);
+        tvTsUrlChip.setTextColor(colPrimary);
+        tvTsUrlChip.setSingleLine(true);
+        tvTsUrlChip.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        tvTsUrlChip.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable tsUrlBg = new GradientDrawable();
+        tsUrlBg.setCornerRadius(dp(10));
+        tsUrlBg.setColor(colSurfaceAlt);
+        tsUrlBg.setStroke(dp(1), colOutline);
+        tvTsUrlChip.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), tsUrlBg, tsUrlBg));
+        tvTsUrlChip.setVisibility(View.GONE);
+        tvTsUrlChip.setOnClickListener(v -> {
+            TsnetBridge.Status st = TsnetBridge.getStatus();
+            if (!st.authUrl.isEmpty()) {
+                copyText("tailscale_login_url", st.authUrl);
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(st.authUrl)));
+            } else if (!st.funnelUrl.isEmpty()) {
+                copyText("funnel_url", st.funnelUrl);
+            }
+        });
+        LinearLayout.LayoutParams tsUrlLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tsUrlLp.topMargin = dp(8);
+        cardTsnet.addView(tvTsUrlChip, tsUrlLp);
+
+        // Error banner (shown only when ts.error is non-empty)
+        tvTsErrorBanner = new TextView(this);
+        tvTsErrorBanner.setTextSize(11.5f);
+        tvTsErrorBanner.setTextColor(isDark ? 0xFFF28B82 : 0xFFC5221F);
+        tvTsErrorBanner.setPadding(dp(10), dp(7), dp(10), dp(7));
+        GradientDrawable errBg = new GradientDrawable();
+        errBg.setCornerRadius(dp(10));
+        errBg.setColor(isDark ? 0x26F28B82 : 0x1AC5221F);
+        tvTsErrorBanner.setBackground(errBg);
+        tvTsErrorBanner.setVisibility(View.GONE);
+        LinearLayout.LayoutParams errLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        errLp.topMargin = dp(6);
+        cardTsnet.addView(tvTsErrorBanner, errLp);
 
         etHostname = makeOutlinedInput(cardTsnet, getString(R.string.hint_ts_node), false);
         etHostname.setText(uiPrefs.getString("hostname", "a11y-mcp"));
@@ -1860,7 +1933,15 @@ public class MainActivity extends Activity {
             handler.postDelayed(this::refreshUi, 300L);
         });
 
-        btnOpenAuthUrl = makeMaterialButton(cardTsnet, getString(R.string.btn_ts_copy_funnel), Style.TONAL);
+        // Balanced 2-column secondary actions: Copy URL / Login | Reset Node
+        LinearLayout tsSecRow = new LinearLayout(this);
+        tsSecRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams tsSecLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tsSecLp.topMargin = dp(8);
+        cardTsnet.addView(tsSecRow, tsSecLp);
+
+        btnOpenAuthUrl = makeCompactPillButton(getString(R.string.btn_ts_copy_funnel), Style.TONAL);
         btnOpenAuthUrl.setOnClickListener(v -> {
             TsnetBridge.Status st = TsnetBridge.getStatus();
             if (!st.authUrl.isEmpty()) {
@@ -1872,8 +1953,11 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, getString(R.string.toast_ts_no_url), Toast.LENGTH_SHORT).show();
             }
         });
+        LinearLayout.LayoutParams t1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        t1Lp.rightMargin = dp(6);
+        tsSecRow.addView(btnOpenAuthUrl, t1Lp);
 
-        Button btnResetTsnetNode = makeMaterialButton(cardTsnet, getString(R.string.btn_ts_reset), Style.OUTLINED);
+        Button btnResetTsnetNode = makeCompactPillButton(getString(R.string.btn_ts_reset), Style.OUTLINED);
         btnResetTsnetNode.setOnClickListener(v -> showCentered(new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
@@ -1890,12 +1974,38 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton(getString(R.string.btn_cancel), null)
                 .create()));
+        tsSecRow.addView(btnResetTsnetNode, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView tvFunnelGuide = makeBodyText(cardTsnet, 11.5f, true);
+        // Collapsible Funnel ACL setup guide (keeps card super clean by default)
+        LinearLayout guideBox = new LinearLayout(this);
+        guideBox.setOrientation(LinearLayout.VERTICAL);
+        guideBox.setVisibility(View.GONE);
+
+        TextView tvGuideToggle = new TextView(this);
+        tvGuideToggle.setText("Funnel 오류 시 관리자 콘솔 설정 가이드  ▾");
+        tvGuideToggle.setTextSize(12f);
+        tvGuideToggle.setTextColor(colTextSecondary);
+        tvGuideToggle.setPadding(dp(4), dp(12), dp(4), dp(4));
+        tvGuideToggle.setOnClickListener(v -> {
+            boolean show = guideBox.getVisibility() != View.VISIBLE;
+            guideBox.setVisibility(show ? View.VISIBLE : View.GONE);
+            tvGuideToggle.setText(show
+                    ? "Funnel 오류 시 관리자 콘솔 설정 가이드  ▴"
+                    : "Funnel 오류 시 관리자 콘솔 설정 가이드  ▾");
+        });
+        cardTsnet.addView(tvGuideToggle);
+        cardTsnet.addView(guideBox, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView tvFunnelGuide = makeBodyText(guideBox, 11.5f, false);
         tvFunnelGuide.setTextColor(colTextSecondary);
         enableWebLinks(tvFunnelGuide);
         tvFunnelGuide.setText(getString(R.string.ts_acl_hint));
-        Button btnCopyAcl = makeMaterialButton(cardTsnet, getString(R.string.btn_ts_copy_acl), Style.OUTLINED);
+        Button btnCopyAcl = makeCompactPillButton(getString(R.string.btn_ts_copy_acl), Style.OUTLINED);
+        LinearLayout.LayoutParams aclLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        aclLp.topMargin = dp(8);
+        guideBox.addView(btnCopyAcl, aclLp);
         btnCopyAcl.setOnClickListener(v -> copyText(
                 "funnel_acl",
                 "// Example/default ACLs for unrestricted connections.\n"
@@ -2051,9 +2161,44 @@ public class MainActivity extends Activity {
     }
 
     private void buildOAuthCards(LinearLayout root) {
-        LinearLayout cardOAuth = makeCard(root, getString(R.string.card_oauth));
-        tvOAuthInfo = makeBodyText(cardOAuth, 12.5f, false);
+        LinearLayout cardOAuth = makeCard(root, null);
 
+        // Clean header row: Title + live pairing status pill
+        LinearLayout oaHdr = new LinearLayout(this);
+        oaHdr.setOrientation(LinearLayout.HORIZONTAL);
+        oaHdr.setGravity(Gravity.CENTER_VERTICAL);
+        cardOAuth.addView(oaHdr, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView tvOaTitle = new TextView(this);
+        tvOaTitle.setText(getString(R.string.card_oauth));
+        tvOaTitle.setTextSize(15.5f);
+        tvOaTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tvOaTitle.setTextColor(colTextPrimary);
+        oaHdr.addView(tvOaTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        tvOAuthStatusBadge = new TextView(this);
+        tvOAuthStatusBadge.setTextSize(11f);
+        tvOAuthStatusBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        tvOAuthStatusBadge.setSingleLine(true);
+        tvOAuthStatusBadge.setPadding(dp(9), dp(4), dp(9), dp(4));
+        oaHdr.addView(tvOAuthStatusBadge);
+
+        // Compact metadata subtitle (clients & tokens + PKCE)
+        tvOAuthCountBadge = new TextView(this);
+        tvOAuthCountBadge.setTextSize(12f);
+        tvOAuthCountBadge.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams cntLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cntLp.topMargin = dp(4);
+        cardOAuth.addView(tvOAuthCountBadge, cntLp);
+
+        // Hidden legacy field ref
+        tvOAuthInfo = new TextView(this);
+        tvOAuthInfo.setVisibility(View.GONE);
+        cardOAuth.addView(tvOAuthInfo);
+
+        // Tappable MCP URL copy chip + compact QR icon button
         LinearLayout mcpUrlRow = new LinearLayout(this);
         mcpUrlRow.setOrientation(LinearLayout.HORIZONTAL);
         mcpUrlRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -2062,12 +2207,23 @@ public class MainActivity extends Activity {
         mRowLp.topMargin = dp(10);
         cardOAuth.addView(mcpUrlRow, mRowLp);
 
-        Button btnCopyOAuthMcp = makeMaterialButton(mcpUrlRow, getString(R.string.btn_copy_oauth_mcp), Style.FILLED);
-        btnCopyOAuthMcp.setOnClickListener(v -> copyText("oauth_mcp_url", resolveCurrentMcpUrl()));
-        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        copyLp.topMargin = 0;
-        copyLp.rightMargin = dp(8);
-        btnCopyOAuthMcp.setLayoutParams(copyLp);
+        tvOAuthUrlChip = new TextView(this);
+        tvOAuthUrlChip.setTextSize(12f);
+        tvOAuthUrlChip.setTypeface(Typeface.MONOSPACE);
+        tvOAuthUrlChip.setTextColor(colPrimary);
+        tvOAuthUrlChip.setSingleLine(true);
+        tvOAuthUrlChip.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        tvOAuthUrlChip.setGravity(Gravity.CENTER_VERTICAL);
+        tvOAuthUrlChip.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable urlBg = new GradientDrawable();
+        urlBg.setCornerRadius(dp(12));
+        urlBg.setColor(colSurfaceAlt);
+        urlBg.setStroke(dp(1), colOutline);
+        tvOAuthUrlChip.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), urlBg, urlBg));
+        tvOAuthUrlChip.setOnClickListener(v -> copyText("oauth_mcp_url", resolveCurrentMcpUrl()));
+        LinearLayout.LayoutParams uChipLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        uChipLp.rightMargin = dp(8);
+        mcpUrlRow.addView(tvOAuthUrlChip, uChipLp);
 
         android.widget.ImageView btnQrOAuthMcp = new android.widget.ImageView(this);
         btnQrOAuthMcp.setContentDescription(getString(R.string.desc_mcp_url_qr));
@@ -2075,29 +2231,13 @@ public class MainActivity extends Activity {
         btnQrOAuthMcp.setImageResource(R.drawable.ic_qr_code);
         btnQrOAuthMcp.setColorFilter(colOnTonal);
         GradientDrawable qrBg = new GradientDrawable();
-        qrBg.setCornerRadius(dp(14));
+        qrBg.setCornerRadius(dp(12));
         qrBg.setColor(colTonalBg);
         btnQrOAuthMcp.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), qrBg, qrBg));
         btnQrOAuthMcp.setOnClickListener(v -> showQrCodeDialog(getString(R.string.title_mcp_url_qr), resolveCurrentMcpUrl()));
-        mcpUrlRow.addView(btnQrOAuthMcp, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        mcpUrlRow.addView(btnQrOAuthMcp, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
-        Button btnOpenVerify = makeMaterialButton(cardOAuth, getString(R.string.btn_open_verify), Style.TONAL);
-        btnOpenVerify.setOnClickListener(v -> {
-            String baseUrl = resolveBaseUrl(TsnetBridge.getStatus());
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(baseUrl + "/verify")));
-            } catch (Throwable t) {
-                copyText("oauth_verify_url", baseUrl + "/verify");
-            }
-        });
-
-        Button btnOAuthGenOtp = makeMaterialButton(cardOAuth, getString(R.string.btn_oauth_gen_otp), Style.OUTLINED);
-        btnOAuthGenOtp.setOnClickListener(v -> {
-            String code = auth.generatePairingOtp();
-            copyText("pairing_otp", code);
-            refreshUi();
-        });
-
+        // Primary CTA: Copy AI OAuth pairing prompt
         Button btnCopyOAuthPrompt = makeMaterialButton(cardOAuth, getString(R.string.btn_copy_oauth_prompt), Style.FILLED);
         btnCopyOAuthPrompt.setOnClickListener(v -> {
             TsnetBridge.Status ts = TsnetBridge.getStatus();
@@ -2112,6 +2252,36 @@ public class MainActivity extends Activity {
             refreshUi();
         });
 
+        // Secondary 2-column compact action row: Generate OTP | Open /verify
+        LinearLayout secRow = new LinearLayout(this);
+        secRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams secLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        secLp.topMargin = dp(8);
+        cardOAuth.addView(secRow, secLp);
+
+        Button btnOAuthGenOtp = makeCompactPillButton("8자리 OTP 생성", Style.TONAL);
+        btnOAuthGenOtp.setOnClickListener(v -> {
+            String code = auth.generatePairingOtp();
+            copyText("pairing_otp", code);
+            refreshUi();
+        });
+        LinearLayout.LayoutParams o1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        o1Lp.rightMargin = dp(6);
+        secRow.addView(btnOAuthGenOtp, o1Lp);
+
+        Button btnOpenVerify = makeCompactPillButton("Device 인증 (/verify)", Style.OUTLINED);
+        btnOpenVerify.setOnClickListener(v -> {
+            String baseUrl = resolveBaseUrl(TsnetBridge.getStatus());
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(baseUrl + "/verify")));
+            } catch (Throwable t) {
+                copyText("oauth_verify_url", baseUrl + "/verify");
+            }
+        });
+        secRow.addView(btnOpenVerify, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        // Policy card with balanced 2-column bottom row
         LinearLayout cardOAuthPolicy = makeCard(root, getString(R.string.card_oauth_policy));
         segOAuthTtl = makeSegmentedSection(
                 cardOAuthPolicy,
@@ -2128,14 +2298,24 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
-        Button btnClearOAuthClients = makeMaterialButton(cardOAuthPolicy, getString(R.string.btn_clear_oauth_clients), Style.TONAL);
+        LinearLayout polRow = new LinearLayout(this);
+        polRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams polLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        polLp.topMargin = dp(10);
+        cardOAuthPolicy.addView(polRow, polLp);
+
+        Button btnClearOAuthClients = makeCompactPillButton(getString(R.string.btn_clear_oauth_clients), Style.TONAL);
         btnClearOAuthClients.setOnClickListener(v -> {
             int removed = OAuthManager.getInstance(this).clearAllClients();
             refreshUi();
             Toast.makeText(this, getString(R.string.toast_cleared_oauth_clients, removed), Toast.LENGTH_SHORT).show();
         });
+        LinearLayout.LayoutParams p1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        p1Lp.rightMargin = dp(6);
+        polRow.addView(btnClearOAuthClients, p1Lp);
 
-        Button btnRevokeOAuth = makeMaterialButton(cardOAuthPolicy, getString(R.string.btn_revoke_oauth), Style.DANGER);
+        Button btnRevokeOAuth = makeCompactPillButton(getString(R.string.btn_revoke_oauth), Style.DANGER);
         btnRevokeOAuth.setOnClickListener(v -> {
             OAuthManager.getInstance(this).revokeAllTokens();
             ScreenLeaseManager.getInstance().clearAll();
@@ -2143,6 +2323,7 @@ public class MainActivity extends Activity {
             refreshUi();
             Toast.makeText(this, getString(R.string.toast_revoked_oauth), Toast.LENGTH_SHORT).show();
         });
+        polRow.addView(btnRevokeOAuth, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
     }
 
     // Tab 3: 권한설정
@@ -3645,27 +3826,70 @@ public class MainActivity extends Activity {
         if (segOAuthTtl != null) {
             setSelectedSegmentByTag(segOAuthTtl, OAuthManager.getTtlPreset(this));
         }
-        if (tvOAuthInfo != null) {
+        if (tvOAuthUrlChip != null) {
             OAuthManager oauthMgr = OAuthManager.getInstance(this);
             String base = resolveBaseUrl(ts);
-            String authReady = auth.isAuthAcceptingRequests()
-                    ? getString(R.string.oauth_ready_fmt, pair != null ? getString(R.string.oauth_current_otp_fmt, pair) : "")
-                    : getString(R.string.oauth_not_ready);
-            setTextIfChanged(tvOAuthInfo,
-                    "• MCP URL: " + base + "/mcp\n"
-                            + getString(R.string.oauth_status_fmt, authReady, oauthMgr.getClientCount(), oauthMgr.getActiveTokens().size()));
+            setTextIfChanged(tvOAuthUrlChip, base + "/mcp");
+            boolean oaReady = auth.isAuthAcceptingRequests();
+            int gFg = isDark ? 0xFF81C995 : 0xFF137333;
+            int gBg = isDark ? 0x2681C995 : 0x1A137333;
+            int mFg = colTextSecondary;
+            int mBg = colSurfaceAlt;
+            if (tvOAuthStatusBadge != null) {
+                String badgeTxt = oaReady
+                        ? (pair != null ? ("● 활성 · OTP " + pair) : "● 페어링 활성")
+                        : "○ 페어링 대기";
+                setTextIfChanged(tvOAuthStatusBadge, badgeTxt);
+                tvOAuthStatusBadge.setTextColor(oaReady ? gFg : mFg);
+                GradientDrawable bBg = new GradientDrawable();
+                bBg.setCornerRadius(dp(999));
+                bBg.setColor(oaReady ? gBg : mBg);
+                tvOAuthStatusBadge.setBackground(bBg);
+            }
+            if (tvOAuthCountBadge != null) {
+                setTextIfChanged(tvOAuthCountBadge,
+                        "등록 클라이언트 " + oauthMgr.getClientCount() + "개 · 활성 토큰 " + oauthMgr.getActiveTokens().size() + "개 · PKCE S256");
+            }
         }
 
-        // Tailscale (Tab 2)
+        // Tailscale (Tab 4)
         if (segTsnetMode != null) {
             setSelectedSegmentByTag(segTsnetMode, useFunnel ? "funnel" : "tailnet");
         }
-        StringBuilder tsb = new StringBuilder(getString(R.string.ts_status_fmt, ts.state,
-                getString(useFunnel ? R.string.ts_mode_funnel : R.string.ts_mode_tailnet)));
-        if (!ts.funnelUrl.isEmpty()) tsb.append(useFunnel ? "\n• Funnel URL: " : "\n• Tailnet URL: ").append(ts.funnelUrl);
-        if (!ts.authUrl.isEmpty()) tsb.append(getString(R.string.ts_login_url_fmt, ts.authUrl));
-        if (!ts.error.isEmpty()) tsb.append(getString(R.string.ts_error_fmt, ts.error));
-        setTextIfChanged(tvTsnet, tsb.toString());
+        if (tvTsStatusBadge != null) {
+            int gFg = isDark ? 0xFF81C995 : 0xFF137333;
+            int gBg = isDark ? 0x2681C995 : 0x1A137333;
+            int aFg = isDark ? 0xFFFDD663 : 0xFFB06000;
+            int aBg = isDark ? 0x26FDD663 : 0x1AB06000;
+            boolean ok = ts.running && (ts.state != null && ts.state.toLowerCase(Locale.ROOT).contains("running"));
+            boolean busy = ts.running && !ok;
+            String modeTag = useFunnel ? "Funnel" : "Tailnet";
+            setTextIfChanged(tvTsStatusBadge, (ok ? "● " : (busy ? "◐ " : "○ ")) + ts.state + " (" + modeTag + ")");
+            tvTsStatusBadge.setTextColor(ok ? gFg : (busy ? aFg : colTextSecondary));
+            GradientDrawable bBg = new GradientDrawable();
+            bBg.setCornerRadius(dp(999));
+            bBg.setColor(ok ? gBg : (busy ? aBg : colSurfaceAlt));
+            tvTsStatusBadge.setBackground(bBg);
+        }
+        if (tvTsUrlChip != null) {
+            if (!ts.authUrl.isEmpty()) {
+                setTextIfChanged(tvTsUrlChip, "로그인 필요: " + ts.authUrl);
+                tvTsUrlChip.setVisibility(View.VISIBLE);
+            } else if (!ts.funnelUrl.isEmpty()) {
+                setTextIfChanged(tvTsUrlChip, ts.funnelUrl);
+                tvTsUrlChip.setVisibility(View.VISIBLE);
+            } else {
+                tvTsUrlChip.setVisibility(View.GONE);
+            }
+        }
+        if (tvTsErrorBanner != null) {
+            if (!ts.error.isEmpty()) {
+                setTextIfChanged(tvTsErrorBanner, "오류: " + ts.error);
+                tvTsErrorBanner.setVisibility(View.VISIBLE);
+            } else {
+                tvTsErrorBanner.setVisibility(View.GONE);
+            }
+        }
         setTextIfChanged(btnTsnetToggle, ts.running
                 ? getString(useFunnel ? R.string.btn_ts_stop_funnel : R.string.btn_ts_stop_tailnet)
                 : getString(useFunnel ? R.string.btn_ts_start_funnel : R.string.btn_ts_start_tailnet));
@@ -5978,20 +6202,37 @@ public class MainActivity extends Activity {
         final android.app.Dialog dlg = new android.app.Dialog(this,
                 isDark ? android.R.style.Theme_DeviceDefault_NoActionBar
                         : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.setBackgroundColor(colBg);
 
-        // Top app bar (Title on left, Close button on right)
+        // Full-bleed scrollable card body (glides smoothly under floating top & bottom fade gradients)
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        sv.setClipToPadding(false);
+        sv.setVerticalScrollBarEnabled(true);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(14), dp(68), dp(14), dp(92));
+        sv.addView(body, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        root.addView(sv, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+        bodyHolder[0] = body;
+
+        // Floating top app bar with smooth fade-out gradient (matches main screen)
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(colSurface);
-        topBar.setPadding(dp(16), dp(12), dp(12), dp(12));
+        int[] topFade = isDark
+                ? new int[]{0xFF111318, 0xF2111318, 0xCC111318, 0x55111318, 0x00111318}
+                : new int[]{0xFFF5F7FA, 0xF2F5F7FA, 0xCCF5F7FA, 0x55F5F7FA, 0x00F5F7FA};
+        topBar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, topFade));
+        topBar.setPadding(dp(16), dp(12), dp(12), dp(20));
 
         TextView tvTitle = new TextView(this);
         tvTitle.setText(title);
-        tvTitle.setTextSize(17f);
+        tvTitle.setTextSize(17.5f);
         tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
         tvTitle.setTextColor(colTextPrimary);
         tvTitle.setSingleLine(true);
@@ -6007,53 +6248,45 @@ public class MainActivity extends Activity {
         btnClose.setGravity(Gravity.CENTER);
         GradientDrawable closeBg = new GradientDrawable();
         closeBg.setShape(GradientDrawable.OVAL);
-        closeBg.setColor(colSurfaceAlt);
+        closeBg.setColor(colSurface);
+        closeBg.setStroke(dp(1), colOutline);
         btnClose.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), closeBg, closeBg));
         btnClose.setOnClickListener(v -> dlg.dismiss());
         topBar.addView(btnClose, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        root.addView(topBar, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        View topDiv = new View(this);
-        topDiv.setBackgroundColor(colOutline);
-        root.addView(topDiv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+        android.widget.FrameLayout.LayoutParams topLp = new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT);
+        topLp.gravity = Gravity.TOP;
+        root.addView(topBar, topLp);
 
-        // Scrollable card body
-        ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(true);
-        sv.setVerticalScrollBarEnabled(true);
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(14), dp(12), dp(14), dp(20));
-        sv.addView(body, new ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
-        root.addView(sv, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        bodyHolder[0] = body;
-
-        // Bottom fixed action bar
-        View botDiv = new View(this);
-        botDiv.setBackgroundColor(colOutline);
-        root.addView(botDiv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
-
+        // Floating bottom action bar with smooth fade-up gradient
         LinearLayout botBar = new LinearLayout(this);
         botBar.setOrientation(LinearLayout.HORIZONTAL);
         botBar.setGravity(Gravity.CENTER_VERTICAL);
-        botBar.setBackgroundColor(colSurface);
-        botBar.setPadding(dp(14), dp(10), dp(14), dp(12));
+        int[] botFade = isDark
+                ? new int[]{0x00111318, 0x55111318, 0xCC111318, 0xF2111318, 0xFF111318}
+                : new int[]{0x00F5F7FA, 0x55F5F7FA, 0xCCF5F7FA, 0xF2F5F7FA, 0xFFF5F7FA};
+        botBar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, botFade));
+        botBar.setPadding(dp(14), dp(22), dp(14), dp(14));
 
         Button btnCancel = makeMaterialButton(botBar, getString(R.string.btn_cancel), Style.OUTLINED);
         LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cancelLp.topMargin = 0;
         cancelLp.rightMargin = dp(8);
         btnCancel.setLayoutParams(cancelLp);
         btnCancel.setOnClickListener(v -> dlg.dismiss());
 
         Button btnSave = makeMaterialButton(botBar, getString(R.string.btn_save), Style.FILLED);
         LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        saveLp.topMargin = 0;
         btnSave.setLayoutParams(saveLp);
 
-        root.addView(botBar, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        android.widget.FrameLayout.LayoutParams botLp = new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT);
+        botLp.gravity = Gravity.BOTTOM;
+        root.addView(botBar, botLp);
 
         btnCancelHolder[0] = btnCancel;
         btnSaveHolder[0] = btnSave;
@@ -6064,8 +6297,8 @@ public class MainActivity extends Activity {
             win.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
                     android.view.WindowManager.LayoutParams.MATCH_PARENT);
             win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            win.setStatusBarColor(colSurface);
-            win.setNavigationBarColor(colSurface);
+            win.setStatusBarColor(colBg);
+            win.setNavigationBarColor(colBg);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 View dec = win.getDecorView();
                 int flags = dec.getSystemUiVisibility();
@@ -7472,34 +7705,85 @@ public class MainActivity extends Activity {
         TextView tvTimeLbl = makeBodyText(timeBox, 12f, true);
         tvTimeLbl.setText(getString(R.string.label_sched_time));
 
-        LinearLayout hmRow = new LinearLayout(this);
-        hmRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams hmLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        hmLp.topMargin = dp(6);
-        hmRow.setLayoutParams(hmLp);
-
-        EditText etHour = makeOutlinedInput(hmRow, getString(R.string.hint_sched_hour), false);
-        etHour.setSingleLine(true);
-        etHour.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        hLp.topMargin = 0;
-        hLp.rightMargin = dp(6);
-        etHour.setLayoutParams(hLp);
-
-        EditText etMinute = makeOutlinedInput(hmRow, getString(R.string.hint_sched_minute), false);
-        etMinute.setSingleLine(true);
-        etMinute.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        mLp.topMargin = 0;
-        etMinute.setLayoutParams(mLp);
-
         java.util.Calendar nowCal = java.util.Calendar.getInstance();
-        int initH = !isCreate ? existing.hour : nowCal.get(java.util.Calendar.HOUR_OF_DAY);
-        int initM = !isCreate ? existing.minute : nowCal.get(java.util.Calendar.MINUTE);
-        etHour.setText(String.valueOf(initH));
-        etMinute.setText(String.valueOf(initM));
-        timeBox.addView(hmRow);
+        final int[] pickedHour = new int[]{!isCreate ? existing.hour : nowCal.get(java.util.Calendar.HOUR_OF_DAY)};
+        final int[] pickedMin = new int[]{!isCreate ? existing.minute : nowCal.get(java.util.Calendar.MINUTE)};
+
+        LinearLayout clockCard = new LinearLayout(this);
+        clockCard.setOrientation(LinearLayout.HORIZONTAL);
+        clockCard.setGravity(Gravity.CENTER_VERTICAL);
+        clockCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable clkBg = new GradientDrawable();
+        clkBg.setCornerRadius(dp(14));
+        clkBg.setColor(colSurfaceAlt);
+        clkBg.setStroke(dp(1), colOutline);
+        clockCard.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), clkBg, clkBg));
+        LinearLayout.LayoutParams clkLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clkLp.topMargin = dp(6);
+        clockCard.setLayoutParams(clkLp);
+
+        LinearLayout clkLeft = new LinearLayout(this);
+        clkLeft.setOrientation(LinearLayout.HORIZONTAL);
+        clkLeft.setGravity(Gravity.BOTTOM);
+        clockCard.addView(clkLeft, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView tvAmPm = new TextView(this);
+        tvAmPm.setTextSize(13f);
+        tvAmPm.setTypeface(Typeface.DEFAULT_BOLD);
+        tvAmPm.setTextColor(colPrimary);
+        LinearLayout.LayoutParams apLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        apLp.rightMargin = dp(8);
+        apLp.bottomMargin = dp(3);
+        clkLeft.addView(tvAmPm, apLp);
+
+        TextView tvClockDigits = new TextView(this);
+        tvClockDigits.setTextSize(28f);
+        tvClockDigits.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tvClockDigits.setTextColor(colTextPrimary);
+        clkLeft.addView(tvClockDigits);
+
+        TextView tvClockHint = new TextView(this);
+        tvClockHint.setText("시각 변경  ▾");
+        tvClockHint.setTextSize(12f);
+        tvClockHint.setTypeface(Typeface.DEFAULT_BOLD);
+        tvClockHint.setTextColor(colPrimary);
+        tvClockHint.setPadding(dp(10), dp(6), dp(10), dp(6));
+        GradientDrawable chBg = new GradientDrawable();
+        chBg.setCornerRadius(dp(999));
+        chBg.setColor(colTonalBg);
+        tvClockHint.setBackground(chBg);
+        clockCard.addView(tvClockHint);
+
+        Runnable syncClockUi = () -> {
+            int h = pickedHour[0];
+            int m = pickedMin[0];
+            boolean pm = h >= 12;
+            int h12 = h % 12;
+            if (h12 == 0) h12 = 12;
+            tvAmPm.setText(pm ? "오후" : "오전");
+            tvClockDigits.setText(String.format(Locale.US, "%d:%02d", h12, m));
+        };
+        syncClockUi.run();
+
+        clockCard.setOnClickListener(v -> {
+            android.app.TimePickerDialog tp = new android.app.TimePickerDialog(
+                    this,
+                    isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                            : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert,
+                    (view, hourOfDay, minuteOfHour) -> {
+                        pickedHour[0] = hourOfDay;
+                        pickedMin[0] = minuteOfHour;
+                        syncClockUi.run();
+                    },
+                    pickedHour[0],
+                    pickedMin[0],
+                    false);
+            tp.show();
+        });
+
+        timeBox.addView(clockCard);
         cardSched.addView(timeBox);
 
         // Interval box
@@ -7568,13 +7852,8 @@ public class MainActivity extends Activity {
                         return;
                     }
                 } else {
-                    try {
-                        hour = Integer.parseInt(etHour.getText() != null ? etHour.getText().toString().trim() : "");
-                        minute = Integer.parseInt(etMinute.getText() != null ? etMinute.getText().toString().trim() : "");
-                    } catch (Exception e) {
-                        Toast.makeText(this, getString(R.string.toast_sched_invalid_time), Toast.LENGTH_SHORT).show();
-                        return;
-                    }
+                    hour = pickedHour[0];
+                    minute = pickedMin[0];
                     if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
                         Toast.makeText(this, getString(R.string.toast_sched_invalid_time), Toast.LENGTH_SHORT).show();
                         return;
@@ -7705,13 +7984,26 @@ public class MainActivity extends Activity {
 
         TextView tvTitle = new TextView(this);
         tvTitle.setText(r.name);
-        tvTitle.setTextSize(17f);
+        tvTitle.setTextSize(17.5f);
         tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         tvTitle.setTextColor(colTextPrimary);
+        boolean hasDesc = r.description != null && !r.description.trim().isEmpty();
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        tLp.bottomMargin = dp(10);
+        tLp.bottomMargin = hasDesc ? dp(4) : dp(10);
         root.addView(tvTitle, tLp);
+
+        if (hasDesc) {
+            TextView tvDesc = new TextView(this);
+            tvDesc.setText(r.description.trim());
+            tvDesc.setTextSize(12.5f);
+            tvDesc.setTextColor(colTextSecondary);
+            tvDesc.setLineSpacing(dp(2), 1f);
+            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            dLp.bottomMargin = dp(10);
+            root.addView(tvDesc, dLp);
+        }
 
         // Top log pane
         StringBuilder logSb = new StringBuilder();
@@ -7898,22 +8190,10 @@ public class MainActivity extends Activity {
     }
 
     private void confirmStopRunningRoutine(String routineName) {
-        String msg = (routineName != null && !routineName.isEmpty())
-                ? getString(R.string.dlg_stop_routine_named_msg, routineName)
-                : getString(R.string.dlg_stop_routine_msg);
-        showCentered(new AlertDialog.Builder(this,
-                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                .setTitle(getString(R.string.dlg_stop_routine_title))
-                .setMessage(msg)
-                .setPositiveButton(getString(R.string.btn_stop), (d, w) -> {
-                    ScriptRunner.stopCurrent("stopped_by_user");
-                    Toast.makeText(this, getString(R.string.toast_stop_routine_req), Toast.LENGTH_SHORT).show();
-                    lastAutomationsSignature = null;
-                    handler.postDelayed(this::refreshUi, 400L);
-                })
-                .setNegativeButton(getString(R.string.btn_cancel), null)
-                .create());
+        ScriptRunner.stopCurrent("stopped_by_user");
+        Toast.makeText(this, getString(R.string.toast_stop_routine_req), Toast.LENGTH_SHORT).show();
+        lastAutomationsSignature = null;
+        handler.postDelayed(this::refreshUi, 250L);
     }
 
     private String formatTimeoutLabel(int timeoutSec) {
