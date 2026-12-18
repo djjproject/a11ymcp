@@ -90,7 +90,7 @@ public class McpHttpServer {
 
     public static void setPaused(boolean paused) {
         serverPaused = paused;
-        if (paused) {
+        if (isPaused()) {
             ScreenLeaseManager.getInstance().clearAll();
             EdgeLightingOverlay.hide();
         }
@@ -382,6 +382,11 @@ public class McpHttpServer {
                 return;
             }
 
+            if (("GET".equals(method) || "POST".equals(method)) && path.startsWith("/webhook/")) {
+                handleWebhookTrigger(out, method, path, queryStr, headers, bodyStr);
+                return;
+            }
+
             if ("GET".equals(method) && "/health".equals(path)) {
                 JSONObject res = new JSONObject();
                 res.put("ok", true);
@@ -514,6 +519,85 @@ public class McpHttpServer {
         }
     }
 
+    private void handleWebhookTrigger(
+            OutputStream out,
+            String method,
+            String path,
+            String queryStr,
+            Map<String, String> headers,
+            String bodyStr) throws Exception {
+        String triggerId = path.substring("/webhook/".length()).trim();
+        int slash = triggerId.indexOf('/');
+        if (slash >= 0) triggerId = triggerId.substring(0, slash);
+        if (triggerId.isEmpty()) {
+            sendError(out, 404, "Missing trigger ID");
+            return;
+        }
+        NotificationTriggerStore.Trigger tr = NotificationTriggerStore.getById(ctx, triggerId);
+        if (tr == null || !NotificationTriggerStore.TYPE_WEBHOOK.equals(tr.getEffectiveType())) {
+            sendError(out, 404, "Webhook trigger not found: " + triggerId);
+            return;
+        }
+        String authMode = null;
+        AuthContext authCtx = resolveAuthContext(headers);
+        if (authCtx != null && authCtx.scopes != null && authCtx.scopes.contains(McpScopeConfig.SCOPE_CONTROL)) {
+            authMode = authCtx.isOAuth ? "oauth" : "bearer";
+        } else {
+            String expectedSecret = tr.getConfig().optString("webhook_secret", "").trim();
+            String provided = headers.get("x-webhook-secret");
+            if ((provided == null || provided.trim().isEmpty()) && queryStr != null && !queryStr.isEmpty()) {
+                for (String kv : queryStr.split("&")) {
+                    int eq = kv.indexOf('=');
+                    if (eq > 0 && "token".equals(kv.substring(0, eq))) {
+                        try {
+                            provided = java.net.URLDecoder.decode(kv.substring(eq + 1), "UTF-8");
+                        } catch (Exception ignored) {
+                            provided = kv.substring(eq + 1);
+                        }
+                        break;
+                    }
+                }
+            }
+            if (!expectedSecret.isEmpty() && provided != null && !provided.trim().isEmpty()) {
+                byte[] a = expectedSecret.getBytes(StandardCharsets.UTF_8);
+                byte[] b = provided.trim().getBytes(StandardCharsets.UTF_8);
+                if (java.security.MessageDigest.isEqual(a, b)) {
+                    authMode = "secret";
+                }
+            }
+        }
+        if (authMode == null) {
+            sendError(out, 401, "Unauthorized webhook call: provide X-Webhook-Secret, ?token=, or Bearer/OAuth token");
+            return;
+        }
+        if (isPaused()) {
+            sendError(out, 423, "Remote control is paused");
+            return;
+        }
+        JSONObject ev = new JSONObject();
+        ev.put("method", method);
+        ev.put("query", queryStr != null ? queryStr : "");
+        ev.put("auth_mode", authMode);
+        if (bodyStr != null && !bodyStr.trim().isEmpty()) {
+            try {
+                ev.put("body", new JSONObject(bodyStr));
+            } catch (Exception ignored) {
+                ev.put("body_raw", bodyStr);
+            }
+        }
+        boolean fired = NotificationTriggerStore.fireById(ctx, tr.id, ev, false);
+        log("WEBHOOK " + tr.id + " (" + authMode + ") -> " + (fired ? "FIRED" : "SKIPPED"));
+        JSONObject res = new JSONObject();
+        res.put("ok", true);
+        res.put("fired", fired);
+        res.put("trigger_id", tr.id);
+        res.put("automation_id", tr.automationId);
+        if (!fired) {
+            res.put("reason", tr.enabled ? "guard_blocked" : "trigger_disabled");
+        }
+        sendJson(out, 200, res.toString());
+    }
+
     private AuthContext resolveAuthContext(Map<String, String> headers) {
         String authHeader = headers.get("authorization");
         if (authHeader != null && authHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
@@ -547,7 +631,7 @@ public class McpHttpServer {
                 + "Content-Type: application/json; charset=utf-8\r\n"
                 + "WWW-Authenticate: Bearer resource_metadata=\"" + origin + "/.well-known/oauth-protected-resource\"\r\n"
                 + "Access-Control-Allow-Origin: *\r\n"
-                + "Access-Control-Allow-Headers: Authorization, Content-Type, X-OTP\r\n"
+                + "Access-Control-Allow-Headers: Authorization, Content-Type, X-OTP, X-Webhook-Secret\r\n"
                 + "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
                 + "Content-Length: " + bytes.length + "\r\n"
                 + "Connection: close\r\n\r\n";
@@ -4153,7 +4237,7 @@ public class McpHttpServer {
         String hdr = "HTTP/1.1 " + status + "\r\n"
                 + "Content-Type: application/json; charset=utf-8\r\n"
                 + "Access-Control-Allow-Origin: *\r\n"
-                + "Access-Control-Allow-Headers: Authorization, Content-Type, X-OTP\r\n"
+                + "Access-Control-Allow-Headers: Authorization, Content-Type, X-OTP, X-Webhook-Secret\r\n"
                 + "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
                 + "Content-Length: " + bytes.length + "\r\n"
                 + "Connection: close\r\n\r\n";
