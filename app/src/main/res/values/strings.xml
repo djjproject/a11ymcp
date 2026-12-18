@@ -800,4 +800,17 @@
     <string name="log_stats_filtered_fmt">로그 크기: %1$s · 표시: %2$d건</string>
     <string name="log_empty_filtered">선택한 필터에 해당하는 로그가 없습니다.</string>
     <string name="btn_view_logs">로그</string>
+    <string name="card_editor_basic">기본 정보</string>
+    <string name="card_editor_source">트리거 소스</string>
+    <string name="card_editor_condition">트리거 조건</string>
+    <string name="card_editor_guards">실행 가드 (선택)</string>
+    <string name="btn_go_target_short">대상 바로가기</string>
+    <string name="label_use_regex">정규식(Regex) 사용</string>
+    <string name="hint_trig_noti_title_regex">제목 정규식 (예: ^\[입금\]|배송)</string>
+    <string name="hint_trig_noti_text_regex">내용 정규식 (예: 인증번호.*\d{6})</string>
+    <string name="label_guard_days_picker">활성 요일 (비우면 매일)</string>
+    <string name="label_guard_time_window">허용 시간대 (HH:mm)</string>
+    <string name="guard_configured_badge">설정됨</string>
+    <string name="guard_optional_badge">선택</string>
+    <string name="toast_invalid_regex">잘못된 정규식입니다: %1$s</string>
 </resources>
