@@ -512,18 +512,45 @@ public class AppUpdateHelper {
                 postProgress(cb, "Shizuku로 APK 설치 중… (잠시 후 앱이 재시작됩니다)");
                 String escaped = apkFile.getAbsolutePath().replace("'", "'\\''");
                 int userId = android.os.Process.myUid() / 100000;
-                String cmd = "cat '" + escaped + "' | pm install --user " + userId + " -r -S " + size;
-                String outJson = ShizukuBridge.execShell(appCtx, cmd);
-                JSONObject res = new JSONObject(outJson);
-                int exit = res.optInt("exit", -1);
-                String stdout = res.optString("stdout", "").trim();
-                String stderr = res.optString("stderr", "").trim();
-                if (exit == 0 && stdout.contains("Success")) {
-                    postComplete(cb, true, "업데이트 설치 완료!");
-                } else {
-                    String err = !stderr.isEmpty() ? stderr : (!stdout.isEmpty() ? stdout : ("exit=" + exit));
-                    postComplete(cb, false, "Shizuku 설치 실패: " + err);
+                String pkg = appCtx.getPackageName();
+                String tmpApk = "/data/local/tmp/a11ymcp_update.apk";
+                String outLog = "/data/local/tmp/a11ymcp_update.out";
+                String errFlag = "/data/local/tmp/a11ymcp_update.err";
+
+                // 1) Stage APK into /data/local/tmp so pm install & detached relaunch never lose access
+                String cpJson = ShizukuBridge.execShell(appCtx,
+                        "rm -f '" + tmpApk + "' '" + outLog + "' '" + errFlag + "' && cp '" + escaped + "' '" + tmpApk + "' && chmod 644 '" + tmpApk + "'");
+                JSONObject cpRes = new JSONObject(cpJson);
+                if (cpRes.optInt("exit", -1) != 0) {
+                    String cpErr = cpRes.optString("stderr", cpRes.optString("stdout", "cp failed")).trim();
+                    postComplete(cb, false, "APK 스테이징 실패: " + cpErr);
+                    return;
                 }
+
+                // 2) Run pm install + am start in a detached shell so app process kill during self-update
+                //    cannot abort the relaunch (uid=2000 am start bypasses Android 10-16 BAL restrictions)
+                String innerScript = "pm install --user " + userId + " -r '" + tmpApk + "' > '" + outLog + "' 2>&1; "
+                        + "RC=$?; rm -f '" + tmpApk + "'; "
+                        + "if [ $RC -eq 0 ]; then "
+                        + "sleep 0.9; "
+                        + "am start --user " + userId + " --display 0 -f 0x10200000 -n " + pkg + "/com.djjproject.a11ymcp.MainActivity >/dev/null 2>&1; "
+                        + "else echo $RC > '" + errFlag + "'; fi";
+                String launchCmd = "(nohup sh -c \"" + innerScript + "\" </dev/null >/dev/null 2>&1 &) ; sleep 0.2";
+                ShizukuBridge.execShell(appCtx, launchCmd);
+
+                // 3) If install succeeds, Android kills our process and detached shell relaunches MainActivity.
+                //    Poll up to 25s for failure flag in case pm install rejected the APK.
+                for (int i = 0; i < 50; i++) {
+                    Thread.sleep(500L);
+                    String chkJson = ShizukuBridge.execShell(appCtx,
+                            "if [ -f '" + errFlag + "' ]; then cat '" + outLog + "'; else echo PENDING; fi");
+                    String chkOut = new JSONObject(chkJson).optString("stdout", "").trim();
+                    if (!"PENDING".equals(chkOut) && !chkOut.isEmpty()) {
+                        postComplete(cb, false, "Shizuku 설치 실패: " + chkOut);
+                        return;
+                    }
+                }
+                postComplete(cb, true, "업데이트 설치 요청 완료 — 잠시 후 앱이 재시작됩니다.");
             } catch (Throwable t) {
                 postComplete(cb, false, "업데이트 오류: " + (t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()));
             } finally {
