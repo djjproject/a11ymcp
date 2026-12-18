@@ -775,6 +775,7 @@
           <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
             <div class="text-xs font-bold uppercase tracking-wider text-amber-400">3. 시스템 권한 &amp; Shizuku 무선 디버깅 자동화</div>
             <div class="grid gap-2 sm:grid-cols-2 text-xs text-slate-300">
+              <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-emerald-300 sm:col-span-2"><input id="oc-install-apks" type="checkbox" checked class="accent-emerald-500" />A11yMCP Full + Shizuku-Next 최신 APK 자동 설치 (미설치/구버전 자동 업데이트)</label>
               <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-a11y" type="checkbox" checked class="accent-emerald-500" />접근성 서비스 자동 활성화</label>
               <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-noti" type="checkbox" checked class="accent-emerald-500" />알림 리스너 자동 활성화</label>
               <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-overlay" type="checkbox" checked class="accent-emerald-500" />다른 앱 위에 표시(PiP) 허용</label>
@@ -1335,6 +1336,12 @@
     }
 
     function setUsbBadge(connected, label) {
+      const ocDot = document.getElementById('oc-status-dot');
+      const ocTxt = document.getElementById('oc-status-text');
+      if (ocDot && ocTxt) {
+        ocDot.className = connected ? 'h-2 w-2 rounded-full bg-emerald-400' : 'h-2 w-2 rounded-full bg-slate-500';
+        ocTxt.textContent = label || (connected ? 'USB 연결됨' : 'USB 연결 대기');
+      }
       const dot = document.getElementById('usb-status-dot');
       const text = document.getElementById('usb-status-text');
       const badge = document.getElementById('usb-status-badge');
@@ -1957,6 +1964,40 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
         const pkg = 'com.djjproject.a11ymcp';
         const serialRaw = await ocShell('getprop ro.serialno').catch(() => 'dev');
         const serialShort = (serialRaw || 'dev').replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase() || 'dev';
+
+        // 0. Install Shizuku-Next + A11yMCP Full APKs first
+        if (document.getElementById('oc-install-apks')?.checked) {
+          ocLog('Shizuku-Next APK 다운로드 및 설치 중...');
+          try {
+            await installShizukuApk();
+            ocLog('Shizuku-Next 설치 완료.');
+          } catch (se) {
+            ocLog('Shizuku 설치 안내: ' + (se && se.message ? se.message : String(se)));
+          }
+
+          ocLog('A11yMCP Full 최신 APK 다운로드 및 전송 중...');
+          const { blob } = await resolveLatestFullApkBlob();
+          const remoteApk = '/data/local/tmp/a11ymcp-full.apk';
+          ocLog(`A11yMCP Full APK 전송 중 (${(blob.size / (1024 * 1024)).toFixed(2)} MB)...`);
+          const sync = await state.adb.sync();
+          let lastPct = -1;
+          await sync.push(blob, remoteApk, 0o644, (sent, total) => {
+            const p = Math.floor((sent / (total || blob.size)) * 100);
+            if (p >= lastPct + 25) {
+              lastPct = p;
+              ocLog(`  전송 진행: ${p}%`);
+            }
+          });
+          await sync.quit();
+          ocLog('A11yMCP Full 설치 중 (pm install --user 0 -r)...');
+          const instOut = await ocShell(`pm install --user 0 -r ${remoteApk}`);
+          await ocShell(`rm -f ${remoteApk}`).catch(() => {});
+          if (!instOut.includes('Success')) {
+            throw new Error(`A11yMCP Full 설치 실패: ${instOut || '응답 없음'}`);
+          }
+          ocLog('A11yMCP Full 설치 완료! 패키지 등록 대기 중...');
+          await new Promise(r => setTimeout(r, 1200));
+        }
 
         // 1. System Permissions
         if (document.getElementById('oc-perm-a11y').checked) {
