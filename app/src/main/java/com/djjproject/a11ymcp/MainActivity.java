@@ -688,7 +688,9 @@ public class MainActivity extends Activity {
         TsnetBridge.preloadAsync(() -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             AppUpdateHelper.checkLatestAsync(this, false, this::refreshUi);
-            autoStartServerAndFunnel();
+            if (!provisionInFlight) {
+                autoStartServerAndFunnel();
+            }
             refreshUi();
         }));
     }
@@ -8759,6 +8761,8 @@ public class MainActivity extends Activity {
     }
 
 
+    private volatile boolean provisionInFlight = false;
+
     private void handleProvisionIntent(Intent intent) {
         if (intent == null) return;
         String b64 = intent.getStringExtra("provision_b64");
@@ -8766,6 +8770,7 @@ public class MainActivity extends Activity {
         if ((b64 == null || b64.trim().isEmpty()) && (filePath == null || filePath.trim().isEmpty())) {
             return;
         }
+        provisionInFlight = true;
         intent.removeExtra("provision_b64");
         intent.removeExtra("provision_file");
 
@@ -8895,8 +8900,12 @@ public class MainActivity extends Activity {
                 boolean tsFunnel = cfg.optBoolean("tsnet_funnel", true);
                 boolean tsStart = cfg.optBoolean("tsnet_start", !tsKey.isEmpty());
                 if (!tsHost.isEmpty()) {
+                    ed.putString("hostname", tsHost);
                     ed.putString("ts_hostname", tsHost);
                     result.put("tsnet_hostname", tsHost);
+                }
+                if (!tsKey.isEmpty()) {
+                    ed.putString("auth_key", tsKey);
                 }
                 if (cfg.has("tsnet_funnel")) {
                     ed.putBoolean("use_funnel", tsFunnel);
@@ -9017,7 +9026,11 @@ public class MainActivity extends Activity {
                 result.put("verify_url", baseUrl + "/verify");
 
                 android.util.Log.i("A11yMCPProvision", "RESULT:" + result.toString());
+                final String finalTsHost = tsHost;
+                final String finalTsKey = tsKey;
                 runOnUiThread(() -> {
+                    if (etHostname != null && !finalTsHost.isEmpty()) etHostname.setText(finalTsHost);
+                    if (etAuthKey != null && !finalTsKey.isEmpty()) etAuthKey.setText(finalTsKey);
                     Toast.makeText(MainActivity.this,
                             "사전 설정 적용 완료 (routines: " + result.optInt("imported_routines", 0) + ")",
                             Toast.LENGTH_LONG).show();
@@ -9032,6 +9045,8 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this,
                         "사전 설정 오류: " + e.getMessage(),
                         Toast.LENGTH_LONG).show());
+            } finally {
+                provisionInFlight = false;
             }
         }, "adb-provision").start();
     }
