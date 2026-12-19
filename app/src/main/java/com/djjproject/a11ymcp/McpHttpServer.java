@@ -2981,6 +2981,7 @@ public class McpHttpServer {
                 if (reqMode.isEmpty()) {
                     out.put("ok", true);
                     out.put("mode", prevMode);
+                    out.put("vd_isolate_focus", ShizukuBridge.isVdIsolateFocus(ctx));
                     out.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
                     out.put("overlay_open", VirtualDisplayOverlay.isOpen());
                 } else if (!ShizukuBridge.MODE_VIRTUAL.equals(reqMode)
@@ -3002,6 +3003,7 @@ public class McpHttpServer {
                     out.put("ok", true);
                     out.put("previous_mode", prevMode);
                     out.put("mode", reqMode);
+                    out.put("vd_isolate_focus", ShizukuBridge.isVdIsolateFocus(ctx));
                     out.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
                     out.put("overlay_open", VirtualDisplayOverlay.isOpen());
                 }
