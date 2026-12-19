@@ -816,6 +816,48 @@ public class ShizukuBridge {
         }
     }
 
+    public static JSONObject getClipboard(Context ctx) {
+        if (!hasPermission()) return null;
+        IBinder b = ensureService(ctx);
+        if (b == null) return null;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            b.transact(ShizukuControlService.TX_GET_CLIPBOARD, data, reply, 0);
+            reply.readException();
+            String raw = reply.readString();
+            if (raw != null && raw.startsWith("{")) {
+                return new JSONObject(raw);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+        return null;
+    }
+
+    public static boolean setClipboard(Context ctx, String text) {
+        if (!hasPermission()) return false;
+        IBinder b = ensureService(ctx);
+        if (b == null) return false;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeString(text != null ? text : "");
+            b.transact(ShizukuControlService.TX_SET_CLIPBOARD, data, reply, 0);
+            reply.readException();
+            return reply.readInt() != 0;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
     public static boolean sendBackToVirtualDisplay(Context ctx) {
         IBinder b = ensureService(ctx);
         if (b == null) return false;
