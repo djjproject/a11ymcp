@@ -2,7 +2,7 @@
 
 > **AI 에이전트용 요약**  
 > MCP 엔드포인트: `POST /mcp` (`Authorization: Bearer <token>` 또는 `X-OTP: <8자리>`)  
-> **고속 제어 팁 (`include_diff` · `diff_wait_ms`)**: UI 조작 및 앱 실행 도구(`a11y_tap`·`a11y_click_node`·`a11y_set_text`·`a11y_swipe`·`a11y_global_action`·`a11y_scroll_to`·`a11y_launch_app`·`a11y_open_url` 등)는 외부 MCP 호출 시 기본 `include_diff: true`로 동작해 이벤트 기반 안정화 대기(`settle_ms`) 후 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리)를 함께 반환합니다. 액션·앱 실행 직후 별도 `a11y_dump`를 호출하지 말고 `ui_diff`로 바로 다음 단계를 이어가세요. 느린 WebView/네트워크 로딩은 `diff_wait_ms`(0~3000ms, 기본 450ms)를 늘리거나 `a11y_wait_for_node`로 대기하고, 연타 등 생략이 필요하면 `include_diff: false`를 전달하세요(`goja` 루틴·`a11y_batch` 중간 스텝은 기본 `false`).  
+> **고속 제어 팁 (`include_diff` · `diff_wait_ms`)**: UI 조작 및 앱 실행 도구(`a11y_tap`·`a11y_click_node`·`a11y_set_text`·`a11y_swipe`·`a11y_global_action`·`a11y_scroll_to`·`a11y_launch_app`·`a11y_open_url` 등)는 외부 MCP 호출 시 기본 `include_diff: true`로 동작해 이벤트 기반 안정화 대기(`settle_ms`) 후 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리)를 함께 반환합니다. 액션·앱 실행 직후 별도 `a11y_dump`를 호출하지 말고 `ui_diff`로 바로 다음 단계를 이어가세요. 기본 `diff_interactive_only: true` 및 단축 안정화 대기(일반 `250ms`/앱 실행 `300ms`)로 경량·고속 반환하며, 느린 WebView/네트워크 로딩은 `diff_wait_until`(목표 텍스트 등장 즉시 반환) 또는 `diff_wait_gone`(로딩 문구 소멸 즉시 반환, `diff_wait_ms` 최대 10000ms)으로 조기 종료할 수 있습니다. 정적 텍스트가 필요하면 `diff_interactive_only: false`를 지정하고, 연타 등 생략이 필요하면 `include_diff: false`를 전달하세요(`goja` 루틴·`a11y_batch` 중간 스텝은 기본 `false`).  
 > 마지막 제어 도구 호출 시 **`finish: true`** 를 전달하면 화면 락 해제 · 엣지라이팅 종료 · 완료 햅틱/알림음이 한 번에 처리됩니다.  
 > **Full**: 121개 전체 · **Lite**: 82개 (Shizuku 불필요)
 
@@ -26,7 +26,7 @@
 - **`a11y_click_node`** (`Lite` · `Full`)  
   `node_id` 또는 텍스트·설명·리소스 ID로 UI 노드 클릭 (`wait_ms` 내장 대기, `fallback_tap` 기본 `true`, `include_diff` 기본 `true`)
 - **`a11y_set_text`** (`Lite` · `Full`)  
-  입력창에 텍스트 입력 (`submit`, `node_id`, `wait_ms` 내장 대기, Android 13+ `ime_fallback`·`append`, `include_diff` 지원)
+  입력창에 텍스트 입력 (`submit`, `node_id`, `wait_ms` 내장 대기, Android 13+ `ime_fallback`·`append`, `then_click_text`/`then_click_desc`/`then_click_resource_id`/`then_click_node_id` 1액션 입력+클릭 통합, `include_diff`/`diff_wait_until`/`diff_wait_gone` 지원)
 - **`a11y_wait_for_node`** (`Lite` · `Full`)  
   접근성 이벤트 기반으로 특정 노드가 화면에 나타나자마자 즉시 감지·반환
 - **`a11y_scroll_to`** (`Lite` · `Full`)  
@@ -58,11 +58,11 @@
 - **`a11y_screenshot`** (`Lite` · `Full`)  
   현재 화면 스크린샷 캡처 (`grid`, `crop`, `zoom`, `format: jpeg|webp|png`, `quality`, `mask_passwords`, `save_path` 원본 해상도 원자적 저장·MediaStore 스캔, `return_image: false` 이미지 생략, `screenshot_id` 화면 변경 가드 지원; `return_screenshot`은 기본 720px JPEG q=70)
 - **`a11y_guide_user`** (`Lite` · `Full`)  
-  캡차·2FA·지문 등 수동 조작 위치(`x`, `y`, `pointer_label`)와 안내 배너(`title`, `message`, `banner_x`, `banner_y`, `banner_position`, `compact` 슬림 배너, 드래그 이동)를 표시하고 완료 대기 (`watch_gone`/`watch_text` 화면 변화 자동 완료, `keep_open`·`action: update|close` 무깜빡임 인플레이스 갱신, `timeout_sec`)
+  캡차·2FA·지문 등 수동 조작 위치(`x`, `y`, `pointer_label`)와 안내 배너(`title`, `message`, `banner_x`, `banner_y`, `banner_position`, `compact` 슬림 배너, 자유 드래그 이동)를 표시 (`watch_gone`/`watch_text` 화면 변화 자동 완료, `keep_open`·`action: update|close` 무깜빡임 인플레이스 갱신, `async: true`/`action: start|status` 비동기 실행·상태 조회, `timeout_sec`)
 - **`a11y_release`** (`Lite` · `Full`)  
   현재 클라이언트의 화면 점유(Screen Lease) 즉시 반납
 - **`a11y_batch`** (`Lite` · `Full`)  
-  최대 20개 UI 제어·대기·조회 액션을 1회 호출로 일괄 실행 (스텝별 `optional: true` 조건부 실행 · `return_final_tree` 지원)
+  최대 50개 UI 제어·대기·조회 액션을 중간 대기 없이 1회 호출로 일괄 실행 (스텝별 `if_text`/`if_desc`/`if_resource_id`/`if_not_*`/`if_wait_ms` 조건 분기 · `optional: true` · `return_final_tree` + `diff_wait_until`/`diff_wait_gone` 조기 종료 지원)
 - **`a11y_read_list`** (`Lite` · `Full`)  
   스크롤 가능한 목록을 자동 스크롤·위치 기반 중복 병합하여 수집
 
