@@ -28,6 +28,7 @@
      `a11y_launch_app`, `a11y_open_url`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_scroll_to`
    - 실행 성공 시 `onAccessibilityEvent` 기반 안정화 대기(`settle_ms`) 직후의 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리 + 최신 `node_id`)가 응답에 동봉됩니다.
    - 따라서 액션 직후 습관적으로 `a11y_dump`를 다시 호출하지 말고, 응답의 `ui_diff`를 읽어 바로 다음 액션을 실행하세요.
+   - **셀렉터 우선 조작 (좌표 `a11y_tap` 최소화)**: 버튼·입력창 조작 시 좌표(`a11y_tap`)보다 `a11y_click_node` / `a11y_set_text`(`resource_id` → `text` → `desc` → `node_id` 순)를 우선 사용하세요. 클릭이 안 먹으면 `fallback_tap: true`로 자동 좌표 탭 폴백되며, `a11y_ai_traces` 기록과 `goja` 루틴도 화면 변화에 강한 셀렉터로 남습니다.
 2. **느린 화면 · WebView · 네트워크 로딩 대응 (`diff_wait_ms` & `a11y_wait_for_node`)**  
    - 기본 안정화 대기 상한은 `450ms`입니다. 로딩이 긴 WebView·결제/검색 결과 화면을 여는 액션에는 `diff_wait_ms`(0~3000ms, 예: `1200`~`2000`)를 지정하세요.
    - 응답의 `ui_diff`가 아직 로딩 전(`unchanged: true` 또는 스피너)이면 `a11y_click_node(..., wait_ms: 3000)` 또는 `a11y_set_text(..., wait_ms: 3000)`으로 **대기+실행을 1턴에 통합**하거나 `a11y_wait_for_node`로 대기하세요(`40ms` 접근성 이벤트 기반으로 즉시 깨어납니다). `a11y_click_node`는 기본 `fallback_tap: true`로 `ACTION_CLICK` 실패 시 노드 중심 좌표 탭으로 자동 폴백합니다.
@@ -60,7 +61,7 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 0. 저장된 루틴 우선 재사용: 작업 시작 전 a11y_device_status의 saved_routines 또는 a11y_automation_list에서 일치하는 루틴이 있는지 먼저 확인하고, 있으면 앱을 직접 조작하지 말고 a11y_automation_run 1턴으로 실행하세요.
 1. 액션·앱 실행 응답의 ui_diff 재사용: a11y_launch_app, a11y_open_url, a11y_tap, a11y_click_node, a11y_set_text, a11y_swipe, a11y_global_action, a11y_scroll_to는 기본 include_diff=true로 응답에 ui_diff를 동봉합니다. 액션 직후 별도 a11y_dump를 호출하지 말고 ui_diff로 바로 다음 액션을 실행하세요.
 2. 느린 화면·WebView 대응: 로딩이 긴 화면에는 diff_wait_ms(1200~2000)를 지정하거나, 응답이 로딩 중이면 이벤트 기반 a11y_wait_for_node로 목표 노드를 즉시 대기하세요.
-3. 왕복 턴 최소화: 고정 연속 조작은 a11y_batch(return_final_tree=true), 목록 수집은 a11y_read_list를 사용하고, 중간 확인이 불필요한 액션은 include_diff=false를 전달하세요.
+3. 셀렉터 우선 및 왕복 턴 최소화: 좌표(a11y_tap)보다 a11y_click_node/a11y_set_text(resource_id·text·desc·node_id)를 우선 사용해 실행 기록(a11y_ai_traces)과 루틴 재사용성을 높이세요. 고정 연속 조작은 a11y_batch(return_final_tree=true), 목록 수집은 a11y_read_list를 사용하고, 중간 확인이 불필요한 액션은 include_diff=false를 전달하세요.
 4. 단독 조회 및 종료: 처음 화면 조회는 a11y_dump(format="compact", diff=true), 마지막 제어 호출에는 finish=true(VD도 함께 닫을 때는 close_vd=true 추가)를 전달해 종료·VD 닫기·ui_diff 생략을 1턴에 끝내세요.
 ```
 
