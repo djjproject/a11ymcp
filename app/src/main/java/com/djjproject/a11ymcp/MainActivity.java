@@ -3510,7 +3510,7 @@ public class MainActivity extends Activity {
                 R.drawable.ic_log_delete, getString(R.string.btn_reset),
                 dangerTint, dangerBg, dangerStroke,
                 () -> {
-                    McpBridgeService.clearLogs(this);
+                    McpBridgeService.clearLogs(this, logFilterMode);
                     refreshUi();
                     Toast.makeText(this, getString(R.string.toast_logs_cleared), Toast.LENGTH_SHORT).show();
                 });
@@ -4543,7 +4543,7 @@ public class MainActivity extends Activity {
             }
         }
         if (tvLogStats != null) {
-            long bytes = McpHttpServer.getTotalLogSizeBytes(this);
+            long bytes = McpHttpServer.getLogSizeBytesForFilter(this, logFilterMode);
             String sizeStr = bytes < 1024L * 1024L
                     ? String.format(Locale.US, "%.1f KB", bytes / 1024.0)
                     : String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0));
@@ -9392,14 +9392,16 @@ public class MainActivity extends Activity {
     }
 
     private void exportLogsAsync() {
+        final int filter = logFilterMode;
+        final String filterTag = filter == 1 ? "server" : (filter == 2 ? "sched" : (filter == 3 ? "trigger" : "all"));
         new Thread(() -> {
             java.io.File cacheFile = ApkFileProvider.getExportedLogsFile(this);
-            long bytes = McpHttpServer.exportMergedLogsToFile(this, cacheFile);
+            long bytes = McpHttpServer.exportLogsForFilterToFile(this, filter, cacheFile);
             if (bytes <= 0L) {
                 runOnUiThread(() -> Toast.makeText(this, getString(R.string.toast_no_logs_export), Toast.LENGTH_SHORT).show());
                 return;
             }
-            String fileName = "a11ymcp_logs_"
+            String fileName = "a11ymcp_logs_" + filterTag + "_"
                     + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".txt";
             boolean savedDownload = false;
             try {
