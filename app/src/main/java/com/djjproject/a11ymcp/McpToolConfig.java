@@ -120,6 +120,7 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_global_action", R.string.tool_a11y_global_action_label, catUi, R.string.tool_a11y_global_action_desc));
         list.add(new ToolInfo("a11y_batch", R.string.tool_a11y_batch_label, catUi, R.string.tool_a11y_batch_desc));
         list.add(new ToolInfo("a11y_release", R.string.tool_a11y_release_label, catUi, R.string.tool_a11y_release_desc));
+        list.add(new ToolInfo("a11y_guide_user", R.string.tool_a11y_guide_user_label, catUi, R.string.tool_a11y_guide_user_desc));
 
         // 2. 앱 · 가상 디스플레이 (10개)
         int catApp = R.string.cat_app_vd;
@@ -291,7 +292,24 @@ public class McpToolConfig {
         return map;
     }
 
+    public static final String KEY_GATEWAY_MODE = "mcp_gateway_mode";
+
+    public static boolean isGatewayModeEnabled(Context ctx) {
+        if (ctx == null) return false;
+        return ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_GATEWAY_MODE, false);
+    }
+
+    public static void setGatewayModeEnabled(Context ctx, boolean enabled) {
+        if (ctx == null) return;
+        ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_GATEWAY_MODE, enabled).apply();
+    }
+
     public static boolean isToolEnabled(Context ctx, String toolName) {
+        if ("a11y_catalog".equals(toolName) || "a11y_read".equals(toolName) || "a11y_action".equals(toolName)) {
+            return true;
+        }
         if (ctx == null || toolName == null || toolName.isEmpty()) return true;
         if (!isToolSupported(ctx, toolName)) return false;
         SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
