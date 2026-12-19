@@ -5702,6 +5702,64 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    private Button makeCardActionButton(String label, Style style) {
+        Button b = makeCompactPillButton(label, style);
+        b.setTextSize(12f);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setPadding(dp(4), dp(6), dp(4), dp(6));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        return b;
+    }
+
+    private void confirmDeleteScheduledTask(ScheduledTaskStore.Task t) {
+        showCentered(new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.dlg_delete_sched_title))
+                .setMessage(getString(R.string.dlg_delete_sched_msg, t.name))
+                .setPositiveButton(getString(R.string.btn_delete), (d, w) -> {
+                    ScheduledTaskScheduler.cancel(this, t.id);
+                    ScheduledTaskStore.delete(this, t.id);
+                    lastScheduledTasksSignature = null;
+                    refreshUi();
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .create());
+    }
+
+    private void confirmDeleteTrigger(NotificationTriggerStore.Trigger t) {
+        showCentered(new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.dlg_delete_trigger_title))
+                .setMessage(getString(R.string.dlg_delete_trigger_msg, t.name))
+                .setPositiveButton(getString(R.string.btn_delete), (d, w) -> {
+                    NotificationTriggerStore.delete(this, t.id);
+                    lastNotificationTriggersSignature = null;
+                    refreshUi();
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .create());
+    }
+
+    private void confirmDeleteRoutine(AutomationStore.Routine r) {
+        showCentered(new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(getString(R.string.dlg_delete_routine_title))
+                .setMessage(getString(R.string.dlg_delete_routine_msg, r.name))
+                .setPositiveButton(getString(R.string.btn_delete), (d, w) -> {
+                    AutomationStore.delete(this, r.id);
+                    lastAutomationsSignature = null;
+                    refreshUi();
+                    Toast.makeText(this, getString(R.string.toast_deleted), Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .create());
+    }
+
     private enum Style { FILLED, TONAL, OUTLINED, DANGER }
 
     private LinearLayout makeCard(LinearLayout parent, String sectionTitle) {
@@ -6018,19 +6076,7 @@ public class MainActivity extends Activity {
                         showShareSingleTaskDialog(t);
                         return true;
                     } else if (item.getItemId() == 2) {
-                        showCentered(new AlertDialog.Builder(this,
-                                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                                .setTitle(getString(R.string.dlg_delete_sched_title))
-                                .setMessage(getString(R.string.dlg_delete_sched_msg, t.name))
-                                .setPositiveButton(getString(R.string.btn_delete), (d, w) -> {
-                                    ScheduledTaskScheduler.cancel(this, t.id);
-                                    ScheduledTaskStore.delete(this, t.id);
-                                    lastScheduledTasksSignature = null;
-                                    refreshUi();
-                                })
-                                .setNegativeButton(getString(R.string.btn_cancel), null)
-                                .create());
+                        confirmDeleteScheduledTask(t);
                         return true;
                     }
                     return false;
@@ -6095,11 +6141,11 @@ public class MainActivity extends Activity {
             btnRow.setOrientation(LinearLayout.HORIZONTAL);
             boolean hasTargetRoutine = "automation".equals(t.mode) && t.automationId != null && !t.automationId.isEmpty();
             boolean hasInlineScript = "script".equals(t.mode);
-            boolean hasSecondBtn = hasTargetRoutine || hasInlineScript;
-            Button btnRunNow = makeCompactPillButton(getString(R.string.btn_run), Style.FILLED);
-            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (hasSecondBtn) bLp.rightMargin = dp(6);
-            btnRunNow.setLayoutParams(bLp);
+
+            Button btnRunNow = makeCardActionButton(getString(R.string.btn_run), Style.FILLED);
+            LinearLayout.LayoutParams runLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            runLp.rightMargin = dp(5);
+            btnRunNow.setLayoutParams(runLp);
             btnRunNow.setOnClickListener(v -> {
                 btnRunNow.setEnabled(false);
                 Toast.makeText(this, getString(R.string.toast_sched_running, t.name), Toast.LENGTH_SHORT).show();
@@ -6117,17 +6163,33 @@ public class MainActivity extends Activity {
             });
             btnRow.addView(btnRunNow);
 
+            Button btnSchedEdit = makeCardActionButton(getString(R.string.btn_edit_short), Style.OUTLINED);
+            LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            editLp.rightMargin = dp(5);
+            btnSchedEdit.setLayoutParams(editLp);
+            btnSchedEdit.setOnClickListener(v -> showEditScheduledTaskDialog(t));
+            btnRow.addView(btnSchedEdit);
+
             if (hasTargetRoutine) {
-                Button btnGotoTarget = makeCompactPillButton(getString(R.string.btn_goto_target), Style.OUTLINED);
-                btnGotoTarget.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                Button btnGotoTarget = makeCardActionButton(getString(R.string.btn_goto_target), Style.TONAL);
+                LinearLayout.LayoutParams gotoLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.55f);
+                gotoLp.rightMargin = dp(5);
+                btnGotoTarget.setLayoutParams(gotoLp);
                 btnGotoTarget.setOnClickListener(v -> navigateToRoutineAndHighlight(t.automationId));
                 btnRow.addView(btnGotoTarget);
             } else if (hasInlineScript) {
-                Button btnScript = makeCompactPillButton(getString(R.string.btn_script), Style.OUTLINED);
-                btnScript.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                Button btnScript = makeCardActionButton(getString(R.string.btn_script), Style.TONAL);
+                LinearLayout.LayoutParams scriptLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.25f);
+                scriptLp.rightMargin = dp(5);
+                btnScript.setLayoutParams(scriptLp);
                 btnScript.setOnClickListener(v -> showScheduledTaskScriptDialog(t));
                 btnRow.addView(btnScript);
             }
+
+            Button btnSchedDelete = makeCardActionButton(getString(R.string.btn_delete), Style.DANGER);
+            btnSchedDelete.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            btnSchedDelete.setOnClickListener(v -> confirmDeleteScheduledTask(t));
+            btnRow.addView(btnSchedDelete);
             detailBox.addView(btnRow);
             row.addView(detailBox);
 
@@ -6260,18 +6322,7 @@ public class MainActivity extends Activity {
                         showShareSingleTriggerDialog(t);
                         return true;
                     } else if (item.getItemId() == 2) {
-                        showCentered(new AlertDialog.Builder(this,
-                                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                                .setTitle(getString(R.string.dlg_delete_trigger_title))
-                                .setMessage(getString(R.string.dlg_delete_trigger_msg, t.name))
-                                .setPositiveButton(getString(R.string.btn_delete), (d, w) -> {
-                                    NotificationTriggerStore.delete(this, t.id);
-                                    lastNotificationTriggersSignature = null;
-                                    refreshUi();
-                                })
-                                .setNegativeButton(getString(R.string.btn_cancel), null)
-                                .create());
+                        confirmDeleteTrigger(t);
                         return true;
                     }
                     return false;
@@ -6326,6 +6377,36 @@ public class MainActivity extends Activity {
             tvMeta.setTextColor(colTextSecondary);
             tvMeta.setPadding(0, dp(3), 0, 0);
             trigDetailBox.addView(tvMeta);
+
+            LinearLayout trigBtnRow = new LinearLayout(this);
+            trigBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams tbRowLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            tbRowLp.topMargin = dp(6);
+
+            boolean trigHasTarget = t.automationId != null && !t.automationId.isEmpty();
+            Button btnTrigEdit = makeCardActionButton(getString(R.string.btn_edit_short), Style.OUTLINED);
+            LinearLayout.LayoutParams teLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            teLp.rightMargin = dp(5);
+            btnTrigEdit.setLayoutParams(teLp);
+            btnTrigEdit.setOnClickListener(v -> showEditTriggerDialog(t));
+            trigBtnRow.addView(btnTrigEdit);
+
+            if (trigHasTarget) {
+                Button btnTrigGoto = makeCardActionButton(getString(R.string.btn_goto_target), Style.TONAL);
+                LinearLayout.LayoutParams tgLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.45f);
+                tgLp.rightMargin = dp(5);
+                btnTrigGoto.setLayoutParams(tgLp);
+                btnTrigGoto.setOnClickListener(v -> navigateToRoutineAndHighlight(t.automationId));
+                trigBtnRow.addView(btnTrigGoto);
+            }
+
+            Button btnTrigDelete = makeCardActionButton(getString(R.string.btn_delete), Style.DANGER);
+            btnTrigDelete.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            btnTrigDelete.setOnClickListener(v -> confirmDeleteTrigger(t));
+            trigBtnRow.addView(btnTrigDelete);
+
+            trigDetailBox.addView(trigBtnRow, tbRowLp);
             row.addView(trigDetailBox);
 
             View.OnClickListener toggleTrigExpand = v -> {
@@ -6525,19 +6606,7 @@ public class MainActivity extends Activity {
                         showShareSingleRoutineDialog(r);
                         return true;
                     } else if (id == 5) {
-                        showCentered(new AlertDialog.Builder(this,
-                                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                                .setTitle(getString(R.string.dlg_delete_routine_title))
-                                .setMessage(getString(R.string.dlg_delete_routine_msg, r.name))
-                                .setPositiveButton(getString(R.string.btn_delete), (d, w) -> {
-                                    AutomationStore.delete(this, r.id);
-                                    lastAutomationsSignature = null;
-                                    refreshUi();
-                                    Toast.makeText(this, getString(R.string.toast_deleted), Toast.LENGTH_SHORT).show();
-                                })
-                                .setNegativeButton(getString(R.string.btn_cancel), null)
-                                .create());
+                        confirmDeleteRoutine(r);
                         return true;
                     }
                     return false;
@@ -6607,7 +6676,7 @@ public class MainActivity extends Activity {
             bRowLp.topMargin = dp(6);
 
             boolean isThisRunning = running && r.id != null && r.id.equals(activeRoutineId);
-            Button btnRun = makeCompactPillButton(getString(isThisRunning ? R.string.btn_stop : R.string.btn_run), isThisRunning ? Style.DANGER : Style.FILLED);
+            Button btnRun = makeCardActionButton(getString(isThisRunning ? R.string.btn_stop : R.string.btn_run), isThisRunning ? Style.DANGER : Style.FILLED);
             btnRun.setOnClickListener(v -> {
                 if (isThisRunning) {
                     confirmStopRunningRoutine(r.name);
@@ -6623,26 +6692,25 @@ public class MainActivity extends Activity {
                 handler.postDelayed(this::refreshUi, 400L);
             });
 
-            Button btnEdit = makeCompactPillButton(getString(R.string.btn_edit_short), Style.OUTLINED);
-            btnEdit.setSingleLine(true);
-            btnEdit.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            btnEdit.setPadding(dp(6), dp(6), dp(6), dp(6));
+            Button btnEdit = makeCardActionButton(getString(R.string.btn_edit_short), Style.OUTLINED);
             btnEdit.setOnClickListener(v -> showEditRoutineDialog(r));
 
-            Button btnLog = makeCompactPillButton(getString(R.string.btn_logs), Style.TONAL);
-            btnLog.setSingleLine(true);
-            btnLog.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            btnLog.setPadding(dp(6), dp(6), dp(6), dp(6));
+            Button btnLog = makeCardActionButton(getString(R.string.btn_logs), Style.TONAL);
             btnLog.setOnClickListener(v -> showAutomationDetailDialog(r, 0));
 
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            blp.rightMargin = dp(6);
-            btnRun.setSingleLine(true);
-            btnRun.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            btnRun.setPadding(dp(6), dp(6), dp(6), dp(6));
-            btnRow.addView(btnRun, blp);
-            btnRow.addView(btnEdit, blp);
-            btnRow.addView(btnLog, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            Button btnDelete = makeCardActionButton(getString(R.string.btn_delete), Style.DANGER);
+            btnDelete.setOnClickListener(v -> confirmDeleteRoutine(r));
+
+            LinearLayout.LayoutParams runLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            runLp.rightMargin = dp(5);
+            LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            editLp.rightMargin = dp(5);
+            LinearLayout.LayoutParams logLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            logLp.rightMargin = dp(5);
+            btnRow.addView(btnRun, runLp);
+            btnRow.addView(btnEdit, editLp);
+            btnRow.addView(btnLog, logLp);
+            btnRow.addView(btnDelete, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(btnRow, bRowLp);
 
             automationsContainer.addView(row);
