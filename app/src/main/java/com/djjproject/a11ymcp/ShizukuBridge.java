@@ -316,6 +316,10 @@ public class ShizukuBridge {
         return activeVdPackage;
     }
 
+    public static void setActiveVdPackage(String pkg) {
+        activeVdPackage = pkg != null ? pkg.trim() : "";
+    }
+
     public static void clearActiveVdPackage() {
         activeVdPackage = "";
     }
