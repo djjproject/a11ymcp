@@ -1046,7 +1046,7 @@ public class McpHttpServer {
         localNotiProps.put("id", propDef("integer", "Optional fixed notification ID"));
         tools.put(toolDef("a11y_notify", "Post a local status-bar notification on the device.", localNotiProps));
 
-        tools.put(toolDef("a11y_device_status", "Get battery, screen, lock, network, audio, DND, display mode, and foreground app status.", new JSONObject()));
+        tools.put(toolDef("a11y_device_status", "Get battery, screen, lock, network, audio, DND, display mode, foreground app status, and compact saved_routines index (id, name, tags) for 1-turn routine reuse.", new JSONObject()));
 
         JSONObject volProps = new JSONObject();
         volProps.put("stream", propDef("string", "music | ring | alarm | notification | call (default music)"));
@@ -1561,7 +1561,7 @@ public class McpHttpServer {
 
         JSONObject autoListProps = new JSONObject();
         autoListProps.put("include_code", propDef("boolean", "Include JS source code in list items (default false)"));
-        tools.put(toolDef("a11y_automation_list", "List all saved standalone JS automation routines and their last run status.", autoListProps));
+        tools.put(toolDef("a11y_automation_list", "List all saved standalone JS automation routines and their last run status. Check this FIRST before manually automating a recurring task so you can reuse an existing routine in 1 turn via a11y_automation_run.", autoListProps));
 
         JSONObject autoSaveProps = new JSONObject();
         autoSaveProps.put("id", propDef("string", "Optional routine ID to update (omit to create new)"));
@@ -2743,6 +2743,24 @@ public class McpHttpServer {
             out.put("notification_listener_state", nState.value);
             out.put("notification_listener_granted", McpNotificationListenerService.isGranted(ctx));
             out.put("notification_listener_connected", McpNotificationListenerService.isRunning());
+            try {
+                List<AutomationStore.Routine> routines = AutomationStore.list(ctx);
+                JSONArray rArr = new JSONArray();
+                int rLimit = Math.min(30, routines.size());
+                for (int i = 0; i < rLimit; i++) {
+                    AutomationStore.Routine r = routines.get(i);
+                    JSONObject ro = new JSONObject();
+                    ro.put("id", r.id);
+                    ro.put("name", r.name);
+                    if (r.tags != null && !r.tags.isEmpty()) {
+                        ro.put("tags", new JSONArray(r.tags));
+                    }
+                    rArr.put(ro);
+                }
+                out.put("saved_routines_count", routines.size());
+                out.put("saved_routines", rArr);
+            } catch (Throwable ignored) {
+            }
             content.put(textContent(out.toString()));
             res.put("content", content);
             return res;

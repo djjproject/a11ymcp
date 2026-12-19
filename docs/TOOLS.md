@@ -116,7 +116,7 @@
 
 ## 기기 제어 · 연결 · 미디어 · 카메라 (22개)
 - **`a11y_device_status`** (`Lite` · `Full`)  
-  배터리·화면·네트워크 등 기기 상태 조회
+  배터리·화면·네트워크 등 기기 상태 + 저장된 루틴 요약(`saved_routines`: `id`, `name`, `tags`) 함께 조회
 - **`a11y_wake_screen`** (`Lite` · `Full`)  
   꺼진 화면 깨우기
 - **`a11y_set_volume`** (`Lite` · `Full`)  
