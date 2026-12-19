@@ -8648,7 +8648,9 @@ public class MainActivity extends Activity {
                     android.view.ViewParent parent = v.getParent();
                     v = (parent instanceof View) ? (View) parent : null;
                 }
-                svAutomations.smoothScrollTo(0, Math.max(0, y - dp(12)));
+                int chromeTop = (topHeaderHeight > 0 ? topHeaderHeight : dp(70))
+                        + (topSubTabHeight > 0 ? topSubTabHeight : dp(56));
+                svAutomations.smoothScrollTo(0, Math.max(0, y - chromeTop - dp(12)));
             }
         };
         handler.postDelayed(scrollAction, 120L);
