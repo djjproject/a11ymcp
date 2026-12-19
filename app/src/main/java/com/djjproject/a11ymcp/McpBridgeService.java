@@ -251,6 +251,14 @@ public class McpBridgeService extends Service {
         return McpHttpServer.readTailFromDisk(ctx, 200);
     }
 
+    public static List<String> getSchedLogs(Context ctx) {
+        return McpHttpServer.getTagLogs(ctx != null ? ctx.getApplicationContext() : null, "SCHED");
+    }
+
+    public static List<String> getTriggerLogs(Context ctx) {
+        return McpHttpServer.getTagLogs(ctx != null ? ctx.getApplicationContext() : null, "TRIGGER");
+    }
+
     public static void clearLogs(Context ctx) {
         if (server != null) server.clearMemoryLogs();
         McpHttpServer.clearDiskLogs(ctx);
