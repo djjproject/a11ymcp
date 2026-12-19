@@ -117,8 +117,10 @@ public class MainActivity extends Activity {
     private final List<TextView> navLabels = new ArrayList<>();
     private final List<LinearLayout> tabScrollRoots = new ArrayList<>();
     private final List<Integer> tabScrollTopPads = new ArrayList<>();
-    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4, 4 };
-    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 1, 2, 0, 1, 2, 0, 1, 2, 3, 0, 0, 1, 2 };
+    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4 };
+    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 1, 2, 0, 1, 2, 0, 1, 2, 3, 4, 0, 0, 1, 2 };
+    private LinearLayout aiTracesListContainer;
+    private TextView tvAiTracesSummary;
     private int activeControlSubTab = 0;
     private int lastHeaderShizukuState = -1;
     private static final int REQ_CREATE_BACKUP_ZIP = 9101;
@@ -578,8 +580,8 @@ public class MainActivity extends Activity {
         btnHeaderUpdate.setLayoutParams(updLp);
         btnHeaderUpdate.setVisibility(View.GONE);
         btnHeaderUpdate.setOnClickListener(v -> {
-            pager.goToPage(12, true);
-            updatePageSelection(12);
+            pager.goToPage(13, true);
+            updatePageSelection(13);
         });
         headerTopRow.addView(btnHeaderUpdate);
 
@@ -648,10 +650,11 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabScheduledTasks());         // 7: 자동화 · 예약작업
         pager.addPage(buildTabNotificationTriggers());   // 8: 자동화 · 트리거
         pager.addPage(buildTabAutomationBackup());       // 9: 자동화 · 백업·복구
-        pager.addPage(buildTabLogs());                   // 10: 로그
-        pager.addPage(buildTabPermissions());            // 11: 설정 · 권한·정책
-        pager.addPage(buildTabVersion());                // 12: 설정 · 버전
-        pager.addPage(buildTabLicenses());               // 13: 설정 · 오픈소스 라이선스
+        pager.addPage(buildTabAiTraces());               // 10: 자동화 · AI 기록
+        pager.addPage(buildTabLogs());                   // 11: 로그
+        pager.addPage(buildTabPermissions());            // 12: 설정 · 권한·정책
+        pager.addPage(buildTabVersion());                // 13: 설정 · 버전
+        pager.addPage(buildTabLicenses());               // 14: 설정 · 오픈소스 라이선스
 
         // Root FrameLayout: full-bleed pager underneath translucent top chrome + floating bottom pill
         android.widget.FrameLayout rootContainer = new android.widget.FrameLayout(this);
@@ -924,18 +927,22 @@ public class MainActivity extends Activity {
             case "backup":
                 page = 9;
                 break;
-            case "logs":
+            case "traces":
+            case "ai_traces":
                 page = 10;
+                break;
+            case "logs":
+                page = 11;
                 break;
             case "settings":
             case "permissions":
-                page = 11;
-                break;
-            case "version":
                 page = 12;
                 break;
-            case "licenses":
+            case "version":
                 page = 13;
+                break;
+            case "licenses":
+                page = 14;
                 break;
         }
         if (page >= 0) {
@@ -1004,9 +1011,9 @@ public class MainActivity extends Activity {
                 new String[]{getString(R.string.sub_auth), getString(R.string.sub_tailscale), getString(R.string.sub_sessions)},
                 new int[]{R.drawable.ic_sub_auth, R.drawable.ic_sub_tailscale, R.drawable.ic_sub_sessions});
         registerSubTabGroup(barWrap, 2, 6,
-                new String[]{getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_trigger), getString(R.string.sub_backup)},
-                new int[]{R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_trigger, R.drawable.ic_sub_backup});
-        registerSubTabGroup(barWrap, 4, 11,
+                new String[]{getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_trigger), getString(R.string.sub_backup), getString(R.string.sub_ai_traces)},
+                new int[]{R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_trigger, R.drawable.ic_sub_backup, R.drawable.ic_nav_logs});
+        registerSubTabGroup(barWrap, 4, 12,
                 new String[]{getString(R.string.sub_policy), getString(R.string.sub_version), getString(R.string.sub_licenses)},
                 new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_version, R.drawable.ic_sub_licenses});
         return barWrap;
@@ -1078,9 +1085,9 @@ public class MainActivity extends Activity {
     private int getTargetPageForNavTab(int navIdx) {
         if (navIdx == 0) return Math.max(0, Math.min(2, activeControlSubTab));
         if (navIdx == 1) return 3 + Math.max(0, Math.min(2, activeConnectSubTab));
-        if (navIdx == 2) return 6 + Math.max(0, Math.min(3, activeAutomationSubTab));
-        if (navIdx == 3) return 10;
-        if (navIdx == 4) return 11 + Math.max(0, Math.min(2, activeSettingsSubTab));
+        if (navIdx == 2) return 6 + Math.max(0, Math.min(4, activeAutomationSubTab));
+        if (navIdx == 3) return 11;
+        if (navIdx == 4) return 12 + Math.max(0, Math.min(2, activeSettingsSubTab));
         return 0;
     }
 
@@ -1107,7 +1114,10 @@ public class MainActivity extends Activity {
                 if (hl != null) hl.run();
             }
         }
-        if (clamped == 10 && svLogs != null) {
+        if (clamped == 10) {
+            refreshAiTracesUi();
+        }
+        if (clamped == 11 && svLogs != null) {
             scrollLogsToBottom();
         }
     }
@@ -2977,6 +2987,220 @@ public class MainActivity extends Activity {
         return page;
     }
 
+    // Tab: 자동화 · AI 기록 (AI 실행 트레이스 → goja 루틴 원클릭 변환)
+    private View buildTabAiTraces() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder, true);
+        LinearLayout root = holder[0];
+
+        LinearLayout card = makeCard(root, "AI 실행 기록 (원클릭 루틴 변환)");
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        tvAiTracesSummary = makeBodyText(topRow, 12.5f, false);
+        tvAiTracesSummary.setTextColor(colTextSecondary);
+        tvAiTracesSummary.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button btnClearAll = makeMaterialButton(topRow, "전체 지우기", Style.OUTLINED);
+        btnClearAll.setMinHeight(dp(34));
+        btnClearAll.setMinimumHeight(dp(34));
+        btnClearAll.setPadding(dp(12), 0, dp(12), 0);
+        btnClearAll.setTextSize(12f);
+        btnClearAll.setOnClickListener(v -> {
+            AiTraceRecorder.clearAll(this);
+            refreshAiTracesUi();
+            Toast.makeText(this, "AI 실행 기록을 모두 삭제했습니다", Toast.LENGTH_SHORT).show();
+        });
+        card.addView(topRow);
+
+        aiTracesListContainer = new LinearLayout(this);
+        aiTracesListContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        listLp.topMargin = dp(10);
+        card.addView(aiTracesListContainer, listLp);
+
+        refreshAiTracesUi();
+        return page;
+    }
+
+    private void refreshAiTracesUi() {
+        if (aiTracesListContainer == null) return;
+        List<AiTraceRecorder.TraceSession> sessions = AiTraceRecorder.listSessions(this);
+        if (tvAiTracesSummary != null) {
+            tvAiTracesSummary.setText("기록된 AI 세션 " + sessions.size() + "개 · 최근 20개 자동 보관");
+        }
+        aiTracesListContainer.removeAllViews();
+        if (sessions.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("아직 기록된 AI 작업이 없습니다.\n외부 AI가 MCP로 앱을 조작하면 자동으로 기록되어 여기서 바로 루틴으로 저장할 수 있습니다.");
+            empty.setTextSize(13f);
+            empty.setTextColor(colTextSecondary);
+            empty.setPadding(dp(4), dp(12), dp(4), dp(8));
+            aiTracesListContainer.addView(empty);
+            return;
+        }
+        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
+        for (int i = 0; i < sessions.size(); i++) {
+            final AiTraceRecorder.TraceSession sess = sessions.get(i);
+            LinearLayout itemCard = new LinearLayout(this);
+            itemCard.setOrientation(LinearLayout.VERTICAL);
+            itemCard.setPadding(dp(14), dp(12), dp(14), dp(12));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(14));
+            bg.setColor(colSurfaceAlt);
+            bg.setStroke(dp(1), colOutline);
+            itemCard.setBackground(bg);
+
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(AiTraceRecorder.suggestRoutineTitle(sess));
+            tvTitle.setTextSize(14.5f);
+            tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            tvTitle.setTextColor(colTextPrimary);
+            itemCard.addView(tvTitle);
+
+            TextView tvMeta = new TextView(this);
+            tvMeta.setText(sess.clientName + " · " + fmt.format(new Date(sess.startedMs))
+                    + " · " + sess.steps.size() + "스텝" + (sess.finished ? " · 완료" : " · 진행 중"));
+            tvMeta.setTextSize(12f);
+            tvMeta.setTextColor(colTextSecondary);
+            LinearLayout.LayoutParams metaLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            metaLp.topMargin = dp(2);
+            itemCard.addView(tvMeta, metaLp);
+
+            StringBuilder preview = new StringBuilder();
+            int showCount = Math.min(4, sess.steps.size());
+            for (int j = 0; j < showCount; j++) {
+                if (j > 0) preview.append(" → ");
+                preview.append(sess.steps.get(j).summary);
+            }
+            if (sess.steps.size() > showCount) {
+                preview.append(" … (+").append(sess.steps.size() - showCount).append(")");
+            }
+            TextView tvPreview = new TextView(this);
+            tvPreview.setText(preview.toString());
+            tvPreview.setTextSize(12f);
+            tvPreview.setTextColor(colTextPrimary);
+            LinearLayout.LayoutParams pvLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            pvLp.topMargin = dp(6);
+            itemCard.addView(tvPreview, pvLp);
+
+            LinearLayout btnRow = new LinearLayout(this);
+            btnRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            brLp.topMargin = dp(10);
+
+            Button btnSave = makeMaterialButton(btnRow, "루틴 저장", Style.FILLED);
+            btnSave.setMinHeight(dp(36));
+            btnSave.setMinimumHeight(dp(36));
+            btnSave.setTextSize(12.5f);
+            btnSave.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 1.2f));
+            btnSave.setOnClickListener(v -> showSaveTraceAsRoutineDialog(sess));
+
+            Button btnCode = makeMaterialButton(btnRow, "코드", Style.OUTLINED);
+            btnCode.setMinHeight(dp(36));
+            btnCode.setMinimumHeight(dp(36));
+            btnCode.setTextSize(12.5f);
+            LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(0, dp(36), 0.9f);
+            codeLp.leftMargin = dp(8);
+            btnCode.setLayoutParams(codeLp);
+            btnCode.setOnClickListener(v -> showTraceCodeDialog(sess));
+
+            Button btnDel = makeMaterialButton(btnRow, "삭제", Style.OUTLINED);
+            btnDel.setMinHeight(dp(36));
+            btnDel.setMinimumHeight(dp(36));
+            btnDel.setTextSize(12.5f);
+            LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(0, dp(36), 0.8f);
+            delLp.leftMargin = dp(8);
+            btnDel.setLayoutParams(delLp);
+            btnDel.setOnClickListener(v -> {
+                AiTraceRecorder.deleteSession(this, sess.id);
+                refreshAiTracesUi();
+            });
+
+            itemCard.addView(btnRow, brLp);
+
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) cLp.topMargin = dp(10);
+            aiTracesListContainer.addView(itemCard, cLp);
+        }
+    }
+
+    private void showTraceCodeDialog(AiTraceRecorder.TraceSession sess) {
+        String code = AiTraceRecorder.generateGojaScript(sess);
+        ScrollView sv = new ScrollView(this);
+        sv.setPadding(dp(16), dp(12), dp(16), dp(12));
+        TextView tv = new TextView(this);
+        tv.setText(code);
+        tv.setTextSize(11.5f);
+        tv.setTypeface(Typeface.MONOSPACE);
+        tv.setTextColor(colTextPrimary);
+        tv.setTextIsSelectable(true);
+        sv.addView(tv);
+        new AlertDialog.Builder(this)
+                .setTitle(AiTraceRecorder.suggestRoutineTitle(sess))
+                .setView(sv)
+                .setPositiveButton("루틴 저장", (d, w) -> showSaveTraceAsRoutineDialog(sess))
+                .setNegativeButton("닫기", null)
+                .show();
+    }
+
+    private void showSaveTraceAsRoutineDialog(AiTraceRecorder.TraceSession sess) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+        EditText etTitle = new EditText(this);
+        etTitle.setHint("루틴 이름 (예: 🤖 출석체크)");
+        etTitle.setText(AiTraceRecorder.suggestRoutineTitle(sess));
+        etTitle.setSingleLine(true);
+        box.addView(etTitle);
+
+        EditText etDesc = new EditText(this);
+        etDesc.setHint("설명");
+        etDesc.setText(sess.clientName + " AI 실행 기록에서 변환됨 (" + sess.steps.size() + "스텝)");
+        etDesc.setMinLines(2);
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dLp.topMargin = dp(8);
+        box.addView(etDesc, dLp);
+
+        new AlertDialog.Builder(this)
+                .setTitle("AI 기록 → 루틴 저장")
+                .setView(box)
+                .setPositiveButton("저장", (d, w) -> {
+                    String title = etTitle.getText().toString().trim();
+                    if (title.isEmpty()) title = AiTraceRecorder.suggestRoutineTitle(sess);
+                    String desc = etDesc.getText().toString().trim();
+                    String code = AiTraceRecorder.generateGojaScript(sess);
+                    try {
+                        org.json.JSONArray tags = new org.json.JSONArray();
+                        tags.put("ai-trace");
+                        org.json.JSONObject res = AutomationStore.saveRoutine(
+                                this, "", title, desc, code, 120, tags, "default");
+                        if (res.optBoolean("ok", false)) {
+                            Toast.makeText(this, "루틴으로 저장되었습니다: " + title, Toast.LENGTH_SHORT).show();
+                            refreshUi();
+                            if (pager != null) {
+                                pager.goToPage(6, true);
+                                updatePageSelection(6);
+                            }
+                        } else {
+                            Toast.makeText(this, "저장 실패: " + res.optString("error", ""), Toast.LENGTH_SHORT).show();
+                        }
+                    } catch (Exception e) {
+                        Toast.makeText(this, "저장 오류: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("취소", null)
+                .show();
+    }
+
     // Tab 6: 자동화 · 백업·복구
     private View buildTabAutomationBackup() {
         LinearLayout[] holder = new LinearLayout[1];
@@ -3295,7 +3519,7 @@ public class MainActivity extends Activity {
         updateLogFilterChips();
         refreshUi();
         if (pager != null) {
-            pager.goToPage(10, true);
+            pager.goToPage(11, true);
         }
         if (svLogs != null) {
             scrollLogsToBottom();
@@ -3813,6 +4037,9 @@ public class MainActivity extends Activity {
     }
 
     private void refreshUi() {
+        if (currentPage == 10) {
+            refreshAiTracesUi();
+        }
         boolean a11yOk = McpAccessibilityService.isRunning();
         boolean notiOk = McpNotificationListenerService.isRunning();
         boolean shizukuAvail = ShizukuBridge.isAvailable();

@@ -31,6 +31,7 @@
     <string name="sub_schedule">예약작업</string>
     <string name="sub_trigger">트리거</string>
     <string name="sub_backup">백업·복구</string>
+    <string name="sub_ai_traces">AI 기록</string>
     <string name="card_backup_status">백업 현황</string>
     <string name="backup_summary_fmt">루틴 %1$d개 · 예약작업 %2$d개 · 트리거 %3$d개 · 스크립트 변수 %4$d개</string>
     <string name="card_backup_zip">전체 백업 (.zip)</string>

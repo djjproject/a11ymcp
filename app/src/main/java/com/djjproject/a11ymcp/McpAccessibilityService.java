@@ -1177,6 +1177,10 @@ public class McpAccessibilityService extends AccessibilityService {
     }
 
     public boolean clickNode(String text, String desc, String resourceId) {
+        return clickNode(text, desc, resourceId, true);
+    }
+
+    public boolean clickNode(String text, String desc, String resourceId, boolean fallbackTap) {
         markUiMutated();
         int displayId = getTargetDisplayId();
         if (displayId < 0) {
@@ -1192,10 +1196,12 @@ public class McpAccessibilityService extends AccessibilityService {
                         if (clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                             return true;
                         }
-                        Rect r = new Rect();
-                        target.getBoundsInScreen(r);
-                        if (r.width() > 0 && r.height() > 0) {
-                            return tap(r.centerX(), r.centerY());
+                        if (fallbackTap) {
+                            Rect r = new Rect();
+                            target.getBoundsInScreen(r);
+                            if (r.width() > 0 && r.height() > 0) {
+                                return tap(r.centerX(), r.centerY());
+                            }
                         }
                     } finally {
                         target.recycle();
@@ -1540,7 +1546,28 @@ public class McpAccessibilityService extends AccessibilityService {
         return setText(text, resourceId, false);
     }
 
+    public JSONObject describeNodeRef(int nodeId) {
+        NodeRef ref = nodeRefs.get(nodeId);
+        if (ref == null) return null;
+        JSONObject o = new JSONObject();
+        try {
+            o.put("resource_id", ref.resId != null ? ref.resId : "");
+            o.put("text", ref.text != null ? ref.text : "");
+            o.put("desc", ref.desc != null ? ref.desc : "");
+            if (ref.bounds != null && ref.bounds.width() > 0 && ref.bounds.height() > 0) {
+                o.put("cx", ref.bounds.centerX());
+                o.put("cy", ref.bounds.centerY());
+            }
+        } catch (Exception ignored) {
+        }
+        return o;
+    }
+
     public NodeActionResult clickNodeById(int nodeId) {
+        return clickNodeById(nodeId, true);
+    }
+
+    public NodeActionResult clickNodeById(int nodeId, boolean fallbackTap) {
         NodeRef ref = nodeRefs.get(nodeId);
         int curGen = treeGeneration.get();
         if (ref == null || (nodeId / 1000) != curGen) {
@@ -1561,14 +1588,21 @@ public class McpAccessibilityService extends AccessibilityService {
                         if (clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                             return NodeActionResult.ok();
                         }
-                        if (ref.bounds.width() > 0 && ref.bounds.height() > 0) {
+                        if (fallbackTap && ref.bounds.width() > 0 && ref.bounds.height() > 0) {
                             boolean tapped = tap(ref.bounds.centerX(), ref.bounds.centerY());
                             return tapped ? NodeActionResult.ok()
                                     : NodeActionResult.fail("tap_failed", "Tap on node bounds failed");
                         }
+                        return NodeActionResult.fail("click_failed", "ACTION_CLICK returned false");
                     } finally {
                         target.recycle();
                     }
+                }
+            }
+            if (fallbackTap && ref.bounds != null && ref.bounds.width() > 0 && ref.bounds.height() > 0) {
+                boolean tapped = tap(ref.bounds.centerX(), ref.bounds.centerY());
+                if (tapped) {
+                    return NodeActionResult.ok();
                 }
             }
             return NodeActionResult.stale("node_id " + nodeId + " is no longer present on screen");

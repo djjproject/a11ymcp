@@ -25,7 +25,7 @@
    - 따라서 액션 직후 습관적으로 `a11y_dump`를 다시 호출하지 말고, 응답의 `ui_diff`를 읽어 바로 다음 액션을 실행하세요.
 2. **느린 화면 · WebView · 네트워크 로딩 대응 (`diff_wait_ms` & `a11y_wait_for_node`)**  
    - 기본 안정화 대기 상한은 `450ms`입니다. 로딩이 긴 WebView·결제/검색 결과 화면을 여는 액션에는 `diff_wait_ms`(0~3000ms, 예: `1200`~`2000`)를 지정하세요.
-   - 응답의 `ui_diff`가 아직 로딩 전(`unchanged: true` 또는 스피너)이면 `a11y_wait_for_node`로 목표 텍스트/노드가 나타날 때까지 대기하세요(`40ms` 접근성 이벤트 기반으로 즉시 깨어납니다).
+   - 응답의 `ui_diff`가 아직 로딩 전(`unchanged: true` 또는 스피너)이면 `a11y_click_node(..., wait_ms: 3000)` 또는 `a11y_set_text(..., wait_ms: 3000)`으로 **대기+실행을 1턴에 통합**하거나 `a11y_wait_for_node`로 대기하세요(`40ms` 접근성 이벤트 기반으로 즉시 깨어납니다). `a11y_click_node`는 기본 `fallback_tap: true`로 `ACTION_CLICK` 실패 시 노드 중심 좌표 탭으로 자동 폴백합니다.
 3. **왕복 턴·토큰 최소화**  
    - 정해진 연속 조작(최대 20스텝)은 **`a11y_batch`** (`return_final_tree: true`)로 묶어 1회 호출로 처리하세요. 뜰 수도/안 뜰 수도 있는 안내·광고 팝업 닫기는 스텝에 **`optional: true`** 를 지정하면 실패해도 배치가 중단되지 않고 다음 스텝으로 이어집니다(`a11y_batch` 중간 스텝은 자동으로 `include_diff: false`로 고속 실행).
    - 스크롤 목록 수집은 **`a11y_read_list`** 를 사용하세요.

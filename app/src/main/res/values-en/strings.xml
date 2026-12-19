@@ -31,6 +31,7 @@
     <string name="sub_schedule">Schedules</string>
     <string name="sub_trigger">Triggers</string>
     <string name="sub_backup">Backup</string>
+    <string name="sub_ai_traces">AI Traces</string>
     <string name="card_backup_status">Backup Summary</string>
     <string name="backup_summary_fmt">Routines: %1$d · Schedules: %2$d · Triggers: %3$d · Script vars: %4$d</string>
     <string name="card_backup_zip">Full Backup (.zip)</string>
