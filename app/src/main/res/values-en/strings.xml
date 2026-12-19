@@ -535,6 +535,8 @@
     <string name="tool_a11y_wait_for_node_desc">Waits until a target UI element appears on screen.</string>
     <string name="tool_a11y_scroll_to_label">Scroll to node</string>
     <string name="tool_a11y_scroll_to_desc">Repeatedly scrolls until the target element becomes visible.</string>
+    <string name="tool_a11y_scroll_label">Scroll node once</string>
+    <string name="tool_a11y_scroll_desc">Scrolls a scrollable container once via Accessibility ACTION_SCROLL without swipe gestures.</string>
     <string name="tool_a11y_global_action_label">Global action</string>
     <string name="tool_a11y_global_action_desc">Performs Back, Home, Recents, Notifications, or Lock Screen.</string>
     <string name="tool_a11y_batch_label">Batch UI actions</string>

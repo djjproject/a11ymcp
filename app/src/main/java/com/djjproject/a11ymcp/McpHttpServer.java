@@ -1279,6 +1279,7 @@ public class McpHttpServer {
 
         JSONObject clickProps = new JSONObject();
         clickProps.put("node_id", propDef("integer", "Stable generation node_id from a11y_dump"));
+        clickProps.put("stable_key", propDef("string", "Deterministic 8-hex stable node key (@xxxxxxxx from a11y_dump/ui_diff) that survives screen refreshes"));
         clickProps.put("text", propDef("string", "Substring match on node text"));
         clickProps.put("desc", propDef("string", "Substring match on contentDescription"));
         clickProps.put("resource_id", propDef("string", "Exact or suffix match on viewIdResourceName"));
@@ -1290,6 +1291,7 @@ public class McpHttpServer {
 
         JSONObject textProps = new JSONObject();
         textProps.put("node_id", propDef("integer", "Optional target node_id from a11y_dump"));
+        textProps.put("stable_key", propDef("string", "Optional deterministic 8-hex stable node key (@xxxxxxxx) that survives screen refreshes"));
         textProps.put("text", propDef("string", "Text to input via ACTION_SET_TEXT"));
         textProps.put("resource_id", propDef("string", "Optional target resourceId"));
         textProps.put("submit", propDef("boolean", "Press IME Enter/Search after setting text (default false)"));
@@ -1300,6 +1302,7 @@ public class McpHttpServer {
         textProps.put("then_click_desc", propDef("string", "Optional. Immediately click a node matching this contentDescription right after set_text"));
         textProps.put("then_click_resource_id", propDef("string", "Optional. Immediately click a node matching this resourceId right after set_text"));
         textProps.put("then_click_node_id", propDef("integer", "Optional. Immediately click this node_id right after set_text"));
+        textProps.put("then_click_stable_key", propDef("string", "Optional. Immediately click the node matching this stable_key (@xxxxxxxx) right after set_text"));
         textProps.put("then_click_index", propDef("integer", "Optional 0-based match index for then_click_text/desc/resource_id (default 0)"));
         textProps.put("then_click_wait_ms", propDef("integer", "Optional event-driven wait timeout in ms if the follow-up click button appears/enables after input (0-10000, default 0)"));
         textProps.put("fallback_tap", propDef("boolean", "Fall back to coordinate tap on node center if then_click ACTION_CLICK fails (default true)"));
@@ -1312,6 +1315,7 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_global_action", "Perform global Android navigation, lock_screen, or keyboard key (enter/search/tab/del) action.", keyProps));
 
         JSONObject waitProps = new JSONObject();
+        waitProps.put("stable_key", propDef("string", "Optional deterministic 8-hex stable node key (@xxxxxxxx) to wait for"));
         waitProps.put("text", propDef("string", "Substring match on node text"));
         waitProps.put("desc", propDef("string", "Substring match on contentDescription"));
         waitProps.put("resource_id", propDef("string", "Exact or suffix match on viewIdResourceName"));
@@ -1327,6 +1331,14 @@ public class McpHttpServer {
         scrollProps.put("max_scrolls", propDef("integer", "Max scroll attempts (default 6, max 20)"));
         addIncludeDiffProp(scrollProps);
         tools.put(toolDef("a11y_scroll_to", "Scroll until a matching UI node becomes visible.", scrollProps));
+
+        JSONObject scrollOnceProps = new JSONObject();
+        scrollOnceProps.put("direction", propDef("string", "Scroll direction: down (default, ACTION_SCROLL_FORWARD) | up (ACTION_SCROLL_BACKWARD) | left | right"));
+        scrollOnceProps.put("resource_id", propDef("string", "Optional scrollable container resourceId suffix"));
+        scrollOnceProps.put("node_id", propDef("integer", "Optional scrollable container node_id"));
+        scrollOnceProps.put("stable_key", propDef("string", "Optional scrollable container stable_key (@xxxxxxxx)"));
+        addIncludeDiffProp(scrollOnceProps);
+        tools.put(toolDef("a11y_scroll", "Perform 1 fast Accessibility ACTION_SCROLL_FORWARD/BACKWARD on a scrollable container without swipe gestures (safe for bottom-sheet WebViews).", scrollOnceProps));
 
         tools.put(toolDef("a11y_clipboard_get", "Read current Android clipboard text.", new JSONObject()));
 
@@ -1774,7 +1786,9 @@ public class McpHttpServer {
         ssProps.put("coord_space", propDef("string", "Coordinate space for crop/zoom center: screen | screenshot (default screen)"));
         ssProps.put("mask_passwords", propDef("boolean", "Mask visible isPassword() input fields in solid black before returning/saving image (default true)"));
         ssProps.put("save_path", propDef("string", "Optional absolute file path to save full-resolution (cropped) screenshot directly on device with atomic write and MediaStore scan"));
-        ssProps.put("return_image", propDef("boolean", "Include base64 image in response (default true; set false with save_path to save without returning image bytes)"));
+        ssProps.put("return_image", propDef("boolean", "Include base64 image in response (default true; set false with save_path or ocr=true to omit image bytes)"));
+        ssProps.put("ocr", propDef("boolean", "Run on-device OCR on the captured (or cropped) image in the same call and include result under ocr (default false)"));
+        ssProps.put("ocr_lang", propDef("string", "OCR language when ocr=true (default kor+eng)"));
         tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) with optional grid, crop, zoom, password masking, direct full-res save_path, and screenshot_id tracking.", ssProps));
 
         JSONObject guideProps = new JSONObject();
@@ -1818,6 +1832,7 @@ public class McpHttpServer {
         batchStepsArr.put("items", batchStepSchema);
         batchProps.put("steps", batchStepsArr);
         batchProps.put("stop_on_error", propDef("boolean", "Stop batch on first step error (default true)"));
+        batchProps.put("errors_only", propDef("boolean", "When true (or compact_results=true), results array includes only failed steps plus succeeded_steps/skipped_steps counts (default false)"));
         batchProps.put("return_final_tree", propDef("boolean", "Include compact final UI tree/diff after batch completes (default true)"));
         batchProps.put("diff_wait_ms", propDef("integer", "Optional max wait in ms before capturing final_tree (0-3000, or up to 10000 with diff_wait_until/diff_wait_gone)"));
         batchProps.put("diff_wait_until", propDef("string", "Optional target text/description to wait for before capturing final_tree (returns immediately once present)"));
@@ -1954,6 +1969,7 @@ public class McpHttpServer {
         ocrProps.put("path", propDef("string", "Image file path (optional if from_screen=true)"));
         ocrProps.put("from_screen", propDef("boolean", "Capture current screen and run OCR (default false)"));
         ocrProps.put("lang", propDef("string", "OCR language (default kor+eng)"));
+        ocrProps.put("crop", propDef("object", "Optional {x, y, width, height, coord_space?, screenshot_id?} crop region when from_screen=true"));
         tools.put(toolDef("a11y_ocr", "Run on-device OCR if an external OCR model is installed; returns ocr_model_not_installed otherwise.", ocrProps));
 
         JSONObject mediaTagsProps = new JSONObject();
@@ -2415,6 +2431,7 @@ public class McpHttpServer {
     private boolean hasThenClickArgs(JSONObject args) {
         if (args == null) return false;
         if (args.has("then_click_node_id")) return true;
+        if (!args.optString("then_click_stable_key", "").trim().isEmpty()) return true;
         return !args.optString("then_click_text", "").trim().isEmpty()
                 || !args.optString("then_click_desc", "").trim().isEmpty()
                 || !args.optString("then_click_resource_id", "").trim().isEmpty();
@@ -2426,6 +2443,28 @@ public class McpHttpServer {
             JSONObject out,
             long[] beforeSeqRef) throws Exception {
         boolean fallbackTap = args.optBoolean("fallback_tap", true);
+        String tcSk = args.optString("then_click_stable_key", "").trim();
+        if (!tcSk.isEmpty()) {
+            String riskHit = svc.checkRiskForStableKey(tcSk);
+            if (riskHit != null) {
+                out.put("ok", false);
+                out.put("then_click_ok", false);
+                out.put("error_code", "risk_blocked");
+                out.put("error", "Blocked by RiskGuard: " + riskHit);
+                return false;
+            }
+            beforeSeqRef[0] = McpAccessibilityService.getUiEventSeq();
+            McpAccessibilityService.NodeActionResult cnr = svc.clickNodeByStableKey(tcSk, fallbackTap);
+            out.put("then_click_ok", cnr.ok);
+            out.put("then_click_stable_key", tcSk);
+            if (!cnr.ok) {
+                out.put("ok", false);
+                out.put("then_click_error", cnr.errorMessage);
+            } else {
+                scheduleVirtualDisplayPinCheck();
+            }
+            return cnr.ok;
+        }
         if (args.has("then_click_node_id")) {
             int cid = args.optInt("then_click_node_id", -1);
             String riskHit = svc.checkRiskForNodeId(cid);
@@ -2492,6 +2531,22 @@ public class McpHttpServer {
         return cok;
     }
 
+    private static void attachErrorScreenSummary(JSONObject errObj, McpAccessibilityService svc) {
+        if (errObj == null || svc == null) return;
+        try {
+            ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(true);
+            if (snap.lines.isEmpty()) {
+                snap = svc.dumpUiCompactSnapshot(false);
+            }
+            errObj.put("screen_package", snap.pkg);
+            errObj.put("screen_node_count", snap.lines.size());
+            if (!snap.lines.isEmpty()) {
+                errObj.put("screen_summary", ScreenDiffCache.buildSummary(snap.lines, 20));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void appendReturnScreenshot(
             McpAccessibilityService svc,
             String clientId,
@@ -2524,7 +2579,7 @@ public class McpHttpServer {
     private static final Set<String> BATCH_ALLOWED_TOOLS = new HashSet<>(Arrays.asList(
             "a11y_tap", "a11y_double_tap", "a11y_multi_tap", "a11y_long_press",
             "a11y_swipe", "a11y_pinch_zoom", "a11y_click_node", "a11y_set_text",
-            "a11y_wait_for_node", "a11y_scroll_to", "a11y_global_action",
+            "a11y_wait_for_node", "a11y_scroll_to", "a11y_scroll", "a11y_global_action",
             "a11y_launch_app", "a11y_open_url", "a11y_dump", "a11y_screenshot",
             "a11y_sleep"
     ));
@@ -2567,7 +2622,10 @@ public class McpHttpServer {
         long deadline = System.currentTimeMillis() + 60_000L;
 
         JSONArray results = new JSONArray();
+        boolean errorsOnly = args.optBoolean("errors_only", false) || args.optBoolean("compact_results", false);
         int completed = 0;
+        int succeededSteps = 0;
+        int skippedSteps = 0;
         boolean allOk = true;
         String abortReason = "";
 
@@ -2657,7 +2715,8 @@ public class McpHttpServer {
                     stepSummary.put("ok", true);
                     stepSummary.put("skipped", true);
                     stepSummary.put("skip_reason", "condition_not_met");
-                    results.put(stepSummary);
+                    if (!errorsOnly) results.put(stepSummary);
+                    skippedSteps++;
                     completed++;
                     continue;
                 }
@@ -2675,15 +2734,19 @@ public class McpHttpServer {
             stepSummary.put("ok", !stepErr);
             if (stepErr && isOptional) {
                 stepSummary.put("skipped", true);
-                results.put(stepSummary);
+                if (!errorsOnly) results.put(stepSummary);
+                skippedSteps++;
                 continue;
             }
-            results.put(stepSummary);
+            if (stepErr || !errorsOnly) {
+                results.put(stepSummary);
+            }
             if (stepErr) {
                 allOk = false;
                 if (stopOnError) break;
             } else {
                 completed++;
+                succeededSteps++;
             }
 
             long waitMs = Math.max(0L, Math.min(10_000L, step.optLong("wait_ms", 0L)));
@@ -2699,7 +2762,10 @@ public class McpHttpServer {
         JSONObject out = new JSONObject();
         out.put("ok", allOk);
         out.put("completed_steps", completed);
+        out.put("succeeded_steps", succeededSteps);
+        out.put("skipped_steps", skippedSteps);
         out.put("total_steps", total);
+        if (errorsOnly) out.put("errors_only", true);
         if (!abortReason.isEmpty()) {
             out.put("abort_reason", abortReason);
         }
@@ -2732,6 +2798,9 @@ public class McpHttpServer {
                 out.put("final_tree", ScreenDiffCache.getInstance().computeDiff(
                         authCtx != null ? authCtx.clientId : "default", snap, true));
             }
+        }
+        if (!allOk && !returnFinalTree) {
+            attachErrorScreenSummary(out, McpAccessibilityService.getInstance());
         }
         JSONObject res = new JSONObject();
         JSONArray content = new JSONArray();
@@ -2806,16 +2875,19 @@ public class McpHttpServer {
                 }
             }
         }
+        long traceStartMs = android.os.SystemClock.uptimeMillis();
         JSONObject res = executeToolInner(name, args, authCtx);
+        long traceDurationMs = Math.max(0L, android.os.SystemClock.uptimeMillis() - traceStartMs);
         boolean okRes = res != null && !res.optBoolean("isError", false);
         boolean isFinish = args != null && args.optBoolean("finish", false);
-        if (okRes && authCtx != null) {
-            if ("a11y_release".equals(name)) {
+        if (authCtx != null) {
+            if (okRes && "a11y_release".equals(name)) {
                 AiTraceRecorder.markSessionFinished(ctx, authCtx.clientId);
             } else if (AiTraceRecorder.isRecordable(name)) {
                 AiTraceRecorder.recordStep(
-                        ctx, authCtx.clientId, authCtx.clientName, name, args, resolvedNodeForTrace, isFinish);
-            } else if (isFinish) {
+                        ctx, authCtx.clientId, authCtx.clientName, name, args,
+                        resolvedNodeForTrace, okRes && isFinish, traceDurationMs, okRes);
+            } else if (okRes && isFinish) {
                 AiTraceRecorder.markSessionFinished(ctx, authCtx.clientId);
             }
         }
@@ -3908,7 +3980,8 @@ public class McpHttpServer {
                     ctx,
                     args.optString("path", ""),
                     args.optBoolean("from_screen", false),
-                    args.optString("lang", "kor+eng"));
+                    args.optString("lang", "kor+eng"),
+                    args.optJSONObject("crop"));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
@@ -4502,14 +4575,40 @@ public class McpHttpServer {
             }
             case "a11y_wait_for_node": {
                 ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
-                JSONObject out = svc.waitForNode(
-                        args.optString("text", ""),
-                        args.optString("desc", ""),
-                        args.optString("resource_id", ""),
-                        args.optLong("timeout_ms", 5000L),
-                        args.optLong("interval_ms", 300L));
+                String wSk = args.optString("stable_key", "").trim();
+                JSONObject out;
+                if (!wSk.isEmpty()) {
+                    long t0 = android.os.SystemClock.uptimeMillis();
+                    long timeout = Math.max(0L, Math.min(30_000L, args.optLong("timeout_ms", 5000L)));
+                    long deadline = t0 + timeout;
+                    boolean foundSk = svc.hasNodeWithStableKey(wSk);
+                    while (!foundSk && android.os.SystemClock.uptimeMillis() < deadline) {
+                        long seq = McpAccessibilityService.getUiEventSeq();
+                        long rem = deadline - android.os.SystemClock.uptimeMillis();
+                        if (rem <= 0L) break;
+                        McpAccessibilityService.awaitUiEvent(seq, Math.min(250L, rem));
+                        if (Thread.currentThread().isInterrupted()) break;
+                        foundSk = svc.hasNodeWithStableKey(wSk);
+                    }
+                    out = new JSONObject();
+                    out.put("ok", foundSk);
+                    out.put("found", foundSk);
+                    out.put("stable_key", wSk);
+                    out.put("elapsed_ms", android.os.SystemClock.uptimeMillis() - t0);
+                } else {
+                    out = svc.waitForNode(
+                            args.optString("text", ""),
+                            args.optString("desc", ""),
+                            args.optString("resource_id", ""),
+                            args.optLong("timeout_ms", 5000L),
+                            args.optLong("interval_ms", 300L));
+                }
+                boolean found = out.optBoolean("found", false);
+                if (!found) {
+                    attachErrorScreenSummary(out, svc);
+                }
                 content.put(textContent(out.toString()));
-                res.put("isError", !out.optBoolean("found", false));
+                res.put("isError", !found);
                 break;
             }
             case "a11y_scroll_to": {
@@ -4524,9 +4623,29 @@ public class McpHttpServer {
                 boolean found = out.optBoolean("found", false);
                 if (found) {
                     attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                } else {
+                    attachErrorScreenSummary(out, svc);
                 }
                 content.put(textContent(out.toString()));
                 res.put("isError", !found);
+                break;
+            }
+            case "a11y_scroll": {
+                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                JSONObject out = svc.scrollOnce(
+                        args.optString("direction", "down"),
+                        args.optString("resource_id", ""),
+                        args.optInt("node_id", -1),
+                        args.optString("stable_key", ""));
+                boolean ok = out.optBoolean("ok", false);
+                if (ok) {
+                    attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                } else {
+                    attachErrorScreenSummary(out, svc);
+                }
+                content.put(textContent(out.toString()));
+                res.put("isError", !ok);
                 break;
             }
             case "a11y_tap": {
@@ -4750,6 +4869,48 @@ public class McpHttpServer {
                     }
                     break;
                 }
+                String qSk = args.optString("stable_key", "").trim();
+                if (!qSk.isEmpty()) {
+                    long waitMs = Math.max(0L, Math.min(15_000L, args.optLong("wait_ms", 0L)));
+                    String riskHit = svc.checkRiskForStableKey(qSk);
+                    if (riskHit != null) {
+                        content.put(textContent(riskBlockedJson(riskHit)));
+                        res.put("isError", true);
+                        break;
+                    }
+                    long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                    McpAccessibilityService.NodeActionResult nr = svc.clickNodeByStableKey(qSk, fallbackTap);
+                    long waitedMs = 0L;
+                    if (!nr.ok && waitMs > 0L) {
+                        long w0 = android.os.SystemClock.uptimeMillis();
+                        long dl = w0 + waitMs;
+                        while (!nr.ok && android.os.SystemClock.uptimeMillis() < dl) {
+                            long sq = McpAccessibilityService.getUiEventSeq();
+                            long rem = dl - android.os.SystemClock.uptimeMillis();
+                            if (rem <= 0L) break;
+                            McpAccessibilityService.awaitUiEvent(sq, Math.min(250L, rem));
+                            if (Thread.currentThread().isInterrupted()) break;
+                            beforeSeq = McpAccessibilityService.getUiEventSeq();
+                            nr = svc.clickNodeByStableKey(qSk, fallbackTap);
+                        }
+                        waitedMs = android.os.SystemClock.uptimeMillis() - w0;
+                    }
+                    JSONObject out = new JSONObject();
+                    out.put("ok", nr.ok);
+                    out.put("stable_key", qSk);
+                    if (waitedMs > 0L) out.put("waited_ms", waitedMs);
+                    if (nr.ok) {
+                        scheduleVirtualDisplayPinCheck();
+                        attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                    } else {
+                        out.put("error_code", nr.errorCode);
+                        out.put("error", nr.errorMessage);
+                        attachErrorScreenSummary(out, svc);
+                    }
+                    content.put(textContent(out.toString()));
+                    res.put("isError", !nr.ok);
+                    break;
+                }
                 String qText = args.optString("text", "");
                 String qDesc = args.optString("desc", "");
                 String qRes = args.optString("resource_id", "");
@@ -4799,6 +4960,8 @@ public class McpHttpServer {
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
                     attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                } else {
+                    attachErrorScreenSummary(out, svc);
                 }
                 content.put(textContent(out.toString()));
                 res.put("isError", !ok);
@@ -4857,6 +5020,40 @@ public class McpHttpServer {
                     }
                     break;
                 }
+                String stSk = args.optString("stable_key", "").trim();
+                if (!stSk.isEmpty()) {
+                    String riskHit = svc.checkRiskForStableKey(stSk);
+                    if (riskHit != null) {
+                        content.put(textContent(riskBlockedJson(riskHit)));
+                        res.put("isError", true);
+                        break;
+                    }
+                    long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                    McpAccessibilityService.NodeActionResult nr = svc.setTextByStableKey(stSk, inputText, submit);
+                    JSONObject out = new JSONObject();
+                    out.put("ok", nr.ok);
+                    out.put("stable_key", stSk);
+                    boolean finalOk = nr.ok;
+                    if (nr.ok) {
+                        if (submit) scheduleVirtualDisplayPinCheck();
+                        long[] seqRef = new long[] { beforeSeq };
+                        if (hasThenClickArgs(args)) {
+                            finalOk = executeThenClick(svc, args, out, seqRef);
+                        }
+                        if (finalOk) {
+                            attachPiggybackUiDiff(out, svc, args, authCtx, seqRef[0]);
+                        } else {
+                            attachErrorScreenSummary(out, svc);
+                        }
+                    } else {
+                        out.put("error_code", nr.errorCode);
+                        out.put("error", nr.errorMessage);
+                        attachErrorScreenSummary(out, svc);
+                    }
+                    content.put(textContent(out.toString()));
+                    res.put("isError", !finalOk);
+                    break;
+                }
                 boolean imeFallback = args.optBoolean("ime_fallback", false);
                 boolean append = args.optBoolean("append", false);
                 String targetResId = args.optString("resource_id", "");
@@ -4889,6 +5086,9 @@ public class McpHttpServer {
                     if (ok) {
                         attachPiggybackUiDiff(stOut, svc, args, authCtx, seqRef[0]);
                     }
+                }
+                if (!ok) {
+                    attachErrorScreenSummary(stOut, svc);
                 }
                 content.put(textContent(stOut.toString()));
                 res.put("isError", !ok);
@@ -4925,7 +5125,8 @@ public class McpHttpServer {
                     err.put("error", cap.errorMessage);
                     content.put(textContent(err.toString()));
                 } else {
-                    if (cap.base64 != null && !cap.base64.isEmpty()) {
+                    boolean wantReturnImage = args == null || args.optBoolean("return_image", true);
+                    if (wantReturnImage && cap.base64 != null && !cap.base64.isEmpty()) {
                         JSONObject img = new JSONObject();
                         img.put("type", "image");
                         img.put("data", cap.base64);
@@ -4942,6 +5143,21 @@ public class McpHttpServer {
                         meta.put("format", cap.savedFormat);
                     } else if (cap.saveError != null && !cap.saveError.isEmpty()) {
                         meta.put("save_error", cap.saveError);
+                    }
+                    if (args != null && args.optBoolean("ocr", false)) {
+                        String ocrLang = args.optString("ocr_lang", "kor+eng");
+                        JSONObject ocrRes;
+                        if (cap.savedPath != null && !cap.savedPath.isEmpty()) {
+                            ocrRes = VisionAndMediaToolsHelper.runOcrIfAvailable(ctx, cap.savedPath, false, ocrLang);
+                        } else if (cap.base64 != null && !cap.base64.isEmpty()) {
+                            byte[] rawBytes = android.util.Base64.decode(cap.base64, android.util.Base64.DEFAULT);
+                            ocrRes = VisionAndMediaToolsHelper.runOcrOnBytes(ctx, rawBytes, ocrLang);
+                        } else {
+                            ocrRes = new JSONObject();
+                            ocrRes.put("ok", false);
+                            ocrRes.put("error", "No captured image bytes available for OCR");
+                        }
+                        meta.put("ocr", ocrRes);
                     }
                     content.put(textContent(meta.toString()));
                 }
@@ -5242,6 +5458,7 @@ public class McpHttpServer {
             case "a11y_long_press":
             case "a11y_swipe":
             case "a11y_pinch":
+            case "a11y_scroll":
             case "a11y_click_node":
             case "a11y_set_text":
             case "a11y_global_action":

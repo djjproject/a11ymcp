@@ -120,7 +120,31 @@ public final class VisionAndMediaToolsHelper {
         return out;
     }
 
+    public static JSONObject runOcrOnBytes(Context ctx, byte[] imageBytes, String lang) throws Exception {
+        JSONObject out = new JSONObject();
+        if (imageBytes == null || imageBytes.length == 0) {
+            out.put("ok", false);
+            out.put("error", "Empty image bytes for OCR");
+            return out;
+        }
+        File tempShot = new File(ctx.getCacheDir(), "ocr_bytes_" + System.currentTimeMillis() + ".png");
+        try (FileOutputStream fos = new FileOutputStream(tempShot)) {
+            fos.write(imageBytes);
+        }
+        try {
+            return runOcrIfAvailable(ctx, tempShot.getAbsolutePath(), false, lang, null);
+        } finally {
+            if (tempShot.exists()) {
+                tempShot.delete();
+            }
+        }
+    }
+
     public static JSONObject runOcrIfAvailable(Context ctx, String path, boolean fromScreen, String lang) throws Exception {
+        return runOcrIfAvailable(ctx, path, fromScreen, lang, null);
+    }
+
+    public static JSONObject runOcrIfAvailable(Context ctx, String path, boolean fromScreen, String lang, JSONObject cropObj) throws Exception {
         JSONObject out = new JSONObject();
         String ocrLang = (lang != null && !lang.trim().isEmpty()) ? lang.trim() : "kor+eng";
         if (!ocrLang.matches("^[A-Za-z0-9_+\\-]+$")) {
@@ -139,6 +163,9 @@ public final class VisionAndMediaToolsHelper {
             }
             JSONObject capArgs = new JSONObject();
             capArgs.put("format", "png");
+            if (cropObj != null) {
+                capArgs.put("crop", cropObj);
+            }
             ScreenshotHelper.CaptureResult cap = ScreenshotHelper.captureAndProcess(ctx, svc, "ocr", capArgs);
             if (!cap.ok || cap.base64 == null) {
                 out.put("ok", false);

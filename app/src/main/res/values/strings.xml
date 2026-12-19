@@ -535,6 +535,8 @@
     <string name="tool_a11y_wait_for_node_desc">원하는 UI 요소가 화면에 나타날 때까지 대기합니다.</string>
     <string name="tool_a11y_scroll_to_label">노드까지 자동 스크롤</string>
     <string name="tool_a11y_scroll_to_desc">목표 요소가 보일 때까지 화면을 반복 스크롤해 찾습니다.</string>
+    <string name="tool_a11y_scroll_label">1회 노드 스크롤</string>
+    <string name="tool_a11y_scroll_desc">제스처 스와이프 없이 접근성 ACTION_SCROLL로 1회 스크롤합니다.</string>
     <string name="tool_a11y_global_action_label">글로벌 키 (뒤로·홈·엔터·잠금)</string>
     <string name="tool_a11y_global_action_desc">뒤로가기, 홈, 최근 앱, 알림창, 화면 잠금 등을 실행합니다.</string>
     <string name="tool_a11y_batch_label">다단계 UI 액션 일괄 실행</string>
