@@ -278,24 +278,41 @@ try {
 
 ---
 
-## 9. 수동 JSON 가져오기 (`자동화 루틴` → `가져오기`)
+## 9. 수동 파일 가져오기 (`자동화 루틴` → `가져오기`)
 
-앱의 `자동화 루틴` 탭 우측 상단 **`가져오기`**에서 아래 형식의 JSON 객체를 붙여넣거나 파일로 불러올 수 있습니다.
+앱의 `자동화 루틴` 탭 우측 상단 **`가져오기`**(`AutomationBackupHelper`)는 반드시 최상위 `"format": "a11ymcp_automation_bundle"` 래퍼와 `"routines"` 배열을 포함한 번들 JSON(`.a11ymcp` 또는 `.json`) 또는 전체 백업 `.zip` 파일을 받습니다. *(단일 루틴 객체만 넣으면 `Invalid .a11ymcp format` 오류가 발생합니다.)*
 
 ```json
 {
-  "id": "auto_example_01",
-  "name": "배터리 체크",
-  "description": "배터리 20% 미만 시 절전 모드 ON",
-  "code": "const st = call('a11y_device_status', {}); log('배터리:', st.battery_pct); if (st.battery_pct < 20) call('a11y_power_save', { enabled: true }); return st;",
-  "timeout_sec": 30,
-  "display_mode": "default",
-  "tags": ["배터리", "유틸"]
+  "format": "a11ymcp_automation_bundle",
+  "version": 1,
+  "type": "routine",
+  "exported_at": "2026-12-19 15:00:00",
+  "exported_at_ms": 1797660000000,
+  "app_version": "2026.12.19-06",
+  "routines": [
+    {
+      "id": "auto_example_01",
+      "name": "배터리 체크",
+      "description": "배터리 20% 미만 시 절전 모드 ON",
+      "code": "const st = call('a11y_device_status', {}); const pct = st && st.battery ? st.battery.level : 100; log('배터리:', pct); if (pct < 20) call('a11y_power_save', { enabled: true }); return st;",
+      "timeout_sec": 30,
+      "display_mode": "default",
+      "tags": ["배터리", "유틸"],
+      "last_run_ms": 0,
+      "last_duration_ms": 0,
+      "last_status": "대기 중",
+      "last_logs": []
+    }
+  ],
+  "scheduled_tasks": []
 }
 ```
 
-- `id`가 기존 루틴과 같으면 덮어쓰고, 새 ID면 새로 추가됩니다.
+- 최상위 `"format"` 값은 반드시 `"a11ymcp_automation_bundle"`이어야 하며, `"routines"` 배열 안에 1개 이상의 루틴 객체를 넣습니다.
+- 각 루틴의 `id`는 비어 있으면 무시되며, 기존 루틴과 같은 `id`면 덮어쓰거나(충돌 옵션에 따라 새 ID로 복제) 새 ID면 새로 추가됩니다.
 - `display_mode`는 `default`, `virtual`, `desktop`, `main` 중 하나를 지정합니다.
+- 필요 시 같은 번들 안에 `"scheduled_tasks"`, `"notification_triggers"`, `"script_vars"`도 함께 포함할 수 있습니다.
 - 저장 후 **`예약 작업`** 탭이나 **`트리거`** 탭에서 해당 루틴을 시간/알림/충전/Wi-Fi/앱 실행/퀵타일과 연결할 수 있습니다.
 
 ---
