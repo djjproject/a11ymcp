@@ -2832,10 +2832,23 @@ public class MainActivity extends Activity {
         fLp.topMargin = dp(6);
         btnFilterAllRoutines = makeCompactPillButton(getString(R.string.btn_filter_all), Style.FILLED);
         btnFilterRunningRoutines = makeCompactPillButton(getString(R.string.btn_filter_running_only), Style.OUTLINED);
+        btnAutomationsStop = makeCompactPillButton(getString(R.string.btn_stop), Style.OUTLINED);
+        for (Button fb : new Button[]{btnFilterAllRoutines, btnFilterRunningRoutines, btnAutomationsStop}) {
+            fb.setSingleLine(true);
+            fb.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            fb.setPadding(dp(6), dp(6), dp(6), dp(6));
+        }
+        btnAutomationsStop.setEnabled(false);
+        btnAutomationsStop.setAlpha(0.42f);
+
         LinearLayout.LayoutParams fp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         fp1.rightMargin = dp(6);
+        LinearLayout.LayoutParams fp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        fp2.rightMargin = dp(6);
         filterRow.addView(btnFilterAllRoutines, fp1);
-        filterRow.addView(btnFilterRunningRoutines, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        filterRow.addView(btnFilterRunningRoutines, fp2);
+        filterRow.addView(btnAutomationsStop, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
         btnFilterAllRoutines.setOnClickListener(v -> {
             if (!filterRunningRoutinesOnly) return;
             filterRunningRoutinesOnly = false;
@@ -2848,15 +2861,13 @@ public class MainActivity extends Activity {
             lastAutomationsSignature = null;
             refreshAutomationsCard();
         });
-        cardAuto.addView(filterRow, fLp);
-
-        btnAutomationsStop = makeMaterialButton(cardAuto, getString(R.string.btn_stop_running_routine), Style.DANGER);
-        btnAutomationsStop.setVisibility(View.GONE);
         btnAutomationsStop.setOnClickListener(v -> {
+            if (!ScriptRunner.isRunning()) return;
             String rid = ScriptRunner.getActiveRoutineId();
             AutomationStore.Routine activeR = !rid.isEmpty() ? AutomationStore.getById(this, rid) : null;
             confirmStopRunningRoutine(activeR != null ? activeR.name : "");
         });
+        cardAuto.addView(filterRow, fLp);
 
         automationsContainer = new LinearLayout(this);
         automationsContainer.setOrientation(LinearLayout.VERTICAL);
@@ -6005,7 +6016,9 @@ public class MainActivity extends Activity {
         String activeId = ScriptRunner.getActiveRunId() != null ? ScriptRunner.getActiveRunId() : "";
         String activeRoutineId = ScriptRunner.getActiveRoutineId();
         if (btnAutomationsStop != null) {
-            btnAutomationsStop.setVisibility(running ? View.VISIBLE : View.GONE);
+            btnAutomationsStop.setEnabled(running);
+            btnAutomationsStop.setAlpha(running ? 1.0f : 0.42f);
+            applyButtonStyle(btnAutomationsStop, running ? Style.DANGER : Style.OUTLINED);
         }
 
         if (btnFilterAllRoutines != null && btnFilterRunningRoutines != null) {
@@ -6097,6 +6110,8 @@ public class MainActivity extends Activity {
                 routineRowViews.put(r.id, row);
             }
 
+            boolean isRoutineExpanded = expandedRoutineDescs.contains(r.id) || isHighlighted;
+
             LinearLayout titleRow = new LinearLayout(this);
             titleRow.setOrientation(LinearLayout.HORIZONTAL);
             titleRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -6111,6 +6126,9 @@ public class MainActivity extends Activity {
             tvTitle.setTextColor(colTextPrimary);
             tvTitle.setMaxLines(2);
             tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if (r.id != null && !r.id.isEmpty()) {
+                tvTitle.setOnClickListener(v -> copyText("routine_id", r.id));
+            }
             autoTitleCol.addView(tvTitle);
 
             if (r.id != null && !r.id.isEmpty()) {
@@ -6130,6 +6148,13 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams atcLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             atcLp.rightMargin = dp(6);
             titleRow.addView(autoTitleCol, atcLp);
+
+            final TextView tvRoutineChevron = new TextView(this);
+            tvRoutineChevron.setText(isRoutineExpanded ? "▴" : "▾");
+            tvRoutineChevron.setTextSize(13f);
+            tvRoutineChevron.setTextColor(colTextSecondary);
+            tvRoutineChevron.setPadding(dp(8), dp(6), dp(8), dp(6));
+            titleRow.addView(tvRoutineChevron);
 
             android.widget.ImageButton btnMore = makeMoreOverflowButton(v -> {
                 android.widget.PopupMenu popup = createThemedPopupMenu(v);
@@ -6183,22 +6208,19 @@ public class MainActivity extends Activity {
             titleRow.addView(btnMore, moreLp);
             row.addView(titleRow);
 
+            final LinearLayout routineDetailBox = new LinearLayout(this);
+            routineDetailBox.setOrientation(LinearLayout.VERTICAL);
+            routineDetailBox.setVisibility(isRoutineExpanded ? View.VISIBLE : View.GONE);
+            LinearLayout.LayoutParams rdbLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rdbLp.topMargin = dp(4);
+
             if (r.description != null && !r.description.isEmpty()) {
                 TextView tvDesc = new TextView(this);
                 tvDesc.setText(r.description);
                 tvDesc.setTextSize(12f);
                 tvDesc.setTextColor(colTextSecondary);
-                boolean expanded = expandedRoutineDescs.contains(r.id);
-                tvDesc.setMaxLines(expanded ? Integer.MAX_VALUE : 2);
-                tvDesc.setEllipsize(expanded ? null : android.text.TextUtils.TruncateAt.END);
-                tvDesc.setOnClickListener(v -> {
-                    boolean now = !expandedRoutineDescs.contains(r.id);
-                    if (now) expandedRoutineDescs.add(r.id);
-                    else expandedRoutineDescs.remove(r.id);
-                    tvDesc.setMaxLines(now ? Integer.MAX_VALUE : 2);
-                    tvDesc.setEllipsize(now ? null : android.text.TextUtils.TruncateAt.END);
-                });
-                row.addView(tvDesc);
+                routineDetailBox.addView(tvDesc);
             }
 
             StringBuilder meta = new StringBuilder();
@@ -6219,7 +6241,19 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             mLp.topMargin = dp(2);
-            row.addView(tvMeta, mLp);
+            routineDetailBox.addView(tvMeta, mLp);
+            row.addView(routineDetailBox, rdbLp);
+
+            View.OnClickListener toggleRoutineExpand = v -> {
+                boolean now = routineDetailBox.getVisibility() != View.VISIBLE;
+                if (now) expandedRoutineDescs.add(r.id);
+                else expandedRoutineDescs.remove(r.id);
+                routineDetailBox.setVisibility(now ? View.VISIBLE : View.GONE);
+                tvRoutineChevron.setText(now ? "▴" : "▾");
+            };
+            row.setOnClickListener(toggleRoutineExpand);
+            tvRoutineChevron.setOnClickListener(toggleRoutineExpand);
+            routineDetailBox.setOnClickListener(toggleRoutineExpand);
 
             LinearLayout btnRow = new LinearLayout(this);
             btnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -9022,6 +9056,7 @@ public class MainActivity extends Activity {
         }
         filterRunningRoutinesOnly = false;
         highlightedRoutineId = routineId;
+        expandedRoutineDescs.add(routineId);
         lastAutomationsSignature = null;
         refreshAutomationsCard();
         if (pager != null) {
