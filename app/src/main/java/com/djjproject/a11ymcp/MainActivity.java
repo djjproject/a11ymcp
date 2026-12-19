@@ -2244,7 +2244,7 @@ public class MainActivity extends Activity {
             box.addView(iv, ivLp);
 
             TextView tvUrl = new TextView(this);
-            tvUrl.setText(content);
+            tvUrl.setText(isMaskTailscaleUrlEnabled() ? maskTailscaleText(content) : content);
             tvUrl.setTextSize(12f);
             tvUrl.setTypeface(Typeface.MONOSPACE);
             tvUrl.setTextColor(colTextSecondary);
@@ -4041,7 +4041,8 @@ public class MainActivity extends Activity {
         if (tvOAuthUrlChip != null) {
             OAuthManager oauthMgr = OAuthManager.getInstance(this);
             String base = resolveBaseUrl(ts);
-            setTextIfChanged(tvOAuthUrlChip, base + "/mcp");
+            String fullMcpUrl = base + "/mcp";
+            setTextIfChanged(tvOAuthUrlChip, isMaskTailscaleUrlEnabled() ? maskTailscaleText(fullMcpUrl) : fullMcpUrl);
             boolean oaReady = auth.isAuthAcceptingRequests();
             int gFg = isDark ? 0xFF81C995 : 0xFF137333;
             int gBg = isDark ? 0x2681C995 : 0x1A137333;
