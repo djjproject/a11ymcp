@@ -317,6 +317,42 @@ try {
 
 ---
 
-## 10. 관련 문서
+## 10. 실전 제작·변환 체크리스트 (시행착오 정리)
+
+Automate `.flo` 변환이나 신규 `goja` 루틴을 작성·배포할 때 자주 겪는 함정과 권장 패턴입니다.
+
+### 1) 가져오기(Import) 형식과 ID 관리
+- **번들 스키마 필수**: 단일 루틴 JSON이라도 반드시 최상위에 `"format": "a11ymcp_automation_bundle"`, `"routines": [ ... ]` 구조를 유지해야 앱의 `가져오기`에서 정상 인식됩니다.
+- **고정 `id` 유지**: `v2026.12.19-08`부터 단일 파일 가져오기의 기본 동작은 **같은 ID 덮어쓰기**입니다. 루틴을 반복 수정·재배포할 때 `id`(예: `auto_palrago_maker_03`)를 고정하면 중복 카드가 쌓이지 않습니다.
+- **제목 이모지 규칙**: 루틴 목록에서 빠르게 구분할 수 있도록 제목 맨 앞에 직관적인 이모지(예: `🎫 팔라고 메이커`)를 붙이는 것을 권장합니다.
+
+### 2) `a11y_dump` 등 배열 반환 도구 파싱
+- `a11y_dump`처럼 JSON 배열(`[...]`)을 반환하는 도구는 `v2026.12.19-07`부터 `res.nodes` / `res.items`로 자동 파싱됩니다.
+- 다만 구버전 호환이나 예외 상황에 대비해 스크립트 상단에 아래처럼 방어 헬퍼를 두는 것이 안전합니다.
+```js
+function unwrapNodes(res) {
+  if (!res) return [];
+  if (Array.isArray(res.nodes)) return res.nodes;
+  if (Array.isArray(res.items)) return res.items;
+  if (typeof res.text === 'string' && res.text.trim().startsWith('[')) {
+    try { return JSON.parse(res.text); } catch (e) {}
+  }
+  return [];
+}
+```
+
+### 3) 백그라운드 클립보드 읽기 (Shizuku 의존성)
+- Android 10+ 정책상 기본 `ClipboardManager`는 A11yMCP가 포그라운드에 있을 때만 클립보드를 읽을 수 있습니다.
+- `v2026.12.19-08`부터 **Full + Shizuku 권한** 환경에서는 `UID 2000` `IClipboard` 바인더를 통해 다른 앱 화면에서도 백그라운드 클립보드를 즉시 읽을 수 있습니다.
+- **Lite 버전이거나 Shizuku 미연결** 환경에서는 기본 API로 폴백되므로, 다른 앱에서 복사 이벤트를 감시하는 루틴은 설명에 Shizuku 권장 여부를 명시해 두는 것이 좋습니다.
+
+### 4) Automate `.flo` 변환 시 UX·속도 튜닝
+- **실행 디스플레이 선택**: 사용자가 다른 앱을 직접 보며 조작·복사하는 루틴은 가상 디스플레이가 아니라 `display_mode: "main"`(자체 화면 Display 0) 기준으로 설계합니다.
+- **스크롤·탈출 조건**: `.flo`의 고정 대기 시간을 그대로 옮기면 느려지므로, 스크롤 간격을 줄이고 수집 항목 중복 체크(`Set`/`Map` 기준으로 새 항목이 더 이상 추가되지 않으면 종료)로 탈출 조건을 명확히 잡습니다.
+- **비시각 피드백 추가**: 백그라운드 연속 캡처(예: 받아쓰기 클립보드 수집)는 화면을 보지 않아도 인식 여부를 알 수 있도록 `a11y_vibrate`(항목 캡처 `100ms`, 완료 `250ms` 등)를 넣어두면 체감 안정성이 크게 올라갑니다.
+
+---
+
+## 11. 관련 문서
 - [121개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)
 - [REST API / Webhook 가이드 (`docs/API.md`)](./API.md)
