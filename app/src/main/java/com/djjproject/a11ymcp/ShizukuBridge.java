@@ -796,6 +796,10 @@ public class ShizukuBridge {
     }
 
     public static String moveToMainDisplay(Context ctx, String pkgFilter) {
+        return moveToMainDisplay(ctx, pkgFilter, false);
+    }
+
+    public static String moveToMainDisplay(Context ctx, String pkgFilter, boolean destroyVdAfter) {
         clearActiveVdPackage();
         VdDriftWatchdog.getInstance().clearTargetPackage();
         BackgroundMuteManager.getInstance().restoreAll(ctx);
@@ -806,8 +810,12 @@ public class ShizukuBridge {
         try {
             data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
             data.writeString(pkgFilter != null ? pkgFilter : "");
+            data.writeInt(destroyVdAfter ? 1 : 0);
             b.transact(ShizukuControlService.TX_MOVE_TO_MAIN, data, reply, 0);
             reply.readException();
+            if (destroyVdAfter) {
+                cachedVirtualDisplayId = -1;
+            }
             return reply.readString();
         } catch (Exception e) {
             return "{\"ok\":false,\"error\":\"" + e.toString().replace("\"", "'") + "\"}";

@@ -137,7 +137,8 @@ public class ShizukuControlService extends Binder {
             case TX_MOVE_TO_MAIN: {
                 data.enforceInterface(DESCRIPTOR);
                 String pkg = data.readString();
-                String res = moveTopTaskToMain(pkg);
+                boolean destroyAfter = data.dataAvail() > 0 && data.readInt() != 0;
+                String res = moveTopTaskToMain(pkg, destroyAfter);
                 reply.writeNoException();
                 reply.writeString(res);
                 return true;
@@ -975,7 +976,7 @@ public class ShizukuControlService extends Binder {
         return obj.toString();
     }
 
-    private String moveTopTaskToMain(String pkgFilter) {
+    private String moveTopTaskToMain(String pkgFilter, boolean destroyAfter) {
         JSONObject obj = new JSONObject();
         try {
             if (virtualDisplayId <= 0) {
@@ -990,8 +991,25 @@ public class ShizukuControlService extends Binder {
                 obj.put("error", "No task found on display " + virtualDisplayId);
                 return obj.toString();
             }
-            JSONObject mv = new JSONObject(execShell("am display move-stack " + target.stackId + " 0"));
-            boolean ok = mv.optInt("exit", -1) == 0;
+            boolean ok = false;
+            try {
+                Class<?> atmCls = Class.forName("android.app.ActivityTaskManager");
+                Object iatm = atmCls.getMethod("getService").invoke(null);
+                if (iatm != null) {
+                    iatm.getClass().getMethod("moveRootTaskToDisplay", int.class, int.class)
+                            .invoke(iatm, target.stackId, 0);
+                    ok = true;
+                }
+            } catch (Throwable ignored) {
+            }
+            JSONObject mv = null;
+            if (!ok) {
+                mv = new JSONObject(execShell("am display move-stack " + target.stackId + " 0"));
+                ok = mv.optInt("exit", -1) == 0;
+            }
+            if (destroyAfter) {
+                destroyVirtualDisplay();
+            }
             if (ok) {
                 try {
                     Thread.sleep(100L);
@@ -1013,7 +1031,10 @@ public class ShizukuControlService extends Binder {
             obj.put("ok", ok);
             obj.put("stack_id", target.stackId);
             obj.put("task_id", target.taskId);
-            if (!ok) {
+            if (target.topComponent != null && !target.topComponent.isEmpty()) {
+                obj.put("top_component", target.topComponent);
+            }
+            if (!ok && mv != null) {
                 obj.put("error", mv.optString("stderr", mv.optString("stdout", "")));
             }
         } catch (Exception e) {
@@ -1081,9 +1102,14 @@ public class ShizukuControlService extends Binder {
         Pattern rootPat = Pattern.compile("RootTask id=(\\d+).*displayId=(\\d+)");
         Pattern taskPat = Pattern.compile("taskId=(\\d+):\\s*([^/\\s]+)/([^\\s]+)");
         Pattern topPat = Pattern.compile("topActivity=ComponentInfo\\{([^}]+)\\}");
+        boolean hasFilter = pkgFilter != null && !pkgFilter.isEmpty();
         int curStack = -1;
         int curDisplay = -1;
-        StackTarget fallback = null;
+        StackTarget visiblePkgMatch = null;
+        StackTarget visibleExplicit = null;
+        StackTarget visibleAny = null;
+        StackTarget invisiblePkgMatch = null;
+        StackTarget invisibleFallback = null;
         for (String line : stackDump.split("\n")) {
             Matcher rm = rootPat.matcher(line);
             if (rm.find()) {
@@ -1094,9 +1120,8 @@ public class ShizukuControlService extends Binder {
             if (curDisplay == displayId && curStack > 0) {
                 Matcher tm = taskPat.matcher(line);
                 if (tm.find()) {
-                    if (!includeInvisible && displayId == 0 && line.contains("visible=false")) {
-                        continue;
-                    }
+                    boolean isExplicitlyInvisible = line.contains("visible=false");
+                    boolean isExplicitlyVisible = line.contains("visible=true");
                     StackTarget st = new StackTarget();
                     st.stackId = curStack;
                     st.taskId = Integer.parseInt(tm.group(1));
@@ -1106,16 +1131,42 @@ public class ShizukuControlService extends Binder {
                     if (topM.find()) {
                         st.topComponent = topM.group(1);
                     }
-                    if (pkgFilter != null && !pkgFilter.isEmpty() && pkg.equals(pkgFilter)) {
-                        return st;
+                    String topPkg = pkg;
+                    int slashIdx = st.topComponent.indexOf('/');
+                    if (slashIdx > 0) {
+                        topPkg = st.topComponent.substring(0, slashIdx);
                     }
-                    if (fallback == null) {
-                        fallback = st;
+                    boolean pkgMatches = hasFilter && (pkg.equals(pkgFilter) || topPkg.equals(pkgFilter));
+                    if (!isExplicitlyInvisible) {
+                        if (pkgMatches && visiblePkgMatch == null) {
+                            visiblePkgMatch = st;
+                        }
+                        if (isExplicitlyVisible && visibleExplicit == null) {
+                            visibleExplicit = st;
+                        }
+                        if (visibleAny == null) {
+                            visibleAny = st;
+                        }
+                    } else {
+                        if (pkgMatches && invisiblePkgMatch == null) {
+                            invisiblePkgMatch = st;
+                        }
+                        if (invisibleFallback == null) {
+                            invisibleFallback = st;
+                        }
                     }
                 }
             }
         }
-        return fallback;
+        if (visiblePkgMatch != null) return visiblePkgMatch;
+        if (includeInvisible && invisiblePkgMatch != null) return invisiblePkgMatch;
+        if (visibleExplicit != null) return visibleExplicit;
+        if (visibleAny != null) return visibleAny;
+        if (displayId > 0 || includeInvisible) {
+            if (invisiblePkgMatch != null) return invisiblePkgMatch;
+            return invisibleFallback;
+        }
+        return null;
     }
 
     private static String readAll(InputStream is) throws Exception {
