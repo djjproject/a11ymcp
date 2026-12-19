@@ -48,7 +48,11 @@
 ## 3. 디스플레이 모드 · 안전 · 루틴 규칙
 
 - **앱 UI 설정 우선**: `a11y_launch_app` / `a11y_open_url`의 `show_window` 등 디스플레이 옵션은 사용자가 명시하지 않으면 생략해 앱 UI 설정(`virtual` / `desktop` / `main`)을 그대로 따릅니다. 듀얼 메신저/워크 프로필 앱은 `a11y_launch_app(..., user_id=95)` 등으로 지정할 수 있고, 앱 실행 전 `a11y_inspect_deeplinks`로 딥링크 스킴을 미리 조회할 수 있습니다.
-- **수동 개입 구간 (`a11y_guide_user`) & 스크린샷 저장/보호**: 캡차·2FA·생체인증 등 사용자 조작이 필요할 때는 `a11y_guide_user(x, y, message)`로 터치 통과 포인터를 띄우고 완료를 기다립니다. `a11y_screenshot`은 기본 `mask_passwords: true`로 비밀번호 필드를 검정 마스킹하며, 루틴 등에서 원본 해상도 크롭 파일을 기기에 바로 저장할 때는 `save_path`와 `return_image: false`를 함께 전달하세요(확장자 기반 포맷 추론·원자적 저장·갤러리 MediaStore 스캔 자동 처리).
+- **수동 개입 구간 (`a11y_guide_user`) & 스크린샷 저장/보호**:
+  - 캡차·2FA·생체인증 등 사용자 조작이 필요할 때는 `a11y_guide_user`로 터치 통과 포인터와 드래그 가능한 안내 배너(`title`, `message`, `pointer_label`, `banner_x`/`banner_y`/`banner_position`)를 띄웁니다.
+  - **화면 변화 자동 완료**: `watch_gone`(예: `"지문을 입력하세요"`) 또는 `watch_text`(예: `"캐시충전결과"`)를 넘기면 사용자가 `[완료]`를 따로 누르지 않아도 화면 전환 즉시 `completed` (`completed_by: "watch_gone" | "watch_text"`)로 자동 종료됩니다(가상 디스플레이 실행 중 Display 0 시스템 지문 다이얼로그 포함).
+  - **슬림 배너 & 깜빡임 없는 연속 갱신**: 간단한 안내는 `compact: true`로 한 줄 미니 배너를 쓰고, 다단계(`1/3 → 2/3`) 흐름은 `keep_open: true`로 오버레이를 유지한 채 다음 호출 또는 `action: "update"`/`"close"`로 텍스트·포인터만 인플레이스 갱신하세요.
+  - `a11y_screenshot`은 기본 `mask_passwords: true`로 비밀번호 필드를 검정 마스킹하며, 루틴 등에서 원본 해상도 크롭 파일을 기기에 바로 저장할 때는 `save_path`와 `return_image: false`를 함께 전달하세요(확장자 기반 포맷 추론·원자적 저장·갤러리 MediaStore 스캔 자동 처리).
 - **안전 가드 준수**: `RiskGuard`(송금·이체·민감 금융 작업 차단)나 앱 차단 정책에 걸린 작업은 우회하지 말고 사용자에게 안내합니다. 사용자가 볼륨 다운 3연타 킬스위치로 일시정지하면 즉시 중단합니다.
 - **단독 실행 루틴 (`goja` JS)**: 반복 작업을 루틴으로 저장할 때는 로컬 스크립트에서 `include_diff`가 기본 `false`로 동작합니다. 상세 스키마와 변환 규칙은 [`docs/ROUTINES.md`](./ROUTINES.md)를 따릅니다.
 
@@ -73,6 +77,6 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 
 ## 5. 세부 문서 바로가기
 
-- **[121개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)** — Full 121개 / Lite 82개 전체 도구 및 파라미터
+- **[123개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)** — Full 123개 / Lite 84개 전체 도구 및 파라미터
 - **[REST API / 알림 Webhook (`docs/API.md`)](./API.md)** — `/api/*` HTTP 엔드포인트 및 HMAC 서명 Webhook 규격
 - **[자동화 루틴 제작·변환 가이드 (`docs/ROUTINES.md`)](./ROUTINES.md)** — `goja` JS 런타임 API, 번들 JSON 가져오기, `.flo` 변환 규칙

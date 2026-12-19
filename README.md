@@ -7,10 +7,10 @@
 **안드로이드 스마트폰을 AI 에이전트와 연결하는 MCP 서버 앱**
 
 [![Release](https://img.shields.io/github/v/release/djjproject/a11ymcp?color=06b6d4)](https://github.com/djjproject/a11ymcp/releases/latest)
-[![Tools](https://img.shields.io/badge/MCP%20Tools-121%20Full%20%2F%2082%20Lite-34d399)](./docs/TOOLS.md)
+[![Tools](https://img.shields.io/badge/MCP%20Tools-123%20Full%20%2F%2084%20Lite-34d399)](./docs/TOOLS.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-**[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI 에이전트 통합 가이드](./docs/AI_GUIDE.md)** · **[121개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[루틴 제작 가이드](./docs/ROUTINES.md)** · **[English](./README.en.md)**
+**[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI 에이전트 통합 가이드](./docs/AI_GUIDE.md)** · **[123개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[루틴 제작 가이드](./docs/ROUTINES.md)** · **[English](./README.en.md)**
 
 </div>
 
@@ -20,21 +20,23 @@
 
 
 > **AI 에이전트 안내**  
-> AI에게 전달할 단일 통합 가이드(연결·고속 제어 규칙·프롬프트)는 **[docs/AI_GUIDE.md](./docs/AI_GUIDE.md)** 를 참고하세요. 세부 문서는 **[docs/TOOLS.md](./docs/TOOLS.md)**(121개 도구), **[docs/API.md](./docs/API.md)**(HTTP/Webhook), **[docs/ROUTINES.md](./docs/ROUTINES.md)**(`goja` JS 루틴 제작·변환)로 분리되어 있습니다.
+> AI에게 전달할 단일 통합 가이드(연결·고속 제어 규칙·프롬프트)는 **[docs/AI_GUIDE.md](./docs/AI_GUIDE.md)** 를 참고하세요. 세부 문서는 **[docs/TOOLS.md](./docs/TOOLS.md)**(123개 도구), **[docs/API.md](./docs/API.md)**(HTTP/Webhook), **[docs/ROUTINES.md](./docs/ROUTINES.md)**(`goja` JS 루틴 제작·변환)로 분리되어 있습니다.
 
 ---
 
 ## 핵심 기능 요약
 
 ### 제어 · 디스플레이 · 안전
-- **3가지 디스플레이 모드 (`Full`)**  
-  `자체 (Display 0)` · `가상 (기기 해상도 PiP)` · `데스크탑 (1920×1080 PiP)`
+- **3가지 디스플레이 모드 & PiP 왕복 (`Full`)**  
+  `자체 (Display 0)` · `가상 (기기 해상도 PiP)` · `데스크탑 (1920×1080 PiP)` 전환 시 포커스 격리가 자동 조절(가상/데스크탑 ON · 자체 OFF)되며, PiP 전체화면 이동 후 떠 있는 **`PiP로`** 플로팅 버튼으로 다시 PiP로 보낼 수 있습니다.
 - **Dynamic Island 알약 & 화면 꺼짐/잠금 시 실행**  
   PiP를 상단 알약으로 접어두고, 메인 화면 잠금을 풀지 않은 채 백그라운드에서 앱을 조작합니다.
 - **다이나믹 아일랜드 엣지라이팅 & AMOLED 올블랙**  
   `Display 0` 제어 중 Gemini 5색 회전 테두리를 표시하며, 올블랙은 **더블탭 / 하단 `✕` 필 탭**으로 즉시 해제합니다.
 - **고속 AI 제어 파이프라인 (`ui_diff` 동봉 & 이벤트 기반 대기)**  
   탭·클릭·입력·스와이프·앱 실행(`a11y_launch_app`/`a11y_open_url`) 응답에 안정화 직후의 `ui_diff`를 바로 동봉(`diff_wait_ms` 조절 가능)해 별도 `a11y_dump` 왕복 턴을 없애고, `40ms` `onAccessibilityEvent` 기반 노이즈 필터링 즉시 대기로 불필요한 고정 슬립 지연을 제거합니다.
+- **유저 가이드 오버레이 (`a11y_guide_user`)**  
+  지문 인증·캡차 등 수동 개입 구간에 터치 통과 포인터와 드래그 가능한 안내 배너를 띄웁니다. 화면 변화 자동 완료(`watch_gone`/`watch_text`), 한 줄 슬림 배너(`compact`), 깜빡임 없는 인플레이스 갱신(`keep_open`·`action`)을 지원합니다.
 - **안전 가드**  
   볼륨 다운 3연타 킬스위치, 송금·이체 차단(`RiskGuard`), 한국 금융·인증 앱 26종 차단 프리셋을 제공합니다.
 
@@ -75,8 +77,8 @@
 ### 자동화 · 예약 · 트리거 · 백업
 - **단독 실행 루틴 (`goja` JS 엔진)**  
   AI 호출 없이 저장된 루틴을 즉시 실행하고 전체화면 로그/스크립트 뷰어로 확인합니다.
-- **예약 작업 (디지털 시계 `TimePicker`)**  
-  매일/매주/간격/1회 주기로 실행하며 **대상 바로가기**로 연결된 루틴을 즉시 엽니다.
+- **예약 작업 · 탭 기억 · 드래그 순서 변경**  
+  디지털 시계 `TimePicker`로 매일/매주/간격/1회 주기를 설정하고 **대상 바로가기** 후 뒤로가기로 원래 탭에 복귀합니다. 마지막 조회 탭을 기억하며, 즐겨찾기·루틴·예약작업·트리거 카드를 길게 눌러 위아래 순서를 바꿀 수 있습니다.
 - **Home Assistant 스타일 통합 트리거**  
   12종 이벤트 소스(`WHEN` OR) × 8종 조건(`AND IF` AND/OR) × 검색형 대상 루틴 선택(`THEN DO`)을 지원합니다.
 - **백업 · 복구 (`.zip`) & 공유 (`.a11ymcp`)**  
@@ -120,8 +122,8 @@
 
 - **[AI 에이전트 통합 가이드 (`docs/AI_GUIDE.md`)](./docs/AI_GUIDE.md)**  
   AI에 링크 1개로 전달하는 연결·고속 제어(`ui_diff`·`diff_wait_ms`·`a11y_batch`)·안전 규칙 및 복사용 프롬프트
-- **[121개 MCP 도구 목록 (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
-  AI가 바로 읽고 호출할 수 있는 전체 도구 카탈로그 (Full 121개 / Lite 82개)
+- **[123개 MCP 도구 목록 (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
+  AI가 바로 읽고 호출할 수 있는 전체 도구 카탈로그 (Full 123개 / Lite 84개)
 - **[REST API & 알림 Webhook (`docs/API.md`)](./docs/API.md)**  
   `/api/*` 엔드포인트 JSON 예시 및 HMAC 서명 Webhook 페이로드
 
