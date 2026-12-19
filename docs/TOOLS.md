@@ -56,7 +56,7 @@
 - **`a11y_share_text`** (`Lite` · `Full`)  
   다른 앱으로 텍스트 공유 인텐트 전송
 - **`a11y_screenshot`** (`Lite` · `Full`)  
-  현재 화면 스크린샷 캡처 (`grid`, `crop`, `zoom`, `format: jpeg|webp|png`, `quality`, `screenshot_id` 화면 변경 가드 지원; `return_screenshot`은 기본 720px JPEG q=70)
+  현재 화면 스크린샷 캡처 (`grid`, `crop`, `zoom`, `format: jpeg|webp|png`, `quality`, `mask_passwords`, `save_path` 원본 해상도 원자적 저장·MediaStore 스캔, `return_image: false` 이미지 생략, `screenshot_id` 화면 변경 가드 지원; `return_screenshot`은 기본 720px JPEG q=70)
 - **`a11y_release`** (`Lite` · `Full`)  
   현재 클라이언트의 화면 점유(Screen Lease) 즉시 반납
 - **`a11y_batch`** (`Lite` · `Full`)  

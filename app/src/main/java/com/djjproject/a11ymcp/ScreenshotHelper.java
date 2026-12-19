@@ -6,8 +6,12 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.media.MediaScannerConnection;
 import android.util.Base64;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.Locale;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -79,23 +83,44 @@ public final class ScreenshotHelper {
         public final String base64;
         public final String mimeType;
         public final ScreenContext context;
+        public final String savedPath;
+        public final int savedWidth;
+        public final int savedHeight;
+        public final long savedBytes;
+        public final String savedFormat;
+        public final String saveError;
 
         private CaptureResult(boolean ok, String errorCode, String errorMessage,
-                              String base64, String mimeType, ScreenContext context) {
+                              String base64, String mimeType, ScreenContext context,
+                              String savedPath, int savedWidth, int savedHeight,
+                              long savedBytes, String savedFormat, String saveError) {
             this.ok = ok;
             this.errorCode = errorCode;
             this.errorMessage = errorMessage;
             this.base64 = base64;
             this.mimeType = mimeType;
             this.context = context;
+            this.savedPath = savedPath;
+            this.savedWidth = savedWidth;
+            this.savedHeight = savedHeight;
+            this.savedBytes = savedBytes;
+            this.savedFormat = savedFormat;
+            this.saveError = saveError;
         }
 
         static CaptureResult ok(String base64, String mimeType, ScreenContext ctx) {
-            return new CaptureResult(true, "", "", base64, mimeType, ctx);
+            return new CaptureResult(true, "", "", base64, mimeType, ctx, null, 0, 0, 0L, null, null);
+        }
+
+        static CaptureResult ok(String base64, String mimeType, ScreenContext ctx,
+                                String savedPath, int savedWidth, int savedHeight,
+                                long savedBytes, String savedFormat, String saveError) {
+            return new CaptureResult(true, "", "", base64, mimeType, ctx,
+                    savedPath, savedWidth, savedHeight, savedBytes, savedFormat, saveError);
         }
 
         static CaptureResult err(String code, String msg) {
-            return new CaptureResult(false, code, msg, null, null, null);
+            return new CaptureResult(false, code, msg, null, null, null, null, 0, 0, 0L, null, null);
         }
     }
 
@@ -162,6 +187,15 @@ public final class ScreenshotHelper {
         if (fgPkg != null && !fgPkg.isEmpty() && !AppAccessConfig.isAppAllowed(ctx, fgPkg)) {
             clearAll();
             return CaptureResult.err("app_blocked", AppAccessConfig.buildBlockedMessage(ctx, fgPkg, true));
+        }
+
+        String savePath = (args != null && args.has("save_path") && !args.isNull("save_path"))
+                ? args.optString("save_path", "").trim()
+                : "";
+        boolean hasSavePath = !savePath.isEmpty();
+        boolean returnImage = args == null || args.optBoolean("return_image", true);
+        if (!returnImage && !hasSavePath) {
+            return CaptureResult.err("invalid_arguments", "return_image=false requires save_path.");
         }
 
         boolean hasOptions = args != null && (
@@ -255,6 +289,48 @@ public final class ScreenshotHelper {
                 }
             }
 
+            String explicitFormat = (args != null && args.has("format") && !args.isNull("format"))
+                    ? args.optString("format", "").trim().toLowerCase(Locale.US)
+                    : "";
+
+            String savedPathOut = null;
+            int savedW = 0;
+            int savedH = 0;
+            long savedBytes = 0L;
+            String savedFmt = null;
+            String saveError = null;
+
+            if (hasSavePath) {
+                savedFmt = resolveSaveFormat(explicitFormat, savePath);
+                int saveDefaultQ = "png".equals(savedFmt) ? 100 : 85;
+                int saveQuality = (args != null && args.has("quality"))
+                        ? Math.max(30, Math.min(100, args.optInt("quality", saveDefaultQ)))
+                        : saveDefaultQ;
+                SaveOutcome so = saveBitmapAtomically(ctx, working, savePath, savedFmt, saveQuality);
+                if (so.ok) {
+                    savedPathOut = so.savedPath;
+                    savedW = working.getWidth();
+                    savedH = working.getHeight();
+                    savedBytes = so.bytes;
+                } else {
+                    saveError = so.error;
+                    if (!returnImage) {
+                        return CaptureResult.err("save_failed", saveError);
+                    }
+                }
+            }
+
+            if (!returnImage) {
+                String ssId = "ss_" + ID_GEN.getAndIncrement();
+                ScreenContext sc = new ScreenContext(
+                        ssId, clientId, displayId, screenW, screenH, rotation,
+                        fgPkg != null ? fgPkg : "",
+                        cropLeft, cropTop, cropWidth, cropHeight,
+                        working.getWidth(), working.getHeight(), System.currentTimeMillis());
+                storeContext(sc);
+                return CaptureResult.ok(null, null, sc, savedPathOut, savedW, savedH, savedBytes, savedFmt, null);
+            }
+
             if (hasOptions) {
                 int reqMaxW = args.optInt("max_width", DEFAULT_MAX_WIDTH);
                 int maxW = Math.max(MIN_MAX_WIDTH, Math.min(MAX_MAX_WIDTH, reqMaxW));
@@ -289,7 +365,9 @@ public final class ScreenshotHelper {
                 }
             }
 
-            String format = hasOptions ? args.optString("format", "jpeg").toLowerCase() : "png";
+            String format = !explicitFormat.isEmpty()
+                    ? ("jpg".equals(explicitFormat) ? "jpeg" : explicitFormat)
+                    : (hasOptions ? "jpeg" : "png");
             boolean usePng = "png".equals(format);
             boolean useWebp = "webp".equals(format);
             int defaultQ = usePng ? 90 : 75;
@@ -320,7 +398,7 @@ public final class ScreenshotHelper {
                     cropLeft, cropTop, cropWidth, cropHeight,
                     working.getWidth(), working.getHeight(), System.currentTimeMillis());
             storeContext(sc);
-            return CaptureResult.ok(b64, mime, sc);
+            return CaptureResult.ok(b64, mime, sc, savedPathOut, savedW, savedH, savedBytes, savedFmt, saveError);
         } finally {
             try {
                 if (working != null && !working.isRecycled()) {
@@ -465,5 +543,133 @@ public final class ScreenshotHelper {
             canvas.drawRoundRect(box, 4f, 4f, bgPaint);
             canvas.drawText(label, 8, y + textPaint.getTextSize() + 2, textPaint);
         }
+    }
+
+    private static final class SaveOutcome {
+        final boolean ok;
+        final String savedPath;
+        final long bytes;
+        final String error;
+
+        SaveOutcome(boolean ok, String savedPath, long bytes, String error) {
+            this.ok = ok;
+            this.savedPath = savedPath;
+            this.bytes = bytes;
+            this.error = error;
+        }
+    }
+
+    private static String resolveSaveFormat(String explicitFormat, String savePath) {
+        if ("png".equals(explicitFormat)) return "png";
+        if ("jpeg".equals(explicitFormat) || "jpg".equals(explicitFormat)) return "jpeg";
+        if ("webp".equals(explicitFormat)) return "webp";
+        if (savePath != null) {
+            String lower = savePath.toLowerCase(Locale.US);
+            if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "jpeg";
+            if (lower.endsWith(".webp")) return "webp";
+            if (lower.endsWith(".png")) return "png";
+        }
+        return "png";
+    }
+
+    private static SaveOutcome saveBitmapAtomically(
+            Context ctx, Bitmap bmp, String savePath, String format, int quality) {
+        File target = new File(savePath);
+        if (!target.isAbsolute()) {
+            return new SaveOutcome(false, null, 0L, "save_path must be an absolute path: " + savePath);
+        }
+        if (target.exists() && target.isDirectory()) {
+            return new SaveOutcome(false, null, 0L, "save_path is a directory: " + savePath);
+        }
+        File parent = target.getParentFile();
+        if (parent != null && !parent.exists()) {
+            if (!parent.mkdirs() && !parent.isDirectory()) {
+                return new SaveOutcome(false, null, 0L,
+                        "Failed to create parent directory: " + parent.getAbsolutePath());
+            }
+        }
+
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        String mime;
+        boolean encoded;
+        if ("png".equals(format)) {
+            encoded = bmp.compress(Bitmap.CompressFormat.PNG, quality, baos);
+            mime = "image/png";
+        } else if ("webp".equals(format)) {
+            Bitmap.CompressFormat wf = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+                    ? Bitmap.CompressFormat.WEBP_LOSSY
+                    : Bitmap.CompressFormat.WEBP;
+            encoded = bmp.compress(wf, quality, baos);
+            mime = "image/webp";
+        } else {
+            encoded = bmp.compress(Bitmap.CompressFormat.JPEG, quality, baos);
+            mime = "image/jpeg";
+        }
+        byte[] data = baos.toByteArray();
+        if (!encoded || data.length == 0) {
+            return new SaveOutcome(false, null, 0L, "Failed to encode bitmap as " + format);
+        }
+
+        File tmpDir = parent != null ? parent : new File("/");
+        File tmp = new File(tmpDir, "." + target.getName() + ".tmp." + System.nanoTime());
+        try {
+            FileOutputStream fos = new FileOutputStream(tmp);
+            try {
+                fos.write(data);
+                fos.flush();
+                try {
+                    fos.getFD().sync();
+                } catch (Throwable ignored) {
+                }
+            } finally {
+                try {
+                    fos.close();
+                } catch (Throwable ignored) {
+                }
+            }
+
+            boolean moved = tmp.renameTo(target);
+            if (!moved && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                try {
+                    java.nio.file.Files.move(
+                            tmp.toPath(),
+                            target.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    moved = true;
+                } catch (Throwable ignored) {
+                }
+            }
+            if (!moved) {
+                if (target.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    target.delete();
+                }
+                moved = tmp.renameTo(target);
+            }
+            if (!moved) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+                return new SaveOutcome(false, null, 0L, "Failed to write file: " + target.getAbsolutePath());
+            }
+        } catch (Throwable t) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            String msg = t.getMessage();
+            return new SaveOutcome(false, null, 0L,
+                    "Cannot write save_path: " + (msg != null && !msg.isEmpty() ? msg : t.getClass().getSimpleName()));
+        }
+
+        try {
+            if (ctx != null) {
+                MediaScannerConnection.scanFile(
+                        ctx.getApplicationContext(),
+                        new String[]{target.getAbsolutePath()},
+                        new String[]{mime},
+                        null);
+            }
+        } catch (Throwable scanErr) {
+            android.util.Log.w("ScreenshotHelper", "MediaScannerConnection.scanFile failed: " + scanErr.getMessage());
+        }
+        return new SaveOutcome(true, target.getAbsolutePath(), data.length, null);
     }
 }
