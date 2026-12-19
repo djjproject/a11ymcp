@@ -135,7 +135,18 @@ public class MainActivity extends Activity {
     private boolean pendingImportAllowReplace = false;
     private String pendingSingleExportJson = null;
     private String pendingSingleExportFileName = null;
+    private static final String PREF_LAST_PAGE = "ui_last_page";
+    private static final String PREF_LAST_SUB_0 = "ui_last_sub_0";
+    private static final String PREF_LAST_SUB_1 = "ui_last_sub_1";
+    private static final String PREF_LAST_SUB_2 = "ui_last_sub_2";
+    private static final String PREF_LAST_SUB_4 = "ui_last_sub_4";
+    private static final int TAG_DRAG_ITEM_ID = 0x7f0b4a11;
     private int currentPage = 0;
+    private int pendingBackReturnPage = -1;
+    private CardDragReorderController favDragController;
+    private CardDragReorderController routineDragController;
+    private CardDragReorderController schedDragController;
+    private CardDragReorderController trigDragController;
     private android.widget.FrameLayout topSubTabBar;
     private final java.util.Map<Integer, Runnable> topSubTabHighlighters = new java.util.HashMap<>();
     private final java.util.Map<Integer, HorizontalScrollView> topSubTabBars = new java.util.HashMap<>();
@@ -714,7 +725,18 @@ public class MainActivity extends Activity {
             return insets;
         });
 
-        updatePageSelection(0);
+        int initialPage = 0;
+        if (uiPrefs != null) {
+            activeControlSubTab = Math.max(0, Math.min(2, uiPrefs.getInt(PREF_LAST_SUB_0, 0)));
+            activeConnectSubTab = Math.max(0, Math.min(2, uiPrefs.getInt(PREF_LAST_SUB_1, 0)));
+            activeAutomationSubTab = Math.max(0, Math.min(5, uiPrefs.getInt(PREF_LAST_SUB_2, 0)));
+            activeSettingsSubTab = Math.max(0, Math.min(2, uiPrefs.getInt(PREF_LAST_SUB_4, 0)));
+            initialPage = Math.max(0, Math.min(PAGE_TO_NAV_TAB.length - 1, uiPrefs.getInt(PREF_LAST_PAGE, 0)));
+        }
+        if (pager != null) {
+            pager.goToPage(initialPage, false);
+        }
+        updatePageSelection(initialPage);
         applyReturnTabExtra(getIntent());
         setContentView(rootContainer);
         handleIncomingViewIntent(getIntent());
@@ -1109,6 +1131,18 @@ public class MainActivity extends Activity {
         else if (navTab == 1) activeConnectSubTab = subTab;
         else if (navTab == 2) activeAutomationSubTab = subTab;
         else if (navTab == 4) activeSettingsSubTab = subTab;
+        if (pendingBackReturnPage >= 0 && clamped != 7) {
+            pendingBackReturnPage = -1;
+        }
+        if (uiPrefs != null) {
+            uiPrefs.edit()
+                    .putInt(PREF_LAST_PAGE, clamped)
+                    .putInt(PREF_LAST_SUB_0, activeControlSubTab)
+                    .putInt(PREF_LAST_SUB_1, activeConnectSubTab)
+                    .putInt(PREF_LAST_SUB_2, activeAutomationSubTab)
+                    .putInt(PREF_LAST_SUB_4, activeSettingsSubTab)
+                    .apply();
+        }
 
         updateTabHighlight(navTab);
 
@@ -4159,6 +4193,19 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (pendingBackReturnPage >= 0 && currentPage == 7 && pager != null) {
+            int ret = pendingBackReturnPage;
+            pendingBackReturnPage = -1;
+            pager.goToPage(ret, true);
+            updatePageSelection(ret);
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         handler.post(refresher);
@@ -4529,10 +4576,12 @@ public class MainActivity extends Activity {
                     getString(wUrl.isEmpty() ? R.string.webhook_inactive : R.string.webhook_active),
                     lastWh));
         }
-        refreshFavoriteRoutinesCard();
-        refreshAutomationsCard();
-        refreshScheduledTasksCard();
-        refreshNotificationTriggersCard();
+        if (!isAnyDragReordering()) {
+            refreshFavoriteRoutinesCard();
+            refreshAutomationsCard();
+            refreshScheduledTasksCard();
+            refreshNotificationTriggersCard();
+        }
         if (tvBackupSummary != null) {
             int rCnt = AutomationStore.list(this).size();
             int tCnt = ScheduledTaskStore.list(this).size();
@@ -6319,6 +6368,13 @@ public class MainActivity extends Activity {
             ivChevron.setOnClickListener(toggleExpand);
             tvBrief.setOnClickListener(toggleExpand);
 
+            if (schedDragController == null) {
+                schedDragController = new CardDragReorderController(scheduledTasksContainer, ids -> {
+                    ScheduledTaskStore.reorder(this, ids);
+                    lastScheduledTasksSignature = null;
+                });
+            }
+            schedDragController.bindCard(row, t.id, row, titleCol, tvTitle, ivChevron, tvBrief, detailBox);
             scheduledTasksContainer.addView(row);
         }
     }
@@ -6554,6 +6610,13 @@ public class MainActivity extends Activity {
             tvTrigStatus.setOnClickListener(toggleTrigExpand);
             trigDetailBox.setOnClickListener(toggleTrigExpand);
 
+            if (trigDragController == null) {
+                trigDragController = new CardDragReorderController(notificationTriggersContainer, ids -> {
+                    NotificationTriggerStore.reorder(this, ids);
+                    lastNotificationTriggersSignature = null;
+                });
+            }
+            trigDragController.bindCard(row, t.id, row, topRow, tvTitle, ivTrigChevron, tvTrigStatus, trigDetailBox);
             notificationTriggersContainer.addView(row);
         }
     }
@@ -6633,8 +6696,14 @@ public class MainActivity extends Activity {
             return;
         }
         java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
+        if (routineDragController == null) {
+            routineDragController = new CardDragReorderController(automationsContainer, ids -> {
+                AutomationStore.reorder(this, ids);
+                lastAutomationsSignature = null;
+            });
+        }
         for (AutomationStore.Routine r : filtered) {
-            LinearLayout row = buildRoutineCardRow(r, running, activeRoutineId, sdf, true);
+            LinearLayout row = buildRoutineCardRow(r, running, activeRoutineId, sdf, true, routineDragController);
             automationsContainer.addView(row);
         }
     }
@@ -6642,10 +6711,7 @@ public class MainActivity extends Activity {
     private void refreshFavoriteRoutinesCard() {
         if (tvFavoritesSummary == null || favoritesContainer == null) return;
         List<AutomationStore.Routine> all = AutomationStore.list(this);
-        List<AutomationStore.Routine> favs = new ArrayList<>();
-        for (AutomationStore.Routine r : all) {
-            if (r != null && r.favorite) favs.add(r);
-        }
+        List<AutomationStore.Routine> favs = AutomationStore.listFavorites(this);
         boolean running = ScriptRunner.isRunning();
         String activeId = ScriptRunner.getActiveRunId() != null ? ScriptRunner.getActiveRunId() : "";
         String activeRoutineId = ScriptRunner.getActiveRoutineId();
@@ -6693,8 +6759,14 @@ public class MainActivity extends Activity {
             return;
         }
         java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
+        if (favDragController == null) {
+            favDragController = new CardDragReorderController(favoritesContainer, ids -> {
+                AutomationStore.setFavoriteOrder(this, ids);
+                lastFavoritesSignature = null;
+            });
+        }
         for (AutomationStore.Routine r : filtered) {
-            favoritesContainer.addView(buildRoutineCardRow(r, running, activeRoutineId, sdf, false));
+            favoritesContainer.addView(buildRoutineCardRow(r, running, activeRoutineId, sdf, false, favDragController));
         }
     }
 
@@ -6703,7 +6775,8 @@ public class MainActivity extends Activity {
             boolean running,
             String activeRoutineId,
             java.text.SimpleDateFormat sdf,
-            boolean trackHighlightRow) {
+            boolean trackHighlightRow,
+            CardDragReorderController dragController) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -6726,7 +6799,7 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             rLp.topMargin = dp(6);
             row.setLayoutParams(rLp);
-            if (r.id != null && !r.id.isEmpty()) {
+            if (trackHighlightRow && r.id != null && !r.id.isEmpty()) {
                 routineRowViews.put(r.id, row);
             }
 
@@ -6887,6 +6960,9 @@ public class MainActivity extends Activity {
             if (tvId != null) tvId.setOnClickListener(toggleRoutineExpand);
             ivRoutineChevron.setOnClickListener(toggleRoutineExpand);
             routineDetailBox.setOnClickListener(toggleRoutineExpand);
+            if (dragController != null) {
+                dragController.bindCard(row, r.id, row, titleRow, autoTitleCol, tvTitle, tvId, ivRoutineChevron, routineDetailBox);
+            }
 
             LinearLayout btnRow = new LinearLayout(this);
             btnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -9713,8 +9789,12 @@ public class MainActivity extends Activity {
         expandedRoutineDescs.add(routineId);
         lastAutomationsSignature = null;
         refreshAutomationsCard();
+        if (currentPage != 7) {
+            pendingBackReturnPage = currentPage;
+        }
         if (pager != null) {
             pager.goToPage(7, true);
+            updatePageSelection(7);
         }
         Runnable scrollAction = () -> {
             View targetView = routineRowViews.get(routineId);
@@ -10348,5 +10428,296 @@ public class MainActivity extends Activity {
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private boolean isAnyDragReordering() {
+        return (favDragController != null && favDragController.isDragging())
+                || (routineDragController != null && routineDragController.isDragging())
+                || (schedDragController != null && schedDragController.isDragging())
+                || (trigDragController != null && trigDragController.isDragging());
+    }
+
+    private interface ReorderCommitListener {
+        void onCommit(List<String> orderedIds);
+    }
+
+    private final class CardDragReorderController {
+        private final LinearLayout container;
+        private final ReorderCommitListener onCommit;
+        private View draggingRow = null;
+        private android.graphics.drawable.Drawable savedBg = null;
+        private float dragStartRawY = 0f;
+        private float lastRawY = 0f;
+        private boolean orderChanged = false;
+        private ScrollView ancestorScroll = null;
+        private final List<View> visualOrder = new ArrayList<>();
+        private final java.util.Map<View, Integer> origTops = new java.util.HashMap<>();
+        private final java.util.Map<View, Integer> slotHeights = new java.util.HashMap<>();
+        private int baseTop = 0;
+
+        private final Runnable autoScrollTick = new Runnable() {
+            @Override
+            public void run() {
+                if (draggingRow == null || ancestorScroll == null) return;
+                int[] loc = new int[2];
+                ancestorScroll.getLocationOnScreen(loc);
+                int topEdge = loc[1] + dp(72);
+                int botEdge = loc[1] + ancestorScroll.getHeight() - dp(72);
+                int delta = 0;
+                if (lastRawY < topEdge) {
+                    delta = -dp(10);
+                } else if (lastRawY > botEdge) {
+                    delta = dp(10);
+                }
+                if (delta != 0) {
+                    int prevY = ancestorScroll.getScrollY();
+                    ancestorScroll.scrollBy(0, delta);
+                    int actualDelta = ancestorScroll.getScrollY() - prevY;
+                    if (actualDelta != 0) {
+                        dragStartRawY -= actualDelta;
+                        draggingRow.setTranslationY(lastRawY - dragStartRawY);
+                        updateVisualOrder(draggingRow);
+                    }
+                }
+                handler.postDelayed(this, 16L);
+            }
+        };
+
+        CardDragReorderController(LinearLayout container, ReorderCommitListener onCommit) {
+            this.container = container;
+            this.onCommit = onCommit;
+        }
+
+        boolean isDragging() {
+            return draggingRow != null;
+        }
+
+        void bindCard(final View row, final String itemId, View... targets) {
+            if (row == null || itemId == null || itemId.isEmpty()) return;
+            row.setTag(TAG_DRAG_ITEM_ID, itemId);
+            View.OnLongClickListener longClick = v -> beginDrag(row);
+            View.OnTouchListener touch = (v, ev) -> handleTouch(row, ev);
+            for (View t : targets) {
+                if (t == null) continue;
+                t.setLongClickable(true);
+                t.setOnLongClickListener(longClick);
+                t.setOnTouchListener(touch);
+            }
+        }
+
+        private boolean beginDrag(View row) {
+            if (draggingRow != null || container == null || container.getChildCount() <= 1) {
+                return false;
+            }
+            if (container.indexOfChild(row) < 0) return false;
+            draggingRow = row;
+            dragStartRawY = lastRawY;
+            orderChanged = false;
+            ancestorScroll = findAncestorScrollView(container);
+
+            visualOrder.clear();
+            origTops.clear();
+            slotHeights.clear();
+            int count = container.getChildCount();
+            baseTop = container.getChildAt(0).getTop();
+            for (int i = 0; i < count; i++) {
+                View ch = container.getChildAt(i);
+                visualOrder.add(ch);
+                origTops.put(ch, ch.getTop());
+                int step;
+                if (i + 1 < count) {
+                    step = container.getChildAt(i + 1).getTop() - ch.getTop();
+                } else {
+                    int topMargin = 0;
+                    if (ch.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
+                        topMargin = ((android.view.ViewGroup.MarginLayoutParams) ch.getLayoutParams()).topMargin;
+                    }
+                    step = ch.getHeight() + topMargin;
+                }
+                slotHeights.put(ch, Math.max(1, step));
+            }
+
+            disallowParentIntercept(row, true);
+            try {
+                row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            } catch (Throwable ignored) {
+            }
+            savedBg = row.getBackground();
+            GradientDrawable activeBg = new GradientDrawable();
+            activeBg.setCornerRadius(dp(10));
+            activeBg.setColor(colBg);
+            activeBg.setStroke(dp(2), colPrimary);
+            row.setBackground(activeBg);
+            row.setElevation(dp(8));
+            row.setZ(dp(12));
+            row.animate().scaleX(1.02f).scaleY(1.02f).alpha(0.96f).setDuration(110L).start();
+            handler.removeCallbacks(autoScrollTick);
+            if (ancestorScroll != null) {
+                handler.postDelayed(autoScrollTick, 16L);
+            }
+            return true;
+        }
+
+        private boolean handleTouch(View row, MotionEvent ev) {
+            int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                lastRawY = ev.getRawY();
+                return false;
+            }
+            if (draggingRow != row) {
+                if (action == MotionEvent.ACTION_MOVE) {
+                    lastRawY = ev.getRawY();
+                }
+                return false;
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                lastRawY = ev.getRawY();
+                row.setTranslationY(lastRawY - dragStartRawY);
+                updateVisualOrder(row);
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                finishDrag(row);
+                return true;
+            }
+            return false;
+        }
+
+        private int computeTargetTopForIndex(int targetIdx) {
+            int y = baseTop;
+            for (int i = 0; i < targetIdx && i < visualOrder.size(); i++) {
+                Integer sh = slotHeights.get(visualOrder.get(i));
+                y += (sh != null ? sh : visualOrder.get(i).getHeight());
+            }
+            return y;
+        }
+
+        private void updateVisualOrder(View row) {
+            int curIdx = visualOrder.indexOf(row);
+            if (curIdx < 0) return;
+            Integer rowOrigTop = origTops.get(row);
+            if (rowOrigTop == null) return;
+            float dragTop = rowOrigTop + row.getTranslationY();
+            float dragMid = dragTop + row.getHeight() * 0.5f;
+
+            boolean swapped = false;
+            while (curIdx > 0) {
+                View prev = visualOrder.get(curIdx - 1);
+                int prevTargetTop = computeTargetTopForIndex(curIdx - 1);
+                float prevMid = prevTargetTop + prev.getHeight() * 0.5f;
+                if (dragMid < prevMid) {
+                    visualOrder.set(curIdx - 1, row);
+                    visualOrder.set(curIdx, prev);
+                    curIdx--;
+                    swapped = true;
+                } else {
+                    break;
+                }
+            }
+            while (curIdx < visualOrder.size() - 1) {
+                View next = visualOrder.get(curIdx + 1);
+                int nextTargetTop = computeTargetTopForIndex(curIdx + 1);
+                float nextMid = nextTargetTop + next.getHeight() * 0.5f;
+                if (dragMid > nextMid) {
+                    visualOrder.set(curIdx + 1, row);
+                    visualOrder.set(curIdx, next);
+                    curIdx++;
+                    swapped = true;
+                } else {
+                    break;
+                }
+            }
+            if (swapped) {
+                orderChanged = true;
+                int y = baseTop;
+                for (int i = 0; i < visualOrder.size(); i++) {
+                    View ch = visualOrder.get(i);
+                    if (ch != row) {
+                        Integer oTop = origTops.get(ch);
+                        float targetTrans = y - (oTop != null ? oTop : ch.getTop());
+                        ch.animate().translationY(targetTrans).setDuration(130L).start();
+                    }
+                    Integer sh = slotHeights.get(ch);
+                    y += (sh != null ? sh : ch.getHeight());
+                }
+                try {
+                    row.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        private void finishDrag(View row) {
+            handler.removeCallbacks(autoScrollTick);
+            final android.graphics.drawable.Drawable restoreBg = savedBg;
+            final boolean committed = orderChanged;
+            final List<View> finalOrder = new ArrayList<>(visualOrder);
+            int finalIdx = finalOrder.indexOf(row);
+            Integer oTop = origTops.get(row);
+            float settleTransY = (finalIdx >= 0 && oTop != null)
+                    ? (computeTargetTopForIndex(finalIdx) - oTop)
+                    : 0f;
+
+            draggingRow = null;
+            savedBg = null;
+            orderChanged = false;
+            disallowParentIntercept(row, false);
+
+            row.animate()
+                    .translationY(settleTransY)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .alpha(1f)
+                    .setDuration(130L)
+                    .withEndAction(() -> {
+                        row.setElevation(0f);
+                        row.setZ(0f);
+                        if (restoreBg != null) {
+                            row.setBackground(restoreBg);
+                        }
+                        if (committed && !finalOrder.isEmpty()) {
+                            container.removeAllViews();
+                            List<String> ids = new ArrayList<>();
+                            for (View ch : finalOrder) {
+                                ch.animate().cancel();
+                                ch.setTranslationY(0f);
+                                container.addView(ch);
+                                Object tag = ch.getTag(TAG_DRAG_ITEM_ID);
+                                if (tag instanceof String && !((String) tag).isEmpty()) {
+                                    ids.add((String) tag);
+                                }
+                            }
+                            if (onCommit != null && !ids.isEmpty()) {
+                                onCommit.onCommit(ids);
+                            }
+                        } else {
+                            for (View ch : finalOrder) {
+                                ch.animate().cancel();
+                                ch.setTranslationY(0f);
+                            }
+                        }
+                        visualOrder.clear();
+                        origTops.clear();
+                        slotHeights.clear();
+                    })
+                    .start();
+        }
+
+        private void disallowParentIntercept(View v, boolean disallow) {
+            android.view.ViewParent parent = v.getParent();
+            while (parent != null) {
+                parent.requestDisallowInterceptTouchEvent(disallow);
+                parent = parent.getParent();
+            }
+        }
+
+        private ScrollView findAncestorScrollView(View v) {
+            android.view.ViewParent parent = v.getParent();
+            while (parent != null) {
+                if (parent instanceof ScrollView) return (ScrollView) parent;
+                parent = parent.getParent();
+            }
+            return null;
+        }
     }
 }

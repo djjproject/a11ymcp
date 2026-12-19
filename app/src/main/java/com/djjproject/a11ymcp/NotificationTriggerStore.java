@@ -357,6 +357,23 @@ public final class NotificationTriggerStore {
                 .apply();
     }
 
+    public static synchronized void reorder(Context ctx, List<String> orderedIds) {
+        if (ctx == null || orderedIds == null || orderedIds.isEmpty()) return;
+        List<Trigger> all = list(ctx);
+        if (all.size() <= 1) return;
+        java.util.LinkedHashMap<String, Trigger> map = new java.util.LinkedHashMap<>();
+        for (Trigger t : all) {
+            if (t != null && t.id != null) map.put(t.id, t);
+        }
+        List<Trigger> reordered = new ArrayList<>(all.size());
+        for (String id : orderedIds) {
+            Trigger t = map.remove(id);
+            if (t != null) reordered.add(t);
+        }
+        reordered.addAll(map.values());
+        saveAll(ctx, reordered);
+    }
+
     public static synchronized JSONObject saveTrigger(
             Context ctx,
             String id,
