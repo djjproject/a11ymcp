@@ -527,15 +527,36 @@ public class AppUpdateHelper {
                     return;
                 }
 
-                // 2) Run pm install + am start in a detached shell so app process kill during self-update
-                //    cannot abort the relaunch (uid=2000 am start bypasses Android 10-16 BAL restrictions)
-                String innerScript = "pm install --user " + userId + " -r '" + tmpApk + "' > '" + outLog + "' 2>&1; "
-                        + "RC=$?; rm -f '" + tmpApk + "'; "
-                        + "if [ $RC -eq 0 ]; then "
-                        + "sleep 0.9; "
-                        + "am start --user " + userId + " --display 0 -f 0x10200000 -n " + pkg + "/com.djjproject.a11ymcp.MainActivity >/dev/null 2>&1; "
-                        + "else echo $RC > '" + errFlag + "'; fi";
-                String launchCmd = "(nohup sh -c \"" + innerScript + "\" </dev/null >/dev/null 2>&1 &) ; sleep 0.2";
+                // 2) Mark pending relaunch on disk (for MY_PACKAGE_REPLACED safety net) and run
+                //    a standalone setsid-detached script so killing :shizuku during self-update never
+                //    terminates the relaunch shell, with retry loop until app process is back up.
+                markPendingUpdateRelaunch(appCtx);
+                String updScript = "/data/local/tmp/a11ymcp_update.sh";
+                String scriptBody = "#!/system/bin/sh\n"
+                        + "trap '' HUP TERM\n"
+                        + "pm install --user " + userId + " -r '" + tmpApk + "' > '" + outLog + "' 2>&1\n"
+                        + "RC=$?\n"
+                        + "rm -f '" + tmpApk + "'\n"
+                        + "if [ $RC -eq 0 ]; then\n"
+                        + "  for d in 1 1 2 2; do\n"
+                        + "    sleep $d\n"
+                        + "    am start --user " + userId + " --display 0 -f 0x10200000 -n " + pkg + "/com.djjproject.a11ymcp.MainActivity >/dev/null 2>&1\n"
+                        + "    if pidof " + pkg + " >/dev/null 2>&1; then\n"
+                        + "      sleep 0.8\n"
+                        + "      am start --user " + userId + " --display 0 -f 0x10200000 -n " + pkg + "/com.djjproject.a11ymcp.MainActivity >/dev/null 2>&1\n"
+                        + "      break\n"
+                        + "    fi\n"
+                        + "  done\n"
+                        + "else\n"
+                        + "  echo $RC > '" + errFlag + "'\n"
+                        + "fi\n"
+                        + "rm -f '" + updScript + "'\n";
+                String b64Script = android.util.Base64.encodeToString(
+                        scriptBody.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        android.util.Base64.NO_WRAP);
+                String launchCmd = "echo '" + b64Script + "' | base64 -d > '" + updScript + "' && chmod 700 '" + updScript + "' && "
+                        + "(if command -v setsid >/dev/null 2>&1; then setsid sh '" + updScript + "' </dev/null >/dev/null 2>&1 & "
+                        + "else nohup sh '" + updScript + "' </dev/null >/dev/null 2>&1 & fi) ; sleep 0.2";
                 ShizukuBridge.execShell(appCtx, launchCmd);
 
                 // 3) If install succeeds, Android kills our process and detached shell relaunches MainActivity.
@@ -799,5 +820,34 @@ public class AppUpdateHelper {
         } catch (Throwable ignored) {
         }
         return isoUtc.length() >= 10 ? isoUtc.substring(0, 10) : isoUtc;
+    }
+
+    private static final String PREF_UPDATE = "a11ymcp_update_state";
+    private static final String KEY_PENDING_RELAUNCH_MS = "pending_update_relaunch_ms";
+
+    public static void markPendingUpdateRelaunch(Context ctx) {
+        if (ctx == null) return;
+        try {
+            ctx.getApplicationContext()
+                    .getSharedPreferences(PREF_UPDATE, Context.MODE_PRIVATE)
+                    .edit()
+                    .putLong(KEY_PENDING_RELAUNCH_MS, System.currentTimeMillis())
+                    .commit();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static boolean consumePendingUpdateRelaunch(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            android.content.SharedPreferences sp = ctx.getApplicationContext()
+                    .getSharedPreferences(PREF_UPDATE, Context.MODE_PRIVATE);
+            long ts = sp.getLong(KEY_PENDING_RELAUNCH_MS, 0L);
+            if (ts <= 0L) return false;
+            sp.edit().remove(KEY_PENDING_RELAUNCH_MS).commit();
+            return (System.currentTimeMillis() - ts) < 180_000L;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 }
