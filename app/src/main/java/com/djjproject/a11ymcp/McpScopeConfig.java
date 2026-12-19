@@ -70,6 +70,7 @@ public final class McpScopeConfig {
         m.put("a11y_data_usage", Scope.READ);
         m.put("a11y_script_api", Scope.READ);
         m.put("a11y_automation_list", Scope.READ);
+        m.put("a11y_ai_traces", Scope.READ);
         TOOL_SCOPES = Collections.unmodifiableMap(m);
     }
 
