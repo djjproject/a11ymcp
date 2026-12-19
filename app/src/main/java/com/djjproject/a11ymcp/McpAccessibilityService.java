@@ -255,10 +255,30 @@ public class McpAccessibilityService extends AccessibilityService {
                 || eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 || eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
                 || eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
-            lastUiEventUptimeMs = android.os.SystemClock.uptimeMillis();
-            uiEventSeq.incrementAndGet();
-            synchronized (UI_EVENT_LOCK) {
-                UI_EVENT_LOCK.notifyAll();
+            boolean shouldSignal = true;
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                    || eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+                CharSequence evPkgCs = event.getPackageName();
+                String evPkgStr = evPkgCs != null ? evPkgCs.toString() : "";
+                if ("com.android.systemui".equals(evPkgStr)) {
+                    shouldSignal = false;
+                } else if (ShizukuBridge.isPreferVirtualDisplay(this)
+                        && ShizukuBridge.getVirtualDisplayId() > 0) {
+                    String vdPkg = ShizukuBridge.getActiveVdPackage();
+                    if (vdPkg != null && !vdPkg.isEmpty() && !vdPkg.equals(evPkgStr)) {
+                        String ownPkg = getPackageName();
+                        if (ownPkg.equals(evPkgStr) || evPkgStr.contains("launcher")) {
+                            shouldSignal = false;
+                        }
+                    }
+                }
+            }
+            if (shouldSignal) {
+                lastUiEventUptimeMs = android.os.SystemClock.uptimeMillis();
+                uiEventSeq.incrementAndGet();
+                synchronized (UI_EVENT_LOCK) {
+                    UI_EVENT_LOCK.notifyAll();
+                }
             }
         }
         if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {

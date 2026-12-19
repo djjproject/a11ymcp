@@ -2,7 +2,7 @@
 
 > **AI 에이전트용 요약**  
 > MCP 엔드포인트: `POST /mcp` (`Authorization: Bearer <token>` 또는 `X-OTP: <8자리>`)  
-> **고속 제어 팁 (`include_diff`)**: UI 조작 도구(`a11y_tap`·`a11y_click_node`·`a11y_set_text`·`a11y_swipe`·`a11y_global_action`·`a11y_scroll_to` 등)는 외부 MCP 호출 시 기본 `include_diff: true`로 동작해 이벤트 기반 안정화 대기(`settle_ms`) 후 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리)를 함께 반환합니다. 액션 직후 별도 `a11y_dump`를 호출하지 말고 `ui_diff`로 바로 다음 단계를 이어가세요(`goja` 루틴·`a11y_batch` 중간 스텝은 기본 `false`, 연타 등 필요 시 `include_diff: false`로 생략 가능).  
+> **고속 제어 팁 (`include_diff` · `diff_wait_ms`)**: UI 조작 및 앱 실행 도구(`a11y_tap`·`a11y_click_node`·`a11y_set_text`·`a11y_swipe`·`a11y_global_action`·`a11y_scroll_to`·`a11y_launch_app`·`a11y_open_url` 등)는 외부 MCP 호출 시 기본 `include_diff: true`로 동작해 이벤트 기반 안정화 대기(`settle_ms`) 후 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리)를 함께 반환합니다. 액션·앱 실행 직후 별도 `a11y_dump`를 호출하지 말고 `ui_diff`로 바로 다음 단계를 이어가세요. 느린 WebView/네트워크 로딩은 `diff_wait_ms`(0~3000ms, 기본 450ms)를 늘리거나 `a11y_wait_for_node`로 대기하고, 연타 등 생략이 필요하면 `include_diff: false`를 전달하세요(`goja` 루틴·`a11y_batch` 중간 스텝은 기본 `false`).  
 > 마지막 제어 도구 호출 시 **`finish: true`** 를 전달하면 화면 락 해제 · 엣지라이팅 종료 · 완료 햅틱/알림음이 한 번에 처리됩니다.  
 > **Full**: 121개 전체 · **Lite**: 82개 (Shizuku 불필요)
 
@@ -34,7 +34,7 @@
 - **`a11y_global_action`** (`Lite` · `Full`)  
   시스템/키 액션 (`back`·`home`·`recents`·`notifications`·`quick_settings`·`lock_screen`·`enter`·`search`·`tab`·`del`, `include_diff` 지원)
 - **`a11y_launch_app`** (`Lite` · `Full`)  
-  패키지명으로 앱 실행 (`show_window`로 가상 디스플레이 창 표시/숨김 선택 가능)
+  패키지명으로 앱 실행 (`show_window` 선택 가능, 이벤트 기반 도착 대기 + `include_diff`/`diff_wait_ms` 지원)
 - **`a11y_virtual_display_visibility`** (`Full`)  
   가상 디스플레이 PiP 창 표시/숨김 전환 (실행 중인 앱 유지)
 - **`a11y_virtual_display_close`** (`Full`)  
@@ -50,7 +50,7 @@
 - **`a11y_app_usage`** (`Full`)  
   앱 사용 시간 통계 조회
 - **`a11y_open_url`** (`Lite` · `Full`)  
-  URL 또는 앱 딥링크 열기
+  URL 또는 앱 딥링크 열기 (`wait_package` 이벤트 기반 대기 + `include_diff`/`diff_wait_ms` 지원)
 - **`a11y_inspect_deeplinks`** (`Full`)  
   현재 액티비티 Intent·딥링크·등록 스킴·최근 START 로그 추출
 - **`a11y_share_text`** (`Lite` · `Full`)  

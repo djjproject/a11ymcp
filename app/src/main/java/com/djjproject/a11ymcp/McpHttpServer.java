@@ -914,6 +914,7 @@ public class McpHttpServer {
         openUrlProps.put("wait_package", propDef("string", "Optional target package name to wait for after redirect"));
         openUrlProps.put("timeout_ms", propDef("integer", "Wait timeout in ms when wait_package is set (default 3000, max 10000)"));
         openUrlProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
+        addIncludeDiffProp(openUrlProps);
         tools.put(toolDef("a11y_open_url", "Open a URL or deep link on the display mode configured in the app UI.", openUrlProps));
 
         JSONObject inspectDlProps = new JSONObject();
@@ -927,6 +928,7 @@ public class McpHttpServer {
         launchProps.put("activity", propDef("string", "Optional explicit activity class name"));
         launchProps.put("timeout_ms", propDef("integer", "Optional max wait ms for target package to appear (default 3000, max 10000)"));
         launchProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
+        addIncludeDiffProp(launchProps);
         tools.put(toolDef("a11y_launch_app", "Launch an Android app by package name on the display mode configured in the app UI.", launchProps));
 
         JSONObject vdVisProps = new JSONObject();
@@ -1810,7 +1812,16 @@ public class McpHttpServer {
             return false;
         }
         try {
-            long settleMs = McpAccessibilityService.waitForUiSettle(beforeSeq, 160L, 100L, 450L);
+            long maxWaitMs = 450L;
+            if (args != null && args.has("diff_wait_ms")) {
+                maxWaitMs = Math.max(0L, Math.min(3000L, args.optLong("diff_wait_ms", 450L)));
+            }
+            long initialWaitMs = maxWaitMs <= 160L
+                    ? maxWaitMs
+                    : Math.min(600L, Math.max(160L, maxWaitMs / 3L));
+            long quietMs = maxWaitMs <= 100L ? Math.max(20L, maxWaitMs) : 100L;
+            long settleMs = McpAccessibilityService.waitForUiSettle(
+                    beforeSeq, initialWaitMs, quietMs, maxWaitMs);
             ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
             String cid = authCtx != null ? authCtx.clientId : "default";
             JSONObject diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true);
@@ -2017,6 +2028,7 @@ public class McpHttpServer {
 
     private static void addIncludeDiffProp(JSONObject props) throws Exception {
         props.put("include_diff", propDef("boolean", "Return compact UI diff (ui_diff) after event-driven settle wait so you can skip a separate a11y_dump (default true for MCP clients, false for local goja scripts/batch steps)."));
+        props.put("diff_wait_ms", propDef("integer", "Optional max settle wait in ms before capturing ui_diff (0-3000, default 450). Increase for slow WebViews/API screens or set 0 for immediate capture."));
     }
 
     private static void addCoordAndReturnProps(JSONObject props) throws Exception {
@@ -2346,6 +2358,7 @@ public class McpHttpServer {
             if (useVd && args.has("show_window") && !args.isNull("show_window")) {
                 VirtualDisplayOverlay.setWindowVisible(ctx, args.optBoolean("show_window", true));
             }
+            long beforeSeq = McpAccessibilityService.getUiEventSeq();
             boolean ok = openUrlOnConfiguredDisplay(url, pkg);
             McpAccessibilityService a11y = McpAccessibilityService.getInstance();
             if (ok) {
@@ -2371,6 +2384,9 @@ public class McpHttpServer {
                 out.put("launched", wRes.optBoolean("launched", false));
                 out.put("foreground_package", wRes.optString("foreground_package", ""));
                 out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
+            }
+            if (ok && a11y != null) {
+                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq);
             }
             content.put(textContent(out.toString()));
             res.put("isError", !ok);
@@ -3484,6 +3500,7 @@ public class McpHttpServer {
             if (useVd && args.has("show_window") && !args.isNull("show_window")) {
                 VirtualDisplayOverlay.setWindowVisible(ctx, args.optBoolean("show_window", true));
             }
+            long beforeSeq = McpAccessibilityService.getUiEventSeq();
             boolean ok = launchOnConfiguredDisplay(pkg, act);
             McpAccessibilityService a11y = McpAccessibilityService.getInstance();
             if (ok) {
@@ -3509,6 +3526,9 @@ public class McpHttpServer {
                 out.put("launched", wRes.optBoolean("launched", false));
                 out.put("foreground_package", wRes.optString("foreground_package", ""));
                 out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
+            }
+            if (ok && a11y != null) {
+                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq);
             }
             content.put(textContent(out.toString()));
             res.put("isError", !ok);
