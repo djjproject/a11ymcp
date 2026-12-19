@@ -24,7 +24,7 @@
 - **`a11y_pinch_zoom`** (`Lite` · `Full`)  
   2손가락 핀치 줌 (확대/축소)
 - **`a11y_click_node`** (`Lite` · `Full`)  
-  `node_id` · `stable_key`(`@xxxxxxxx`) 또는 텍스트·설명·리소스 ID로 UI 노드 클릭 (`wait_ms` 내장 대기, `fallback_tap` 기본 `true`, `include_diff` 기본 `true`, 실패 시 `screen_summary` 동봉)
+  `node_id` · `stable_key`(`@xxxxxxxx`) 또는 텍스트·설명·리소스 ID로 UI 노드 클릭 (`wait_ms` 내장 대기, `fallback_tap` 기본 `true`, `return_clipboard: true` 클릭 직후 클립보드 동시 반환, `include_diff` 기본 `true`, 실패 시 `screen_summary` 동봉)
 - **`a11y_set_text`** (`Lite` · `Full`)  
   입력창에 텍스트 입력 (`submit`, `node_id`, `wait_ms` 내장 대기, Android 13+ `ime_fallback`·`append`, `then_click_text`/`then_click_desc`/`then_click_resource_id`/`then_click_node_id` 1액션 입력+클릭 통합, `include_diff`/`diff_wait_until`/`diff_wait_gone` 지원)
 - **`a11y_wait_for_node`** (`Lite` · `Full`)  
@@ -52,7 +52,7 @@
 - **`a11y_app_usage`** (`Full`)  
   앱 사용 시간 통계 조회
 - **`a11y_open_url`** (`Lite` · `Full`)  
-  URL 또는 앱 딥링크 열기 (`wait_package` 이벤트 기반 대기 + `include_diff`/`diff_wait_ms` 지원)
+  URL 또는 앱 딥링크 열기 (`async: true` 비블로킹 즉시 반환 지원, `wait_package` 이벤트 기반 대기 + `include_diff`/`diff_wait_ms`/`diff_max_nodes` 지원)
 - **`a11y_inspect_deeplinks`** (`Full`)  
   현재 액티비티 Intent·딥링크·등록 스킴·최근 START 로그 추출
 - **`a11y_share_text`** (`Lite` · `Full`)  
@@ -64,7 +64,7 @@
 - **`a11y_release`** (`Lite` · `Full`)  
   현재 클라이언트의 화면 점유(Screen Lease) 즉시 반납
 - **`a11y_batch`** (`Lite` · `Full`)  
-  최대 50개 UI 제어·대기·조회 액션을 중간 대기 없이 1회 호출로 일괄 실행 (`steps[].tool` enum 스키마 노출, 스텝별 `if_text`/`if_desc`/`if_resource_id`/`if_not_*`/`if_wait_ms` 조건 분기 · `optional: true` · `errors_only: true` 결과 압축 · `return_final_tree` + `diff_wait_until`/`diff_wait_gone`/`diff_max_nodes` 지원)
+  최대 50개 UI 제어·대기·조회 액션을 중간 대기 없이 1회 호출로 일괄 실행 (`steps[].tool` 19개 enum 스키마 노출·`a11y_clipboard_get`/`a11y_clipboard_set` 및 `clipboards[]` 수집 지원, 스텝별 `if_text`/`if_desc`/`if_resource_id`/`if_not_*`/`if_wait_ms` 조건 분기 · `optional: true` · `errors_only: true` 결과 압축 · `return_final_tree` + `diff_wait_until`/`diff_wait_gone`/`diff_max_nodes` 지원)
 - **`a11y_read_list`** (`Lite` · `Full`)  
   스크롤 가능한 목록을 자동 스크롤·위치 기반 중복 병합하여 수집
 
