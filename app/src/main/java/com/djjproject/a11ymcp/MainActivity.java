@@ -212,6 +212,7 @@ public class MainActivity extends Activity {
     private TextView tvNotificationTriggersSummary;
     private LinearLayout notificationTriggersContainer;
     private String lastNotificationTriggersSignature = null;
+    private final java.util.Set<String> expandedTriggerIds = new java.util.HashSet<>();
     private TextView tvWadbStatus;
     private Button btnToolSettings;
     private Button btnAppAccessSettings;
@@ -5681,7 +5682,6 @@ public class MainActivity extends Activity {
                 tvTargetId.setTextColor(colTextSecondary);
                 tvTargetId.setSingleLine(true);
                 tvTargetId.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                tvTargetId.setOnClickListener(v -> copyText("automation_id", t.automationId));
                 LinearLayout.LayoutParams tidLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 tidLp.topMargin = dp(2);
@@ -5716,12 +5716,17 @@ public class MainActivity extends Activity {
 
             android.widget.ImageButton btnTaskMore = makeMoreOverflowButton(v -> {
                 android.widget.PopupMenu popup = createThemedPopupMenu(v);
+                final boolean hasSchedRoutineId = t.automationId != null && !t.automationId.isEmpty();
                 popup.getMenu().add(0, 0, 0, getString(R.string.btn_edit));
-                popup.getMenu().add(0, 1, 1, getString(R.string.menu_share_a11ymcp));
-                popup.getMenu().add(0, 2, 2, makeDangerMenuTitle(getString(R.string.btn_delete)));
+                popup.getMenu().add(0, 3, 1, getString(hasSchedRoutineId ? R.string.menu_copy_routine_id : R.string.menu_copy_id));
+                popup.getMenu().add(0, 1, 2, getString(R.string.menu_share_a11ymcp));
+                popup.getMenu().add(0, 2, 3, makeDangerMenuTitle(getString(R.string.btn_delete)));
                 popup.setOnMenuItemClickListener(item -> {
                     if (item.getItemId() == 0) {
                         showEditScheduledTaskDialog(t);
+                        return true;
+                    } else if (item.getItemId() == 3) {
+                        copyText(hasSchedRoutineId ? "routine_id" : "task_id", hasSchedRoutineId ? t.automationId : t.id);
                         return true;
                     } else if (item.getItemId() == 1) {
                         showShareSingleTaskDialog(t);
@@ -5902,6 +5907,8 @@ public class MainActivity extends Activity {
             rLp.topMargin = dp(6);
             row.setLayoutParams(rLp);
 
+            boolean isTrigExpanded = expandedTriggerIds.contains(t.id);
+
             LinearLayout topRow = new LinearLayout(this);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
             topRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -5910,12 +5917,23 @@ public class MainActivity extends Activity {
             String modeBadge = t.oneShot ? ("  " + getString(R.string.badge_one_shot)) : "";
             TextView tvTitle = new TextView(this);
             tvTitle.setText(typeTag + t.name + modeBadge);
-            tvTitle.setTextSize(13f);
+            tvTitle.setTextSize(13.5f);
             tvTitle.setTextColor(colTextPrimary);
             tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-            tvTitle.setSingleLine(true);
+            tvTitle.setMaxLines(2);
             tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            topRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout.LayoutParams ttlLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            ttlLp.rightMargin = dp(6);
+            topRow.addView(tvTitle, ttlLp);
+
+            final TextView tvTrigChevron = new TextView(this);
+            tvTrigChevron.setText(isTrigExpanded ? "▴" : "▾");
+            tvTrigChevron.setTextSize(12f);
+            tvTrigChevron.setTextColor(colTextSecondary);
+            LinearLayout.LayoutParams tchLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            tchLp.rightMargin = dp(6);
+            topRow.addView(tvTrigChevron, tchLp);
 
             Switch sw = new Switch(this);
             styleMaterialSwitch(sw);
@@ -5929,21 +5947,26 @@ public class MainActivity extends Activity {
 
             android.widget.ImageButton btnMore = makeMoreOverflowButton(v -> {
                 android.widget.PopupMenu popup = createThemedPopupMenu(v);
+                final boolean hasTrigRoutineId = t.automationId != null && !t.automationId.isEmpty();
                 popup.getMenu().add(0, 1, 0, getString(R.string.btn_edit_short));
-                if (t.automationId != null && !t.automationId.isEmpty()) {
+                if (hasTrigRoutineId) {
                     popup.getMenu().add(0, 4, 1, getString(R.string.btn_goto_target));
                 }
+                popup.getMenu().add(0, 6, 2, getString(hasTrigRoutineId ? R.string.menu_copy_routine_id : R.string.menu_copy_id));
                 if (NotificationTriggerStore.TYPE_WEBHOOK.equals(t.getEffectiveType())) {
-                    popup.getMenu().add(0, 5, 2, getString(R.string.menu_copy_webhook_url));
+                    popup.getMenu().add(0, 5, 3, getString(R.string.menu_copy_webhook_url));
                 }
-                popup.getMenu().add(0, 3, 3, getString(R.string.menu_share_a11ymcp));
-                popup.getMenu().add(0, 2, 4, makeDangerMenuTitle(getString(R.string.btn_delete)));
+                popup.getMenu().add(0, 3, 4, getString(R.string.menu_share_a11ymcp));
+                popup.getMenu().add(0, 2, 5, makeDangerMenuTitle(getString(R.string.btn_delete)));
                 popup.setOnMenuItemClickListener(item -> {
                     if (item.getItemId() == 1) {
                         showEditTriggerDialog(t);
                         return true;
                     } else if (item.getItemId() == 4) {
                         navigateToRoutineAndHighlight(t.automationId);
+                        return true;
+                    } else if (item.getItemId() == 6) {
+                        copyText(hasTrigRoutineId ? "routine_id" : "trigger_id", hasTrigRoutineId ? t.automationId : t.id);
                         return true;
                     } else if (item.getItemId() == 5) {
                         copyWebhookTriggerUrl(t);
@@ -5975,14 +5998,17 @@ public class MainActivity extends Activity {
             topRow.addView(btnMore, tmLp);
             row.addView(topRow);
 
+            final LinearLayout trigDetailBox = new LinearLayout(this);
+            trigDetailBox.setOrientation(LinearLayout.VERTICAL);
+            trigDetailBox.setVisibility(isTrigExpanded ? View.VISIBLE : View.GONE);
+
             if (t.description != null && !t.description.isEmpty()) {
                 TextView tvDesc = new TextView(this);
                 tvDesc.setText(t.description);
                 tvDesc.setTextSize(12f);
                 tvDesc.setTextColor(colTextSecondary);
-                tvDesc.setMaxLines(2);
-                tvDesc.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                row.addView(tvDesc);
+                tvDesc.setPadding(0, dp(4), 0, 0);
+                trigDetailBox.addView(tvDesc);
             }
 
             AutomationStore.Routine linked = AutomationStore.getById(this, t.automationId);
@@ -6001,8 +6027,22 @@ public class MainActivity extends Activity {
             tvMeta.setText(meta.toString());
             tvMeta.setTextSize(11.5f);
             tvMeta.setTextColor(colTextSecondary);
-            tvMeta.setPadding(0, dp(2), 0, 0);
-            row.addView(tvMeta);
+            tvMeta.setPadding(0, dp(3), 0, 0);
+            trigDetailBox.addView(tvMeta);
+            row.addView(trigDetailBox);
+
+            View.OnClickListener toggleTrigExpand = v -> {
+                boolean now = trigDetailBox.getVisibility() != View.VISIBLE;
+                if (now) expandedTriggerIds.add(t.id);
+                else expandedTriggerIds.remove(t.id);
+                trigDetailBox.setVisibility(now ? View.VISIBLE : View.GONE);
+                tvTrigChevron.setText(now ? "▴" : "▾");
+            };
+            row.setOnClickListener(toggleTrigExpand);
+            topRow.setOnClickListener(toggleTrigExpand);
+            tvTitle.setOnClickListener(toggleTrigExpand);
+            tvTrigChevron.setOnClickListener(toggleTrigExpand);
+            trigDetailBox.setOnClickListener(toggleTrigExpand);
 
             notificationTriggersContainer.addView(row);
         }
@@ -6126,20 +6166,17 @@ public class MainActivity extends Activity {
             tvTitle.setTextColor(colTextPrimary);
             tvTitle.setMaxLines(2);
             tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            if (r.id != null && !r.id.isEmpty()) {
-                tvTitle.setOnClickListener(v -> copyText("routine_id", r.id));
-            }
             autoTitleCol.addView(tvTitle);
 
+            TextView tvId = null;
             if (r.id != null && !r.id.isEmpty()) {
-                TextView tvId = new TextView(this);
+                tvId = new TextView(this);
                 tvId.setText(r.id);
                 tvId.setTextSize(10.5f);
                 tvId.setTypeface(Typeface.MONOSPACE);
                 tvId.setTextColor(colTextSecondary);
                 tvId.setSingleLine(true);
                 tvId.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                tvId.setOnClickListener(v -> copyText("routine_id", r.id));
                 LinearLayout.LayoutParams idLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 idLp.topMargin = dp(2);
@@ -6167,8 +6204,11 @@ public class MainActivity extends Activity {
                     menu.add(0, 2, 1, getString(R.string.menu_change_display_fmt, dispBadge));
                 }
                 menu.add(0, 3, 2, getString(R.string.menu_home_shortcut));
-                menu.add(0, 4, 3, getString(R.string.menu_share_a11ymcp));
-                menu.add(0, 5, 4, makeDangerMenuTitle(getString(R.string.btn_delete)));
+                if (r.id != null && !r.id.isEmpty()) {
+                    menu.add(0, 6, 3, getString(R.string.menu_copy_routine_id));
+                }
+                menu.add(0, 4, 4, getString(R.string.menu_share_a11ymcp));
+                menu.add(0, 5, 5, makeDangerMenuTitle(getString(R.string.btn_delete)));
                 popup.setOnMenuItemClickListener(item -> {
                     int id = item.getItemId();
                     if (id == 1) {
@@ -6179,6 +6219,9 @@ public class MainActivity extends Activity {
                         return true;
                     } else if (id == 3) {
                         pinAutomationShortcut(r);
+                        return true;
+                    } else if (id == 6) {
+                        copyText("routine_id", r.id);
                         return true;
                     } else if (id == 4) {
                         showShareSingleRoutineDialog(r);
@@ -6252,6 +6295,10 @@ public class MainActivity extends Activity {
                 tvRoutineChevron.setText(now ? "▴" : "▾");
             };
             row.setOnClickListener(toggleRoutineExpand);
+            titleRow.setOnClickListener(toggleRoutineExpand);
+            autoTitleCol.setOnClickListener(toggleRoutineExpand);
+            tvTitle.setOnClickListener(toggleRoutineExpand);
+            if (tvId != null) tvId.setOnClickListener(toggleRoutineExpand);
             tvRoutineChevron.setOnClickListener(toggleRoutineExpand);
             routineDetailBox.setOnClickListener(toggleRoutineExpand);
 
