@@ -6905,28 +6905,9 @@ public class MainActivity extends Activity {
         final EditText etCfg3 = makeOutlinedInput(cardCond, "", false);
         etCfg3.setSingleLine(true);
 
-        final String[] locationWifiSsid = new String[]{initCfg.optString("wifi_ssid", "").trim()};
         final LinearLayout locationExtras = new LinearLayout(this);
         locationExtras.setOrientation(LinearLayout.VERTICAL);
         locationExtras.setVisibility(View.GONE);
-
-        final TextView tvLocWifiBadge = new TextView(this);
-        tvLocWifiBadge.setTextSize(11.5f);
-        tvLocWifiBadge.setTextColor(colPrimary);
-        LinearLayout.LayoutParams wbLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        wbLp.topMargin = dp(6);
-        tvLocWifiBadge.setLayoutParams(wbLp);
-        Runnable refreshLocWifiBadge = () -> {
-            if (locationWifiSsid[0] != null && !locationWifiSsid[0].isEmpty()) {
-                tvLocWifiBadge.setText("정확도 향상 Wi-Fi: " + locationWifiSsid[0]);
-                tvLocWifiBadge.setVisibility(View.VISIBLE);
-            } else {
-                tvLocWifiBadge.setVisibility(View.GONE);
-            }
-        };
-        refreshLocWifiBadge.run();
-        locationExtras.addView(tvLocWifiBadge);
 
         Button btnOpenMapPicker = makeCompactPillButton(getString(R.string.btn_trig_open_map_picker), Style.FILLED);
         LinearLayout.LayoutParams mpLp = new LinearLayout.LayoutParams(
@@ -7100,7 +7081,6 @@ public class MainActivity extends Activity {
                     curRadVal,
                     curEvVal,
                     curPlaceVal,
-                    locationWifiSsid[0],
                     res -> {
                         if (res == null) return;
                         if (res.placeName != null && !res.placeName.isEmpty()) {
@@ -7112,8 +7092,6 @@ public class MainActivity extends Activity {
                         populateModePills.accept(
                                 new String[]{"enter", "exit"},
                                 new String[]{getString(R.string.trig_mode_loc_enter), getString(R.string.trig_mode_loc_exit)});
-                        locationWifiSsid[0] = res.wifiSsid != null ? res.wifiSsid.trim() : "";
-                        refreshLocWifiBadge.run();
                     });
         });
 
@@ -7324,9 +7302,6 @@ public class MainActivity extends Activity {
                     cfg.put("latitude", lat);
                     cfg.put("longitude", lng);
                     cfg.put("radius_m", rad);
-                    if (locationWifiSsid[0] != null && !locationWifiSsid[0].isEmpty()) {
-                        cfg.put("wifi_ssid", locationWifiSsid[0]);
-                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                             && checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                         Toast.makeText(this, getString(R.string.toast_loc_bg_hint), Toast.LENGTH_LONG).show();

@@ -597,37 +597,6 @@ public final class EventTriggerEngine {
                         return ssid != null && ssid.equalsIgnoreCase(wantSsid);
                     },
                     ev);
-            handleLocationWifiHint(app, wifiEv, ssid);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static void handleLocationWifiHint(Context app, String wifiEv, String ssid) {
-        try {
-            if (app == null || ssid == null || ssid.trim().isEmpty()) return;
-            String cleanSsid = ssid.trim();
-            for (NotificationTriggerStore.Trigger t : NotificationTriggerStore.listByType(app, NotificationTriggerStore.TYPE_LOCATION)) {
-                if (!t.enabled) continue;
-                String rawList = t.getConfig().optString("wifi_ssid", "").trim();
-                if (rawList.isEmpty()) continue;
-                boolean matched = false;
-                for (String part : rawList.split(",")) {
-                    String p = part.trim();
-                    if (!p.isEmpty() && p.equalsIgnoreCase(cleanSsid)) {
-                        matched = true;
-                        break;
-                    }
-                }
-                if (!matched) continue;
-                if ("connected".equals(wifiEv)) {
-                    Boolean prev = lastLocationInside.put(t.id, true);
-                    if (prev == null || !prev) {
-                        LocationManager lm = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE);
-                        Location cur = getBestLastKnownLocation(lm);
-                        dispatchLocationTransition(app, t.id, true, cur, 0f);
-                    }
-                }
-            }
         } catch (Throwable ignored) {
         }
     }

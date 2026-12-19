@@ -958,16 +958,12 @@
     <string name="btn_done">완료</string>
     <string name="btn_clear">지우기</string>
     <string name="btn_trig_open_map_picker">🗺️ 지도에서 위치·반경 설정</string>
-    <string name="loc_picker_radius_fmt">반경: %1$s</string>
+    <string name="loc_picker_title">위치 · 반경 설정</string>
+    <string name="loc_picker_radius_title">감지 반경</string>
     <string name="loc_picker_enter_label">여기에 들어오면</string>
     <string name="loc_picker_exit_label">여기에서 벗어나면</string>
-    <string name="loc_picker_accuracy_section">정확도 향상</string>
-    <string name="loc_picker_wifi_title">Wi-Fi 네트워크</string>
-    <string name="loc_picker_wifi_desc">폰에서 위치를 더 정확하게 감지할 수 있도록 Wi-Fi 네트워크를 추가하세요.</string>
-    <string name="loc_picker_wifi_hint">Wi-Fi 이름(SSID), 쉼표로 여러 개 입력 가능</string>
-    <string name="loc_picker_wifi_add_cur">현재 연결된 Wi-Fi 추가 (%1$s)</string>
-    <string name="loc_picker_search_hint">검색</string>
-    <string name="loc_picker_search_btn">이동</string>
+    <string name="loc_picker_search_hint">주소 또는 장소 검색</string>
+    <string name="loc_picker_search_btn">검색</string>
     <string name="loc_picker_searching">장소 검색 중...</string>
     <string name="loc_picker_search_empty">검색 결과가 없습니다.</string>
 </resources>

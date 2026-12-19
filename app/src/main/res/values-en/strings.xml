@@ -958,16 +958,12 @@
     <string name="btn_done">Done</string>
     <string name="btn_clear">Clear</string>
     <string name="btn_trig_open_map_picker">🗺️ Pick Location &amp; Radius on Map</string>
-    <string name="loc_picker_radius_fmt">Radius: %1$s</string>
+    <string name="loc_picker_title">Location &amp; Radius</string>
+    <string name="loc_picker_radius_title">Detection radius</string>
     <string name="loc_picker_enter_label">When I arrive here</string>
     <string name="loc_picker_exit_label">When I leave here</string>
-    <string name="loc_picker_accuracy_section">Improve accuracy</string>
-    <string name="loc_picker_wifi_title">Wi-Fi network</string>
-    <string name="loc_picker_wifi_desc">Add a Wi-Fi network so your phone can detect this location more accurately.</string>
-    <string name="loc_picker_wifi_hint">Wi-Fi SSID (comma-separated for multiple)</string>
-    <string name="loc_picker_wifi_add_cur">Add current Wi-Fi (%1$s)</string>
-    <string name="loc_picker_search_hint">Search</string>
-    <string name="loc_picker_search_btn">Go</string>
+    <string name="loc_picker_search_hint">Search address or place</string>
+    <string name="loc_picker_search_btn">Search</string>
     <string name="loc_picker_searching">Searching...</string>
     <string name="loc_picker_search_empty">No matching places found.</string>
 </resources>
