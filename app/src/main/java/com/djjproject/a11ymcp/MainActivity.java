@@ -9097,7 +9097,7 @@ public class MainActivity extends Activity {
             cbDup.setTextSize(12.5f);
             cbDup.setTextColor(colTextSecondary);
             cbDup.setButtonTintList(ColorStateList.valueOf(colPrimary));
-            cbDup.setChecked(!bundle.isFullZip);
+            cbDup.setChecked(false);
             LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             cbLp.topMargin = dp(8);
