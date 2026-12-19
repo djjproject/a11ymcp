@@ -27,6 +27,17 @@
     <string name="sub_auth">Auth</string>
     <string name="sub_tailscale">Tailscale</string>
     <string name="sub_sessions">Sessions</string>
+    <string name="sub_favorites">Favorites</string>
+    <string name="card_favorites">Favorite Routines</string>
+    <string name="favorites_summary_fmt">%1$d favorites · %2$d total routines</string>
+    <string name="favorites_empty">No favorite routines yet. Tap ☆ on any routine in the Routines tab to add it here.</string>
+    <string name="favorites_no_match">No favorite routines match your search.</string>
+    <string name="hint_sched_search">Search scheduled task name or target routine</string>
+    <string name="hint_trigger_search">Search trigger name, description, condition, or routine</string>
+    <string name="sched_no_match">No scheduled tasks match your search.</string>
+    <string name="triggers_no_match">No notification triggers match your search.</string>
+    <string name="toast_fav_added">Added to Favorites.</string>
+    <string name="toast_fav_removed">Removed from Favorites.</string>
     <string name="sub_routine">Routines</string>
     <string name="sub_schedule">Schedules</string>
     <string name="sub_trigger">Triggers</string>

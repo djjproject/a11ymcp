@@ -117,8 +117,8 @@ public class MainActivity extends Activity {
     private final List<TextView> navLabels = new ArrayList<>();
     private final List<LinearLayout> tabScrollRoots = new ArrayList<>();
     private final List<Integer> tabScrollTopPads = new ArrayList<>();
-    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4, 4, 4 };
-    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 1, 2, 0, 1, 2, 0, 1, 2, 3, 4, 0, 0, 1, 2 };
+    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 4, 4, 4 };
+    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 1, 2, 0, 1, 2, 0, 1, 2, 3, 4, 5, 0, 0, 1, 2 };
     private LinearLayout aiTracesListContainer;
     private TextView tvAiTracesSummary;
     private int activeControlSubTab = 0;
@@ -200,6 +200,13 @@ public class MainActivity extends Activity {
     private TextView tvWebhookStatus;
     private TextView tvAutomationsSummary;
     private EditText etAutomationSearch;
+    private EditText etFavoriteSearch;
+    private EditText etScheduledSearch;
+    private EditText etTriggerSearch;
+    private LinearLayout segGatewayMode;
+    private LinearLayout favoritesContainer;
+    private TextView tvFavoritesSummary;
+    private String lastFavoritesSignature = null;
     private Button btnFilterAllRoutines;
     private Button btnFilterRunningRoutines;
     private boolean filterRunningRoutinesOnly = false;
@@ -581,8 +588,8 @@ public class MainActivity extends Activity {
         btnHeaderUpdate.setLayoutParams(updLp);
         btnHeaderUpdate.setVisibility(View.GONE);
         btnHeaderUpdate.setOnClickListener(v -> {
-            pager.goToPage(13, true);
-            updatePageSelection(13);
+            pager.goToPage(14, true);
+            updatePageSelection(14);
         });
         headerTopRow.addView(btnHeaderUpdate);
 
@@ -647,15 +654,16 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabAuth());                   // 3: 연결 · 인증
         pager.addPage(buildTabTailscale());              // 4: 연결 · Tailscale
         pager.addPage(buildTabAuthenticatedList());      // 5: 연결 · 세션목록
-        pager.addPage(buildTabAutomations());            // 6: 자동화 · 루틴
-        pager.addPage(buildTabScheduledTasks());         // 7: 자동화 · 예약작업
-        pager.addPage(buildTabNotificationTriggers());   // 8: 자동화 · 트리거
-        pager.addPage(buildTabAutomationBackup());       // 9: 자동화 · 백업·복구
-        pager.addPage(buildTabAiTraces());               // 10: 자동화 · AI 기록
-        pager.addPage(buildTabLogs());                   // 11: 로그
-        pager.addPage(buildTabPermissions());            // 12: 설정 · 권한·정책
-        pager.addPage(buildTabVersion());                // 13: 설정 · 버전
-        pager.addPage(buildTabLicenses());               // 14: 설정 · 오픈소스 라이선스
+        pager.addPage(buildTabFavoriteRoutines());       // 6: 자동화 · 즐겨찾기
+        pager.addPage(buildTabAutomations());            // 7: 자동화 · 루틴
+        pager.addPage(buildTabScheduledTasks());         // 8: 자동화 · 예약작업
+        pager.addPage(buildTabNotificationTriggers());   // 9: 자동화 · 트리거
+        pager.addPage(buildTabAutomationBackup());       // 10: 자동화 · 백업·복구
+        pager.addPage(buildTabAiTraces());               // 11: 자동화 · AI 기록
+        pager.addPage(buildTabLogs());                   // 12: 로그
+        pager.addPage(buildTabPermissions());            // 13: 설정 · 권한·정책
+        pager.addPage(buildTabVersion());                // 14: 설정 · 버전
+        pager.addPage(buildTabLicenses());               // 15: 설정 · 오픈소스 라이선스
 
         // Root FrameLayout: full-bleed pager underneath translucent top chrome + floating bottom pill
         android.widget.FrameLayout rootContainer = new android.widget.FrameLayout(this);
@@ -1012,9 +1020,9 @@ public class MainActivity extends Activity {
                 new String[]{getString(R.string.sub_auth), getString(R.string.sub_tailscale), getString(R.string.sub_sessions)},
                 new int[]{R.drawable.ic_sub_auth, R.drawable.ic_sub_tailscale, R.drawable.ic_sub_sessions});
         registerSubTabGroup(barWrap, 2, 6,
-                new String[]{getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_trigger), getString(R.string.sub_backup), getString(R.string.sub_ai_traces)},
-                new int[]{R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_trigger, R.drawable.ic_sub_backup, R.drawable.ic_nav_logs});
-        registerSubTabGroup(barWrap, 4, 12,
+                new String[]{getString(R.string.sub_favorites), getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_trigger), getString(R.string.sub_backup), getString(R.string.sub_ai_traces)},
+                new int[]{R.drawable.ic_star_filled, R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_trigger, R.drawable.ic_sub_backup, R.drawable.ic_nav_logs});
+        registerSubTabGroup(barWrap, 4, 13,
                 new String[]{getString(R.string.sub_policy), getString(R.string.sub_version), getString(R.string.sub_licenses)},
                 new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_version, R.drawable.ic_sub_licenses});
         return barWrap;
@@ -1086,9 +1094,9 @@ public class MainActivity extends Activity {
     private int getTargetPageForNavTab(int navIdx) {
         if (navIdx == 0) return Math.max(0, Math.min(2, activeControlSubTab));
         if (navIdx == 1) return 3 + Math.max(0, Math.min(2, activeConnectSubTab));
-        if (navIdx == 2) return 6 + Math.max(0, Math.min(4, activeAutomationSubTab));
-        if (navIdx == 3) return 11;
-        if (navIdx == 4) return 12 + Math.max(0, Math.min(2, activeSettingsSubTab));
+        if (navIdx == 2) return 6 + Math.max(0, Math.min(5, activeAutomationSubTab));
+        if (navIdx == 3) return 12;
+        if (navIdx == 4) return 13 + Math.max(0, Math.min(2, activeSettingsSubTab));
         return 0;
     }
 
@@ -1115,7 +1123,7 @@ public class MainActivity extends Activity {
                 if (hl != null) hl.run();
             }
         }
-        if (clamped == 10) {
+        if (clamped == 11) {
             refreshAiTracesUi();
         }
         if (clamped == 11 && svLogs != null) {
@@ -2614,29 +2622,19 @@ public class MainActivity extends Activity {
         btnAppAccessSettings.setOnClickListener(v -> showAppAccessDialog());
 
         LinearLayout cardGateway = makeCard(root, getString(R.string.card_gateway_mode));
-        LinearLayout gwRow = new LinearLayout(this);
-        gwRow.setOrientation(LinearLayout.HORIZONTAL);
-        gwRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView tvGwLabel = new TextView(this);
-        tvGwLabel.setText(getString(R.string.label_gateway_mode_toggle));
-        tvGwLabel.setTextSize(13.5f);
-        tvGwLabel.setTextColor(colTextPrimary);
-        tvGwLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        LinearLayout.LayoutParams gwLblLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        gwLblLp.rightMargin = dp(8);
-        gwRow.addView(tvGwLabel, gwLblLp);
-
-        Switch swGateway = new Switch(this);
-        styleMaterialSwitch(swGateway);
-        swGateway.setChecked(McpToolConfig.isGatewayModeEnabled(this));
-        swGateway.setOnCheckedChangeListener((bv, isChecked) -> {
-            McpToolConfig.setGatewayModeEnabled(this, isChecked);
-            Toast.makeText(this,
-                    getString(isChecked ? R.string.toast_gateway_mode_on : R.string.toast_gateway_mode_off),
-                    Toast.LENGTH_SHORT).show();
-        });
-        gwRow.addView(swGateway);
-        cardGateway.addView(gwRow);
+        segGatewayMode = makeSegmentedSection(
+                cardGateway,
+                getString(R.string.label_gateway_mode_toggle),
+                new String[]{getString(R.string.opt_on), getString(R.string.opt_off)},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    McpToolConfig.setGatewayModeEnabled(this, next);
+                    Toast.makeText(this,
+                            getString(next ? R.string.toast_gateway_mode_on : R.string.toast_gateway_mode_off),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
 
         TextView tvGwDesc = makeBodyText(cardGateway, 12f, false);
         tvGwDesc.setText(getString(R.string.desc_gateway_mode));
@@ -2838,6 +2836,39 @@ public class MainActivity extends Activity {
         return out;
     }
 
+    // Tab 4-0: 즐겨찾기 루틴
+    private View buildTabFavoriteRoutines() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder, true);
+        LinearLayout root = holder[0];
+
+        LinearLayout cardFav = makeCard(root, getString(R.string.card_favorites));
+        tvFavoritesSummary = makeBodyText(cardFav, 12.5f, false);
+        tvFavoritesSummary.setTextIsSelectable(false);
+        tvFavoritesSummary.setFocusable(false);
+        tvFavoritesSummary.setTextColor(colTextSecondary);
+        tvFavoritesSummary.setSingleLine(true);
+
+        etFavoriteSearch = makeOutlinedInput(cardFav, getString(R.string.hint_routine_search), false);
+        etFavoriteSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                lastFavoritesSignature = null;
+                refreshFavoriteRoutinesCard();
+            }
+        });
+
+        favoritesContainer = new LinearLayout(this);
+        favoritesContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fLp.topMargin = dp(8);
+        cardFav.addView(favoritesContainer, fLp);
+
+        return page;
+    }
+
     // Tab 4: 자동화 루틴
     private View buildTabAutomations() {
         LinearLayout[] holder = new LinearLayout[1];
@@ -2866,7 +2897,8 @@ public class MainActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(android.text.Editable s) {
                 lastAutomationsSignature = null;
-                refreshAutomationsCard();
+                refreshFavoriteRoutinesCard();
+        refreshAutomationsCard();
             }
         });
         LinearLayout filterRow = new LinearLayout(this);
@@ -2961,6 +2993,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams impSchedLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         schedBtnRow.addView(btnImportSched, impSchedLp);
         cardScheduled.addView(schedBtnRow);
+        etScheduledSearch = makeOutlinedInput(cardScheduled, getString(R.string.hint_sched_search), false);
+        etScheduledSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                lastScheduledTasksSignature = null;
+                refreshScheduledTasksCard();
+            }
+        });
         scheduledTasksContainer = new LinearLayout(this);
         scheduledTasksContainer.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams schedLp = new LinearLayout.LayoutParams(
@@ -3009,6 +3050,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams impTrigLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         trigBtnRow.addView(btnImportTrigger, impTrigLp);
         cardTriggers.addView(trigBtnRow);
+        etTriggerSearch = makeOutlinedInput(cardTriggers, getString(R.string.hint_trigger_search), false);
+        etTriggerSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                lastNotificationTriggersSignature = null;
+                refreshNotificationTriggersCard();
+            }
+        });
 
         notificationTriggersContainer = new LinearLayout(this);
         notificationTriggersContainer.setOrientation(LinearLayout.VERTICAL);
@@ -3280,7 +3330,7 @@ public class MainActivity extends Activity {
                             Toast.makeText(this, "루틴으로 저장되었습니다: " + title, Toast.LENGTH_SHORT).show();
                             refreshUi();
                             if (pager != null) {
-                                pager.goToPage(6, true);
+                                pager.goToPage(7, true);
                                 updatePageSelection(6);
                             }
                         } else {
@@ -3612,7 +3662,7 @@ public class MainActivity extends Activity {
         updateLogFilterChips();
         refreshUi();
         if (pager != null) {
-            pager.goToPage(11, true);
+            pager.goToPage(12, true);
         }
         if (svLogs != null) {
             scrollLogsToBottom();
@@ -4273,6 +4323,10 @@ public class MainActivity extends Activity {
         setSelectedSegmentByTag(segScreenOffVd, screenOffRun ? "on" : "off");
         if (segVdBackend != null) {
             setSelectedSegmentByTag(segVdBackend, ShizukuBridge.getVdBackendMode(this));
+        }
+        if (segGatewayMode != null) {
+            setSelectedSegmentByTag(segGatewayMode,
+                    McpToolConfig.isGatewayModeEnabled(this) ? "on" : "off");
         }
         if (segDriftRecovery != null) {
             setSelectedSegmentByTag(segDriftRecovery,
@@ -5738,6 +5792,16 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    private android.widget.ImageView makeExpandChevronIcon(boolean expanded) {
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setImageResource(R.drawable.ic_expand_more);
+        iv.setColorFilter(colTextSecondary);
+        iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        iv.setPadding(dp(4), dp(4), dp(4), dp(4));
+        iv.setRotation(expanded ? 180f : 0f);
+        return iv;
+    }
+
     private Button makeCardActionButton(String label, Style style) {
         Button b = makeCompactPillButton(label, style);
         b.setTextSize(12f);
@@ -5997,8 +6061,25 @@ public class MainActivity extends Activity {
         if (tvScheduledTasksSummary == null || scheduledTasksContainer == null) return;
         List<ScheduledTaskStore.Task> tasks = ScheduledTaskStore.list(this);
         int enabledCnt = 0;
-        StringBuilder sig = new StringBuilder("n=").append(tasks.size()).append('|');
+        String sq = etScheduledSearch != null && etScheduledSearch.getText() != null
+                ? etScheduledSearch.getText().toString().trim().toLowerCase(Locale.getDefault())
+                : "";
+        List<ScheduledTaskStore.Task> filteredTasks = new ArrayList<>();
         for (ScheduledTaskStore.Task t : tasks) {
+            if (sq.isEmpty()) {
+                filteredTasks.add(t);
+            } else {
+                AutomationStore.Routine linkedR = (t.automationId != null && !t.automationId.isEmpty())
+                        ? AutomationStore.getById(this, t.automationId) : null;
+                boolean match = (t.name != null && t.name.toLowerCase(Locale.getDefault()).contains(sq))
+                        || (t.id != null && t.id.toLowerCase(Locale.getDefault()).contains(sq))
+                        || (t.automationId != null && t.automationId.toLowerCase(Locale.getDefault()).contains(sq))
+                        || (linkedR != null && linkedR.name != null && linkedR.name.toLowerCase(Locale.getDefault()).contains(sq));
+                if (match) filteredTasks.add(t);
+            }
+        }
+        StringBuilder sig = new StringBuilder("n=").append(tasks.size()).append("|q=").append(sq).append('|');
+        for (ScheduledTaskStore.Task t : filteredTasks) {
             if (t.enabled) enabledCnt++;
             sig.append(t.id).append(':').append(t.name).append(':').append(t.enabled ? 1 : 0).append(':')
                     .append(t.mode).append(':')
@@ -6012,14 +6093,14 @@ public class MainActivity extends Activity {
         lastScheduledTasksSignature = curSig;
 
         scheduledTasksContainer.removeAllViews();
-        if (tasks.isEmpty()) {
+        if (filteredTasks.isEmpty()) {
             TextView empty = makeBodyText(scheduledTasksContainer, 12.5f, false);
-            empty.setText(getString(R.string.sched_empty));
+            empty.setText(getString(tasks.isEmpty() ? R.string.sched_empty : R.string.sched_no_match));
             empty.setTextColor(colTextSecondary);
             return;
         }
         java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
-        for (ScheduledTaskStore.Task t : tasks) {
+        for (ScheduledTaskStore.Task t : filteredTasks) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -6073,14 +6154,10 @@ public class MainActivity extends Activity {
             tcLp.rightMargin = dp(6);
             topRow.addView(titleCol, tcLp);
 
-            final TextView tvChevron = new TextView(this);
-            tvChevron.setText(isExpanded ? "▴" : "▾");
-            tvChevron.setTextSize(12f);
-            tvChevron.setTextColor(colTextSecondary);
-            LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            chevLp.rightMargin = dp(6);
-            topRow.addView(tvChevron, chevLp);
+            final android.widget.ImageView ivChevron = makeExpandChevronIcon(isExpanded);
+            LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+            chevLp.rightMargin = dp(4);
+            topRow.addView(ivChevron, chevLp);
 
             Switch sw = new Switch(this);
             styleMaterialSwitch(sw);
@@ -6234,12 +6311,12 @@ public class MainActivity extends Activity {
                 if (now) expandedScheduledTaskIds.add(t.id);
                 else expandedScheduledTaskIds.remove(t.id);
                 detailBox.setVisibility(now ? View.VISIBLE : View.GONE);
-                tvChevron.setText(now ? "▴" : "▾");
+                ivChevron.animate().rotation(now ? 180f : 0f).setDuration(150L).start();
             };
             row.setOnClickListener(toggleExpand);
             titleCol.setOnClickListener(toggleExpand);
             tvTitle.setOnClickListener(toggleExpand);
-            tvChevron.setOnClickListener(toggleExpand);
+            ivChevron.setOnClickListener(toggleExpand);
             tvBrief.setOnClickListener(toggleExpand);
 
             scheduledTasksContainer.addView(row);
@@ -6255,8 +6332,30 @@ public class MainActivity extends Activity {
         }
         setTextIfChanged(tvNotificationTriggersSummary, getString(R.string.triggers_summary_fmt, enabledCnt, list.size()));
 
-        StringBuilder sig = new StringBuilder("n=").append(list.size()).append('|');
+        String tq = etTriggerSearch != null && etTriggerSearch.getText() != null
+                ? etTriggerSearch.getText().toString().trim().toLowerCase(Locale.getDefault())
+                : "";
+        List<NotificationTriggerStore.Trigger> filteredTrigs = new ArrayList<>();
         for (NotificationTriggerStore.Trigger t : list) {
+            if (tq.isEmpty()) {
+                filteredTrigs.add(t);
+            } else {
+                AutomationStore.Routine linkedR = (t.automationId != null && !t.automationId.isEmpty())
+                        ? AutomationStore.getById(this, t.automationId) : null;
+                String cSum = formatTriggerConditionSummary(t);
+                String tLbl = getTriggerTypeLabel(t.getEffectiveType());
+                boolean match = (t.name != null && t.name.toLowerCase(Locale.getDefault()).contains(tq))
+                        || (t.id != null && t.id.toLowerCase(Locale.getDefault()).contains(tq))
+                        || (t.description != null && t.description.toLowerCase(Locale.getDefault()).contains(tq))
+                        || (t.automationId != null && t.automationId.toLowerCase(Locale.getDefault()).contains(tq))
+                        || (linkedR != null && linkedR.name != null && linkedR.name.toLowerCase(Locale.getDefault()).contains(tq))
+                        || (cSum != null && cSum.toLowerCase(Locale.getDefault()).contains(tq))
+                        || (tLbl != null && tLbl.toLowerCase(Locale.getDefault()).contains(tq));
+                if (match) filteredTrigs.add(t);
+            }
+        }
+        StringBuilder sig = new StringBuilder("n=").append(list.size()).append("|q=").append(tq).append('|');
+        for (NotificationTriggerStore.Trigger t : filteredTrigs) {
             sig.append(t.id).append(':').append(t.name).append(':').append(t.getEffectiveType())
                     .append(':').append(t.automationId).append(':').append(t.enabled).append(':')
                     .append(t.oneShot).append(':').append(t.cooldownSec).append(':')
@@ -6271,14 +6370,14 @@ public class MainActivity extends Activity {
         lastNotificationTriggersSignature = curSig;
 
         notificationTriggersContainer.removeAllViews();
-        if (list.isEmpty()) {
+        if (filteredTrigs.isEmpty()) {
             TextView empty = makeBodyText(notificationTriggersContainer, 12.5f, false);
-            empty.setText(getString(R.string.triggers_empty));
+            empty.setText(getString(list.isEmpty() ? R.string.triggers_empty : R.string.triggers_no_match));
             empty.setTextColor(colTextSecondary);
             return;
         }
         java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
-        for (NotificationTriggerStore.Trigger t : list) {
+        for (NotificationTriggerStore.Trigger t : filteredTrigs) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -6310,14 +6409,10 @@ public class MainActivity extends Activity {
             ttlLp.rightMargin = dp(6);
             topRow.addView(tvTitle, ttlLp);
 
-            final TextView tvTrigChevron = new TextView(this);
-            tvTrigChevron.setText(isTrigExpanded ? "▴" : "▾");
-            tvTrigChevron.setTextSize(12f);
-            tvTrigChevron.setTextColor(colTextSecondary);
-            LinearLayout.LayoutParams tchLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            tchLp.rightMargin = dp(6);
-            topRow.addView(tvTrigChevron, tchLp);
+            final android.widget.ImageView ivTrigChevron = makeExpandChevronIcon(isTrigExpanded);
+            LinearLayout.LayoutParams tchLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+            tchLp.rightMargin = dp(4);
+            topRow.addView(ivTrigChevron, tchLp);
 
             Switch sw = new Switch(this);
             styleMaterialSwitch(sw);
@@ -6450,12 +6545,12 @@ public class MainActivity extends Activity {
                 if (now) expandedTriggerIds.add(t.id);
                 else expandedTriggerIds.remove(t.id);
                 trigDetailBox.setVisibility(now ? View.VISIBLE : View.GONE);
-                tvTrigChevron.setText(now ? "▴" : "▾");
+                ivTrigChevron.animate().rotation(now ? 180f : 0f).setDuration(150L).start();
             };
             row.setOnClickListener(toggleTrigExpand);
             topRow.setOnClickListener(toggleTrigExpand);
             tvTitle.setOnClickListener(toggleTrigExpand);
-            tvTrigChevron.setOnClickListener(toggleTrigExpand);
+            ivTrigChevron.setOnClickListener(toggleTrigExpand);
             tvTrigStatus.setOnClickListener(toggleTrigExpand);
             trigDetailBox.setOnClickListener(toggleTrigExpand);
 
@@ -6514,7 +6609,7 @@ public class MainActivity extends Activity {
                 .append("|hl=").append(highlightedRoutineId != null ? highlightedRoutineId : "").append('|');
         for (AutomationStore.Routine r : filtered) {
             sig.append(r.id).append(':').append(r.updatedMs).append(':')
-                    .append(r.displayMode).append(':')
+                    .append(r.displayMode).append(':').append(r.favorite ? '1' : '0').append(':')
                     .append(r.lastRunMs).append(':').append(r.lastStatus).append(';');
         }
         String statusStr = running
@@ -6539,6 +6634,76 @@ public class MainActivity extends Activity {
         }
         java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
         for (AutomationStore.Routine r : filtered) {
+            LinearLayout row = buildRoutineCardRow(r, running, activeRoutineId, sdf, true);
+            automationsContainer.addView(row);
+        }
+    }
+
+    private void refreshFavoriteRoutinesCard() {
+        if (tvFavoritesSummary == null || favoritesContainer == null) return;
+        List<AutomationStore.Routine> all = AutomationStore.list(this);
+        List<AutomationStore.Routine> favs = new ArrayList<>();
+        for (AutomationStore.Routine r : all) {
+            if (r != null && r.favorite) favs.add(r);
+        }
+        boolean running = ScriptRunner.isRunning();
+        String activeId = ScriptRunner.getActiveRunId() != null ? ScriptRunner.getActiveRunId() : "";
+        String activeRoutineId = ScriptRunner.getActiveRoutineId();
+
+        String q = etFavoriteSearch != null && etFavoriteSearch.getText() != null
+                ? etFavoriteSearch.getText().toString().trim().toLowerCase(Locale.getDefault())
+                : "";
+        List<AutomationStore.Routine> filtered = new ArrayList<>();
+        for (AutomationStore.Routine r : favs) {
+            if (q.isEmpty()) {
+                filtered.add(r);
+            } else {
+                boolean match = (r.name != null && r.name.toLowerCase(Locale.getDefault()).contains(q))
+                        || (r.description != null && r.description.toLowerCase(Locale.getDefault()).contains(q));
+                if (!match && r.tags != null) {
+                    for (String tag : r.tags) {
+                        if (tag != null && tag.toLowerCase(Locale.getDefault()).contains(q)) {
+                            match = true;
+                            break;
+                        }
+                    }
+                }
+                if (match) filtered.add(r);
+            }
+        }
+        setTextIfChanged(tvFavoritesSummary, getString(R.string.favorites_summary_fmt, favs.size(), all.size()));
+
+        StringBuilder sig = new StringBuilder("fav=").append(favs.size())
+                .append("|q=").append(q)
+                .append("|run=").append(running ? activeId : "0")
+                .append("|rid=").append(activeRoutineId).append('|');
+        for (AutomationStore.Routine r : filtered) {
+            sig.append(r.id).append(':').append(r.updatedMs).append(':')
+                    .append(r.displayMode).append(':').append(r.lastRunMs).append(':').append(r.lastStatus).append(';');
+        }
+        String curSig = sig.toString();
+        if (curSig.equals(lastFavoritesSignature)) return;
+        lastFavoritesSignature = curSig;
+
+        favoritesContainer.removeAllViews();
+        if (filtered.isEmpty()) {
+            TextView empty = makeBodyText(favoritesContainer, 12.5f, false);
+            empty.setText(getString(favs.isEmpty() ? R.string.favorites_empty : R.string.favorites_no_match));
+            empty.setTextColor(colTextSecondary);
+            return;
+        }
+        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
+        for (AutomationStore.Routine r : filtered) {
+            favoritesContainer.addView(buildRoutineCardRow(r, running, activeRoutineId, sdf, false));
+        }
+    }
+
+    private LinearLayout buildRoutineCardRow(
+            AutomationStore.Routine r,
+            boolean running,
+            String activeRoutineId,
+            java.text.SimpleDateFormat sdf,
+            boolean trackHighlightRow) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -6601,12 +6766,30 @@ public class MainActivity extends Activity {
             atcLp.rightMargin = dp(6);
             titleRow.addView(autoTitleCol, atcLp);
 
-            final TextView tvRoutineChevron = new TextView(this);
-            tvRoutineChevron.setText(isRoutineExpanded ? "▴" : "▾");
-            tvRoutineChevron.setTextSize(13f);
-            tvRoutineChevron.setTextColor(colTextSecondary);
-            tvRoutineChevron.setPadding(dp(8), dp(6), dp(8), dp(6));
-            titleRow.addView(tvRoutineChevron);
+            final android.widget.ImageView ivRoutineChevron = makeExpandChevronIcon(isRoutineExpanded);
+            LinearLayout.LayoutParams rchLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+            rchLp.leftMargin = dp(2);
+            titleRow.addView(ivRoutineChevron, rchLp);
+
+            android.widget.ImageView ivFav = new android.widget.ImageView(this);
+            ivFav.setImageResource(r.favorite ? R.drawable.ic_star_filled : R.drawable.ic_star_outline);
+            ivFav.setColorFilter(r.favorite ? 0xFFFBBF24 : colTextSecondary);
+            ivFav.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+            ivFav.setPadding(dp(5), dp(5), dp(5), dp(5));
+            ivFav.setOnClickListener(v -> {
+                boolean nextFav = !r.favorite;
+                AutomationStore.setFavorite(this, r.id, nextFav);
+                lastAutomationsSignature = null;
+                lastFavoritesSignature = null;
+                lastFavoritesSignature = null;
+                refreshUi();
+                Toast.makeText(this,
+                        getString(nextFav ? R.string.toast_fav_added : R.string.toast_fav_removed),
+                        Toast.LENGTH_SHORT).show();
+            });
+            LinearLayout.LayoutParams favLp = new LinearLayout.LayoutParams(dp(30), dp(30));
+            favLp.leftMargin = dp(2);
+            titleRow.addView(ivFav, favLp);
 
             android.widget.ImageButton btnMore = makeMoreOverflowButton(v -> {
                 android.widget.PopupMenu popup = createThemedPopupMenu(v);
@@ -6695,14 +6878,14 @@ public class MainActivity extends Activity {
                 if (now) expandedRoutineDescs.add(r.id);
                 else expandedRoutineDescs.remove(r.id);
                 routineDetailBox.setVisibility(now ? View.VISIBLE : View.GONE);
-                tvRoutineChevron.setText(now ? "▴" : "▾");
+                ivRoutineChevron.animate().rotation(now ? 180f : 0f).setDuration(150L).start();
             };
             row.setOnClickListener(toggleRoutineExpand);
             titleRow.setOnClickListener(toggleRoutineExpand);
             autoTitleCol.setOnClickListener(toggleRoutineExpand);
             tvTitle.setOnClickListener(toggleRoutineExpand);
             if (tvId != null) tvId.setOnClickListener(toggleRoutineExpand);
-            tvRoutineChevron.setOnClickListener(toggleRoutineExpand);
+            ivRoutineChevron.setOnClickListener(toggleRoutineExpand);
             routineDetailBox.setOnClickListener(toggleRoutineExpand);
 
             LinearLayout btnRow = new LinearLayout(this);
@@ -6725,6 +6908,7 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, getString(R.string.toast_routine_started, r.name), Toast.LENGTH_SHORT).show();
                 }
                 lastAutomationsSignature = null;
+                lastFavoritesSignature = null;
                 handler.postDelayed(this::refreshUi, 400L);
             });
 
@@ -6749,8 +6933,7 @@ public class MainActivity extends Activity {
             btnRow.addView(btnDelete, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(btnRow, bRowLp);
 
-            automationsContainer.addView(row);
-        }
+            return row;
     }
 
     private String formatDurationSec(long ms) {
@@ -9531,7 +9714,7 @@ public class MainActivity extends Activity {
         lastAutomationsSignature = null;
         refreshAutomationsCard();
         if (pager != null) {
-            pager.goToPage(6, true);
+            pager.goToPage(7, true);
         }
         Runnable scrollAction = () -> {
             View targetView = routineRowViews.get(routineId);
@@ -10026,11 +10209,11 @@ public class MainActivity extends Activity {
     private void navigateToBundleTab(AutomationBackupHelper.ParsedBundle bundle) {
         if (bundle == null || pager == null) return;
         if (bundle.routines.isEmpty() && !bundle.scheduledTasks.isEmpty() && bundle.notificationTriggers.isEmpty()) {
-            pager.goToPage(7, true);
-        } else if (bundle.routines.isEmpty() && bundle.scheduledTasks.isEmpty() && !bundle.notificationTriggers.isEmpty()) {
             pager.goToPage(8, true);
+        } else if (bundle.routines.isEmpty() && bundle.scheduledTasks.isEmpty() && !bundle.notificationTriggers.isEmpty()) {
+            pager.goToPage(9, true);
         } else if (!bundle.routines.isEmpty()) {
-            pager.goToPage(6, true);
+            pager.goToPage(7, true);
         }
     }
 
