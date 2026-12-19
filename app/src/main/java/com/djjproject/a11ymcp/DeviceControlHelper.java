@@ -71,6 +71,14 @@ public class DeviceControlHelper {
     private static volatile boolean ttsReady = false;
 
     public static JSONObject getClipboard(Context ctx) throws Exception {
+        // Android 10+ restricts background ClipboardManager.getPrimaryClip(); prefer Shizuku UID 2000 IClipboard when available.
+        try {
+            JSONObject shizukuClip = ShizukuBridge.getClipboard(ctx);
+            if (shizukuClip != null && shizukuClip.optBoolean("ok", false)) {
+                return shizukuClip;
+            }
+        } catch (Throwable ignored) {
+        }
         Context targetCtx = McpAccessibilityService.getInstance() != null ? McpAccessibilityService.getInstance() : ctx;
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<String> textRef = new AtomicReference<>("");

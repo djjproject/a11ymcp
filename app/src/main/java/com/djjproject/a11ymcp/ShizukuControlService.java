@@ -39,6 +39,8 @@ public class ShizukuControlService extends Binder {
     public static final int TX_MOVE_TO_VD = IBinder.FIRST_CALL_TRANSACTION + 9;
     public static final int TX_SET_PLAY_AUDIO_OP = IBinder.FIRST_CALL_TRANSACTION + 10;
     public static final int TX_GET_PLAY_AUDIO_OP = IBinder.FIRST_CALL_TRANSACTION + 11;
+    public static final int TX_GET_CLIPBOARD = IBinder.FIRST_CALL_TRANSACTION + 12;
+    public static final int TX_SET_CLIPBOARD = IBinder.FIRST_CALL_TRANSACTION + 13;
     // Shizuku UserService official destroy transaction (rikka.shizuku.ShizukuProvider.USER_SERVICE_TRANSACTION_destroy)
     public static final int TX_SHIZUKU_DESTROY = 16777114;
 
@@ -193,6 +195,21 @@ public class ShizukuControlService extends Binder {
                 String mode = getPlayAudioOpMode(pkg);
                 reply.writeNoException();
                 reply.writeString(mode);
+                return true;
+            }
+            case TX_GET_CLIPBOARD: {
+                data.enforceInterface(DESCRIPTOR);
+                String jsonOut = getClipboardViaBinder();
+                reply.writeNoException();
+                reply.writeString(jsonOut);
+                return true;
+            }
+            case TX_SET_CLIPBOARD: {
+                data.enforceInterface(DESCRIPTOR);
+                String text = data.readString();
+                boolean ok = setClipboardViaBinder(text);
+                reply.writeNoException();
+                reply.writeInt(ok ? 1 : 0);
                 return true;
             }
             case TX_SHIZUKU_DESTROY: {
@@ -1109,5 +1126,118 @@ public class ShizukuControlService extends Binder {
             baos.write(buf, 0, n);
         }
         return new String(baos.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    private String getClipboardViaBinder() {
+        JSONObject res = new JSONObject();
+        try {
+            Class<?> smCls = Class.forName("android.os.ServiceManager");
+            IBinder cbBinder = (IBinder) smCls.getMethod("getService", String.class).invoke(null, "clipboard");
+            if (cbBinder == null) {
+                res.put("ok", false);
+                res.put("error", "clipboard service binder is null");
+                return res.toString();
+            }
+            Class<?> stubCls = Class.forName("android.content.IClipboard$Stub");
+            Object iclip = stubCls.getMethod("asInterface", IBinder.class).invoke(null, cbBinder);
+            if (iclip == null) {
+                res.put("ok", false);
+                res.put("error", "IClipboard interface is null");
+                return res.toString();
+            }
+            android.content.ClipData clip = null;
+            Throwable lastErr = null;
+            for (java.lang.reflect.Method m : iclip.getClass().getMethods()) {
+                if (!"getPrimaryClip".equals(m.getName())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                Object[] callArgs = new Object[pt.length];
+                boolean supported = true;
+                int strIdx = 0;
+                for (int i = 0; i < pt.length; i++) {
+                    if (pt[i] == String.class) {
+                        callArgs[i] = (strIdx == 0) ? "com.android.shell" : null;
+                        strIdx++;
+                    } else if (pt[i] == int.class || pt[i] == Integer.class) {
+                        callArgs[i] = 0;
+                    } else {
+                        supported = false;
+                        break;
+                    }
+                }
+                if (!supported) continue;
+                try {
+                    clip = (android.content.ClipData) m.invoke(iclip, callArgs);
+                    lastErr = null;
+                    break;
+                } catch (Throwable t) {
+                    lastErr = (t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null)
+                            ? t.getCause() : t;
+                }
+            }
+            if (lastErr != null && clip == null) {
+                res.put("ok", false);
+                res.put("error", lastErr.toString());
+                return res.toString();
+            }
+            String text = "";
+            if (clip != null && clip.getItemCount() > 0) {
+                android.content.ClipData.Item item = clip.getItemAt(0);
+                if (item != null) {
+                    CharSequence cs = item.getText();
+                    if (cs == null && ctx != null) {
+                        cs = item.coerceToText(ctx);
+                    }
+                    if (cs != null) text = cs.toString();
+                }
+            }
+            res.put("ok", true);
+            res.put("text", text);
+            res.put("source", "shizuku_iclipboard");
+            return res.toString();
+        } catch (Throwable t) {
+            try {
+                res.put("ok", false);
+                res.put("error", t.toString());
+            } catch (Exception ignored) {}
+            return res.toString();
+        }
+    }
+
+    private boolean setClipboardViaBinder(String text) {
+        try {
+            Class<?> smCls = Class.forName("android.os.ServiceManager");
+            IBinder cbBinder = (IBinder) smCls.getMethod("getService", String.class).invoke(null, "clipboard");
+            if (cbBinder == null) return false;
+            Class<?> stubCls = Class.forName("android.content.IClipboard$Stub");
+            Object iclip = stubCls.getMethod("asInterface", IBinder.class).invoke(null, cbBinder);
+            if (iclip == null) return false;
+            android.content.ClipData clip = android.content.ClipData.newPlainText("a11ymcp", text != null ? text : "");
+            for (java.lang.reflect.Method m : iclip.getClass().getMethods()) {
+                if (!"setPrimaryClip".equals(m.getName())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length < 2 || pt[0] != android.content.ClipData.class) continue;
+                Object[] callArgs = new Object[pt.length];
+                callArgs[0] = clip;
+                boolean supported = true;
+                int strIdx = 0;
+                for (int i = 1; i < pt.length; i++) {
+                    if (pt[i] == String.class) {
+                        callArgs[i] = (strIdx == 0) ? "com.android.shell" : null;
+                        strIdx++;
+                    } else if (pt[i] == int.class || pt[i] == Integer.class) {
+                        callArgs[i] = 0;
+                    } else {
+                        supported = false;
+                        break;
+                    }
+                }
+                if (!supported) continue;
+                try {
+                    m.invoke(iclip, callArgs);
+                    return true;
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 }
