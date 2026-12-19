@@ -403,9 +403,11 @@ public final class AutomationStore {
         }
         String mode = normalizeDisplayMode(r.displayMode);
         String prevMode = null;
+        boolean prevIsolateFocus = true;
         boolean switched = false;
         if (!McpToolConfig.isLiteFlavor(ctx) && !"default".equals(mode)) {
             prevMode = ShizukuBridge.getLaunchMode(ctx);
+            prevIsolateFocus = ShizukuBridge.isVdIsolateFocus(ctx);
             if (!mode.equals(prevMode)) {
                 ShizukuBridge.setLaunchMode(ctx, mode);
                 if (ShizukuBridge.MODE_MAIN.equals(mode) && VirtualDisplayOverlay.isOpen()) {
@@ -421,6 +423,9 @@ public final class AutomationStore {
         } finally {
             if (switched && prevMode != null) {
                 ShizukuBridge.setLaunchMode(ctx, prevMode);
+                if (!ShizukuBridge.MODE_MAIN.equals(prevMode)) {
+                    ShizukuBridge.setVdIsolateFocus(ctx, prevIsolateFocus);
+                }
                 if (ShizukuBridge.MODE_MAIN.equals(prevMode) && VirtualDisplayOverlay.isOpen()) {
                     VirtualDisplayOverlay.close(ctx);
                 }

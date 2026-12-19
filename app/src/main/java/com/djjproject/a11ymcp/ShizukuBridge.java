@@ -119,13 +119,15 @@ public class ShizukuBridge {
         if (ctx == null) return;
         String norm = MODE_MAIN.equals(mode) ? MODE_MAIN
                 : (MODE_DESKTOP.equals(mode) ? MODE_DESKTOP : MODE_VIRTUAL);
+        boolean useVirtual = !MODE_MAIN.equals(norm);
         ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putString(PREF_LAUNCH_MODE, norm)
-                .putBoolean(PREF_PREFER_VIRTUAL_DISPLAY, !MODE_MAIN.equals(norm))
+                .putBoolean(PREF_PREFER_VIRTUAL_DISPLAY, useVirtual)
                 .putBoolean(PREF_VD_DESKTOP_MODE, MODE_DESKTOP.equals(norm))
+                .putBoolean(PREF_VD_ISOLATE_FOCUS, useVirtual)
                 .apply();
-        if (MODE_MAIN.equals(norm)) {
+        if (!useVirtual) {
             activeVdPackage = "";
         }
     }
@@ -151,6 +153,9 @@ public class ShizukuBridge {
 
     public static boolean isVdIsolateFocus(Context ctx) {
         if (ctx == null) return true;
+        if (MODE_MAIN.equals(getLaunchMode(ctx))) {
+            return false;
+        }
         return ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
                 .getBoolean(PREF_VD_ISOLATE_FOCUS, true);
     }
