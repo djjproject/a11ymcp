@@ -245,6 +245,53 @@ public final class AiTraceRecorder {
         return sb.toString();
     }
 
+    public static String buildPreview(TraceSession s) {
+        if (s == null || s.steps.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        int max = Math.min(4, s.steps.size());
+        for (int i = 0; i < max; i++) {
+            if (i > 0) sb.append(" → ");
+            sb.append(s.steps.get(i).summary);
+        }
+        if (s.steps.size() > max) {
+            sb.append(" … (+").append(s.steps.size() - max).append(")");
+        }
+        return sb.toString();
+    }
+
+    public static JSONObject toJson(TraceSession s, boolean includeSteps, boolean includeCode) {
+        JSONObject o = new JSONObject();
+        if (s == null) return o;
+        try {
+            o.put("id", s.id);
+            o.put("title", suggestRoutineTitle(s));
+            o.put("client_name", s.clientName);
+            o.put("primary_package", s.primaryPackage != null ? s.primaryPackage : "");
+            o.put("started_ms", s.startedMs);
+            o.put("updated_ms", s.updatedMs);
+            o.put("finished", s.finished);
+            o.put("step_count", s.steps.size());
+            o.put("preview", buildPreview(s));
+            if (includeSteps) {
+                JSONArray stArr = new JSONArray();
+                for (TraceStep st : s.steps) {
+                    JSONObject so = new JSONObject();
+                    so.put("tool", st.tool);
+                    so.put("args", st.args);
+                    so.put("ts", st.ts);
+                    so.put("summary", st.summary);
+                    stArr.put(so);
+                }
+                o.put("steps", stArr);
+            }
+            if (includeCode) {
+                o.put("generated_code", generateGojaScript(s));
+            }
+        } catch (Exception ignored) {
+        }
+        return o;
+    }
+
     private static JSONObject sanitizeArgs(JSONObject rawArgs) {
         JSONObject out = new JSONObject();
         if (rawArgs == null) return out;

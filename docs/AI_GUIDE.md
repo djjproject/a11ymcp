@@ -22,6 +22,7 @@
    - 사용자가 반복 작업이나 특정 앱 자동화(예: 출석체크, 마이태그, 정형 작업)를 요청하면 화면을 일일이 조작하기 전에 `a11y_device_status`의 `saved_routines` 또는 `a11y_automation_list`에서 일치하는 루틴이 있는지 **먼저 확인**하세요.
    - 일치하는 루틴이 있으면 UI를 직접 조작하지 말고 **`a11y_automation_run(id=...)` 1턴으로 즉시 실행**하세요.
    - 기존 루틴이 없고 앞으로 반복할 작업이면, 완료 후 깔끔한 `goja` 루틴으로 정리해 `a11y_automation_save`로 저장해 두면 다음부터 AI와 사용자 모두 0토큰으로 재사용할 수 있습니다.
+   - 이전에 실행했던 작업 흐름을 참고하거나 루틴으로 변환하려면 `a11y_ai_traces`로 최근 100개 AI 실행 기록을 검색하고 `trace_id`로 스텝·자동 생성 `goja` 코드를 읽어 다듬은 뒤 `a11y_automation_save`로 저장할 수 있습니다.
 1. **액션·앱 실행 응답의 `ui_diff` 바로 재사용 (별도 `a11y_dump` 생략)**  
    - 외부 MCP 클라이언트에서 아래 도구는 기본 `include_diff: true`로 동작합니다.  
      `a11y_launch_app`, `a11y_open_url`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_scroll_to`

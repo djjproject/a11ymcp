@@ -257,4 +257,6 @@
   저장된 자동화 루틴 즉시 실행 및 결과/로그 반환
 - **`a11y_automation_stop`** (`Lite` · `Full`)  
   실행 중인 스크립트/자동화 루틴 즉시 강제 중지
+- **`a11y_ai_traces`** (`Lite` · `Full`)  
+  자동 보관된 최근 100개 AI 실행 기록 조회·검색 및 상세 스텝/자동 생성 `goja` JS 코드 반환 (`trace_id`, `query`, `package_name`, `limit`, `offset`, `include_steps`, `include_code`)
 

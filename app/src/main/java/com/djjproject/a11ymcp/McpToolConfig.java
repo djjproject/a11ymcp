@@ -176,6 +176,7 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_automation_delete", R.string.tool_a11y_automation_delete_label, catAutoScript, R.string.tool_a11y_automation_delete_desc));
         list.add(new ToolInfo("a11y_automation_run", R.string.tool_a11y_automation_run_label, catAutoScript, R.string.tool_a11y_automation_run_desc));
         list.add(new ToolInfo("a11y_automation_stop", R.string.tool_a11y_automation_stop_label, catAutoScript, R.string.tool_a11y_automation_stop_desc));
+        list.add(new ToolInfo("a11y_ai_traces", R.string.tool_a11y_ai_traces_label, catAutoScript, R.string.tool_a11y_ai_traces_desc));
 
         // 5. 기기 제어 · 알람 · 센서 (12개)
         int catDev = R.string.cat_device_alarm_sensor;

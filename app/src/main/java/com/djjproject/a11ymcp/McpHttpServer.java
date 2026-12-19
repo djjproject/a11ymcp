@@ -1563,6 +1563,16 @@ public class McpHttpServer {
         autoListProps.put("include_code", propDef("boolean", "Include JS source code in list items (default false)"));
         tools.put(toolDef("a11y_automation_list", "List all saved standalone JS automation routines and their last run status. Check this FIRST before manually automating a recurring task so you can reuse an existing routine in 1 turn via a11y_automation_run.", autoListProps));
 
+        JSONObject aiTracesProps = new JSONObject();
+        aiTracesProps.put("trace_id", propDef("string", "Optional specific trace session ID (e.g. trace_a1b2c3d4) to inspect in detail (returns full steps and generated_code by default)."));
+        aiTracesProps.put("query", propDef("string", "Optional keyword filter matching package name, client name, title, or step summaries (case-insensitive)."));
+        aiTracesProps.put("package_name", propDef("string", "Optional package name filter (substring match, case-insensitive)."));
+        aiTracesProps.put("limit", propDef("integer", "Max sessions to return in list mode (1..100, default 20)."));
+        aiTracesProps.put("offset", propDef("integer", "Pagination offset in list mode (default 0)."));
+        aiTracesProps.put("include_steps", propDef("boolean", "Include full tool steps and sanitized args (default false in list mode, true when trace_id is provided)."));
+        aiTracesProps.put("include_code", propDef("boolean", "Include auto-generated goja JS routine code (default false in list mode, true when trace_id is provided)."));
+        tools.put(toolDef("a11y_ai_traces", "List, search, or inspect recently recorded AI execution traces (up to 100 sessions) and retrieve step sequences or auto-generated goja JS code to review or save as a routine via a11y_automation_save.", aiTracesProps));
+
         JSONObject autoSaveProps = new JSONObject();
         autoSaveProps.put("id", propDef("string", "Optional routine ID to update (omit to create new)"));
         autoSaveProps.put("name", propDef("string", "Routine display name"));
@@ -3293,6 +3303,84 @@ public class McpHttpServer {
             out.put("count", arr.length());
             out.put("running_run_id", ScriptRunner.getActiveRunId() != null ? ScriptRunner.getActiveRunId() : "");
             out.put("routines", arr);
+            content.put(textContent(out.toString()));
+            res.put("isError", false);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_ai_traces".equals(name)) {
+            List<AiTraceRecorder.TraceSession> allSessions = AiTraceRecorder.listSessions(ctx);
+            String traceId = args.optString("trace_id", "").trim();
+            JSONObject out = new JSONObject();
+            if (!traceId.isEmpty()) {
+                boolean incSteps = !args.has("include_steps") || args.optBoolean("include_steps", true);
+                boolean incCode = !args.has("include_code") || args.optBoolean("include_code", true);
+                AiTraceRecorder.TraceSession found = null;
+                for (AiTraceRecorder.TraceSession s : allSessions) {
+                    if (traceId.equals(s.id)) {
+                        found = s;
+                        break;
+                    }
+                }
+                if (found == null) {
+                    out.put("ok", false);
+                    out.put("error", "trace_not_found");
+                    out.put("trace_id", traceId);
+                    content.put(textContent(out.toString()));
+                    res.put("isError", true);
+                    res.put("content", content);
+                    return res;
+                }
+                out.put("ok", true);
+                out.put("trace", AiTraceRecorder.toJson(found, incSteps, incCode));
+                content.put(textContent(out.toString()));
+                res.put("isError", false);
+                res.put("content", content);
+                return res;
+            }
+            String q = args.optString("query", "").trim().toLowerCase(Locale.US);
+            String pkgFilter = args.optString("package_name", "").trim().toLowerCase(Locale.US);
+            int limit = Math.max(1, Math.min(100, args.optInt("limit", 20)));
+            int offset = Math.max(0, args.optInt("offset", 0));
+            boolean incSteps = args.optBoolean("include_steps", false);
+            boolean incCode = args.optBoolean("include_code", false);
+            List<AiTraceRecorder.TraceSession> matched = new ArrayList<>();
+            for (AiTraceRecorder.TraceSession s : allSessions) {
+                if (!pkgFilter.isEmpty()) {
+                    String spkg = s.primaryPackage != null ? s.primaryPackage.toLowerCase(Locale.US) : "";
+                    if (!spkg.contains(pkgFilter)) continue;
+                }
+                if (!q.isEmpty()) {
+                    String hay = (AiTraceRecorder.suggestRoutineTitle(s) + " "
+                            + (s.primaryPackage != null ? s.primaryPackage : "") + " "
+                            + (s.clientName != null ? s.clientName : "") + " "
+                            + AiTraceRecorder.buildPreview(s)).toLowerCase(Locale.US);
+                    boolean hit = hay.contains(q);
+                    if (!hit) {
+                        for (AiTraceRecorder.TraceStep st : s.steps) {
+                            if ((st.summary != null && st.summary.toLowerCase(Locale.US).contains(q))
+                                    || (st.tool != null && st.tool.toLowerCase(Locale.US).contains(q))) {
+                                hit = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!hit) continue;
+                }
+                matched.add(s);
+            }
+            JSONArray arr = new JSONArray();
+            int end = Math.min(matched.size(), offset + limit);
+            for (int i = offset; i < end; i++) {
+                arr.put(AiTraceRecorder.toJson(matched.get(i), incSteps, incCode));
+            }
+            out.put("ok", true);
+            out.put("total", allSessions.size());
+            out.put("matched", matched.size());
+            out.put("offset", offset);
+            out.put("limit", limit);
+            out.put("count", arr.length());
+            out.put("traces", arr);
             content.put(textContent(out.toString()));
             res.put("isError", false);
             res.put("content", content);

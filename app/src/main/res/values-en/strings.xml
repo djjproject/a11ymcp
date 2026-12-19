@@ -617,6 +617,8 @@
     <string name="tool_a11y_automation_run_desc">Runs a saved automation routine immediately via ScriptRunner.</string>
     <string name="tool_a11y_automation_stop_label">Stop running script/routine</string>
     <string name="tool_a11y_automation_stop_desc">Force-stops the currently running JS script or automation routine.</string>
+    <string name="tool_a11y_ai_traces_label">Read AI execution traces</string>
+    <string name="tool_a11y_ai_traces_desc">Lists, searches, or inspects up to 100 recorded AI action traces and auto-generated goja JS code.</string>
     <string name="tool_a11y_device_status_label">Device status</string>
     <string name="tool_a11y_device_status_desc">Reads battery, charging, lock state, volume, and network status.</string>
     <string name="tool_a11y_wake_screen_label">Wake screen</string>
