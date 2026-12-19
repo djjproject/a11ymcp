@@ -3116,7 +3116,7 @@ public class MainActivity extends Activity {
                 TextView tvToggle = new TextView(this);
                 tvToggle.setText(isTraceExpanded ? "접기 ▴" : ("전체 " + sess.steps.size() + "스텝 보기 ▾"));
                 tvToggle.setTextSize(11.5f);
-                tvToggle.setTextColor(colAccent);
+                tvToggle.setTextColor(colPrimary);
                 LinearLayout.LayoutParams tgLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 tgLp.topMargin = dp(4);
