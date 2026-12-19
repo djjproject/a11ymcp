@@ -10486,6 +10486,10 @@ public class MainActivity extends Activity {
         CardDragReorderController(LinearLayout container, ReorderCommitListener onCommit) {
             this.container = container;
             this.onCommit = onCommit;
+            if (container != null) {
+                container.setClipChildren(false);
+                container.setClipToPadding(false);
+            }
         }
 
         boolean isDragging() {
@@ -10545,12 +10549,17 @@ public class MainActivity extends Activity {
             savedBg = row.getBackground();
             GradientDrawable activeBg = new GradientDrawable();
             activeBg.setCornerRadius(dp(10));
-            activeBg.setColor(colBg);
+            int tint = android.graphics.Color.argb(
+                    isDark ? 36 : 22,
+                    android.graphics.Color.red(colPrimary),
+                    android.graphics.Color.green(colPrimary),
+                    android.graphics.Color.blue(colPrimary));
+            activeBg.setColor(tint);
             activeBg.setStroke(dp(2), colPrimary);
             row.setBackground(activeBg);
-            row.setElevation(dp(8));
+            row.setElevation(dp(6));
             row.setZ(dp(12));
-            row.animate().scaleX(1.02f).scaleY(1.02f).alpha(0.96f).setDuration(110L).start();
+            row.animate().alpha(0.96f).setDuration(110L).start();
             handler.removeCallbacks(autoScrollTick);
             if (ancestorScroll != null) {
                 handler.postDelayed(autoScrollTick, 16L);
