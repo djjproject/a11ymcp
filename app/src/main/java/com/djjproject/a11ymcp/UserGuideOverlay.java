@@ -36,9 +36,12 @@ public final class UserGuideOverlay {
     private static final class PointerView extends View {
         private final float targetX;
         private final float targetY;
+        private final String label;
         private final Paint ringOuter = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ringInner = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint labelBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint labelTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float pulse = 0f;
         private volatile boolean running = true;
 
@@ -52,10 +55,11 @@ public final class UserGuideOverlay {
             }
         };
 
-        PointerView(Context ctx, float x, float y) {
+        PointerView(Context ctx, float x, float y, String label) {
             super(ctx);
             this.targetX = x;
             this.targetY = y;
+            this.label = label != null ? label.trim() : "";
             float d = ctx.getResources().getDisplayMetrics().density;
             ringOuter.setStyle(Paint.Style.STROKE);
             ringOuter.setStrokeWidth(3.5f * d);
@@ -67,6 +71,13 @@ public final class UserGuideOverlay {
 
             dotPaint.setStyle(Paint.Style.FILL);
             dotPaint.setColor(0xFF00E5FF);
+
+            labelBgPaint.setStyle(Paint.Style.FILL);
+            labelBgPaint.setColor(0xE6141A24);
+
+            labelTextPaint.setColor(Color.WHITE);
+            labelTextPaint.setTextSize(12.5f * d);
+            labelTextPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         }
 
         @Override
@@ -94,11 +105,41 @@ public final class UserGuideOverlay {
             canvas.drawCircle(targetX, targetY, pulseR, ringOuter);
             canvas.drawCircle(targetX, targetY, baseR, ringInner);
             canvas.drawCircle(targetX, targetY, 5f * d, dotPaint);
+            if (!label.isEmpty()) {
+                float tw = labelTextPaint.measureText(label);
+                float padH = 10f * d;
+                float boxW = tw + padH * 2f;
+                float boxH = 26f * d;
+                float bx = Math.max(8f * d, Math.min(getWidth() - boxW - 8f * d, targetX - boxW * 0.5f));
+                float by = targetY - baseR - boxH - 10f * d;
+                if (by < 24f * d) {
+                    by = targetY + baseR + 10f * d;
+                }
+                android.graphics.RectF rect = new android.graphics.RectF(bx, by, bx + boxW, by + boxH);
+                canvas.drawRoundRect(rect, 13f * d, 13f * d, labelBgPaint);
+                Paint.FontMetrics fm = labelTextPaint.getFontMetrics();
+                float textY = rect.centerY() - (fm.ascent + fm.descent) * 0.5f;
+                canvas.drawText(label, bx + padH, textY, labelTextPaint);
+            }
         }
     }
 
     public static JSONObject showAndWait(
             Context rawCtx, float x, float y, String message, int timeoutSec) {
+        return showAndWait(rawCtx, x, y, message, "", "", -1f, -1f, "auto", timeoutSec);
+    }
+
+    public static JSONObject showAndWait(
+            Context rawCtx,
+            float x,
+            float y,
+            String message,
+            String title,
+            String pointerLabel,
+            float bannerX,
+            float bannerY,
+            String bannerPosition,
+            int timeoutSec) {
         JSONObject out = new JSONObject();
         long t0 = System.currentTimeMillis();
         try {
@@ -134,9 +175,22 @@ public final class UserGuideOverlay {
             final float d = dm.density;
             final int screenH = dm.heightPixels > 0 ? dm.heightPixels : 1920;
             final boolean showPointer = x >= 0f && y >= 0f;
-            final int bannerGravity = (showPointer && y < screenH * 0.45f)
-                    ? (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL)
-                    : (Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            final boolean hasCustomBannerCoords = bannerX >= 0f || bannerY >= 0f;
+            final String normPos = bannerPosition != null ? bannerPosition.trim().toLowerCase(java.util.Locale.US) : "auto";
+            final int bannerGravity;
+            if (hasCustomBannerCoords) {
+                bannerGravity = Gravity.TOP | Gravity.START;
+            } else if ("top".equals(normPos)) {
+                bannerGravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            } else if ("bottom".equals(normPos)) {
+                bannerGravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            } else if ("center".equals(normPos)) {
+                bannerGravity = Gravity.CENTER;
+            } else {
+                bannerGravity = (showPointer && y < screenH * 0.45f)
+                        ? (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL)
+                        : (Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            }
 
             final CountDownLatch latch = new CountDownLatch(1);
             final AtomicReference<String> statusRef = new AtomicReference<>("timeout");
@@ -152,7 +206,7 @@ public final class UserGuideOverlay {
             MAIN.post(() -> {
                 try {
                     if (showPointer) {
-                        PointerView pv = new PointerView(ctx, x, y);
+                        PointerView pv = new PointerView(ctx, x, y, pointerLabel);
                         WindowManager.LayoutParams pLp = new WindowManager.LayoutParams(
                                 WindowManager.LayoutParams.MATCH_PARENT,
                                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -179,16 +233,29 @@ public final class UserGuideOverlay {
                     bg.setStroke(Math.round(1.5f * d), 0xFF00E5FF);
                     banner.setBackground(bg);
 
+                    LinearLayout textCol = new LinearLayout(ctx);
+                    textCol.setOrientation(LinearLayout.VERTICAL);
+                    String cleanTitle = title != null ? title.trim() : "";
+                    if (!cleanTitle.isEmpty()) {
+                        TextView tvTitle = new TextView(ctx);
+                        tvTitle.setText(cleanTitle);
+                        tvTitle.setTextColor(0xFF38BDF8);
+                        tvTitle.setTextSize(13f);
+                        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                        tvTitle.setMaxWidth(Math.round(210f * d));
+                        textCol.addView(tvTitle);
+                    }
                     TextView tv = new TextView(ctx);
                     tv.setText(msg);
                     tv.setTextColor(Color.WHITE);
                     tv.setTextSize(13f);
                     tv.setMaxWidth(Math.round(210f * d));
+                    textCol.addView(tv);
                     LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.WRAP_CONTENT,
                             LinearLayout.LayoutParams.WRAP_CONTENT);
                     tvLp.rightMargin = Math.round(10f * d);
-                    banner.addView(tv, tvLp);
+                    banner.addView(textCol, tvLp);
 
                     Button btnDone = makeActionButton(ctx, "완료", 0xFF00C853, Color.WHITE, d);
                     btnDone.setOnClickListener(v -> {
@@ -216,7 +283,54 @@ public final class UserGuideOverlay {
                                     | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                             PixelFormat.TRANSLUCENT);
                     bLp.gravity = bannerGravity;
-                    bLp.y = Math.round(48f * d);
+                    if (hasCustomBannerCoords) {
+                        bLp.x = Math.max(0, Math.round(bannerX >= 0f ? bannerX : 16f * d));
+                        bLp.y = Math.max(0, Math.round(bannerY >= 0f ? bannerY : 48f * d));
+                    } else if ("center".equals(normPos)) {
+                        bLp.y = 0;
+                    } else {
+                        bLp.y = Math.round(48f * d);
+                    }
+                    banner.setOnTouchListener(new View.OnTouchListener() {
+                        float downRawX, downRawY;
+                        int startX, startY;
+                        boolean dragging;
+
+                        @Override
+                        public boolean onTouch(View v, android.view.MotionEvent ev) {
+                            switch (ev.getActionMasked()) {
+                                case android.view.MotionEvent.ACTION_DOWN:
+                                    downRawX = ev.getRawX();
+                                    downRawY = ev.getRawY();
+                                    startX = bLp.x;
+                                    startY = bLp.y;
+                                    dragging = false;
+                                    return true;
+                                case android.view.MotionEvent.ACTION_MOVE:
+                                    float dx = ev.getRawX() - downRawX;
+                                    float dy = ev.getRawY() - downRawY;
+                                    if (!dragging && (Math.abs(dx) > 6f * d || Math.abs(dy) > 6f * d)) {
+                                        dragging = true;
+                                    }
+                                    if (dragging) {
+                                        if ((bLp.gravity & Gravity.START) == Gravity.START) {
+                                            bLp.x = startX + Math.round(dx);
+                                        }
+                                        if ((bLp.gravity & Gravity.BOTTOM) == Gravity.BOTTOM) {
+                                            bLp.y = Math.max(0, startY - Math.round(dy));
+                                        } else {
+                                            bLp.y = startY + Math.round(dy);
+                                        }
+                                        try {
+                                            wm.updateViewLayout(banner, bLp);
+                                        } catch (Throwable ignored) {
+                                        }
+                                    }
+                                    return true;
+                            }
+                            return false;
+                        }
+                    });
                     wm.addView(banner, bLp);
                     bannerRef.set(banner);
                 } catch (Throwable t) {
