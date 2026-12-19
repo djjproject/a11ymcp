@@ -25,7 +25,9 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
+import android.graphics.drawable.RippleDrawable;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -151,11 +153,13 @@ public final class LocationGeofencePickerDialog {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(colBg);
 
-        // --- 1. A11yMCP Header Bar ---
+        final int colRipple = isDark ? 0x33FFFFFF : 0x22000000;
+
+        // --- 1. A11yMCP Header Bar (Title + circular X close button) ---
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 14), dp(activity, 10));
+        header.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 14), dp(activity, 10));
         root.addView(header, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -164,36 +168,24 @@ public final class LocationGeofencePickerDialog {
         tvTitle.setTextSize(17.5f);
         tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
         tvTitle.setTextColor(colTextPrimary);
-        header.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tvTitle.setSingleLine(true);
+        tvTitle.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tLp.rightMargin = dp(activity, 12);
+        header.addView(tvTitle, tLp);
 
-        TextView btnCancel = new TextView(activity);
-        btnCancel.setText(activity.getString(R.string.btn_cancel));
-        btnCancel.setTextSize(13f);
-        btnCancel.setTypeface(Typeface.DEFAULT_BOLD);
-        btnCancel.setTextColor(colTextSecondary);
-        btnCancel.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8));
-        GradientDrawable cancelBg = new GradientDrawable();
-        cancelBg.setCornerRadius(dp(activity, 999));
-        cancelBg.setColor(colSurfaceAlt);
-        cancelBg.setStroke(dp(activity, 1), colOutline);
-        btnCancel.setBackground(cancelBg);
-        btnCancel.setOnClickListener(v -> dlg.dismiss());
-        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        cbLp.rightMargin = dp(activity, 8);
-        header.addView(btnCancel, cbLp);
-
-        TextView btnDone = new TextView(activity);
-        btnDone.setText(activity.getString(R.string.btn_done));
-        btnDone.setTextSize(13f);
-        btnDone.setTypeface(Typeface.DEFAULT_BOLD);
-        btnDone.setTextColor(colOnPrimary);
-        btnDone.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 8));
-        GradientDrawable doneBg = new GradientDrawable();
-        doneBg.setCornerRadius(dp(activity, 999));
-        doneBg.setColor(colPrimary);
-        btnDone.setBackground(doneBg);
-        header.addView(btnDone);
+        TextView btnClose = new TextView(activity);
+        btnClose.setText("✕");
+        btnClose.setTextSize(16f);
+        btnClose.setTextColor(colTextPrimary);
+        btnClose.setGravity(Gravity.CENTER);
+        GradientDrawable closeBg = new GradientDrawable();
+        closeBg.setShape(GradientDrawable.OVAL);
+        closeBg.setColor(colSurface);
+        closeBg.setStroke(dp(activity, 1), colOutline);
+        btnClose.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), closeBg, closeBg));
+        btnClose.setOnClickListener(v -> dlg.dismiss());
+        header.addView(btnClose, new LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 36)));
 
         // --- 2. Scrollable Body (Search + Map Card + Controls Card) ---
         ScrollView scroll = new ScrollView(activity);
@@ -205,42 +197,56 @@ public final class LocationGeofencePickerDialog {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // Outlined Search Row
+        // Outlined Search Row (A11yMCP style with leading search icon + vertically centered input)
         LinearLayout searchRow = new LinearLayout(activity);
         searchRow.setOrientation(LinearLayout.HORIZONTAL);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
-        searchRow.setPadding(dp(activity, 12), dp(activity, 4), dp(activity, 6), dp(activity, 4));
+        searchRow.setPadding(dp(activity, 14), 0, dp(activity, 7), 0);
         GradientDrawable srBg = new GradientDrawable();
         srBg.setCornerRadius(dp(activity, 14));
         srBg.setColor(colSurface);
         srBg.setStroke(dp(activity, 1), colOutline);
         searchRow.setBackground(srBg);
         LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 46));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 48));
         srLp.bottomMargin = dp(activity, 12);
         body.addView(searchRow, srLp);
+
+        ImageView ivSearchIcon = new ImageView(activity);
+        ivSearchIcon.setImageResource(R.drawable.ic_search);
+        ivSearchIcon.setColorFilter(colTextSecondary);
+        ivSearchIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        LinearLayout.LayoutParams siLp = new LinearLayout.LayoutParams(dp(activity, 18), dp(activity, 18));
+        siLp.rightMargin = dp(activity, 10);
+        searchRow.addView(ivSearchIcon, siLp);
 
         final EditText etSearch = new EditText(activity);
         etSearch.setHint(activity.getString(R.string.loc_picker_search_hint));
         etSearch.setHintTextColor(colTextSecondary);
         etSearch.setTextColor(colTextPrimary);
-        etSearch.setTextSize(13.5f);
+        etSearch.setTextSize(14f);
         etSearch.setBackground(null);
         etSearch.setSingleLine(true);
+        etSearch.setGravity(Gravity.CENTER_VERTICAL);
+        etSearch.setIncludeFontPadding(false);
+        etSearch.setPadding(0, 0, dp(activity, 8), 0);
         etSearch.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        searchRow.addView(etSearch, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        searchRow.addView(etSearch, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
 
         TextView btnGoSearch = new TextView(activity);
         btnGoSearch.setText(activity.getString(R.string.loc_picker_search_btn));
         btnGoSearch.setTextSize(12.5f);
         btnGoSearch.setTypeface(Typeface.DEFAULT_BOLD);
         btnGoSearch.setTextColor(colOnTonal);
-        btnGoSearch.setPadding(dp(activity, 14), dp(activity, 7), dp(activity, 14), dp(activity, 7));
+        btnGoSearch.setGravity(Gravity.CENTER);
+        btnGoSearch.setIncludeFontPadding(false);
+        btnGoSearch.setPadding(dp(activity, 14), 0, dp(activity, 14), 0);
         GradientDrawable gsBg = new GradientDrawable();
         gsBg.setCornerRadius(dp(activity, 999));
         gsBg.setColor(colTonalBg);
-        btnGoSearch.setBackground(gsBg);
-        searchRow.addView(btnGoSearch);
+        btnGoSearch.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), gsBg, gsBg));
+        searchRow.addView(btnGoSearch, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(activity, 34)));
 
         // Card 1: Interactive Map + Address Summary Footer
         LinearLayout cardMap = new LinearLayout(activity);
@@ -273,17 +279,18 @@ public final class LocationGeofencePickerDialog {
         mapFrame.addView(webView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        // Floating My Location button (bottom-right of map)
-        final TextView btnMyLoc = new TextView(activity);
-        btnMyLoc.setText("◎");
-        btnMyLoc.setTextSize(19f);
-        btnMyLoc.setTextColor(colTextPrimary);
-        btnMyLoc.setGravity(Gravity.CENTER);
+        // Floating My Location button (bottom-right of map) using Material vector icon
+        final ImageView btnMyLoc = new ImageView(activity);
+        btnMyLoc.setImageResource(R.drawable.ic_my_location);
+        btnMyLoc.setColorFilter(colTextPrimary);
+        btnMyLoc.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        btnMyLoc.setPadding(dp(activity, 10), dp(activity, 10), dp(activity, 10), dp(activity, 10));
         GradientDrawable mlBg = new GradientDrawable();
         mlBg.setShape(GradientDrawable.OVAL);
         mlBg.setColor(colSurface);
         mlBg.setStroke(dp(activity, 1), colOutline);
-        btnMyLoc.setBackground(mlBg);
+        btnMyLoc.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), mlBg, mlBg));
+        btnMyLoc.setElevation(dp(activity, 3));
         FrameLayout.LayoutParams mlLp = new FrameLayout.LayoutParams(
                 dp(activity, 42), dp(activity, 42), Gravity.END | Gravity.BOTTOM);
         mlLp.setMargins(0, 0, dp(activity, 12), dp(activity, 12));
@@ -558,6 +565,43 @@ public final class LocationGeofencePickerDialog {
             }
         });
 
+        // --- 3. Bottom Action Bar (Cancel + Done, matching A11yMCP full-screen editors) ---
+        LinearLayout botBar = new LinearLayout(activity);
+        botBar.setOrientation(LinearLayout.HORIZONTAL);
+        botBar.setGravity(Gravity.CENTER_VERTICAL);
+        botBar.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 14));
+        botBar.setBackgroundColor(colBg);
+        root.addView(botBar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView btnCancel = new TextView(activity);
+        btnCancel.setText(activity.getString(R.string.btn_cancel));
+        btnCancel.setTextSize(14f);
+        btnCancel.setTypeface(Typeface.DEFAULT_BOLD);
+        btnCancel.setTextColor(colTextPrimary);
+        btnCancel.setGravity(Gravity.CENTER);
+        btnCancel.setPadding(dp(activity, 16), dp(activity, 13), dp(activity, 16), dp(activity, 13));
+        GradientDrawable cancelBg = new GradientDrawable();
+        cancelBg.setCornerRadius(dp(activity, 999));
+        cancelBg.setColor(colSurface);
+        cancelBg.setStroke(dp(activity, 1), colOutline);
+        btnCancel.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), cancelBg, cancelBg));
+        btnCancel.setOnClickListener(v -> dlg.dismiss());
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cbLp.rightMargin = dp(activity, 8);
+        botBar.addView(btnCancel, cbLp);
+
+        TextView btnDone = new TextView(activity);
+        btnDone.setText(activity.getString(R.string.btn_done));
+        btnDone.setTextSize(14f);
+        btnDone.setTypeface(Typeface.DEFAULT_BOLD);
+        btnDone.setTextColor(colOnPrimary);
+        btnDone.setGravity(Gravity.CENTER);
+        btnDone.setPadding(dp(activity, 16), dp(activity, 13), dp(activity, 16), dp(activity, 13));
+        GradientDrawable doneBg = new GradientDrawable();
+        doneBg.setCornerRadius(dp(activity, 999));
+        doneBg.setColor(colPrimary);
+        btnDone.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), doneBg, doneBg));
         btnDone.setOnClickListener(v -> {
             if (listener != null) {
                 String pname = curAddress[0] != null ? curAddress[0].trim() : "";
@@ -565,6 +609,7 @@ public final class LocationGeofencePickerDialog {
             }
             dlg.dismiss();
         });
+        botBar.addView(btnDone, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         dlg.setContentView(root);
         dlg.setOnDismissListener(d -> {
