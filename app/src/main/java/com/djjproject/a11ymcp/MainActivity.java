@@ -5716,9 +5716,8 @@ public class MainActivity extends Activity {
 
             android.widget.ImageButton btnTaskMore = makeMoreOverflowButton(v -> {
                 android.widget.PopupMenu popup = createThemedPopupMenu(v);
-                final boolean hasSchedRoutineId = t.automationId != null && !t.automationId.isEmpty();
                 popup.getMenu().add(0, 0, 0, getString(R.string.btn_edit));
-                popup.getMenu().add(0, 3, 1, getString(hasSchedRoutineId ? R.string.menu_copy_routine_id : R.string.menu_copy_id));
+                popup.getMenu().add(0, 3, 1, getString(R.string.menu_copy_schedule_id));
                 popup.getMenu().add(0, 1, 2, getString(R.string.menu_share_a11ymcp));
                 popup.getMenu().add(0, 2, 3, makeDangerMenuTitle(getString(R.string.btn_delete)));
                 popup.setOnMenuItemClickListener(item -> {
@@ -5726,7 +5725,7 @@ public class MainActivity extends Activity {
                         showEditScheduledTaskDialog(t);
                         return true;
                     } else if (item.getItemId() == 3) {
-                        copyText(hasSchedRoutineId ? "routine_id" : "task_id", hasSchedRoutineId ? t.automationId : t.id);
+                        copyText("schedule_id", t.id);
                         return true;
                     } else if (item.getItemId() == 1) {
                         showShareSingleTaskDialog(t);
@@ -5947,12 +5946,11 @@ public class MainActivity extends Activity {
 
             android.widget.ImageButton btnMore = makeMoreOverflowButton(v -> {
                 android.widget.PopupMenu popup = createThemedPopupMenu(v);
-                final boolean hasTrigRoutineId = t.automationId != null && !t.automationId.isEmpty();
                 popup.getMenu().add(0, 1, 0, getString(R.string.btn_edit_short));
-                if (hasTrigRoutineId) {
+                if (t.automationId != null && !t.automationId.isEmpty()) {
                     popup.getMenu().add(0, 4, 1, getString(R.string.btn_goto_target));
                 }
-                popup.getMenu().add(0, 6, 2, getString(hasTrigRoutineId ? R.string.menu_copy_routine_id : R.string.menu_copy_id));
+                popup.getMenu().add(0, 6, 2, getString(R.string.menu_copy_trigger_id));
                 if (NotificationTriggerStore.TYPE_WEBHOOK.equals(t.getEffectiveType())) {
                     popup.getMenu().add(0, 5, 3, getString(R.string.menu_copy_webhook_url));
                 }
@@ -5966,7 +5964,7 @@ public class MainActivity extends Activity {
                         navigateToRoutineAndHighlight(t.automationId);
                         return true;
                     } else if (item.getItemId() == 6) {
-                        copyText(hasTrigRoutineId ? "routine_id" : "trigger_id", hasTrigRoutineId ? t.automationId : t.id);
+                        copyText("trigger_id", t.id);
                         return true;
                     } else if (item.getItemId() == 5) {
                         copyWebhookTriggerUrl(t);
@@ -5998,6 +5996,21 @@ public class MainActivity extends Activity {
             topRow.addView(btnMore, tmLp);
             row.addView(topRow);
 
+            AutomationStore.Routine linked = AutomationStore.getById(this, t.automationId);
+            String routineName = linked != null ? linked.name : t.automationId;
+            String condSummary = formatTriggerConditionSummary(t);
+            String guardSummary = formatTriggerGuardsSummary(t);
+            String lastStr = t.lastTriggeredMs > 0 ? sdf.format(new Date(t.lastTriggeredMs)) : "-";
+
+            TextView tvTrigStatus = new TextView(this);
+            tvTrigStatus.setText(t.triggerCount + "x · " + lastStr + " · " + condSummary);
+            tvTrigStatus.setTextSize(11.5f);
+            tvTrigStatus.setTextColor(colTextSecondary);
+            tvTrigStatus.setSingleLine(true);
+            tvTrigStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tvTrigStatus.setPadding(0, dp(3), 0, 0);
+            row.addView(tvTrigStatus);
+
             final LinearLayout trigDetailBox = new LinearLayout(this);
             trigDetailBox.setOrientation(LinearLayout.VERTICAL);
             trigDetailBox.setVisibility(isTrigExpanded ? View.VISIBLE : View.GONE);
@@ -6011,20 +6024,17 @@ public class MainActivity extends Activity {
                 trigDetailBox.addView(tvDesc);
             }
 
-            AutomationStore.Routine linked = AutomationStore.getById(this, t.automationId);
-            String routineName = linked != null ? linked.name : t.automationId;
-            String condSummary = formatTriggerConditionSummary(t);
-            String guardSummary = formatTriggerGuardsSummary(t);
-            String lastStr = t.lastTriggeredMs > 0 ? sdf.format(new Date(t.lastTriggeredMs)) : "-";
-            StringBuilder meta = new StringBuilder();
-            meta.append("→ ").append(routineName).append(" · ").append(condSummary);
-            if (!guardSummary.isEmpty()) {
-                meta.append('\n').append(guardSummary);
+            StringBuilder detailMeta = new StringBuilder();
+            detailMeta.append("→ ").append(routineName);
+            if (!condSummary.isEmpty()) {
+                detailMeta.append(" · ").append(condSummary);
             }
-            meta.append('\n').append(t.triggerCount).append("x · ").append(lastStr);
+            if (!guardSummary.isEmpty()) {
+                detailMeta.append('\n').append(guardSummary);
+            }
 
             TextView tvMeta = new TextView(this);
-            tvMeta.setText(meta.toString());
+            tvMeta.setText(detailMeta.toString());
             tvMeta.setTextSize(11.5f);
             tvMeta.setTextColor(colTextSecondary);
             tvMeta.setPadding(0, dp(3), 0, 0);
@@ -6042,6 +6052,7 @@ public class MainActivity extends Activity {
             topRow.setOnClickListener(toggleTrigExpand);
             tvTitle.setOnClickListener(toggleTrigExpand);
             tvTrigChevron.setOnClickListener(toggleTrigExpand);
+            tvTrigStatus.setOnClickListener(toggleTrigExpand);
             trigDetailBox.setOnClickListener(toggleTrigExpand);
 
             notificationTriggersContainer.addView(row);

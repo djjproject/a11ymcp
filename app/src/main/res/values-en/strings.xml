@@ -316,7 +316,8 @@
     <string name="menu_home_shortcut">Add to Home screen</string>
     <string name="menu_share_a11ymcp">Share (.a11ymcp)</string>
     <string name="menu_copy_routine_id">Copy Routine ID</string>
-    <string name="menu_copy_id">Copy ID</string>
+    <string name="menu_copy_schedule_id">Copy Schedule ID</string>
+    <string name="menu_copy_trigger_id">Copy Trigger ID</string>
     <string name="toast_routine_display_set">Display mode saved: %1$s</string>
     <string name="toast_stop_routine_req">Stop requested</string>
     <string name="toast_routine_started">Started automation: %1$s</string>
