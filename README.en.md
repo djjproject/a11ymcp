@@ -33,6 +33,8 @@
   Collapse PiP into a top-center pill, and run background VD automation without unlocking Display 0.
 - **Dynamic Island Edge Lighting & AMOLED Black Overlay**  
   Rotating Gemini 5-color border on Display 0; dismiss AMOLED black immediately by **double-tapping** or **tapping the `✕` pill**.
+- **Low-Latency AI Control (`ui_diff` Piggyback & Event-Driven Wait)**  
+  Action responses (`tap`, `click_node`, `set_text`, `swipe`, etc.) automatically include `ui_diff` after an `AccessibilityEvent`-driven settle wait—cutting redundant `a11y_dump` round-trips and replacing fixed polling sleeps.
 - **Safety Guards**  
   Volume-Down triple-press killswitch, transfer/withdrawal guard (`RiskGuard`), and 26 Korean finance/auth app block preset.
 

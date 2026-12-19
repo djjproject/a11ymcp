@@ -25,6 +25,7 @@
 - **아이콘·텍스트 정렬 마감**: 검색·현위치 등 액션 아이콘은 유니코드 기호(`◎`, `🔍` 등) 대신 표준 Material 벡터 드로어블(`ic_search.xml`, `ic_my_location.xml` 등)을 사용하고, 한 줄 `EditText`는 `Gravity.CENTER_VERTICAL` + `includeFontPadding(false)`로 세로 중앙 정렬을 맞춥니다.
 - **루틴 제목 이모지 규칙**: 자동화 루틴 생성·변환 시 목록에서 직관적으로 구분되도록 제목 맨 앞에 대표 이모지(예: `🎫 팔라고 메이커`)를 붙입니다.
 
-## 4. 토큰 절감 · 코드 탐색 규칙
-- **MCP 토큰 절감**: UI 제어 시 `a11y_dump`는 `format: "compact"`와 `diff: true`를, 연속 조작은 `a11y_batch`를, 목록 수집은 `a11y_read_list`를 우선 사용합니다.
+## 4. 토큰 절감 · 고속 실행 · 코드 탐색 규칙
+- **액션 응답 `ui_diff` 재사용 (턴 수 절감)**: 외부 MCP 클라이언트에서 `a11y_tap`·`a11y_double_tap`·`a11y_long_press`·`a11y_swipe`·`a11y_pinch_zoom`·`a11y_click_node`·`a11y_set_text`·`a11y_global_action`·`a11y_scroll_to`는 기본적으로 `include_diff: true`로 동작해 이벤트 기반 안정화 대기(`settle_ms`) 직후의 `ui_diff`(변경분 또는 새 화면 전체 컴팩트 트리)를 응답에 동봉합니다. 액션 직후 별도 `a11y_dump`를 반복 호출하지 말고 응답의 `ui_diff`를 바로 활용해 다음 액션을 결정합니다(연타 등 불필요한 경우에만 `include_diff: false` 지정; `goja` 로컬 루틴·`a11y_batch` 중간 스텝은 기본 `false`).
+- **MCP 토큰 절감 & 이벤트 기반 대기**: 단독 조회 시 `a11y_dump`는 `format: "compact"`와 `diff: true`를, 연속 조작은 `a11y_batch`를, 목록 수집은 `a11y_read_list`를 우선 사용합니다. `a11y_wait_for_node`·`a11y_scroll_to`·`a11y_read_list`·`a11y_launch_app`은 `onAccessibilityEvent` 기반으로 즉시 깨어나므로 불필요한 고정 `sleep` 대신 우선 활용합니다.
 - **부분 읽기**: 코드베이스 탐색 시 전체 파일을 무작정 읽지 말고 `grep -rn` 등으로 위치를 먼저 찾은 뒤 필요한 줄 범위만 읽습니다.

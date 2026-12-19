@@ -97,6 +97,71 @@ public class McpAccessibilityService extends AccessibilityService {
     private final Handler vdGuardHandler = new Handler(Looper.getMainLooper());
     private final VolumePause volumePause = new VolumePause();
     private final AtomicLong lastVdGuardMs = new AtomicLong(0L);
+    private static final Object UI_EVENT_LOCK = new Object();
+    private static final AtomicLong uiEventSeq = new AtomicLong(0L);
+    private static volatile long lastUiEventUptimeMs = 0L;
+
+    public static long getUiEventSeq() {
+        return uiEventSeq.get();
+    }
+
+    public static boolean awaitUiEvent(long afterSeq, long maxWaitMs) {
+        if (uiEventSeq.get() > afterSeq) {
+            return true;
+        }
+        if (maxWaitMs <= 0L) {
+            return false;
+        }
+        long deadline = android.os.SystemClock.uptimeMillis() + maxWaitMs;
+        synchronized (UI_EVENT_LOCK) {
+            while (uiEventSeq.get() <= afterSeq) {
+                long rem = deadline - android.os.SystemClock.uptimeMillis();
+                if (rem <= 0L) {
+                    return false;
+                }
+                try {
+                    UI_EVENT_LOCK.wait(rem);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    /**
+     * Event-driven UI settle wait:
+     * 1) Wait up to initialWaitMs for the first UI event after beforeSeq.
+     * 2) Once an event arrives, wait for a quiet window of quietMs (no new events),
+     *    capped at maxWaitMs total. Returns elapsed milliseconds.
+     */
+    public static long waitForUiSettle(long beforeSeq, long initialWaitMs, long quietMs, long maxWaitMs) {
+        long start = android.os.SystemClock.uptimeMillis();
+        long maxTotal = Math.max(0L, maxWaitMs);
+        if (maxTotal == 0L) {
+            return 0L;
+        }
+        long deadline = start + maxTotal;
+        long firstWait = Math.min(Math.max(0L, initialWaitMs), maxTotal);
+        if (!awaitUiEvent(beforeSeq, firstWait)) {
+            return android.os.SystemClock.uptimeMillis() - start;
+        }
+        long quiet = Math.max(20L, quietMs);
+        while (true) {
+            long now = android.os.SystemClock.uptimeMillis();
+            long rem = deadline - now;
+            if (rem <= 0L) {
+                return now - start;
+            }
+            long curSeq = uiEventSeq.get();
+            long stepWait = Math.min(quiet, rem);
+            boolean gotMore = awaitUiEvent(curSeq, stepWait);
+            if (!gotMore) {
+                return android.os.SystemClock.uptimeMillis() - start;
+            }
+        }
+    }
     private final Runnable vdGuardTask = () -> vdGuardExec.execute(() -> {
         ShizukuBridge.ensureActivePkgOnVirtualDisplay(getApplicationContext());
     });
@@ -182,7 +247,21 @@ public class McpAccessibilityService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        if (event == null) {
+            return;
+        }
+        int eventType = event.getEventType();
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                || eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                || eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+                || eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+            lastUiEventUptimeMs = android.os.SystemClock.uptimeMillis();
+            uiEventSeq.incrementAndGet();
+            synchronized (UI_EVENT_LOCK) {
+                UI_EVENT_LOCK.notifyAll();
+            }
+        }
+        if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             return;
         }
         EventTriggerEngine.onWindowPackageChanged(this, event.getPackageName());
@@ -1206,6 +1285,7 @@ public class McpAccessibilityService extends AccessibilityService {
                 break;
             }
 
+            long beforeScrollSeq = getUiEventSeq();
             boolean scrolled = scrollLargestContainer(displayId, scrollUp);
             if (!scrolled) {
                 reachedEnd = true;
@@ -1213,10 +1293,8 @@ public class McpAccessibilityService extends AccessibilityService {
                 break;
             }
             scrollsDone++;
-            try {
-                Thread.sleep(450L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+            waitForUiSettle(beforeScrollSeq, 180L, 110L, 450L);
+            if (Thread.currentThread().isInterrupted()) {
                 break;
             }
         }
@@ -1661,6 +1739,7 @@ public class McpAccessibilityService extends AccessibilityService {
         long step = Math.max(100L, Math.min(2000L, intervalMs > 0 ? intervalMs : 300L));
         JSONObject res = new JSONObject();
         while (true) {
+            long seqBeforeCheck = getUiEventSeq();
             JSONObject found = findMatchingNodeJson(text, desc, resourceId);
             long elapsed = android.os.SystemClock.uptimeMillis() - start;
             if (found != null) {
@@ -1674,10 +1753,9 @@ public class McpAccessibilityService extends AccessibilityService {
                 res.put("elapsed_ms", elapsed);
                 return res;
             }
-            try {
-                Thread.sleep(Math.min(step, maxWait - elapsed));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+            long waitCap = Math.min(step, maxWait - elapsed);
+            awaitUiEvent(seqBeforeCheck, waitCap);
+            if (Thread.currentThread().isInterrupted()) {
                 res.put("found", false);
                 res.put("elapsed_ms", android.os.SystemClock.uptimeMillis() - start);
                 return res;
@@ -1698,15 +1776,14 @@ public class McpAccessibilityService extends AccessibilityService {
         }
         int scrolls = 0;
         for (int i = 0; i < limit; i++) {
+            long beforeScrollSeq = getUiEventSeq();
             boolean didScroll = performScrollStep(dir);
             scrolls++;
             if (!didScroll) {
                 break;
             }
-            try {
-                Thread.sleep(350L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+            waitForUiSettle(beforeScrollSeq, 150L, 90L, 350L);
+            if (Thread.currentThread().isInterrupted()) {
                 break;
             }
             found = findMatchingNodeJson(text, desc, resourceId);
