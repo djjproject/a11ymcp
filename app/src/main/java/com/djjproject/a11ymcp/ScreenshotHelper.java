@@ -167,7 +167,7 @@ public final class ScreenshotHelper {
         boolean hasOptions = args != null && (
                 args.has("grid") || args.has("grid_step") || args.has("crop")
                         || args.has("center_x") || args.has("center_y") || args.has("zoom")
-                        || args.has("max_width") || args.has("format"));
+                        || args.has("max_width") || args.has("format") || args.has("quality"));
 
         int displayId = McpAccessibilityService.getTargetDisplayId();
         int[] szRot = svc.getTargetDisplaySizeAndRotation();
@@ -279,11 +279,27 @@ public final class ScreenshotHelper {
 
             String format = hasOptions ? args.optString("format", "jpeg").toLowerCase() : "png";
             boolean usePng = "png".equals(format);
+            boolean useWebp = "webp".equals(format);
+            int defaultQ = usePng ? 90 : 75;
+            int quality = args != null && args.has("quality")
+                    ? Math.max(30, Math.min(100, args.optInt("quality", defaultQ)))
+                    : defaultQ;
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            working.compress(usePng ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG,
-                    usePng ? 90 : 85, baos);
+            String mime;
+            if (usePng) {
+                working.compress(Bitmap.CompressFormat.PNG, quality, baos);
+                mime = "image/png";
+            } else if (useWebp) {
+                Bitmap.CompressFormat wf = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+                        ? Bitmap.CompressFormat.WEBP_LOSSY
+                        : Bitmap.CompressFormat.WEBP;
+                working.compress(wf, quality, baos);
+                mime = "image/webp";
+            } else {
+                working.compress(Bitmap.CompressFormat.JPEG, quality, baos);
+                mime = "image/jpeg";
+            }
             String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
-            String mime = usePng ? "image/png" : "image/jpeg";
 
             String ssId = "ss_" + ID_GEN.getAndIncrement();
             ScreenContext sc = new ScreenContext(

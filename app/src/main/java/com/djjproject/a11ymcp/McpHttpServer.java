@@ -794,6 +794,7 @@ public class McpHttpServer {
         dumpProps.put("format", propDef("string", "Output format: json (default) | compact"));
         dumpProps.put("diff", propDef("boolean", "Return line-level screen diff when possible (default false; implies compact)"));
         dumpProps.put("full", propDef("boolean", "Force full tree even if diff=true"));
+        dumpProps.put("interactive_only", propDef("boolean", "Compact mode only: return only clickable/editable/scrollable/checkable controls to minimize tokens (default false)"));
         tools.put(toolDef("a11y_dump", "Dump visible Android accessibility UI hierarchy as JSON or compact diff.", dumpProps));
 
         JSONObject tapProps = new JSONObject();
@@ -1335,7 +1336,8 @@ public class McpHttpServer {
         ssProps.put("zoom", propDef("number", "Zoom factor (1.0-16.0) around center_x/center_y"));
         ssProps.put("crop", propDef("object", "Optional {x, y, width, height, coord_space?, screenshot_id?} crop region"));
         ssProps.put("max_width", propDef("integer", "Max output width in pixels (240-1080, default 720 when options used)"));
-        ssProps.put("format", propDef("string", "Output format: jpeg | png (default png when no options, jpeg when options used)"));
+        ssProps.put("format", propDef("string", "Output format: jpeg | webp | png (default png when no options, jpeg when options used)"));
+        ssProps.put("quality", propDef("integer", "Compression quality 30-100 for jpeg/webp (default 75)"));
         ssProps.put("screenshot_id", propDef("string", "Reference screenshot_id when crop/zoom uses coord_space='screenshot'"));
         ssProps.put("coord_space", propDef("string", "Coordinate space for crop/zoom center: screen | screenshot (default screen)"));
         tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) with optional grid, crop, zoom, and screenshot_id tracking.", ssProps));
@@ -1346,12 +1348,13 @@ public class McpHttpServer {
         batchStepProps.put("tool", propDef("string", "Allowed UI/wait/query tool name"));
         batchStepProps.put("args", propDef("object", "Arguments for the step tool"));
         batchStepProps.put("wait_ms", propDef("integer", "Optional delay in ms after this step (0-10000)"));
+        batchStepProps.put("optional", propDef("boolean", "If true, ignore failure of this step and continue batch (e.g. dismissing optional popups)"));
         JSONObject batchStepSchema = new JSONObject();
         batchStepSchema.put("type", "object");
         batchStepSchema.put("properties", batchStepProps);
         JSONObject batchStepsArr = new JSONObject();
         batchStepsArr.put("type", "array");
-        batchStepsArr.put("description", "Ordered list of {tool, args?, wait_ms?} steps (max 20)");
+        batchStepsArr.put("description", "Ordered list of {tool, args?, wait_ms?, optional?} steps (max 20)");
         batchStepsArr.put("items", batchStepSchema);
         batchProps.put("steps", batchStepsArr);
         batchProps.put("stop_on_error", propDef("boolean", "Stop batch on first step error (default true)"));
@@ -1845,8 +1848,9 @@ public class McpHttpServer {
                 McpAccessibilityService.waitForUiSettle(beforeSeq, 160L, 100L, 350L);
             }
             JSONObject ssArgs = new JSONObject();
-            if (args.has("max_width")) ssArgs.put("max_width", args.optInt("max_width"));
-            if (args.has("format")) ssArgs.put("format", args.optString("format"));
+            ssArgs.put("max_width", args.has("max_width") ? args.optInt("max_width", 720) : 720);
+            ssArgs.put("format", args.has("format") ? args.optString("format", "jpeg") : "jpeg");
+            ssArgs.put("quality", args.has("quality") ? args.optInt("quality", 70) : 70);
             if (args.has("grid")) ssArgs.put("grid", args.optBoolean("grid"));
             ScreenshotHelper.CaptureResult cap = ScreenshotHelper.captureAndProcess(ctx, svc, clientId, ssArgs);
             if (cap.ok) {
@@ -1977,9 +1981,15 @@ public class McpHttpServer {
                 execStepArgs.put("include_diff", false);
             }
             long stepBeforeSeq = McpAccessibilityService.getUiEventSeq();
+            boolean isOptional = step.optBoolean("optional", false);
             JSONObject stepRes = executeTool(stepTool, execStepArgs, authCtx);
             boolean stepErr = stepRes != null && stepRes.optBoolean("isError", false);
             stepSummary.put("ok", !stepErr);
+            if (stepErr && isOptional) {
+                stepSummary.put("skipped", true);
+                results.put(stepSummary);
+                continue;
+            }
             results.put(stepSummary);
             if (stepErr) {
                 allOk = false;
@@ -3589,8 +3599,9 @@ public class McpHttpServer {
                 ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
                 String format = args.optString("format", "json").toLowerCase(Locale.US);
                 boolean useDiff = args.optBoolean("diff", false) && !args.optBoolean("full", false);
-                if ("compact".equals(format) || useDiff) {
-                    ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
+                boolean interactiveOnly = args.optBoolean("interactive_only", false);
+                if ("compact".equals(format) || useDiff || interactiveOnly) {
+                    ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(interactiveOnly);
                     JSONObject diffRes = ScreenDiffCache.getInstance().computeDiff(
                             authCtx != null ? authCtx.clientId : "default", snap, useDiff);
                     content.put(textContent(diffRes.toString()));

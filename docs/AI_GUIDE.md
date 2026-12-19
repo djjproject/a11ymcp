@@ -27,11 +27,11 @@
    - 기본 안정화 대기 상한은 `450ms`입니다. 로딩이 긴 WebView·결제/검색 결과 화면을 여는 액션에는 `diff_wait_ms`(0~3000ms, 예: `1200`~`2000`)를 지정하세요.
    - 응답의 `ui_diff`가 아직 로딩 전(`unchanged: true` 또는 스피너)이면 `a11y_wait_for_node`로 목표 텍스트/노드가 나타날 때까지 대기하세요(`40ms` 접근성 이벤트 기반으로 즉시 깨어납니다).
 3. **왕복 턴·토큰 최소화**  
-   - 정해진 연속 조작(최대 20스텝)은 **`a11y_batch`** (`return_final_tree: true`)로 묶어 1회 호출로 처리하세요(`a11y_batch` 중간 스텝은 자동으로 `include_diff: false`로 고속 실행됩니다).
+   - 정해진 연속 조작(최대 20스텝)은 **`a11y_batch`** (`return_final_tree: true`)로 묶어 1회 호출로 처리하세요. 뜰 수도/안 뜰 수도 있는 안내·광고 팝업 닫기는 스텝에 **`optional: true`** 를 지정하면 실패해도 배치가 중단되지 않고 다음 스텝으로 이어집니다(`a11y_batch` 중간 스텝은 자동으로 `include_diff: false`로 고속 실행).
    - 스크롤 목록 수집은 **`a11y_read_list`** 를 사용하세요.
    - 연타·단순 스크롤 등 중간 화면 확인이 필요 없는 호출에는 `include_diff: false`를 전달해 불필요한 대기와 토큰을 줄이세요.
 4. **단독 화면 조회 & 작업 종료 (`finish: true`)**  
-   - 현재 화면만 처음 조회할 때는 `a11y_dump(format="compact", diff=true)`를 우선 사용하세요.
+   - 현재 화면만 처음 조회할 때는 `a11y_dump(format="compact", diff=true)`를 우선 사용하세요(클릭·입력 요소만 극소 토큰으로 보려면 `interactive_only: true`, 화면 무변화 시 캐시로 1ms 이내 반환). 스크린샷이 필요하면 `format: "webp"` 또는 `return_screenshot: true`(기본 720px JPEG q=70)를 활용하세요.
    - 작업의 마지막 제어 도구 호출에는 반드시 **`finish: true`** 를 전달해 화면 점유(Screen Lease)·엣지라이팅·완료 알림을 한 번에 정리하세요.
 
 ---
