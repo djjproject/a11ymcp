@@ -5,17 +5,22 @@ import android.content.SharedPreferences;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Records successful external MCP action sequences into grouped sessions
+ * Records external MCP action sequences into grouped sessions,
+ * tracks per-step duration/status, detects repeated patterns to suggest routines,
  * and converts any session into a standalone goja JS routine with one tap.
  */
 public final class AiTraceRecorder {
@@ -32,13 +37,13 @@ public final class AiTraceRecorder {
             "a11y_launch_app", "a11y_open_url", "a11y_tap", "a11y_double_tap",
             "a11y_multi_tap", "a11y_tap_sequence", "a11y_long_press", "a11y_swipe",
             "a11y_click_node", "a11y_set_text", "a11y_wait_for_node", "a11y_scroll_to", "a11y_scroll",
-            "a11y_global_action", "a11y_batch", "a11y_set_display_mode",
+            "a11y_read_list", "a11y_global_action", "a11y_batch", "a11y_set_display_mode",
             "a11y_return_to", "a11y_toast", "a11y_notify"
     ));
 
     private static final Set<String> STRIP_KEYS = new HashSet<>(Arrays.asList(
-            "include_diff", "diff_wait_ms", "finish", "screenshot_id",
-            "return_screenshot", "coord_space"
+            "include_diff", "diff_wait_ms", "diff_max_nodes", "max_nodes", "finish",
+            "screenshot_id", "return_screenshot", "coord_space"
     ));
 
     public static final class TraceStep {
@@ -309,6 +314,38 @@ public final class AiTraceRecorder {
             o.put("finished", s.finished);
             o.put("step_count", s.steps.size());
             o.put("preview", buildPreview(s));
+
+            long totalDur = 0L;
+            boolean hasDur = false;
+            int failedCount = 0;
+            int slowestIdx = -1;
+            long slowestDur = -1L;
+            for (int i = 0; i < s.steps.size(); i++) {
+                TraceStep st = s.steps.get(i);
+                if (!st.ok) failedCount++;
+                if (st.durationMs >= 0L) {
+                    hasDur = true;
+                    totalDur += st.durationMs;
+                    if (st.durationMs > slowestDur) {
+                        slowestDur = st.durationMs;
+                        slowestIdx = i;
+                    }
+                }
+            }
+            if (hasDur) {
+                o.put("total_duration_ms", totalDur);
+            }
+            o.put("failed_steps", failedCount);
+            if (slowestIdx >= 0) {
+                TraceStep slow = s.steps.get(slowestIdx);
+                JSONObject slowObj = new JSONObject();
+                slowObj.put("index", slowestIdx);
+                slowObj.put("tool", slow.tool);
+                slowObj.put("summary", slow.summary);
+                slowObj.put("duration_ms", slow.durationMs);
+                o.put("slowest_step", slowObj);
+            }
+
             if (includeSteps) {
                 JSONArray stArr = new JSONArray();
                 for (TraceStep st : s.steps) {
@@ -329,6 +366,218 @@ public final class AiTraceRecorder {
         } catch (Exception ignored) {
         }
         return o;
+    }
+
+    private static String normalizeStepSignature(TraceStep st) {
+        if (st == null || st.tool == null) return "";
+        String t = st.tool;
+        JSONObject a = st.args;
+        if ("a11y_launch_app".equals(t)) {
+            return t + ":" + a.optString("package_name", "");
+        }
+        if ("a11y_open_url".equals(t)) {
+            String u = a.optString("url", "");
+            int q = u.indexOf('?');
+            if (q > 0) u = u.substring(0, q);
+            return t + ":" + u;
+        }
+        if ("a11y_click_node".equals(t)) {
+            String sel = a.optString("resource_id",
+                    a.optString("text", a.optString("desc", a.optString("stable_key", ""))));
+            return t + ":" + sel;
+        }
+        if ("a11y_set_text".equals(t)) {
+            String sel = a.optString("resource_id", a.optString("stable_key", ""));
+            String thenClick = a.optString("then_click_text",
+                    a.optString("then_click_resource_id", a.optString("then_click_desc", "")));
+            return t + ":" + sel + (thenClick.isEmpty() ? "" : "->" + thenClick);
+        }
+        if ("a11y_wait_for_node".equals(t)) {
+            return t + ":" + a.optString("resource_id",
+                    a.optString("text", a.optString("desc", a.optString("stable_key", ""))));
+        }
+        if ("a11y_scroll".equals(t) || "a11y_scroll_to".equals(t)) {
+            return t + ":" + a.optString("direction", "down") + ":" + a.optString("text", a.optString("resource_id", ""));
+        }
+        if ("a11y_global_action".equals(t)) {
+            return t + ":" + a.optString("action", "");
+        }
+        if ("a11y_batch".equals(t)) {
+            JSONArray steps = a.optJSONArray("steps");
+            StringBuilder sb = new StringBuilder(t).append('[');
+            if (steps != null) {
+                for (int i = 0; i < Math.min(steps.length(), 10); i++) {
+                    JSONObject bs = steps.optJSONObject(i);
+                    if (bs != null) {
+                        if (i > 0) sb.append(',');
+                        sb.append(bs.optString("tool", ""));
+                    }
+                }
+            }
+            sb.append(']');
+            return sb.toString();
+        }
+        return t;
+    }
+
+    private static String computeSessionPatternKey(TraceSession s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder();
+        if (s.primaryPackage != null && !s.primaryPackage.isEmpty()) {
+            sb.append(s.primaryPackage).append('#');
+        }
+        int okSteps = 0;
+        for (TraceStep st : s.steps) {
+            if (!st.ok) continue;
+            if (okSteps > 0) sb.append('|');
+            sb.append(normalizeStepSignature(st));
+            okSteps++;
+        }
+        if (okSteps < 2) {
+            // Single-step a11y_batch with >= 2 internal steps is also a valid routine candidate
+            if (okSteps == 1 && "a11y_batch".equals(s.steps.get(0).tool)) {
+                JSONArray bs = s.steps.get(0).args.optJSONArray("steps");
+                if (bs == null || bs.length() < 2) return "";
+            } else {
+                return "";
+            }
+        }
+        String raw = sb.toString();
+        int h = 0x811c9dc5;
+        for (int i = 0; i < raw.length(); i++) {
+            h ^= raw.charAt(i);
+            h *= 0x01000193;
+        }
+        return String.format(Locale.US, "pat_%08x", h);
+    }
+
+    public static JSONArray detectRoutineSuggestions(
+            List<TraceSession> sessions, int minRepeats, int limit, boolean includeCode) {
+        JSONArray out = new JSONArray();
+        if (sessions == null || sessions.isEmpty()) return out;
+        int minRep = Math.max(2, minRepeats);
+        int maxItems = Math.max(1, Math.min(20, limit));
+
+        Map<String, List<TraceSession>> groups = new HashMap<>();
+        for (TraceSession s : sessions) {
+            String key = computeSessionPatternKey(s);
+            if (key.isEmpty()) continue;
+            List<TraceSession> g = groups.get(key);
+            if (g == null) {
+                g = new ArrayList<>();
+                groups.put(key, g);
+            }
+            g.add(s);
+        }
+
+        List<Map.Entry<String, List<TraceSession>>> candidates = new ArrayList<>();
+        for (Map.Entry<String, List<TraceSession>> e : groups.entrySet()) {
+            if (e.getValue().size() >= minRep) {
+                candidates.add(e);
+            }
+        }
+        Collections.sort(candidates, new Comparator<Map.Entry<String, List<TraceSession>>>() {
+            @Override
+            public int compare(Map.Entry<String, List<TraceSession>> a, Map.Entry<String, List<TraceSession>> b) {
+                int cmp = Integer.compare(b.getValue().size(), a.getValue().size());
+                if (cmp != 0) return cmp;
+                long ta = a.getValue().get(0).updatedMs;
+                long tb = b.getValue().get(0).updatedMs;
+                return Long.compare(tb, ta);
+            }
+        });
+
+        int count = Math.min(maxItems, candidates.size());
+        for (int i = 0; i < count; i++) {
+            Map.Entry<String, List<TraceSession>> e = candidates.get(i);
+            List<TraceSession> grp = e.getValue();
+            TraceSession latest = grp.get(0);
+            try {
+                JSONObject item = new JSONObject();
+                item.put("pattern_id", e.getKey());
+                item.put("repeat_count", grp.size());
+                item.put("primary_package", latest.primaryPackage != null ? latest.primaryPackage : "");
+                item.put("suggested_name", suggestRoutineTitle(latest));
+                item.put("step_count", latest.steps.size());
+                item.put("sample_trace_id", latest.id);
+                item.put("last_seen_ms", latest.updatedMs);
+                item.put("preview", buildPreview(latest));
+
+                JSONArray ids = new JSONArray();
+                long durSum = 0L;
+                int durCount = 0;
+                for (TraceSession gs : grp) {
+                    ids.put(gs.id);
+                    long sDur = 0L;
+                    boolean hasD = false;
+                    for (TraceStep st : gs.steps) {
+                        if (st.durationMs >= 0L) {
+                            sDur += st.durationMs;
+                            hasD = true;
+                        }
+                    }
+                    if (hasD) {
+                        durSum += sDur;
+                        durCount++;
+                    }
+                }
+                item.put("trace_ids", ids);
+                if (durCount > 0) {
+                    item.put("avg_duration_ms", durSum / durCount);
+                }
+                if (includeCode) {
+                    item.put("generated_code", generateGojaScript(latest));
+                }
+                item.put("hint", "Repeated " + grp.size()
+                        + " times. Save with a11y_automation_save (using generated_code) to run this flow in 1 call.");
+                out.put(item);
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
+
+    public static synchronized JSONObject checkLatestSessionSuggestion(
+            Context ctx, String clientId, int minRepeats) {
+        if (ctx == null || "script".equals(clientId) || "scheduler".equals(clientId)) {
+            return null;
+        }
+        try {
+            List<TraceSession> all = loadLocked(ctx);
+            if (all.size() < Math.max(2, minRepeats)) return null;
+            TraceSession latest = null;
+            String cid = clientId != null ? clientId : "";
+            for (TraceSession s : all) {
+                if (cid.equals(s.clientId)) {
+                    latest = s;
+                    break;
+                }
+            }
+            if (latest == null) return null;
+            String key = computeSessionPatternKey(latest);
+            if (key.isEmpty()) return null;
+            int matches = 0;
+            for (TraceSession s : all) {
+                if (key.equals(computeSessionPatternKey(s))) {
+                    matches++;
+                }
+            }
+            if (matches < Math.max(2, minRepeats)) return null;
+            JSONObject sug = new JSONObject();
+            sug.put("pattern_id", key);
+            sug.put("repeat_count", matches);
+            sug.put("primary_package", latest.primaryPackage != null ? latest.primaryPackage : "");
+            sug.put("suggested_name", suggestRoutineTitle(latest));
+            sug.put("step_count", latest.steps.size());
+            sug.put("sample_trace_id", latest.id);
+            sug.put("preview", buildPreview(latest));
+            sug.put("hint", "This action sequence ran " + matches
+                    + " times. Call a11y_ai_traces(trace_id=\"" + latest.id
+                    + "\") to get generated_code and save it via a11y_automation_save.");
+            return sug;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static JSONObject sanitizeArgs(JSONObject rawArgs) {
@@ -355,7 +604,7 @@ public final class AiTraceRecorder {
             return "URL 열기 " + (u.length() > 36 ? u.substring(0, 36) + "…" : u);
         }
         if ("a11y_click_node".equals(tool)) {
-            String t = args.optString("text", args.optString("desc", args.optString("resource_id", "")));
+            String t = args.optString("text", args.optString("desc", args.optString("resource_id", args.optString("stable_key", ""))));
             return "클릭 \"" + (t.length() > 24 ? t.substring(0, 24) + "…" : t) + "\"";
         }
         if ("a11y_set_text".equals(tool)) {
@@ -368,11 +617,21 @@ public final class AiTraceRecorder {
         if ("a11y_swipe".equals(tool)) {
             return "스와이프";
         }
+        if ("a11y_scroll".equals(tool)) {
+            return "스크롤 " + args.optString("direction", "down");
+        }
+        if ("a11y_scroll_to".equals(tool)) {
+            String t = args.optString("text", args.optString("desc", args.optString("resource_id", "")));
+            return "스크롤 탐색 \"" + (t.length() > 20 ? t.substring(0, 20) + "…" : t) + "\"";
+        }
+        if ("a11y_read_list".equals(tool)) {
+            return "목록 수집 (" + args.optString("direction", "down") + ")";
+        }
         if ("a11y_global_action".equals(tool)) {
             return "키 " + args.optString("action", "");
         }
         if ("a11y_wait_for_node".equals(tool)) {
-            return "대기 \"" + args.optString("text", args.optString("desc", "")) + "\"";
+            return "대기 \"" + args.optString("text", args.optString("desc", args.optString("resource_id", ""))) + "\"";
         }
         if ("a11y_batch".equals(tool)) {
             JSONArray st = args.optJSONArray("steps");
@@ -428,7 +687,6 @@ public final class AiTraceRecorder {
     private static void saveLocked(Context ctx, List<TraceSession> list) {
         cachedSessions = list;
         final Context appCtx = ctx.getApplicationContext();
-        // Snapshot immutable references quickly on caller thread, serialize & persist off-thread
         final List<TraceSession> snap = new ArrayList<>(list.size());
         for (TraceSession s : list) {
             if (s.steps.isEmpty()) continue;
