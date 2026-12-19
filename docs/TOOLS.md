@@ -89,9 +89,9 @@
 - **`a11y_notification_trigger_delete`** (`Lite` · `Full`)  
   등록된 알림 트리거 삭제
 - **`a11y_trigger_list`** (`Lite` · `Full`)  
-  통합 이벤트 트리거 목록 조회 (12종 소스 필터 지원)
+  통합 이벤트 트리거 목록 조회 (13종 소스 필터 지원)
 - **`a11y_trigger_save`** (`Lite` · `Full`)  
-  통합 트리거(알림·앱·화면·전원·배터리·Wi-Fi·BT·Webhook·브로드캐스트·통화·폴더·퀵타일) 및 공통 가드(쿨다운·일1회·시간대·요일·충전·Wi-Fi) 저장
+  통합 트리거(알림·앱·화면·전원·배터리·Wi-Fi·BT·Webhook·브로드캐스트·통화·폴더·퀵타일·위치) 및 공통 가드(쿨다운·일1회·시간대·요일·충전·Wi-Fi) 저장
 - **`a11y_trigger_delete`** (`Lite` · `Full`)  
   통합 자동화 트리거 삭제
 - **`a11y_notification_action`** (`Lite` · `Full`)  
