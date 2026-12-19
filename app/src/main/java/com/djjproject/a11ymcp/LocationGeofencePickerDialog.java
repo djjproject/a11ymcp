@@ -7,7 +7,7 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Address;
@@ -24,11 +24,9 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -39,12 +37,10 @@ import java.util.Locale;
 import org.json.JSONObject;
 
 /**
- * Full-screen interactive map geofence picker styled after Samsung Modes & Routines:
- * - Interactive Google Maps tile map (no API key / no active GPS polling) with live radius circle
- * - Floating dark address overlay + one-tap current location (Google Fused Location API)
- * - Stepped radius slider (100m ~ 5km) + Enter/Exit radio selection
- * - Optional Wi-Fi SSID accuracy booster
- * - Bottom place/address search bar via Android Geocoder
+ * Full-screen interactive map geofence picker styled in A11yMCP's Material 3 palette:
+ * - Outlined address/place search bar (Android Geocoder)
+ * - Framed interactive Google Maps tile map with live blue radius circle & my-location button
+ * - Radius slider (100m ~ 5km) + A11yMCP segmented pill toggle (Enter / Exit)
  */
 public final class LocationGeofencePickerDialog {
 
@@ -58,15 +54,13 @@ public final class LocationGeofencePickerDialog {
         public final int radiusMeters;
         public final String locationEvent; // "enter" or "exit"
         public final String placeName;
-        public final String wifiSsid;
 
-        public Result(double lat, double lng, int radiusMeters, String locationEvent, String placeName, String wifiSsid) {
+        public Result(double lat, double lng, int radiusMeters, String locationEvent, String placeName) {
             this.latitude = lat;
             this.longitude = lng;
             this.radiusMeters = radiusMeters;
             this.locationEvent = locationEvent;
             this.placeName = placeName;
-            this.wifiSsid = wifiSsid;
         }
     }
 
@@ -109,7 +103,6 @@ public final class LocationGeofencePickerDialog {
             final int initRadiusM,
             final String initEvent,
             final String initPlaceName,
-            final String initWifiSsid,
             final OnLocationPickedListener listener) {
         if (activity == null || activity.isFinishing()) return;
 
@@ -124,16 +117,19 @@ public final class LocationGeofencePickerDialog {
         final int[] curRadius = new int[]{RADIUS_STOPS[curStopIdx[0]]};
         final String[] curEvent = new String[]{"exit".equals(initEvent) ? "exit" : "enter"};
         final String[] curAddress = new String[]{initPlaceName != null ? initPlaceName.trim() : ""};
-        final String[] curWifiSsid = new String[]{initWifiSsid != null ? initWifiSsid.trim() : ""};
         final boolean[] mapReady = new boolean[]{false};
 
-        final int colBg = isDark ? 0xFF000000 : 0xFFF4F6FA;
-        final int colCard = isDark ? 0xFF17181C : 0xFFFFFFFF;
-        final int colCardAlt = isDark ? 0xFF23252B : 0xFFEAEEF5;
-        final int colText = isDark ? 0xFFF2F4F8 : 0xFF1A1C1E;
-        final int colSub = isDark ? 0xFFA2A8B4 : 0xFF5E6672;
-        final int colDivider = isDark ? 0xFF2B2E36 : 0xFFE0E4EC;
-        final int colAccent = isDark ? 0xFF8AB4F8 : 0xFF1A73E8;
+        // Exact A11yMCP Material 3 palette
+        final int colBg = isDark ? 0xFF111318 : 0xFFF4F6FA;
+        final int colSurface = isDark ? 0xFF1D2026 : 0xFFFFFFFF;
+        final int colSurfaceAlt = isDark ? 0xFF252A33 : 0xFFEFF3FA;
+        final int colPrimary = isDark ? 0xFFA8C7FA : 0xFF1A73E8;
+        final int colOnPrimary = isDark ? 0xFF062E6F : 0xFFFFFFFF;
+        final int colTonalBg = isDark ? 0xFF2B3447 : 0xFFD3E3FD;
+        final int colOnTonal = isDark ? 0xFFD3E3FD : 0xFF041E49;
+        final int colOutline = isDark ? 0xFF44474F : 0xFFC4C7C5;
+        final int colTextPrimary = isDark ? 0xFFE3E2E6 : 0xFF1F1F1F;
+        final int colTextSecondary = isDark ? 0xFFAAB0BC : 0xFF5E6368;
 
         final Dialog dlg = new Dialog(activity,
                 isDark ? android.R.style.Theme_DeviceDefault_NoActionBar
@@ -142,19 +138,129 @@ public final class LocationGeofencePickerDialog {
         if (win != null) {
             win.setStatusBarColor(colBg);
             win.setNavigationBarColor(colBg);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                View decor = win.getDecorView();
+                int flags = decor.getSystemUiVisibility();
+                if (isDark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                decor.setSystemUiVisibility(flags);
+            }
         }
 
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(colBg);
 
-        // --- 1. Top Interactive Map Area (~48% height) ---
+        // --- 1. A11yMCP Header Bar ---
+        LinearLayout header = new LinearLayout(activity);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 14), dp(activity, 10));
+        root.addView(header, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView tvTitle = new TextView(activity);
+        tvTitle.setText(activity.getString(R.string.loc_picker_title));
+        tvTitle.setTextSize(17.5f);
+        tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tvTitle.setTextColor(colTextPrimary);
+        header.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView btnCancel = new TextView(activity);
+        btnCancel.setText(activity.getString(R.string.btn_cancel));
+        btnCancel.setTextSize(13f);
+        btnCancel.setTypeface(Typeface.DEFAULT_BOLD);
+        btnCancel.setTextColor(colTextSecondary);
+        btnCancel.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8));
+        GradientDrawable cancelBg = new GradientDrawable();
+        cancelBg.setCornerRadius(dp(activity, 999));
+        cancelBg.setColor(colSurfaceAlt);
+        cancelBg.setStroke(dp(activity, 1), colOutline);
+        btnCancel.setBackground(cancelBg);
+        btnCancel.setOnClickListener(v -> dlg.dismiss());
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbLp.rightMargin = dp(activity, 8);
+        header.addView(btnCancel, cbLp);
+
+        TextView btnDone = new TextView(activity);
+        btnDone.setText(activity.getString(R.string.btn_done));
+        btnDone.setTextSize(13f);
+        btnDone.setTypeface(Typeface.DEFAULT_BOLD);
+        btnDone.setTextColor(colOnPrimary);
+        btnDone.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 8));
+        GradientDrawable doneBg = new GradientDrawable();
+        doneBg.setCornerRadius(dp(activity, 999));
+        doneBg.setColor(colPrimary);
+        btnDone.setBackground(doneBg);
+        header.addView(btnDone);
+
+        // --- 2. Scrollable Body (Search + Map Card + Controls Card) ---
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setFillViewport(true);
+        LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(activity, 14), dp(activity, 2), dp(activity, 14), dp(activity, 18));
+        scroll.addView(body);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Outlined Search Row
+        LinearLayout searchRow = new LinearLayout(activity);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.setPadding(dp(activity, 12), dp(activity, 4), dp(activity, 6), dp(activity, 4));
+        GradientDrawable srBg = new GradientDrawable();
+        srBg.setCornerRadius(dp(activity, 14));
+        srBg.setColor(colSurface);
+        srBg.setStroke(dp(activity, 1), colOutline);
+        searchRow.setBackground(srBg);
+        LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 46));
+        srLp.bottomMargin = dp(activity, 12);
+        body.addView(searchRow, srLp);
+
+        final EditText etSearch = new EditText(activity);
+        etSearch.setHint(activity.getString(R.string.loc_picker_search_hint));
+        etSearch.setHintTextColor(colTextSecondary);
+        etSearch.setTextColor(colTextPrimary);
+        etSearch.setTextSize(13.5f);
+        etSearch.setBackground(null);
+        etSearch.setSingleLine(true);
+        etSearch.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        searchRow.addView(etSearch, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView btnGoSearch = new TextView(activity);
+        btnGoSearch.setText(activity.getString(R.string.loc_picker_search_btn));
+        btnGoSearch.setTextSize(12.5f);
+        btnGoSearch.setTypeface(Typeface.DEFAULT_BOLD);
+        btnGoSearch.setTextColor(colOnTonal);
+        btnGoSearch.setPadding(dp(activity, 14), dp(activity, 7), dp(activity, 14), dp(activity, 7));
+        GradientDrawable gsBg = new GradientDrawable();
+        gsBg.setCornerRadius(dp(activity, 999));
+        gsBg.setColor(colTonalBg);
+        btnGoSearch.setBackground(gsBg);
+        searchRow.addView(btnGoSearch);
+
+        // Card 1: Interactive Map + Address Summary Footer
+        LinearLayout cardMap = new LinearLayout(activity);
+        cardMap.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable mapCardBg = new GradientDrawable();
+        mapCardBg.setCornerRadius(dp(activity, 18));
+        mapCardBg.setColor(colSurface);
+        mapCardBg.setStroke(dp(activity, 1), colOutline);
+        cardMap.setBackground(mapCardBg);
+        cardMap.setClipToOutline(true);
+        LinearLayout.LayoutParams mcLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mcLp.bottomMargin = dp(activity, 12);
+        body.addView(cardMap, mcLp);
+
         int screenH = activity.getResources().getDisplayMetrics().heightPixels;
-        int mapHeight = Math.max(dp(activity, 280), (int) (screenH * 0.47f));
-        FrameLayout mapContainer = new FrameLayout(activity);
-        mapContainer.setLayoutParams(new LinearLayout.LayoutParams(
+        int mapHeight = Math.max(dp(activity, 270), (int) (screenH * 0.44f));
+        FrameLayout mapFrame = new FrameLayout(activity);
+        cardMap.addView(mapFrame, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, mapHeight));
-        root.addView(mapContainer);
 
         final WebView webView = new WebView(activity);
         WebSettings ws = webView.getSettings();
@@ -163,255 +269,143 @@ public final class LocationGeofencePickerDialog {
         ws.setCacheMode(WebSettings.LOAD_DEFAULT);
         ws.setUseWideViewPort(true);
         ws.setLoadWithOverviewMode(true);
-        webView.setBackgroundColor(isDark ? 0xFF1C2026 : 0xFFE8ECEF);
-        mapContainer.addView(webView, new FrameLayout.LayoutParams(
+        webView.setBackgroundColor(colSurfaceAlt);
+        mapFrame.addView(webView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        // Floating Top Bar: Back (<) and Done (완료)
-        FrameLayout topBar = new FrameLayout(activity);
-        FrameLayout.LayoutParams tbLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP);
-        topBar.setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 8));
-        mapContainer.addView(topBar, tbLp);
+        // Floating My Location button (bottom-right of map)
+        final TextView btnMyLoc = new TextView(activity);
+        btnMyLoc.setText("◎");
+        btnMyLoc.setTextSize(19f);
+        btnMyLoc.setTextColor(colTextPrimary);
+        btnMyLoc.setGravity(Gravity.CENTER);
+        GradientDrawable mlBg = new GradientDrawable();
+        mlBg.setShape(GradientDrawable.OVAL);
+        mlBg.setColor(colSurface);
+        mlBg.setStroke(dp(activity, 1), colOutline);
+        btnMyLoc.setBackground(mlBg);
+        FrameLayout.LayoutParams mlLp = new FrameLayout.LayoutParams(
+                dp(activity, 42), dp(activity, 42), Gravity.END | Gravity.BOTTOM);
+        mlLp.setMargins(0, 0, dp(activity, 12), dp(activity, 12));
+        mapFrame.addView(btnMyLoc, mlLp);
 
-        TextView btnBack = new TextView(activity);
-        btnBack.setText("‹");
-        btnBack.setTextSize(24f);
-        btnBack.setTextColor(Color.WHITE);
-        btnBack.setGravity(Gravity.CENTER);
-        btnBack.setPadding(0, 0, dp(activity, 2), dp(activity, 2));
-        GradientDrawable backBg = new GradientDrawable();
-        backBg.setShape(GradientDrawable.OVAL);
-        backBg.setColor(0xCC202227);
-        btnBack.setBackground(backBg);
-        btnBack.setOnClickListener(v -> dlg.dismiss());
-        topBar.addView(btnBack, new FrameLayout.LayoutParams(dp(activity, 42), dp(activity, 42), Gravity.START | Gravity.CENTER_VERTICAL));
+        // Address Footer inside Map Card
+        LinearLayout addrFooter = new LinearLayout(activity);
+        addrFooter.setOrientation(LinearLayout.VERTICAL);
+        addrFooter.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
+        cardMap.addView(addrFooter, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        TextView btnDone = new TextView(activity);
-        btnDone.setText(activity.getString(R.string.btn_done));
-        btnDone.setTextSize(14f);
-        btnDone.setTypeface(Typeface.DEFAULT_BOLD);
-        btnDone.setTextColor(Color.WHITE);
-        btnDone.setGravity(Gravity.CENTER);
-        btnDone.setPadding(dp(activity, 18), dp(activity, 9), dp(activity, 18), dp(activity, 9));
-        GradientDrawable doneBg = new GradientDrawable();
-        doneBg.setCornerRadius(dp(activity, 999));
-        doneBg.setColor(0xDD202227);
-        btnDone.setBackground(doneBg);
-        topBar.addView(btnDone, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL));
-
-        // Floating Bottom Address Overlay Card on Map
-        LinearLayout addrCard = new LinearLayout(activity);
-        addrCard.setOrientation(LinearLayout.HORIZONTAL);
-        addrCard.setGravity(Gravity.CENTER_VERTICAL);
-        addrCard.setPadding(dp(activity, 16), dp(activity, 13), dp(activity, 12), dp(activity, 13));
-        GradientDrawable addrBg = new GradientDrawable();
-        addrBg.setCornerRadius(dp(activity, 18));
-        addrBg.setColor(0xD91E2025);
-        addrCard.setBackground(addrBg);
-        FrameLayout.LayoutParams acLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        acLp.setMargins(dp(activity, 10), 0, dp(activity, 10), dp(activity, 10));
-        mapContainer.addView(addrCard, acLp);
-
-        LinearLayout addrTextCol = new LinearLayout(activity);
-        addrTextCol.setOrientation(LinearLayout.VERTICAL);
         final TextView tvAddrTitle = new TextView(activity);
         tvAddrTitle.setText(curAddress[0].isEmpty()
                 ? String.format(Locale.US, "%.5f, %.5f", curLat[0], curLng[0])
                 : curAddress[0]);
-        tvAddrTitle.setTextSize(15f);
+        tvAddrTitle.setTextSize(14.5f);
         tvAddrTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        tvAddrTitle.setTextColor(Color.WHITE);
-        tvAddrTitle.setMaxLines(1);
+        tvAddrTitle.setTextColor(colTextPrimary);
+        tvAddrTitle.setMaxLines(2);
         tvAddrTitle.setEllipsize(TextUtils.TruncateAt.END);
-        addrTextCol.addView(tvAddrTitle);
+        addrFooter.addView(tvAddrTitle);
 
         final TextView tvAddrSub = new TextView(activity);
         tvAddrSub.setText(String.format(Locale.US, "%.5f, %.5f", curLat[0], curLng[0]));
-        tvAddrSub.setTextSize(12f);
-        tvAddrSub.setTextColor(0xFFB8C0CC);
-        tvAddrSub.setMaxLines(1);
-        tvAddrSub.setEllipsize(TextUtils.TruncateAt.END);
+        tvAddrSub.setTextSize(11.5f);
+        tvAddrSub.setTypeface(Typeface.MONOSPACE);
+        tvAddrSub.setTextColor(colTextSecondary);
         LinearLayout.LayoutParams asLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        asLp.topMargin = dp(activity, 2);
-        addrTextCol.addView(tvAddrSub, asLp);
-        addrCard.addView(addrTextCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        asLp.topMargin = dp(activity, 3);
+        addrFooter.addView(tvAddrSub, asLp);
 
-        final TextView btnMyLoc = new TextView(activity);
-        btnMyLoc.setText("◎");
-        btnMyLoc.setTextSize(20f);
-        btnMyLoc.setTextColor(Color.WHITE);
-        btnMyLoc.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams mlLp = new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40));
-        mlLp.leftMargin = dp(activity, 8);
-        addrCard.addView(btnMyLoc, mlLp);
-
-        // --- 2. Scrollable Controls Below Map ---
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(true);
-        LinearLayout controls = new LinearLayout(activity);
-        controls.setOrientation(LinearLayout.VERTICAL);
-        controls.setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 10));
-        scroll.addView(controls);
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        // Card 1: Radius Slider + Enter/Exit Radio Group
-        LinearLayout cardMain = new LinearLayout(activity);
-        cardMain.setOrientation(LinearLayout.VERTICAL);
-        cardMain.setPadding(dp(activity, 18), dp(activity, 16), dp(activity, 18), dp(activity, 14));
-        GradientDrawable cmBg = new GradientDrawable();
-        cmBg.setCornerRadius(dp(activity, 22));
-        cmBg.setColor(colCard);
-        cardMain.setBackground(cmBg);
-        controls.addView(cardMain, new LinearLayout.LayoutParams(
+        // Card 2: Radius Slider + A11yMCP Segmented Toggle (Enter / Exit)
+        LinearLayout cardOpts = new LinearLayout(activity);
+        cardOpts.setOrientation(LinearLayout.VERTICAL);
+        cardOpts.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 16));
+        GradientDrawable coBg = new GradientDrawable();
+        coBg.setCornerRadius(dp(activity, 18));
+        coBg.setColor(colSurface);
+        coBg.setStroke(dp(activity, 1), colOutline);
+        cardOpts.setBackground(coBg);
+        body.addView(cardOpts, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        final TextView tvRadiusLabel = new TextView(activity);
-        tvRadiusLabel.setText(activity.getString(R.string.loc_picker_radius_fmt, formatRadius(curRadius[0])));
-        tvRadiusLabel.setTextSize(14f);
-        tvRadiusLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        tvRadiusLabel.setTextColor(colText);
-        cardMain.addView(tvRadiusLabel);
+        LinearLayout radHdr = new LinearLayout(activity);
+        radHdr.setOrientation(LinearLayout.HORIZONTAL);
+        radHdr.setGravity(Gravity.CENTER_VERTICAL);
+        cardOpts.addView(radHdr, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView tvRadTitle = new TextView(activity);
+        tvRadTitle.setText(activity.getString(R.string.loc_picker_radius_title));
+        tvRadTitle.setTextSize(13.5f);
+        tvRadTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tvRadTitle.setTextColor(colTextPrimary);
+        radHdr.addView(tvRadTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        final TextView tvRadiusBadge = new TextView(activity);
+        tvRadiusBadge.setText(formatRadius(curRadius[0]));
+        tvRadiusBadge.setTextSize(12.5f);
+        tvRadiusBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        tvRadiusBadge.setTextColor(colOnTonal);
+        tvRadiusBadge.setPadding(dp(activity, 10), dp(activity, 4), dp(activity, 10), dp(activity, 4));
+        GradientDrawable rbBg = new GradientDrawable();
+        rbBg.setCornerRadius(dp(activity, 999));
+        rbBg.setColor(colTonalBg);
+        tvRadiusBadge.setBackground(rbBg);
+        radHdr.addView(tvRadiusBadge);
 
         SeekBar sbRadius = new SeekBar(activity);
         sbRadius.setMax(RADIUS_STOPS.length - 1);
         sbRadius.setProgress(curStopIdx[0]);
+        sbRadius.setProgressTintList(ColorStateList.valueOf(colPrimary));
+        sbRadius.setThumbTintList(ColorStateList.valueOf(colPrimary));
         LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         sbLp.topMargin = dp(activity, 10);
-        sbLp.bottomMargin = dp(activity, 10);
-        cardMain.addView(sbRadius, sbLp);
+        sbLp.bottomMargin = dp(activity, 14);
+        cardOpts.addView(sbRadius, sbLp);
 
-        // Enter / Exit Radio rows
-        final RadioButton rbEnter = new RadioButton(activity);
-        final RadioButton rbExit = new RadioButton(activity);
-        rbEnter.setChecked("enter".equals(curEvent[0]));
-        rbExit.setChecked("exit".equals(curEvent[0]));
-        rbEnter.setClickable(false);
-        rbExit.setClickable(false);
-
-        Runnable syncRadios = () -> {
-            rbEnter.setChecked("enter".equals(curEvent[0]));
-            rbExit.setChecked("exit".equals(curEvent[0]));
-        };
-
-        LinearLayout rowEnter = makeRadioRow(activity, rbEnter, activity.getString(R.string.loc_picker_enter_label), colText);
-        rowEnter.setOnClickListener(v -> { curEvent[0] = "enter"; syncRadios.run(); });
-        cardMain.addView(rowEnter);
-
-        View div = new View(activity);
-        div.setBackgroundColor(colDivider);
-        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 1));
-        dLp.leftMargin = dp(activity, 36);
-        cardMain.addView(div, dLp);
-
-        LinearLayout rowExit = makeRadioRow(activity, rbExit, activity.getString(R.string.loc_picker_exit_label), colText);
-        rowExit.setOnClickListener(v -> { curEvent[0] = "exit"; syncRadios.run(); });
-        cardMain.addView(rowExit);
-
-        // Section Label: 정확도 향상
-        TextView tvAccHdr = new TextView(activity);
-        tvAccHdr.setText(activity.getString(R.string.loc_picker_accuracy_section));
-        tvAccHdr.setTextSize(12.5f);
-        tvAccHdr.setTypeface(Typeface.DEFAULT_BOLD);
-        tvAccHdr.setTextColor(colSub);
-        LinearLayout.LayoutParams ahLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        ahLp.topMargin = dp(activity, 16);
-        ahLp.leftMargin = dp(activity, 8);
-        ahLp.bottomMargin = dp(activity, 8);
-        controls.addView(tvAccHdr, ahLp);
-
-        // Card 2: Wi-Fi Network Accuracy Boost
-        LinearLayout cardWifi = new LinearLayout(activity);
-        cardWifi.setOrientation(LinearLayout.VERTICAL);
-        cardWifi.setPadding(dp(activity, 18), dp(activity, 16), dp(activity, 18), dp(activity, 16));
-        GradientDrawable cwBg = new GradientDrawable();
-        cwBg.setCornerRadius(dp(activity, 22));
-        cwBg.setColor(colCard);
-        cardWifi.setBackground(cwBg);
-        controls.addView(cardWifi, new LinearLayout.LayoutParams(
+        // Segmented Pill Bar (A11yMCP style)
+        LinearLayout segWrap = new LinearLayout(activity);
+        segWrap.setOrientation(LinearLayout.HORIZONTAL);
+        segWrap.setPadding(dp(activity, 4), dp(activity, 4), dp(activity, 4), dp(activity, 4));
+        GradientDrawable swBg = new GradientDrawable();
+        swBg.setCornerRadius(dp(activity, 999));
+        swBg.setColor(colSurfaceAlt);
+        swBg.setStroke(dp(activity, 1), colOutline);
+        segWrap.setBackground(swBg);
+        cardOpts.addView(segWrap, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        TextView tvWifiTitle = new TextView(activity);
-        tvWifiTitle.setText(activity.getString(R.string.loc_picker_wifi_title));
-        tvWifiTitle.setTextSize(15.5f);
-        tvWifiTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        tvWifiTitle.setTextColor(colText);
-        cardWifi.addView(tvWifiTitle);
+        final TextView pillEnter = new TextView(activity);
+        final TextView pillExit = new TextView(activity);
+        pillEnter.setText(activity.getString(R.string.loc_picker_enter_label));
+        pillExit.setText(activity.getString(R.string.loc_picker_exit_label));
+        for (TextView tv : new TextView[]{pillEnter, pillExit}) {
+            tv.setTextSize(13f);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setGravity(Gravity.CENTER);
+            tv.setSingleLine(true);
+            tv.setPadding(dp(activity, 8), dp(activity, 10), dp(activity, 8), dp(activity, 10));
+        }
+        segWrap.addView(pillEnter, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        segWrap.addView(pillExit, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        final TextView tvWifiSub = new TextView(activity);
-        tvWifiSub.setTextSize(12.5f);
-        tvWifiSub.setTextColor(colSub);
-        LinearLayout.LayoutParams wsLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        wsLp.topMargin = dp(activity, 4);
-        cardWifi.addView(tvWifiSub, wsLp);
-
-        Runnable refreshWifiCard = () -> {
-            if (curWifiSsid[0].isEmpty()) {
-                tvWifiSub.setText(activity.getString(R.string.loc_picker_wifi_desc));
-                tvWifiSub.setTextColor(colSub);
-            } else {
-                tvWifiSub.setText("Wi-Fi: " + curWifiSsid[0]);
-                tvWifiSub.setTextColor(colAccent);
-            }
+        Runnable syncModePills = () -> {
+            boolean isEnter = "enter".equals(curEvent[0]);
+            GradientDrawable activeBg = new GradientDrawable();
+            activeBg.setCornerRadius(dp(activity, 999));
+            activeBg.setColor(colPrimary);
+            pillEnter.setBackground(isEnter ? activeBg : null);
+            pillEnter.setTextColor(isEnter ? colOnPrimary : colTextSecondary);
+            pillExit.setBackground(!isEnter ? activeBg : null);
+            pillExit.setTextColor(!isEnter ? colOnPrimary : colTextSecondary);
         };
-        refreshWifiCard.run();
+        pillEnter.setOnClickListener(v -> { curEvent[0] = "enter"; syncModePills.run(); });
+        pillExit.setOnClickListener(v -> { curEvent[0] = "exit"; syncModePills.run(); });
+        syncModePills.run();
 
-        cardWifi.setOnClickListener(v -> showWifiBoostDialog(activity, curWifiSsid[0], nextSsid -> {
-            curWifiSsid[0] = nextSsid;
-            refreshWifiCard.run();
-        }));
-
-        // --- 3. Bottom Search Bar (🔍 검색) ---
-        LinearLayout searchWrap = new LinearLayout(activity);
-        searchWrap.setOrientation(LinearLayout.HORIZONTAL);
-        searchWrap.setGravity(Gravity.CENTER_VERTICAL);
-        searchWrap.setPadding(dp(activity, 16), dp(activity, 6), dp(activity, 16), dp(activity, 12));
-        root.addView(searchWrap, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout searchPill = new LinearLayout(activity);
-        searchPill.setOrientation(LinearLayout.HORIZONTAL);
-        searchPill.setGravity(Gravity.CENTER_VERTICAL);
-        searchPill.setPadding(dp(activity, 16), dp(activity, 4), dp(activity, 12), dp(activity, 4));
-        GradientDrawable spBg = new GradientDrawable();
-        spBg.setCornerRadius(dp(activity, 999));
-        spBg.setColor(colCardAlt);
-        searchPill.setBackground(spBg);
-        searchWrap.addView(searchPill, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 46)));
-
-        TextView tvSearchIcon = new TextView(activity);
-        tvSearchIcon.setText("🔍");
-        tvSearchIcon.setTextSize(15f);
-        tvSearchIcon.setPadding(0, 0, dp(activity, 8), 0);
-        searchPill.addView(tvSearchIcon);
-
-        final EditText etSearch = new EditText(activity);
-        etSearch.setHint(activity.getString(R.string.loc_picker_search_hint));
-        etSearch.setHintTextColor(colSub);
-        etSearch.setTextColor(colText);
-        etSearch.setTextSize(14f);
-        etSearch.setBackground(null);
-        etSearch.setSingleLine(true);
-        etSearch.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        searchPill.addView(etSearch, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView btnGoSearch = new TextView(activity);
-        btnGoSearch.setText(activity.getString(R.string.loc_picker_search_btn));
-        btnGoSearch.setTextSize(13f);
-        btnGoSearch.setTypeface(Typeface.DEFAULT_BOLD);
-        btnGoSearch.setTextColor(colAccent);
-        btnGoSearch.setPadding(dp(activity, 8), dp(activity, 6), dp(activity, 4), dp(activity, 6));
-        searchPill.addView(btnGoSearch);
-
-        // Helper: reverse geocode coordinates -> address overlay
+        // Helper: reverse geocode coordinates -> address footer
         final Runnable[] pendingGeocode = new Runnable[]{null};
         final java.util.function.BiConsumer<Double, Double> scheduleReverseGeocode = (lat, lng) -> {
             tvAddrSub.setText(String.format(Locale.US, "%.5f, %.5f", lat, lng));
@@ -449,7 +443,7 @@ public final class LocationGeofencePickerDialog {
                 int idx = Math.max(0, Math.min(RADIUS_STOPS.length - 1, progress));
                 curStopIdx[0] = idx;
                 curRadius[0] = RADIUS_STOPS[idx];
-                tvRadiusLabel.setText(activity.getString(R.string.loc_picker_radius_fmt, formatRadius(curRadius[0])));
+                tvRadiusBadge.setText(formatRadius(curRadius[0]));
                 if (mapReady[0]) {
                     webView.evaluateJavascript("window.setRadius(" + curRadius[0] + ");", null);
                 }
@@ -564,11 +558,10 @@ public final class LocationGeofencePickerDialog {
             }
         });
 
-        // Done button
         btnDone.setOnClickListener(v -> {
             if (listener != null) {
                 String pname = curAddress[0] != null ? curAddress[0].trim() : "";
-                listener.onPicked(new Result(curLat[0], curLng[0], curRadius[0], curEvent[0], pname, curWifiSsid[0]));
+                listener.onPicked(new Result(curLat[0], curLng[0], curRadius[0], curEvent[0], pname));
             }
             dlg.dismiss();
         });
@@ -588,65 +581,6 @@ public final class LocationGeofencePickerDialog {
                 "text/html",
                 "UTF-8",
                 null);
-    }
-
-    private static LinearLayout makeRadioRow(Context ctx, RadioButton rb, String label, int textColor) {
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(ctx, 11), 0, dp(ctx, 11));
-        row.addView(rb);
-        TextView tv = new TextView(ctx);
-        tv.setText(label);
-        tv.setTextSize(15f);
-        tv.setTextColor(textColor);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        lp.leftMargin = dp(ctx, 10);
-        row.addView(tv, lp);
-        return row;
-    }
-
-    private static void showWifiBoostDialog(Activity activity, String currentVal, java.util.function.Consumer<String> onSave) {
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(activity, 20), dp(activity, 14), dp(activity, 20), dp(activity, 4));
-
-        final EditText et = new EditText(activity);
-        et.setHint(activity.getString(R.string.loc_picker_wifi_hint));
-        et.setText(currentVal != null ? currentVal : "");
-        et.setSingleLine(true);
-        box.addView(et);
-
-        final String curConnected = NotificationTriggerStore.getCurrentWifiSsid(activity);
-        if (curConnected != null && !curConnected.trim().isEmpty()) {
-            Button btnAddCur = new Button(activity);
-            btnAddCur.setText(activity.getString(R.string.loc_picker_wifi_add_cur, curConnected));
-            btnAddCur.setOnClickListener(v -> {
-                String existing = et.getText() != null ? et.getText().toString().trim() : "";
-                if (existing.isEmpty()) {
-                    et.setText(curConnected);
-                } else if (!existing.toLowerCase(Locale.ROOT).contains(curConnected.toLowerCase(Locale.ROOT))) {
-                    et.setText(existing + ", " + curConnected);
-                }
-            });
-            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            bLp.topMargin = dp(activity, 8);
-            box.addView(btnAddCur, bLp);
-        }
-
-        new AlertDialog.Builder(activity)
-                .setTitle(activity.getString(R.string.loc_picker_wifi_title))
-                .setView(box)
-                .setPositiveButton(activity.getString(R.string.btn_save), (d, w) -> {
-                    String val = et.getText() != null ? et.getText().toString().trim() : "";
-                    if (onSave != null) onSave.accept(val);
-                })
-                .setNeutralButton(activity.getString(R.string.btn_clear), (d, w) -> {
-                    if (onSave != null) onSave.accept("");
-                })
-                .setNegativeButton(activity.getString(R.string.btn_cancel), null)
-                .show();
     }
 
     @SuppressWarnings("deprecation")
@@ -692,10 +626,6 @@ public final class LocationGeofencePickerDialog {
         return sb.toString().trim();
     }
 
-    /**
-     * Self-contained HTML5 Canvas slippy tile map using Google Maps tiles (with OSM fallback),
-     * supporting 1-finger pan, 2-finger pinch zoom, double-tap zoom, and live radius circle rendering.
-     */
     private static String buildInteractiveMapHtml(double initLat, double initLng, int initRadiusM) {
         String lang = Locale.getDefault().getLanguage();
         if (lang == null || lang.isEmpty()) lang = "ko";
