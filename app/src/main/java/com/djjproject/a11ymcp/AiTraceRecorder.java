@@ -24,6 +24,9 @@ public final class AiTraceRecorder {
     private static final int MAX_SESSIONS = 100;
     private static final int MAX_STEPS_PER_SESSION = 80;
     private static final long SESSION_IDLE_MS = 3 * 60 * 1000L;
+    private static final java.util.concurrent.ExecutorService SAVE_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static List<TraceSession> cachedSessions = null;
 
     private static final Set<String> RECORDABLE_TOOLS = new HashSet<>(Arrays.asList(
             "a11y_launch_app", "a11y_open_url", "a11y_tap", "a11y_double_tap",
@@ -177,7 +180,7 @@ public final class AiTraceRecorder {
 
     public static synchronized List<TraceSession> listSessions(Context ctx) {
         if (ctx == null) return new ArrayList<>();
-        return loadLocked(ctx);
+        return new ArrayList<>(loadLocked(ctx));
     }
 
     public static synchronized boolean deleteSession(Context ctx, String sessionId) {
@@ -197,8 +200,15 @@ public final class AiTraceRecorder {
 
     public static synchronized void clearAll(Context ctx) {
         if (ctx == null) return;
-        SharedPreferences sp = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        sp.edit().remove(KEY_SESSIONS).apply();
+        cachedSessions = new ArrayList<>();
+        final Context appCtx = ctx.getApplicationContext();
+        SAVE_EXEC.execute(() -> {
+            try {
+                SharedPreferences sp = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+                sp.edit().remove(KEY_SESSIONS).apply();
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     public static String suggestRoutineTitle(TraceSession s) {
@@ -343,9 +353,12 @@ public final class AiTraceRecorder {
     }
 
     private static List<TraceSession> loadLocked(Context ctx) {
+        if (cachedSessions != null) {
+            return cachedSessions;
+        }
         List<TraceSession> out = new ArrayList<>();
         try {
-            SharedPreferences sp = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+            SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
             String raw = sp.getString(KEY_SESSIONS, "[]");
             JSONArray arr = new JSONArray(raw);
             for (int i = 0; i < arr.length(); i++) {
@@ -377,37 +390,52 @@ public final class AiTraceRecorder {
             }
         } catch (Throwable ignored) {
         }
-        return out;
+        cachedSessions = out;
+        return cachedSessions;
     }
 
     private static void saveLocked(Context ctx, List<TraceSession> list) {
-        try {
-            JSONArray arr = new JSONArray();
-            for (TraceSession s : list) {
-                if (s.steps.isEmpty()) continue;
-                JSONObject o = new JSONObject();
-                o.put("id", s.id);
-                o.put("client_id", s.clientId);
-                o.put("client_name", s.clientName);
-                o.put("started_ms", s.startedMs);
-                o.put("updated_ms", s.updatedMs);
-                o.put("finished", s.finished);
-                o.put("primary_package", s.primaryPackage);
-                JSONArray stArr = new JSONArray();
-                for (TraceStep st : s.steps) {
-                    JSONObject so = new JSONObject();
-                    so.put("tool", st.tool);
-                    so.put("args", st.args);
-                    so.put("ts", st.ts);
-                    so.put("summary", st.summary);
-                    stArr.put(so);
-                }
-                o.put("steps", stArr);
-                arr.put(o);
-            }
-            SharedPreferences sp = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-            sp.edit().putString(KEY_SESSIONS, arr.toString()).apply();
-        } catch (Throwable ignored) {
+        cachedSessions = list;
+        final Context appCtx = ctx.getApplicationContext();
+        // Snapshot immutable references quickly on caller thread, serialize & persist off-thread
+        final List<TraceSession> snap = new ArrayList<>(list.size());
+        for (TraceSession s : list) {
+            if (s.steps.isEmpty()) continue;
+            TraceSession copy = new TraceSession(s.id, s.clientId, s.clientName, s.startedMs);
+            copy.updatedMs = s.updatedMs;
+            copy.finished = s.finished;
+            copy.primaryPackage = s.primaryPackage;
+            copy.steps.addAll(s.steps);
+            snap.add(copy);
         }
+        SAVE_EXEC.execute(() -> {
+            try {
+                JSONArray arr = new JSONArray();
+                for (TraceSession s : snap) {
+                    JSONObject o = new JSONObject();
+                    o.put("id", s.id);
+                    o.put("client_id", s.clientId);
+                    o.put("client_name", s.clientName);
+                    o.put("started_ms", s.startedMs);
+                    o.put("updated_ms", s.updatedMs);
+                    o.put("finished", s.finished);
+                    o.put("primary_package", s.primaryPackage);
+                    JSONArray stArr = new JSONArray();
+                    for (TraceStep st : s.steps) {
+                        JSONObject so = new JSONObject();
+                        so.put("tool", st.tool);
+                        so.put("args", st.args);
+                        so.put("ts", st.ts);
+                        so.put("summary", st.summary);
+                        stArr.put(so);
+                    }
+                    o.put("steps", stArr);
+                    arr.put(o);
+                }
+                SharedPreferences sp = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+                sp.edit().putString(KEY_SESSIONS, arr.toString()).apply();
+            } catch (Throwable ignored) {
+            }
+        });
     }
 }

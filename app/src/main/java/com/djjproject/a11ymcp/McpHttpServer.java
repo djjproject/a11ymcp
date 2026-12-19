@@ -37,6 +37,7 @@ public class McpHttpServer {
     private static final int MAX_OAUTH_BODY_BYTES = 64 * 1024;
     private static final int MAX_MCP_BODY_BYTES = 1024 * 1024;
     private static final ThreadLocal<Boolean> CLIENT_ACCEPTS_GZIP = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> CLIENT_KEEP_ALIVE = new ThreadLocal<>();
     private static final long MAX_LOG_FILE_BYTES = 5L * 1024L * 1024L; // 5MB x 2 files = 10MB max
     private static final int MAX_MEMORY_LOG_LINES = 200;
     private static final Object LOG_FILE_LOCK = new Object();
@@ -307,37 +308,83 @@ public class McpHttpServer {
 
     private void handleClient(Socket sock) {
         try (Socket s = sock) {
-            s.setSoTimeout(15_000);
+            try {
+                s.setTcpNoDelay(true);
+            } catch (Throwable ignored) {
+            }
             BufferedInputStream in = new BufferedInputStream(s.getInputStream());
             OutputStream out = s.getOutputStream();
-
-            String requestLine = readLine(in);
-            if (requestLine == null || requestLine.isEmpty()) return;
-            String[] parts = requestLine.split(" ");
-            if (parts.length < 2) return;
-            String method = parts[0].toUpperCase(Locale.US);
-            String rawPath = parts[1];
-            int qIdx = rawPath.indexOf('?');
-            String path = qIdx >= 0 ? rawPath.substring(0, qIdx) : rawPath;
-            String queryStr = qIdx >= 0 ? rawPath.substring(qIdx + 1) : "";
-
-            Map<String, String> headers = new HashMap<>();
-            String line;
-            while ((line = readLine(in)) != null && !line.isEmpty()) {
-                int colon = line.indexOf(':');
-                if (colon > 0) {
-                    headers.put(
-                            line.substring(0, colon).trim().toLowerCase(Locale.US),
-                            line.substring(colon + 1).trim());
+            for (int reqNum = 0; reqNum < 64; reqNum++) {
+                s.setSoTimeout(reqNum == 0 ? 15_000 : 25_000);
+                String requestLine;
+                try {
+                    requestLine = readLine(in);
+                } catch (java.net.SocketTimeoutException ste) {
+                    if (reqNum > 0) break;
+                    throw ste;
                 }
-            }
+                if (requestLine == null || requestLine.isEmpty()) break;
+                String[] parts = requestLine.split(" ");
+                if (parts.length < 2) break;
+                String method = parts[0].toUpperCase(Locale.US);
+                String rawPath = parts[1];
+                String httpVer = parts.length >= 3 ? parts[2].toUpperCase(Locale.US) : "HTTP/1.1";
+                int qIdx = rawPath.indexOf('?');
+                String path = qIdx >= 0 ? rawPath.substring(0, qIdx) : rawPath;
+                String queryStr = qIdx >= 0 ? rawPath.substring(qIdx + 1) : "";
 
-            String acceptEnc = headers.get("accept-encoding");
-            CLIENT_ACCEPTS_GZIP.set(acceptEnc != null && acceptEnc.toLowerCase(Locale.US).contains("gzip"));
+                Map<String, String> headers = new HashMap<>();
+                String line;
+                while ((line = readLine(in)) != null && !line.isEmpty()) {
+                    int colon = line.indexOf(':');
+                    if (colon > 0) {
+                        headers.put(
+                                line.substring(0, colon).trim().toLowerCase(Locale.US),
+                                line.substring(colon + 1).trim());
+                    }
+                }
+
+                String connHdr = headers.get("connection");
+                boolean wantKeepAlive = "HTTP/1.1".equals(httpVer)
+                        ? (connHdr == null || !connHdr.toLowerCase(Locale.US).contains("close"))
+                        : (connHdr != null && connHdr.toLowerCase(Locale.US).contains("keep-alive"));
+                boolean isOAuthOrWellKnown = "/register".equals(path)
+                        || "/authorize".equals(path)
+                        || "/token".equals(path)
+                        || "/oauth/device".equals(path)
+                        || "/verify".equals(path)
+                        || path.startsWith("/.well-known/");
+                if (reqNum == 63 || isOAuthOrWellKnown || headers.containsKey("transfer-encoding")) {
+                    wantKeepAlive = false;
+                }
+
+                String acceptEnc = headers.get("accept-encoding");
+                CLIENT_ACCEPTS_GZIP.set(acceptEnc != null && acceptEnc.toLowerCase(Locale.US).contains("gzip"));
+                CLIENT_KEEP_ALIVE.set(wantKeepAlive);
+                boolean keepOpen = handleSingleRequest(s, in, out, method, path, queryStr, headers, wantKeepAlive);
+                if (!keepOpen || !wantKeepAlive) break;
+            }
+        } catch (Exception e) {
+            log("ERR: " + e.getMessage());
+        } finally {
+            CLIENT_ACCEPTS_GZIP.remove();
+            CLIENT_KEEP_ALIVE.remove();
+        }
+    }
+
+    private boolean handleSingleRequest(
+            Socket s,
+            BufferedInputStream in,
+            OutputStream out,
+            String method,
+            String path,
+            String queryStr,
+            Map<String, String> headers,
+            boolean wantKeepAlive) throws Exception {
 
             if ("OPTIONS".equals(method)) {
                 sendJson(out, 204, "");
-                return;
+                return wantKeepAlive;
             }
 
             boolean isOAuthPath = "/register".equals(path)
@@ -356,52 +403,53 @@ public class McpHttpServer {
                 }
             }
             if (contentLength > maxBody) {
+                CLIENT_KEEP_ALIVE.set(false);
                 sendError(out, 413, "Request body too large (max " + maxBody + " bytes)");
-                return;
+                return false;
             }
             byte[] bodyBytes = contentLength > 0 ? readExact(in, contentLength) : new byte[0];
             String bodyStr = new String(bodyBytes, StandardCharsets.UTF_8);
 
             if ("GET".equals(method) && "/.well-known/oauth-protected-resource".equals(path)) {
                 OAuthHttpHelper.handleProtectedResourceMetadata(out, headers, port);
-                return;
+                return wantKeepAlive;
             }
             if ("GET".equals(method) && "/.well-known/oauth-authorization-server".equals(path)) {
                 OAuthHttpHelper.handleAuthServerMetadata(out, headers, port);
-                return;
+                return wantKeepAlive;
             }
             if ("POST".equals(method) && "/register".equals(path)) {
                 OAuthHttpHelper.handleRegister(out, bodyStr, oauth);
-                return;
+                return wantKeepAlive;
             }
             if ("GET".equals(method) && "/authorize".equals(path)) {
                 OAuthHttpHelper.handleAuthorizeGet(out, queryStr, oauth);
-                return;
+                return wantKeepAlive;
             }
             if ("POST".equals(method) && "/authorize".equals(path)) {
                 OAuthHttpHelper.handleAuthorizePost(out, bodyStr, oauth, auth);
-                return;
+                return wantKeepAlive;
             }
             if ("POST".equals(method) && "/token".equals(path)) {
                 OAuthHttpHelper.handleToken(out, bodyStr, headers, oauth);
-                return;
+                return wantKeepAlive;
             }
             if ("POST".equals(method) && "/oauth/device".equals(path)) {
                 OAuthHttpHelper.handleDeviceAuth(out, bodyStr, headers, port, oauth);
-                return;
+                return wantKeepAlive;
             }
             if ("GET".equals(method) && "/verify".equals(path)) {
                 OAuthHttpHelper.handleVerifyGet(out, queryStr);
-                return;
+                return wantKeepAlive;
             }
             if ("POST".equals(method) && "/verify".equals(path)) {
                 OAuthHttpHelper.handleVerifyPost(out, bodyStr, oauth, auth);
-                return;
+                return wantKeepAlive;
             }
 
             if (("GET".equals(method) || "POST".equals(method)) && path.startsWith("/webhook/")) {
                 handleWebhookTrigger(out, method, path, queryStr, headers, bodyStr);
-                return;
+                return wantKeepAlive;
             }
 
             if ("GET".equals(method) && "/health".equals(path)) {
@@ -437,7 +485,7 @@ public class McpHttpServer {
                 res.put("auth_window_remaining_sec", auth.getAuthWindowSecondsRemaining());
                 res.put("paused", serverPaused);
                 sendJson(out, 200, res.toString());
-                return;
+                return wantKeepAlive;
             }
 
             String reqMeta = buildRequestMeta(s, headers, path);
@@ -448,25 +496,25 @@ public class McpHttpServer {
                 String tok = headers.get("x-internal-script-token");
                 if (!isLoopback || !ScriptRunner.verifyInternalToken(tok)) {
                     sendError(out, 403, "Forbidden internal script RPC");
-                    return;
+                    return wantKeepAlive;
                 }
                 JSONObject req = bodyStr.isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
                 JSONObject rpcOut = handleInternalScriptCall(req.optString("tool", ""), req.optJSONObject("args"));
                 sendJson(out, 200, rpcOut.toString());
-                return;
+                return wantKeepAlive;
             }
 
             if ("POST".equals(method) && "/auth/pair".equals(path)) {
                 if (!auth.isAuthAcceptingRequests()) {
                     log("403 AUTH DISABLED /auth/pair | " + reqMeta);
                     sendError(out, 403, "Authentication/pairing is currently disabled in A11yMCP app");
-                    return;
+                    return wantKeepAlive;
                 }
                 if (auth.isOtpLocked()) {
                     int rem = auth.getOtpLockoutSecondsRemaining();
                     log("429 AUTH LOCKED /auth/pair (" + rem + "s) | " + reqMeta);
                     sendError(out, 429, "Too many failed OTP attempts. Retry after " + rem + "s");
-                    return;
+                    return wantKeepAlive;
                 }
                 JSONObject req = bodyStr.isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
                 String otp = req.optString("otp", "");
@@ -481,11 +529,11 @@ public class McpHttpServer {
                         int rem = auth.getOtpLockoutSecondsRemaining();
                         log("429 AUTH LOCKED /auth/pair (" + rem + "s) | " + reqMeta);
                         sendError(out, 429, "Too many failed OTP attempts. Locked for " + rem + "s");
-                        return;
+                        return wantKeepAlive;
                     }
                     log("AUTH FAIL /auth/pair client=" + label + " | " + reqMeta);
                     sendError(out, 401, "Invalid or expired OTP");
-                    return;
+                    return wantKeepAlive;
                 }
                 log("AUTH OK /auth/pair client=" + label + " (sessions=" + auth.getActiveSessionCount() + ") | " + reqMeta);
                 JSONObject res = new JSONObject();
@@ -494,7 +542,7 @@ public class McpHttpServer {
                 res.put("expires_in", auth.isSessionUnlimited() ? 0 : 86400);
                 res.put("unlimited", auth.isSessionUnlimited());
                 sendJson(out, 200, res.toString());
-                return;
+                return wantKeepAlive;
             }
 
             AuthContext authCtx = resolveAuthContext(headers);
@@ -504,38 +552,35 @@ public class McpHttpServer {
                     if (!auth.isAuthAcceptingRequests()) {
                         log("403 " + method + " " + path + " (auth disabled) | " + reqMeta);
                         sendError(out, 403, "Authentication/pairing is currently disabled in A11yMCP app");
-                        return;
+                        return wantKeepAlive;
                     }
                     if (auth.isOtpLocked()) {
                         int rem = auth.getOtpLockoutSecondsRemaining();
                         log("429 " + method + " " + path + " (OTP locked " + rem + "s) | " + reqMeta);
                         sendError(out, 429, "Too many failed OTP attempts. Retry after " + rem + "s");
-                        return;
+                        return wantKeepAlive;
                     }
                 }
                 log("401 " + method + " " + path + " | " + reqMeta);
+                CLIENT_KEEP_ALIVE.set(false);
                 sendUnauthorized(out, headers);
-                return;
+                return false;
             }
 
             if ("POST".equals(method) && "/mcp".equals(path)) {
                 if (serverPaused) {
                     log("503 SERVER_PAUSED /mcp" + clientTag(authCtx) + " | " + reqMeta);
                     sendJson(out, 503, "{\"error_code\":\"server_paused\",\"error\":\"Server is paused by user\"}");
-                    return;
+                    return wantKeepAlive;
                 }
                 handleMcp(out, bodyStr, reqMeta, authCtx);
-                return;
+                return wantKeepAlive;
             }
             long restStart = System.currentTimeMillis();
             handleRest(out, method, path, bodyStr, authCtx);
             long restMs = System.currentTimeMillis() - restStart;
             log("REST " + method + " " + path + " (" + restMs + "ms)" + clientTag(authCtx) + " | " + reqMeta);
-        } catch (Exception e) {
-            log("ERR: " + e.getMessage());
-        } finally {
-            CLIENT_ACCEPTS_GZIP.remove();
-        }
+            return wantKeepAlive;
     }
 
     private void handleWebhookTrigger(
@@ -1820,6 +1865,9 @@ public class McpHttpServer {
         if (args != null && args.has("include_diff")) {
             return args.optBoolean("include_diff", false);
         }
+        if (args != null && args.optBoolean("finish", false)) {
+            return false;
+        }
         String cid = authCtx != null ? authCtx.clientId : "";
         return !"script".equals(cid) && !"scheduler".equals(cid);
     }
@@ -2098,7 +2146,10 @@ public class McpHttpServer {
 
     private static JSONObject toolDef(String name, String desc, JSONObject props) throws Exception {
         if (props != null && !props.has("finish") && !"a11y_release".equals(name)) {
-            props.put("finish", propDef("boolean", "Optional. Set true on the final step to release screen lock, stop edge glow, flash VD pill, and play completion cue immediately."));
+            props.put("finish", propDef("boolean", "Optional. Set true on the final step to release screen lock, stop edge glow, flash VD pill, play completion cue, and auto-skip trailing ui_diff unless include_diff=true."));
+            if (!props.has("close_vd")) {
+                props.put("close_vd", propDef("boolean", "Optional (Full only). When true with finish=true, closes the Virtual Display in the background right after this final action succeeds so you skip a separate a11y_virtual_display_close round-trip."));
+            }
         }
         JSONObject schema = new JSONObject();
         schema.put("type", "object");
@@ -2143,11 +2194,25 @@ public class McpHttpServer {
             String cid = authCtx != null ? authCtx.clientId : "default";
             leaseManager.release(cid);
             EdgeLightingOverlay.hide();
+            boolean closeVdOnFinish = args != null && args.optBoolean("close_vd", false)
+                    && !McpToolConfig.isLiteFlavor(ctx)
+                    && (VirtualDisplayOverlay.isOpen() || ShizukuBridge.getVirtualDisplayId() > 0);
             if (!McpToolConfig.isLiteFlavor(ctx)) {
                 VirtualDisplayOverlay.notifyCompleted();
             }
             CompletionCueHelper.play(ctx);
-            appendFinishedFlagToResult(res);
+            if (closeVdOnFinish) {
+                final Context appCtx = ctx.getApplicationContext();
+                new Thread(() -> {
+                    try {
+                        Thread.sleep(250L);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                    VirtualDisplayOverlay.close(appCtx);
+                }, "vd-close-on-finish").start();
+            }
+            appendFinishedFlagToResult(res, closeVdOnFinish);
         }
         return res;
     }
@@ -2160,7 +2225,7 @@ public class McpHttpServer {
         return toolName;
     }
 
-    private static void appendFinishedFlagToResult(JSONObject res) {
+    private static void appendFinishedFlagToResult(JSONObject res, boolean vdClosing) {
         try {
             JSONArray arr = res.optJSONArray("content");
             if (arr == null || arr.length() == 0) return;
@@ -2170,6 +2235,9 @@ public class McpHttpServer {
             if (txt.startsWith("{")) {
                 JSONObject parsed = new JSONObject(txt);
                 parsed.put("finished", true);
+                if (vdClosing) {
+                    parsed.put("vd_closing", true);
+                }
                 first.put("text", parsed.toString());
             }
         } catch (Exception ignored) {
@@ -2492,15 +2560,10 @@ public class McpHttpServer {
                 int prevDisplayId = ShizukuBridge.getVirtualDisplayId();
                 boolean wasOpen = VirtualDisplayOverlay.isOpen() || prevDisplayId > 0;
                 VirtualDisplayOverlay.close(ctx);
-                try {
-                    Thread.sleep(150);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                }
                 out.put("ok", true);
                 out.put("was_open", wasOpen);
                 out.put("previous_display_id", prevDisplayId);
-                out.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
+                out.put("closing", wasOpen);
                 out.put("overlay_open", VirtualDisplayOverlay.isOpen());
             }
             content.put(textContent(out.toString()));
@@ -4502,16 +4565,7 @@ public class McpHttpServer {
             return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity);
         }
         VirtualDisplayOverlay.open(ctx, pkg.trim(), desktopMode, showWindowOverride);
-        for (int i = 0; i < 20; i++) {
-            try {
-                Thread.sleep(150L);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-                break;
-            }
-            vd = ShizukuBridge.getVirtualDisplayId();
-            if (vd > 0) break;
-        }
+        vd = ShizukuBridge.awaitVirtualDisplayReady(3000L);
         return vd > 0;
     }
 
@@ -4531,16 +4585,7 @@ public class McpHttpServer {
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd <= 0 || !VirtualDisplayOverlay.isOpenForMode(desktopMode)) {
             VirtualDisplayOverlay.open(ctx, "", desktopMode, showWindowOverride);
-            for (int i = 0; i < 20; i++) {
-                try {
-                    Thread.sleep(150L);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
-                vd = ShizukuBridge.getVirtualDisplayId();
-                if (vd > 0) break;
-            }
+            vd = ShizukuBridge.awaitVirtualDisplayReady(3000L);
         } else {
             VirtualDisplayOverlay.setWindowVisible(ctx, wantVisible, false);
         }
@@ -4631,7 +4676,7 @@ public class McpHttpServer {
                 + "Access-Control-Allow-Headers: Authorization, Content-Type, X-OTP, X-Webhook-Secret\r\n"
                 + "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
                 + "Content-Length: " + bytes.length + "\r\n"
-                + "Connection: close\r\n\r\n";
+                + (Boolean.TRUE.equals(CLIENT_KEEP_ALIVE.get()) ? "Connection: keep-alive\r\nKeep-Alive: timeout=25, max=64\r\n\r\n" : "Connection: close\r\n\r\n");
         out.write(hdr.getBytes(StandardCharsets.US_ASCII));
         out.write(bytes);
         out.flush();

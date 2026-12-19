@@ -38,6 +38,34 @@ public class ShizukuBridge {
     private static final Object INIT_LOCK = new Object();
     private static final Object BIND_LOCK = new Object();
     private static final Object READY_WAIT_LOCK = new Object();
+    private static final Object VD_READY_LOCK = new Object();
+
+    public static void notifyVirtualDisplayReady() {
+        synchronized (VD_READY_LOCK) {
+            VD_READY_LOCK.notifyAll();
+        }
+    }
+
+    public static int awaitVirtualDisplayReady(long timeoutMs) {
+        int vd = getVirtualDisplayId();
+        if (vd > 0) return vd;
+        long deadline = android.os.SystemClock.uptimeMillis() + Math.max(0L, timeoutMs);
+        while (android.os.SystemClock.uptimeMillis() < deadline) {
+            long rem = deadline - android.os.SystemClock.uptimeMillis();
+            if (rem <= 0L) break;
+            synchronized (VD_READY_LOCK) {
+                try {
+                    VD_READY_LOCK.wait(Math.min(120L, rem));
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            vd = getVirtualDisplayId();
+            if (vd > 0) return vd;
+        }
+        return getVirtualDisplayId();
+    }
     private static volatile IBinder remoteBinder = null;
     private static volatile CountDownLatch bindLatch = null;
     private static volatile String activeVdPackage = "";
@@ -663,6 +691,9 @@ public class ShizukuBridge {
                 String bName = jo.optString("backend", "");
                 if (!bName.isEmpty()) {
                     lastVdBackendActive = bName;
+                }
+                if (jo.optBoolean("ok", false)) {
+                    notifyVirtualDisplayReady();
                 }
             } catch (Exception ignored) {
             }

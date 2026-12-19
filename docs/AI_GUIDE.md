@@ -37,7 +37,7 @@
    - 연타·단순 스크롤 등 중간 화면 확인이 필요 없는 호출에는 `include_diff: false`를 전달해 불필요한 대기와 토큰을 줄이세요.
 4. **단독 화면 조회 & 작업 종료 (`finish: true`)**  
    - 현재 화면만 처음 조회할 때는 `a11y_dump(format="compact", diff=true)`를 우선 사용하세요(클릭·입력 요소만 극소 토큰으로 보려면 `interactive_only: true`, 화면 무변화 시 캐시로 1ms 이내 반환). 스크린샷이 필요하면 `format: "webp"` 또는 `return_screenshot: true`(기본 720px JPEG q=70)를 활용하세요.
-   - 작업의 마지막 제어 도구 호출에는 반드시 **`finish: true`** 를 전달해 화면 점유(Screen Lease)·엣지라이팅·완료 알림을 한 번에 정리하세요.
+   - 작업의 마지막 제어 도구 호출에는 반드시 **`finish: true`** 를 전달하세요(화면 점유·엣지라이팅·완료 알림 정리 + 후속 `ui_diff` 자동 생략). 가상 디스플레이까지 함께 닫으려면 **`finish: true, close_vd: true`** 를 같이 넘겨 별도 `a11y_virtual_display_close` 1턴을 생략하세요.
 
 ---
 
@@ -61,7 +61,7 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 1. 액션·앱 실행 응답의 ui_diff 재사용: a11y_launch_app, a11y_open_url, a11y_tap, a11y_click_node, a11y_set_text, a11y_swipe, a11y_global_action, a11y_scroll_to는 기본 include_diff=true로 응답에 ui_diff를 동봉합니다. 액션 직후 별도 a11y_dump를 호출하지 말고 ui_diff로 바로 다음 액션을 실행하세요.
 2. 느린 화면·WebView 대응: 로딩이 긴 화면에는 diff_wait_ms(1200~2000)를 지정하거나, 응답이 로딩 중이면 이벤트 기반 a11y_wait_for_node로 목표 노드를 즉시 대기하세요.
 3. 왕복 턴 최소화: 고정 연속 조작은 a11y_batch(return_final_tree=true), 목록 수집은 a11y_read_list를 사용하고, 중간 확인이 불필요한 액션은 include_diff=false를 전달하세요.
-4. 단독 조회 및 종료: 처음 화면 조회는 a11y_dump(format="compact", diff=true), 마지막 제어 호출에는 반드시 finish=true를 전달하세요.
+4. 단독 조회 및 종료: 처음 화면 조회는 a11y_dump(format="compact", diff=true), 마지막 제어 호출에는 finish=true(VD도 함께 닫을 때는 close_vd=true 추가)를 전달해 종료·VD 닫기·ui_diff 생략을 1턴에 끝내세요.
 ```
 
 ---
