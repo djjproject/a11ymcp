@@ -105,6 +105,10 @@ public final class ScreenDiffCache {
             if (added.isEmpty() && removed.isEmpty()) {
                 out.put("diff", true);
                 out.put("unchanged", true);
+                out.put("node_count", next.lines.size());
+                if (!next.lines.isEmpty()) {
+                    out.put("summary", buildSummary(next.lines, 20));
+                }
                 return out;
             }
 
@@ -129,6 +133,19 @@ public final class ScreenDiffCache {
         } catch (Exception ignored) {
         }
         return out;
+    }
+
+    private static String buildSummary(List<String> lines, int maxLines) {
+        int limit = Math.min(lines.size(), maxLines);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < limit; i++) {
+            if (i > 0) sb.append('\n');
+            sb.append(lines.get(i));
+        }
+        if (lines.size() > limit) {
+            sb.append("\n... (+").append(lines.size() - limit).append(" more)");
+        }
+        return sb.toString();
     }
 
     private static String joinLines(List<String> lines) {
