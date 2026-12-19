@@ -2897,8 +2897,7 @@ public class MainActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(android.text.Editable s) {
                 lastAutomationsSignature = null;
-                refreshFavoriteRoutinesCard();
-        refreshAutomationsCard();
+                refreshAutomationsCard();
             }
         });
         LinearLayout filterRow = new LinearLayout(this);
@@ -4530,6 +4529,7 @@ public class MainActivity extends Activity {
                     getString(wUrl.isEmpty() ? R.string.webhook_inactive : R.string.webhook_active),
                     lastWh));
         }
+        refreshFavoriteRoutinesCard();
         refreshAutomationsCard();
         refreshScheduledTasksCard();
         refreshNotificationTriggersCard();
