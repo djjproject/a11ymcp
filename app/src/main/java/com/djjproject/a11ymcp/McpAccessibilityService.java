@@ -1634,9 +1634,63 @@ public class McpAccessibilityService extends AccessibilityService {
                         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
                                 text != null ? text : "");
                         boolean ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
-                        if (!ok && displayId == Display.DEFAULT_DISPLAY) {
+                        if (!ok) {
                             target.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
                             ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                        }
+                        if (!ok) {
+                            long seqBeforeClick = getUiEventSeq();
+                            boolean clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                            if (!clicked && !ref.bounds.isEmpty()) {
+                                tap(ref.bounds.centerX(), ref.bounds.centerY());
+                            }
+                            awaitUiEvent(seqBeforeClick, 180L);
+                            target.refresh();
+                            target.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                            ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                            if (!ok) {
+                                // Node may have shifted/re-inflated after focus/IME; retry via resource_id or input focus
+                                List<AccessibilityNodeInfo> freshRoots = getRootsForDisplay(displayId);
+                                try {
+                                    AccessibilityNodeInfo freshTarget = null;
+                                    if (ref.resId != null && !ref.resId.isEmpty()) {
+                                        for (AccessibilityNodeInfo fr : freshRoots) {
+                                            List<AccessibilityNodeInfo> matches = fr.findAccessibilityNodeInfosByViewId(ref.resId);
+                                            if (matches != null) {
+                                                for (AccessibilityNodeInfo m : matches) {
+                                                    if (freshTarget == null && m.isEditable()) {
+                                                        freshTarget = m;
+                                                    } else {
+                                                        m.recycle();
+                                                    }
+                                                }
+                                            }
+                                            if (freshTarget != null) break;
+                                        }
+                                    }
+                                    if (freshTarget == null) {
+                                        for (AccessibilityNodeInfo fr : freshRoots) {
+                                            AccessibilityNodeInfo focused = fr.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                                            if (focused != null) {
+                                                freshTarget = focused;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    if (freshTarget != null) {
+                                        try {
+                                            freshTarget.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                                            ok = freshTarget.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                                        } finally {
+                                            freshTarget.recycle();
+                                        }
+                                    }
+                                } finally {
+                                    for (AccessibilityNodeInfo fr : freshRoots) {
+                                        fr.recycle();
+                                    }
+                                }
+                            }
                         }
                         if (ok && submit) {
                             try {

@@ -1830,13 +1830,24 @@ public class McpHttpServer {
             JSONObject args,
             AuthContext authCtx,
             long beforeSeq) {
+        return attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq, 450L, false);
+    }
+
+    private boolean attachPiggybackUiDiff(
+            JSONObject out,
+            McpAccessibilityService svc,
+            JSONObject args,
+            AuthContext authCtx,
+            long beforeSeq,
+            long defaultMaxWaitMs,
+            boolean retryOnUnchanged) {
         if (out == null || svc == null || !shouldIncludeDiff(args, authCtx)) {
             return false;
         }
         try {
-            long maxWaitMs = 450L;
+            long maxWaitMs = defaultMaxWaitMs;
             if (args != null && args.has("diff_wait_ms")) {
-                maxWaitMs = Math.max(0L, Math.min(3000L, args.optLong("diff_wait_ms", 450L)));
+                maxWaitMs = Math.max(0L, Math.min(3000L, args.optLong("diff_wait_ms", defaultMaxWaitMs)));
             }
             long initialWaitMs = maxWaitMs <= 160L
                     ? maxWaitMs
@@ -1847,6 +1858,17 @@ public class McpHttpServer {
             ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
             String cid = authCtx != null ? authCtx.clientId : "default";
             JSONObject diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true);
+            if (retryOnUnchanged && maxWaitMs > 0L && diffObj.optBoolean("unchanged", false)) {
+                long seqAfterFirst = McpAccessibilityService.getUiEventSeq();
+                long extraWait = Math.min(600L, maxWaitMs);
+                long extraStart = android.os.SystemClock.uptimeMillis();
+                if (McpAccessibilityService.awaitUiEvent(seqAfterFirst, extraWait)) {
+                    McpAccessibilityService.waitForUiSettle(seqAfterFirst, 80L, 100L, 350L);
+                    snap = svc.dumpUiCompactSnapshot();
+                    diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true);
+                }
+                settleMs += (android.os.SystemClock.uptimeMillis() - extraStart);
+            }
             out.put("ui_diff", diffObj);
             out.put("settle_ms", settleMs);
             return true;
@@ -2434,7 +2456,7 @@ public class McpHttpServer {
                 out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
             }
             if (ok && a11y != null) {
-                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq);
+                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 900L, true);
             }
             content.put(textContent(out.toString()));
             res.put("isError", !ok);
@@ -3673,7 +3695,7 @@ public class McpHttpServer {
                 out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
             }
             if (ok && a11y != null) {
-                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq);
+                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 900L, true);
             }
             content.put(textContent(out.toString()));
             res.put("isError", !ok);
