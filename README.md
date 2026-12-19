@@ -10,7 +10,7 @@
 [![Tools](https://img.shields.io/badge/MCP%20Tools-121%20Full%20%2F%2082%20Lite-34d399)](./docs/TOOLS.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-**[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[121개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[루틴 제작 가이드](./docs/ROUTINES.md)** · **[English](./README.en.md)**
+**[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI 에이전트 통합 가이드](./docs/AI_GUIDE.md)** · **[121개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[루틴 제작 가이드](./docs/ROUTINES.md)** · **[English](./README.en.md)**
 
 </div>
 
@@ -20,7 +20,7 @@
 
 
 > **AI 에이전트 안내**  
-> 도구 사용법과 파라미터는 **[docs/TOOLS.md](./docs/TOOLS.md)**, HTTP/Webhook 규격은 **[docs/API.md](./docs/API.md)**, 자동화 루틴(`goja` JS) 제작·변환 가이드는 **[docs/ROUTINES.md](./docs/ROUTINES.md)** 를 참고하세요.
+> AI에게 전달할 단일 통합 가이드(연결·고속 제어 규칙·프롬프트)는 **[docs/AI_GUIDE.md](./docs/AI_GUIDE.md)** 를 참고하세요. 세부 문서는 **[docs/TOOLS.md](./docs/TOOLS.md)**(121개 도구), **[docs/API.md](./docs/API.md)**(HTTP/Webhook), **[docs/ROUTINES.md](./docs/ROUTINES.md)**(`goja` JS 루틴 제작·변환)로 분리되어 있습니다.
 
 ---
 
@@ -118,6 +118,8 @@
 
 ## 상세 문서 (분리)
 
+- **[AI 에이전트 통합 가이드 (`docs/AI_GUIDE.md`)](./docs/AI_GUIDE.md)**  
+  AI에 링크 1개로 전달하는 연결·고속 제어(`ui_diff`·`diff_wait_ms`·`a11y_batch`)·안전 규칙 및 복사용 프롬프트
 - **[121개 MCP 도구 목록 (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
   AI가 바로 읽고 호출할 수 있는 전체 도구 카탈로그 (Full 121개 / Lite 82개)
 - **[REST API & 알림 Webhook (`docs/API.md`)](./docs/API.md)**  

@@ -10,7 +10,7 @@
 [![Tools](https://img.shields.io/badge/MCP%20Tools-121%20Full%20%2F%2082%20Lite-34d399)](./docs/TOOLS.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-**[Web Setup Wizard](https://djjproject.github.io/a11ymcp/)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[121 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[Routines Guide](./docs/ROUTINES.md)** · **[한국어](./README.md)**
+**[Web Setup Wizard](https://djjproject.github.io/a11ymcp/)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI Agent Guide](./docs/AI_GUIDE.md)** · **[121 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[Routines Guide](./docs/ROUTINES.md)** · **[한국어](./README.md)**
 
 </div>
 
@@ -20,7 +20,7 @@
 
 
 > **For AI Agents**  
-> Read **[docs/TOOLS.md](./docs/TOOLS.md)** for the full MCP tool reference, **[docs/API.md](./docs/API.md)** for REST API / Webhook payloads, and **[docs/ROUTINES.md](./docs/ROUTINES.md)** for `goja` JS automation routines.
+> Share **[docs/AI_GUIDE.md](./docs/AI_GUIDE.md)** as a single link covering pairing, low-latency control (`ui_diff` / `diff_wait_ms`), and system prompt rules. Detailed references: **[docs/TOOLS.md](./docs/TOOLS.md)**, **[docs/API.md](./docs/API.md)**, **[docs/ROUTINES.md](./docs/ROUTINES.md)**.
 
 ---
 

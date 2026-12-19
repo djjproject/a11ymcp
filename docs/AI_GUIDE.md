@@ -1,0 +1,67 @@
+# A11yMCP — AI 에이전트 통합 가이드 (Single-Link Reference)
+
+> AI 에이전트가 A11yMCP 서버에 연결해 안드로이드 기기를 **최소 턴·최소 토큰·최고 속도**로 제어하기 위한 단일 기준 문서입니다.  
+> 이 문서 링크 하나만 AI 컨텍스트나 시스템 프롬프트에 전달하면 연결·고속 제어·안전 규칙과 세부 문서를 모두 참조할 수 있습니다.
+
+---
+
+## 1. 연결 · 인증 요약
+
+- **MCP 엔드포인트**: `POST /mcp` (JSON-RPC 2.0)
+- **인증 헤더**: `Authorization: Bearer <token>` 또는 `X-OTP: <8자리 OTP>`
+- **페어링 방식**:
+  - **OAuth 2.0 (권장)**: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server` (PKCE S256 · Device Flow, 스코프 `phone:read` / `phone:control`)
+  - **1회용 8자리 OTP**: `POST /auth/pair` (`{"otp":"<8자리>"}`)로 Bearer 토큰 발급 (공통 인증 게이트가 열려 있는 5분간 유효)
+- **연결 직후 확인**: `a11y_device_status`로 배터리·잠금·디스플레이 모드·현재 전면 앱 상태를 먼저 확인합니다.
+
+---
+
+## 2. 고속 UI 제어 핵심 규칙 (`ui_diff` & 이벤트 기반 대기)
+
+1. **액션·앱 실행 응답의 `ui_diff` 바로 재사용 (별도 `a11y_dump` 생략)**  
+   - 외부 MCP 클라이언트에서 아래 도구는 기본 `include_diff: true`로 동작합니다.  
+     `a11y_launch_app`, `a11y_open_url`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_scroll_to`
+   - 실행 성공 시 `onAccessibilityEvent` 기반 안정화 대기(`settle_ms`) 직후의 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리 + 최신 `node_id`)가 응답에 동봉됩니다.
+   - 따라서 액션 직후 습관적으로 `a11y_dump`를 다시 호출하지 말고, 응답의 `ui_diff`를 읽어 바로 다음 액션을 실행하세요.
+2. **느린 화면 · WebView · 네트워크 로딩 대응 (`diff_wait_ms` & `a11y_wait_for_node`)**  
+   - 기본 안정화 대기 상한은 `450ms`입니다. 로딩이 긴 WebView·결제/검색 결과 화면을 여는 액션에는 `diff_wait_ms`(0~3000ms, 예: `1200`~`2000`)를 지정하세요.
+   - 응답의 `ui_diff`가 아직 로딩 전(`unchanged: true` 또는 스피너)이면 `a11y_wait_for_node`로 목표 텍스트/노드가 나타날 때까지 대기하세요(`40ms` 접근성 이벤트 기반으로 즉시 깨어납니다).
+3. **왕복 턴·토큰 최소화**  
+   - 정해진 연속 조작(최대 20스텝)은 **`a11y_batch`** (`return_final_tree: true`)로 묶어 1회 호출로 처리하세요(`a11y_batch` 중간 스텝은 자동으로 `include_diff: false`로 고속 실행됩니다).
+   - 스크롤 목록 수집은 **`a11y_read_list`** 를 사용하세요.
+   - 연타·단순 스크롤 등 중간 화면 확인이 필요 없는 호출에는 `include_diff: false`를 전달해 불필요한 대기와 토큰을 줄이세요.
+4. **단독 화면 조회 & 작업 종료 (`finish: true`)**  
+   - 현재 화면만 처음 조회할 때는 `a11y_dump(format="compact", diff=true)`를 우선 사용하세요.
+   - 작업의 마지막 제어 도구 호출에는 반드시 **`finish: true`** 를 전달해 화면 점유(Screen Lease)·엣지라이팅·완료 알림을 한 번에 정리하세요.
+
+---
+
+## 3. 디스플레이 모드 · 안전 · 루틴 규칙
+
+- **앱 UI 설정 우선**: `a11y_launch_app` / `a11y_open_url`의 `show_window` 등 디스플레이 옵션은 사용자가 명시하지 않으면 생략해 앱 UI 설정(`virtual` / `desktop` / `main`)을 그대로 따릅니다.
+- **안전 가드 준수**: `RiskGuard`(송금·이체·민감 금융 작업 차단)나 앱 차단 정책에 걸린 작업은 우회하지 말고 사용자에게 안내합니다. 사용자가 볼륨 다운 3연타 킬스위치로 일시정지하면 즉시 중단합니다.
+- **단독 실행 루틴 (`goja` JS)**: 반복 작업을 루틴으로 저장할 때는 로컬 스크립트에서 `include_diff`가 기본 `false`로 동작합니다. 상세 스키마와 변환 규칙은 [`docs/ROUTINES.md`](./ROUTINES.md)를 따릅니다.
+
+---
+
+## 4. 복사용 AI 시스템 프롬프트
+
+아래 블록을 AI 에이전트의 시스템 프롬프트나 세션 시작 메시지에 붙여넣어 바로 사용할 수 있습니다.
+
+```text
+A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세요.
+(전체 문서: https://github.com/djjproject/a11ymcp/blob/master/docs/AI_GUIDE.md)
+
+1. 액션·앱 실행 응답의 ui_diff 재사용: a11y_launch_app, a11y_open_url, a11y_tap, a11y_click_node, a11y_set_text, a11y_swipe, a11y_global_action, a11y_scroll_to는 기본 include_diff=true로 응답에 ui_diff를 동봉합니다. 액션 직후 별도 a11y_dump를 호출하지 말고 ui_diff로 바로 다음 액션을 실행하세요.
+2. 느린 화면·WebView 대응: 로딩이 긴 화면에는 diff_wait_ms(1200~2000)를 지정하거나, 응답이 로딩 중이면 이벤트 기반 a11y_wait_for_node로 목표 노드를 즉시 대기하세요.
+3. 왕복 턴 최소화: 고정 연속 조작은 a11y_batch(return_final_tree=true), 목록 수집은 a11y_read_list를 사용하고, 중간 확인이 불필요한 액션은 include_diff=false를 전달하세요.
+4. 단독 조회 및 종료: 처음 화면 조회는 a11y_dump(format="compact", diff=true), 마지막 제어 호출에는 반드시 finish=true를 전달하세요.
+```
+
+---
+
+## 5. 세부 문서 바로가기
+
+- **[121개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)** — Full 121개 / Lite 82개 전체 도구 및 파라미터
+- **[REST API / 알림 Webhook (`docs/API.md`)](./API.md)** — `/api/*` HTTP 엔드포인트 및 HMAC 서명 Webhook 규격
+- **[자동화 루틴 제작·변환 가이드 (`docs/ROUTINES.md`)](./ROUTINES.md)** — `goja` JS 런타임 API, 번들 JSON 가져오기, `.flo` 변환 규칙
