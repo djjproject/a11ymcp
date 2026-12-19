@@ -4457,6 +4457,10 @@ public class McpHttpServer {
         }
     }
 
+    private boolean launchOnConfiguredDisplay(String pkg, String activity) {
+        return launchOnConfiguredDisplay(pkg, activity, null);
+    }
+
     private boolean launchOnConfiguredDisplay(String pkg, String activity, Boolean showWindowOverride) {
         if (pkg == null || pkg.trim().isEmpty()) {
             return false;
