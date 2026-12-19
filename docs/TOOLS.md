@@ -24,9 +24,9 @@
 - **`a11y_pinch_zoom`** (`Lite` · `Full`)  
   2손가락 핀치 줌 (확대/축소)
 - **`a11y_click_node`** (`Lite` · `Full`)  
-  `node_id` 또는 텍스트·설명·리소스 ID로 UI 노드 클릭 (`include_diff` 기본 `true`)
+  `node_id` 또는 텍스트·설명·리소스 ID로 UI 노드 클릭 (`wait_ms` 내장 대기, `fallback_tap` 기본 `true`, `include_diff` 기본 `true`)
 - **`a11y_set_text`** (`Lite` · `Full`)  
-  입력창에 텍스트 입력 (`submit`, `node_id`, Android 13+ `ime_fallback`·`append`, `include_diff` 지원)
+  입력창에 텍스트 입력 (`submit`, `node_id`, `wait_ms` 내장 대기, Android 13+ `ime_fallback`·`append`, `include_diff` 지원)
 - **`a11y_wait_for_node`** (`Lite` · `Full`)  
   접근성 이벤트 기반으로 특정 노드가 화면에 나타나자마자 즉시 감지·반환
 - **`a11y_scroll_to`** (`Lite` · `Full`)  

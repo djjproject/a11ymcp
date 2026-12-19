@@ -175,3 +175,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
   - `dumpUiCompactSnapshot(interactiveOnly)`는 `(displayId, uiEventSeq, interactiveOnly)`가 직전 덤프와 같고 UI 변이가 없으면 캐시 스냅샷을 0 IPC로 재사용하며, compact 순회 시 임시 `JSONObject`를 생성하지 않고 텍스트·설명·인터랙션이 모두 없는 빈 레이아웃 래퍼 노드를 가지치기합니다.
   - `a11y_batch` 스텝에 `optional: true`를 지원해 선택적 팝업 닫기 등이 실패해도 배치를 중단하지 않고 `skipped: true`로 건너뜁니다.
   - `ScreenshotHelper`에 `webp` 포맷 및 `quality`(30~100) 옵션을 추가하고, `return_screenshot: true`의 기본값을 720px JPEG(`quality=70`)로 경량화했습니다.
+- **원샷 대기+실행 · Gzip 압축 · AI 실행 기록 → 루틴 변환 (`AiTraceRecorder`)**:
+  - `a11y_click_node`(`wait_ms`, `fallback_tap`) 및 `a11y_set_text`(`wait_ms`)에 이벤트 기반 대기를 내장해 대기+실행을 1턴으로 통합했습니다.
+  - `McpHttpServer.sendJson`이 `Accept-Encoding: gzip` 요청 시 1KB 이상 JSON 응답을 자동 Gzip 압축 전송합니다.
+  - `AiTraceRecorder`가 외부 MCP 클라이언트의 성공 액션 시퀀스를 세션별로 기록(`node_id`는 재실행 가능한 선택자/좌표로 자동 치환)하며, `자동화 → AI 기록` 탭에서 1탭으로 `goja` JS 루틴으로 변환·저장합니다.

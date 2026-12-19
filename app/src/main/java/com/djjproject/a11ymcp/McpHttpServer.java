@@ -36,6 +36,7 @@ public class McpHttpServer {
     public static final int DEFAULT_PORT = 8765;
     private static final int MAX_OAUTH_BODY_BYTES = 64 * 1024;
     private static final int MAX_MCP_BODY_BYTES = 1024 * 1024;
+    private static final ThreadLocal<Boolean> CLIENT_ACCEPTS_GZIP = new ThreadLocal<>();
     private static final long MAX_LOG_FILE_BYTES = 5L * 1024L * 1024L; // 5MB x 2 files = 10MB max
     private static final int MAX_MEMORY_LOG_LINES = 200;
     private static final Object LOG_FILE_LOCK = new Object();
@@ -331,6 +332,9 @@ public class McpHttpServer {
                 }
             }
 
+            String acceptEnc = headers.get("accept-encoding");
+            CLIENT_ACCEPTS_GZIP.set(acceptEnc != null && acceptEnc.toLowerCase(Locale.US).contains("gzip"));
+
             if ("OPTIONS".equals(method)) {
                 sendJson(out, 204, "");
                 return;
@@ -529,6 +533,8 @@ public class McpHttpServer {
             log("REST " + method + " " + path + " (" + restMs + "ms)" + clientTag(authCtx) + " | " + reqMeta);
         } catch (Exception e) {
             log("ERR: " + e.getMessage());
+        } finally {
+            CLIENT_ACCEPTS_GZIP.remove();
         }
     }
 
@@ -862,6 +868,8 @@ public class McpHttpServer {
         clickProps.put("text", propDef("string", "Substring match on node text"));
         clickProps.put("desc", propDef("string", "Substring match on contentDescription"));
         clickProps.put("resource_id", propDef("string", "Exact or suffix match on viewIdResourceName"));
+        clickProps.put("wait_ms", propDef("integer", "Optional event-driven wait timeout in ms if node is not yet visible (0-15000, default 0)"));
+        clickProps.put("fallback_tap", propDef("boolean", "Fall back to coordinate tap on node center if ACTION_CLICK fails (default true)"));
         addIncludeDiffProp(clickProps);
         tools.put(toolDef("a11y_click_node", "Find and click matching UI node by node_id or text/desc/resource_id.", clickProps));
 
@@ -872,6 +880,7 @@ public class McpHttpServer {
         textProps.put("submit", propDef("boolean", "Press IME Enter/Search after setting text (default false)"));
         textProps.put("ime_fallback", propDef("boolean", "Android 13+: fall back to AccessibilityService InputMethod when no EditText node is found"));
         textProps.put("append", propDef("boolean", "Append to existing text instead of replacing (ime_fallback mode, default false)"));
+        textProps.put("wait_ms", propDef("integer", "Optional event-driven wait timeout in ms if target EditText is not yet ready (0-15000, default 0)"));
         addIncludeDiffProp(textProps);
         tools.put(toolDef("a11y_set_text", "Set text on focused or matching EditText (or custom Compose/WebView via ime_fallback), optionally submitting.", textProps));
 
@@ -2078,9 +2087,27 @@ public class McpHttpServer {
                     formatIslandStepLabel(name),
                     authCtx != null ? authCtx.clientName : null);
         }
+        JSONObject resolvedNodeForTrace = null;
+        if (args != null && args.has("node_id") && ("a11y_click_node".equals(name) || "a11y_set_text".equals(name))) {
+            McpAccessibilityService traceSvc = McpAccessibilityService.getInstance();
+            if (traceSvc != null) {
+                resolvedNodeForTrace = traceSvc.describeNodeRef(args.optInt("node_id", -1));
+            }
+        }
         JSONObject res = executeToolInner(name, args, authCtx);
-        if (args != null && args.optBoolean("finish", false)
-                && res != null && !res.optBoolean("isError", false)) {
+        boolean okRes = res != null && !res.optBoolean("isError", false);
+        boolean isFinish = args != null && args.optBoolean("finish", false);
+        if (okRes && authCtx != null) {
+            if ("a11y_release".equals(name)) {
+                AiTraceRecorder.markSessionFinished(ctx, authCtx.clientId);
+            } else if (AiTraceRecorder.isRecordable(name)) {
+                AiTraceRecorder.recordStep(
+                        ctx, authCtx.clientId, authCtx.clientName, name, args, resolvedNodeForTrace, isFinish);
+            } else if (isFinish) {
+                AiTraceRecorder.markSessionFinished(ctx, authCtx.clientId);
+            }
+        }
+        if (isFinish && okRes) {
             String cid = authCtx != null ? authCtx.clientId : "default";
             leaseManager.release(cid);
             EdgeLightingOverlay.hide();
@@ -3827,6 +3854,7 @@ public class McpHttpServer {
                 break;
             }
             case "a11y_click_node": {
+                boolean fallbackTap = args.optBoolean("fallback_tap", true);
                 if (args.has("node_id")) {
                     int nodeId = args.optInt("node_id", -1);
                     String riskHit = svc.checkRiskForNodeId(nodeId);
@@ -3836,7 +3864,7 @@ public class McpHttpServer {
                         break;
                     }
                     long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                    McpAccessibilityService.NodeActionResult nr = svc.clickNodeById(nodeId);
+                    McpAccessibilityService.NodeActionResult nr = svc.clickNodeById(nodeId, fallbackTap);
                     if (nr.ok) {
                         scheduleVirtualDisplayPinCheck();
                         JSONObject out = new JSONObject();
@@ -3863,6 +3891,7 @@ public class McpHttpServer {
                 String qText = args.optString("text", "");
                 String qDesc = args.optString("desc", "");
                 String qRes = args.optString("resource_id", "");
+                long waitMs = Math.max(0L, Math.min(15_000L, args.optLong("wait_ms", 0L)));
                 String riskHit = svc.checkRiskForQuery(qText, qDesc, qRes);
                 if (riskHit != null) {
                     content.put(textContent(riskBlockedJson(riskHit)));
@@ -3870,9 +3899,27 @@ public class McpHttpServer {
                     break;
                 }
                 long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                boolean ok = svc.clickNode(qText, qDesc, qRes);
+                boolean ok = svc.clickNode(qText, qDesc, qRes, fallbackTap);
+                long waitedMs = 0L;
+                if (!ok && waitMs > 0L) {
+                    JSONObject wRes = svc.waitForNode(qText, qDesc, qRes, waitMs, 250L);
+                    waitedMs = wRes.optLong("elapsed_ms", 0L);
+                    if (wRes.optBoolean("found", false)) {
+                        String riskHit2 = svc.checkRiskForQuery(qText, qDesc, qRes);
+                        if (riskHit2 != null) {
+                            content.put(textContent(riskBlockedJson(riskHit2)));
+                            res.put("isError", true);
+                            break;
+                        }
+                        beforeSeq = McpAccessibilityService.getUiEventSeq();
+                        ok = svc.clickNode(qText, qDesc, qRes, fallbackTap);
+                    }
+                }
                 JSONObject out = new JSONObject();
                 out.put("ok", ok);
+                if (waitedMs > 0L) {
+                    out.put("waited_ms", waitedMs);
+                }
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
                     attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
@@ -3928,10 +3975,27 @@ public class McpHttpServer {
                 }
                 boolean imeFallback = args.optBoolean("ime_fallback", false);
                 boolean append = args.optBoolean("append", false);
+                String targetResId = args.optString("resource_id", "");
+                long waitMs = Math.max(0L, Math.min(15_000L, args.optLong("wait_ms", 0L)));
                 long beforeSeq = McpAccessibilityService.getUiEventSeq();
                 JSONObject stOut = svc.setTextWithFallback(
-                        inputText, args.optString("resource_id", ""), submit, imeFallback, append);
+                        inputText, targetResId, submit, imeFallback, append);
                 boolean ok = stOut.optBoolean("ok", false);
+                if (!ok && waitMs > 0L) {
+                    long wStart = android.os.SystemClock.uptimeMillis();
+                    long wDeadline = wStart + waitMs;
+                    while (!ok && android.os.SystemClock.uptimeMillis() < wDeadline) {
+                        long seqBefore = McpAccessibilityService.getUiEventSeq();
+                        long rem = wDeadline - android.os.SystemClock.uptimeMillis();
+                        if (rem <= 0L) break;
+                        McpAccessibilityService.awaitUiEvent(seqBefore, Math.min(300L, rem));
+                        if (Thread.currentThread().isInterrupted()) break;
+                        beforeSeq = McpAccessibilityService.getUiEventSeq();
+                        stOut = svc.setTextWithFallback(inputText, targetResId, submit, imeFallback, append);
+                        ok = stOut.optBoolean("ok", false);
+                    }
+                    stOut.put("waited_ms", android.os.SystemClock.uptimeMillis() - wStart);
+                }
                 if (ok) {
                     if (submit) scheduleVirtualDisplayPinCheck();
                     attachPiggybackUiDiff(stOut, svc, args, authCtx, beforeSeq);
@@ -4396,6 +4460,21 @@ public class McpHttpServer {
 
     private static void sendJson(OutputStream out, int code, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        boolean gzipped = false;
+        if (Boolean.TRUE.equals(CLIENT_ACCEPTS_GZIP.get()) && bytes.length >= 1024) {
+            try {
+                java.io.ByteArrayOutputStream gzOut = new java.io.ByteArrayOutputStream(bytes.length / 2);
+                try (java.util.zip.GZIPOutputStream gzos = new java.util.zip.GZIPOutputStream(gzOut)) {
+                    gzos.write(bytes);
+                }
+                byte[] comp = gzOut.toByteArray();
+                if (comp.length < bytes.length) {
+                    bytes = comp;
+                    gzipped = true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
         String status = code == 200 ? "200 OK"
                 : code == 204 ? "204 No Content"
                 : code == 401 ? "401 Unauthorized"
@@ -4408,6 +4487,7 @@ public class McpHttpServer {
                 : "503 Service Unavailable";
         String hdr = "HTTP/1.1 " + status + "\r\n"
                 + "Content-Type: application/json; charset=utf-8\r\n"
+                + (gzipped ? "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n" : "")
                 + "Access-Control-Allow-Origin: *\r\n"
                 + "Access-Control-Allow-Headers: Authorization, Content-Type, X-OTP, X-Webhook-Secret\r\n"
                 + "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"

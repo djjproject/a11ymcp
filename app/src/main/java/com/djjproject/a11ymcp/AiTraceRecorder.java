@@ -1,0 +1,366 @@
+package com.djjproject.a11ymcp;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Records successful external MCP action sequences into grouped sessions
+ * and converts any session into a standalone goja JS routine with one tap.
+ */
+public final class AiTraceRecorder {
+    private static final String PREF_NAME = "a11y_mcp_ai_traces";
+    private static final String KEY_SESSIONS = "sessions_json";
+    private static final int MAX_SESSIONS = 20;
+    private static final int MAX_STEPS_PER_SESSION = 80;
+    private static final long SESSION_IDLE_MS = 3 * 60 * 1000L;
+
+    private static final Set<String> RECORDABLE_TOOLS = new HashSet<>(Arrays.asList(
+            "a11y_launch_app", "a11y_open_url", "a11y_tap", "a11y_double_tap",
+            "a11y_multi_tap", "a11y_tap_sequence", "a11y_long_press", "a11y_swipe",
+            "a11y_click_node", "a11y_set_text", "a11y_wait_for_node", "a11y_scroll_to",
+            "a11y_global_action", "a11y_batch", "a11y_set_display_mode",
+            "a11y_return_to", "a11y_toast", "a11y_notify"
+    ));
+
+    private static final Set<String> STRIP_KEYS = new HashSet<>(Arrays.asList(
+            "include_diff", "diff_wait_ms", "finish", "screenshot_id",
+            "return_screenshot", "coord_space"
+    ));
+
+    public static final class TraceStep {
+        public final String tool;
+        public final JSONObject args;
+        public final long ts;
+        public final String summary;
+
+        public TraceStep(String tool, JSONObject args, long ts, String summary) {
+            this.tool = tool;
+            this.args = args != null ? args : new JSONObject();
+            this.ts = ts;
+            this.summary = summary != null ? summary : tool;
+        }
+    }
+
+    public static final class TraceSession {
+        public final String id;
+        public final String clientId;
+        public final String clientName;
+        public final long startedMs;
+        public long updatedMs;
+        public boolean finished;
+        public String primaryPackage;
+        public final List<TraceStep> steps = new ArrayList<>();
+
+        public TraceSession(String id, String clientId, String clientName, long startedMs) {
+            this.id = id;
+            this.clientId = clientId != null ? clientId : "";
+            this.clientName = (clientName != null && !clientName.isEmpty()) ? clientName : "MCP Client";
+            this.startedMs = startedMs;
+            this.updatedMs = startedMs;
+            this.primaryPackage = "";
+        }
+    }
+
+    private AiTraceRecorder() {
+    }
+
+    public static boolean isRecordable(String toolName) {
+        return toolName != null && RECORDABLE_TOOLS.contains(toolName);
+    }
+
+    public static synchronized void recordStep(
+            Context ctx,
+            String clientId,
+            String clientName,
+            String toolName,
+            JSONObject rawArgs,
+            JSONObject resolvedNode,
+            boolean isFinish) {
+        if (ctx == null || !isRecordable(toolName)) {
+            return;
+        }
+        if ("script".equals(clientId) || "scheduler".equals(clientId)) {
+            return;
+        }
+        try {
+            String recTool = toolName;
+            JSONObject cleanArgs = sanitizeArgs(rawArgs);
+
+            // Convert ephemeral node_id to replayable selector or tap coordinates
+            if (("a11y_click_node".equals(toolName) || "a11y_set_text".equals(toolName))
+                    && cleanArgs.has("node_id") && resolvedNode != null) {
+                cleanArgs.remove("node_id");
+                String rid = resolvedNode.optString("resource_id", "");
+                String txt = resolvedNode.optString("text", "");
+                String desc = resolvedNode.optString("desc", "");
+                if (!rid.isEmpty()) {
+                    cleanArgs.put("resource_id", rid);
+                } else if (!txt.isEmpty() && "a11y_click_node".equals(toolName)) {
+                    cleanArgs.put("text", txt);
+                } else if (!desc.isEmpty() && "a11y_click_node".equals(toolName)) {
+                    cleanArgs.put("desc", desc);
+                } else if ("a11y_click_node".equals(toolName)
+                        && resolvedNode.has("cx") && resolvedNode.has("cy")) {
+                    recTool = "a11y_tap";
+                    cleanArgs = new JSONObject();
+                    cleanArgs.put("x", resolvedNode.optInt("cx"));
+                    cleanArgs.put("y", resolvedNode.optInt("cy"));
+                }
+            }
+
+            long now = System.currentTimeMillis();
+            List<TraceSession> all = loadLocked(ctx);
+            TraceSession active = null;
+            if (!all.isEmpty()) {
+                TraceSession first = all.get(0);
+                if (!first.finished
+                        && first.clientId.equals(clientId != null ? clientId : "")
+                        && (now - first.updatedMs) <= SESSION_IDLE_MS
+                        && first.steps.size() < MAX_STEPS_PER_SESSION) {
+                    active = first;
+                }
+            }
+            if (active == null) {
+                String id = "trace_" + UUID.randomUUID().toString().substring(0, 8);
+                active = new TraceSession(id, clientId, clientName, now);
+                all.add(0, active);
+                while (all.size() > MAX_SESSIONS) {
+                    all.remove(all.size() - 1);
+                }
+            }
+
+            if (active.primaryPackage.isEmpty() && "a11y_launch_app".equals(recTool)) {
+                active.primaryPackage = cleanArgs.optString("package_name", "");
+            } else if (active.primaryPackage.isEmpty() && "a11y_open_url".equals(recTool)) {
+                String pkg = cleanArgs.optString("package_name", "");
+                if (!pkg.isEmpty()) active.primaryPackage = pkg;
+            }
+
+            String summary = buildStepSummary(recTool, cleanArgs);
+            active.steps.add(new TraceStep(recTool, cleanArgs, now, summary));
+            active.updatedMs = now;
+            if (isFinish) {
+                active.finished = true;
+            }
+            saveLocked(ctx, all);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static synchronized void markSessionFinished(Context ctx, String clientId) {
+        if (ctx == null || "script".equals(clientId) || "scheduler".equals(clientId)) {
+            return;
+        }
+        try {
+            List<TraceSession> all = loadLocked(ctx);
+            if (!all.isEmpty()) {
+                TraceSession first = all.get(0);
+                if (!first.finished && first.clientId.equals(clientId != null ? clientId : "")) {
+                    first.finished = true;
+                    saveLocked(ctx, all);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static synchronized List<TraceSession> listSessions(Context ctx) {
+        if (ctx == null) return new ArrayList<>();
+        return loadLocked(ctx);
+    }
+
+    public static synchronized boolean deleteSession(Context ctx, String sessionId) {
+        if (ctx == null || sessionId == null) return false;
+        List<TraceSession> all = loadLocked(ctx);
+        boolean removed = false;
+        for (int i = 0; i < all.size(); i++) {
+            if (sessionId.equals(all.get(i).id)) {
+                all.remove(i);
+                removed = true;
+                break;
+            }
+        }
+        if (removed) saveLocked(ctx, all);
+        return removed;
+    }
+
+    public static synchronized void clearAll(Context ctx) {
+        if (ctx == null) return;
+        SharedPreferences sp = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        sp.edit().remove(KEY_SESSIONS).apply();
+    }
+
+    public static String suggestRoutineTitle(TraceSession s) {
+        if (s == null) return "🤖 AI 기록 루틴";
+        if (s.primaryPackage != null && !s.primaryPackage.isEmpty()) {
+            String shortPkg = s.primaryPackage;
+            int dot = shortPkg.lastIndexOf('.');
+            if (dot >= 0 && dot + 1 < shortPkg.length()) {
+                shortPkg = shortPkg.substring(dot + 1);
+            }
+            return "🤖 " + shortPkg + " 자동화";
+        }
+        return "🤖 AI 기록 (" + s.steps.size() + "스텝)";
+    }
+
+    public static String generateGojaScript(TraceSession s) {
+        StringBuilder sb = new StringBuilder();
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
+        sb.append("// AI 실행 기록에서 자동 생성된 루틴 (").append(s.clientName)
+                .append(" · ").append(fmt.format(new Date(s.startedMs))).append(")\n");
+        sb.append("function main() {\n");
+        sb.append("  log('AI 기록 루틴 시작 (총 ").append(s.steps.size()).append("스텝)');\n");
+        sb.append("  try {\n");
+        for (int i = 0; i < s.steps.size(); i++) {
+            TraceStep st = s.steps.get(i);
+            sb.append("    // #").append(i + 1).append(" ").append(st.summary.replace("\n", " ")).append("\n");
+            sb.append("    call('").append(st.tool).append("', ").append(st.args.toString()).append(");\n");
+            if (i + 1 < s.steps.size()
+                    && !"a11y_wait_for_node".equals(st.tool)
+                    && !"a11y_set_display_mode".equals(st.tool)
+                    && !"a11y_toast".equals(st.tool)) {
+                long delay = ("a11y_launch_app".equals(st.tool) || "a11y_open_url".equals(st.tool)) ? 800L : 300L;
+                sb.append("    sleep(").append(delay).append(");\n");
+            }
+        }
+        sb.append("    log('AI 기록 루틴 완료');\n");
+        sb.append("    return { ok: true, steps: ").append(s.steps.size()).append(" };\n");
+        sb.append("  } catch (e) {\n");
+        sb.append("    log('오류: ' + String(e));\n");
+        sb.append("    return { ok: false, error: String(e) };\n");
+        sb.append("  }\n");
+        sb.append("}\n\n");
+        sb.append("main();\n");
+        return sb.toString();
+    }
+
+    private static JSONObject sanitizeArgs(JSONObject rawArgs) {
+        JSONObject out = new JSONObject();
+        if (rawArgs == null) return out;
+        java.util.Iterator<String> it = rawArgs.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            if (STRIP_KEYS.contains(k)) continue;
+            try {
+                out.put(k, rawArgs.get(k));
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
+
+    private static String buildStepSummary(String tool, JSONObject args) {
+        if ("a11y_launch_app".equals(tool)) {
+            return "앱 실행 " + args.optString("package_name", "");
+        }
+        if ("a11y_open_url".equals(tool)) {
+            String u = args.optString("url", "");
+            return "URL 열기 " + (u.length() > 36 ? u.substring(0, 36) + "…" : u);
+        }
+        if ("a11y_click_node".equals(tool)) {
+            String t = args.optString("text", args.optString("desc", args.optString("resource_id", "")));
+            return "클릭 \"" + (t.length() > 24 ? t.substring(0, 24) + "…" : t) + "\"";
+        }
+        if ("a11y_set_text".equals(tool)) {
+            String t = args.optString("text", "");
+            return "입력 \"" + (t.length() > 20 ? t.substring(0, 20) + "…" : t) + "\"";
+        }
+        if ("a11y_tap".equals(tool)) {
+            return "탭 (" + Math.round(args.optDouble("x", 0)) + "," + Math.round(args.optDouble("y", 0)) + ")";
+        }
+        if ("a11y_swipe".equals(tool)) {
+            return "스와이프";
+        }
+        if ("a11y_global_action".equals(tool)) {
+            return "키 " + args.optString("action", "");
+        }
+        if ("a11y_wait_for_node".equals(tool)) {
+            return "대기 \"" + args.optString("text", args.optString("desc", "")) + "\"";
+        }
+        if ("a11y_batch".equals(tool)) {
+            JSONArray st = args.optJSONArray("steps");
+            return "배치 (" + (st != null ? st.length() : 0) + "스텝)";
+        }
+        return tool.replace("a11y_", "");
+    }
+
+    private static List<TraceSession> loadLocked(Context ctx) {
+        List<TraceSession> out = new ArrayList<>();
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+            String raw = sp.getString(KEY_SESSIONS, "[]");
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                TraceSession s = new TraceSession(
+                        o.optString("id", ""),
+                        o.optString("client_id", ""),
+                        o.optString("client_name", "MCP Client"),
+                        o.optLong("started_ms", 0L));
+                s.updatedMs = o.optLong("updated_ms", s.startedMs);
+                s.finished = o.optBoolean("finished", false);
+                s.primaryPackage = o.optString("primary_package", "");
+                JSONArray stArr = o.optJSONArray("steps");
+                if (stArr != null) {
+                    for (int j = 0; j < stArr.length(); j++) {
+                        JSONObject so = stArr.optJSONObject(j);
+                        if (so == null) continue;
+                        s.steps.add(new TraceStep(
+                                so.optString("tool", ""),
+                                so.optJSONObject("args"),
+                                so.optLong("ts", 0L),
+                                so.optString("summary", "")));
+                    }
+                }
+                if (!s.steps.isEmpty()) {
+                    out.add(s);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private static void saveLocked(Context ctx, List<TraceSession> list) {
+        try {
+            JSONArray arr = new JSONArray();
+            for (TraceSession s : list) {
+                if (s.steps.isEmpty()) continue;
+                JSONObject o = new JSONObject();
+                o.put("id", s.id);
+                o.put("client_id", s.clientId);
+                o.put("client_name", s.clientName);
+                o.put("started_ms", s.startedMs);
+                o.put("updated_ms", s.updatedMs);
+                o.put("finished", s.finished);
+                o.put("primary_package", s.primaryPackage);
+                JSONArray stArr = new JSONArray();
+                for (TraceStep st : s.steps) {
+                    JSONObject so = new JSONObject();
+                    so.put("tool", st.tool);
+                    so.put("args", st.args);
+                    so.put("ts", st.ts);
+                    so.put("summary", st.summary);
+                    stArr.put(so);
+                }
+                o.put("steps", stArr);
+                arr.put(o);
+            }
+            SharedPreferences sp = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+            sp.edit().putString(KEY_SESSIONS, arr.toString()).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+}
