@@ -126,7 +126,7 @@ public final class VdDriftWatchdog {
                 }
             }
 
-            if (pkg.equals(topMain) && !pkg.equals(topVd)) {
+            if (pkg.equals(topMain)) {
                 long now = System.currentTimeMillis();
                 if (windowStartMs == 0L || now - windowStartMs > 60_000L) {
                     windowStartMs = now;
