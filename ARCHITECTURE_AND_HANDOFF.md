@@ -179,3 +179,4 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
   - `a11y_click_node`(`wait_ms`, `fallback_tap`) 및 `a11y_set_text`(`wait_ms`)에 이벤트 기반 대기를 내장해 대기+실행을 1턴으로 통합했습니다.
   - `McpHttpServer.sendJson`이 `Accept-Encoding: gzip` 요청 시 1KB 이상 JSON 응답을 자동 Gzip 압축 전송합니다.
   - `AiTraceRecorder`가 외부 MCP 클라이언트의 성공 액션 시퀀스를 세션별로 기록(`node_id`는 재실행 가능한 선택자/좌표로 자동 치환)하며, `자동화 → AI 기록` 탭에서 1탭으로 `goja` JS 루틴으로 변환·저장합니다.
+  - `a11y_device_status` 응답에 `saved_routines`(`id`, `name`, `tags`, 최대 30개) 요약을 자동 포함해, AI가 세션 첫 턴부터 기존 루틴을 인지하고 `a11y_automation_run` 1턴으로 우선 재사용할 수 있도록 연결했습니다.

@@ -12,12 +12,16 @@
 - **페어링 방식**:
   - **OAuth 2.0 (권장)**: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server` (PKCE S256 · Device Flow, 스코프 `phone:read` / `phone:control`)
   - **1회용 8자리 OTP**: `POST /auth/pair` (`{"otp":"<8자리>"}`)로 Bearer 토큰 발급 (공통 인증 게이트가 열려 있는 5분간 유효)
-- **연결 직후 확인**: `a11y_device_status`로 배터리·잠금·디스플레이 모드·현재 전면 앱 상태를 먼저 확인합니다.
+- **연결 직후 확인**: `a11y_device_status`로 배터리·잠금·디스플레이 모드·현재 전면 앱 상태와 **저장된 루틴 목록 요약(`saved_routines`: `id`, `name`, `tags`)** 을 한 번에 확인합니다.
 
 ---
 
-## 2. 고속 UI 제어 핵심 규칙 (`ui_diff` & 이벤트 기반 대기)
+## 2. 고속 UI 제어 핵심 규칙 (루틴 우선 재사용 · `ui_diff` · 이벤트 기반 대기)
 
+0. **저장된 루틴 우선 재사용 (`a11y_device_status` / `a11y_automation_list` → `a11y_automation_run`)**  
+   - 사용자가 반복 작업이나 특정 앱 자동화(예: 출석체크, 마이태그, 정형 작업)를 요청하면 화면을 일일이 조작하기 전에 `a11y_device_status`의 `saved_routines` 또는 `a11y_automation_list`에서 일치하는 루틴이 있는지 **먼저 확인**하세요.
+   - 일치하는 루틴이 있으면 UI를 직접 조작하지 말고 **`a11y_automation_run(id=...)` 1턴으로 즉시 실행**하세요.
+   - 기존 루틴이 없고 앞으로 반복할 작업이면, 완료 후 깔끔한 `goja` 루틴으로 정리해 `a11y_automation_save`로 저장해 두면 다음부터 AI와 사용자 모두 0토큰으로 재사용할 수 있습니다.
 1. **액션·앱 실행 응답의 `ui_diff` 바로 재사용 (별도 `a11y_dump` 생략)**  
    - 외부 MCP 클라이언트에서 아래 도구는 기본 `include_diff: true`로 동작합니다.  
      `a11y_launch_app`, `a11y_open_url`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_scroll_to`
@@ -52,6 +56,7 @@
 A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세요.
 (전체 문서: https://github.com/djjproject/a11ymcp/blob/master/docs/AI_GUIDE.md)
 
+0. 저장된 루틴 우선 재사용: 작업 시작 전 a11y_device_status의 saved_routines 또는 a11y_automation_list에서 일치하는 루틴이 있는지 먼저 확인하고, 있으면 앱을 직접 조작하지 말고 a11y_automation_run 1턴으로 실행하세요.
 1. 액션·앱 실행 응답의 ui_diff 재사용: a11y_launch_app, a11y_open_url, a11y_tap, a11y_click_node, a11y_set_text, a11y_swipe, a11y_global_action, a11y_scroll_to는 기본 include_diff=true로 응답에 ui_diff를 동봉합니다. 액션 직후 별도 a11y_dump를 호출하지 말고 ui_diff로 바로 다음 액션을 실행하세요.
 2. 느린 화면·WebView 대응: 로딩이 긴 화면에는 diff_wait_ms(1200~2000)를 지정하거나, 응답이 로딩 중이면 이벤트 기반 a11y_wait_for_node로 목표 노드를 즉시 대기하세요.
 3. 왕복 턴 최소화: 고정 연속 조작은 a11y_batch(return_final_tree=true), 목록 수집은 a11y_read_list를 사용하고, 중간 확인이 불필요한 액션은 include_diff=false를 전달하세요.
