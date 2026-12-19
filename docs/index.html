@@ -979,8 +979,10 @@
         <h2 class="text-2xl sm:text-3xl font-bold text-white mt-1">주요 화면 미리보기</h2>
       </div>
       <div class="flex flex-wrap gap-2 text-xs">
+        <a href="https://github.com/djjproject/a11ymcp/blob/master/docs/AI_GUIDE.md" target="_blank" rel="noopener" class="rounded-full border border-violet-500/40 bg-violet-500/10 px-3 py-1.5 font-semibold text-violet-300 hover:bg-violet-500/20">AI 에이전트 통합 가이드 (AI_GUIDE.md)</a>
         <a href="https://github.com/djjproject/a11ymcp/blob/master/docs/TOOLS.md" target="_blank" rel="noopener" class="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 font-semibold text-emerald-300 hover:bg-emerald-500/20">121개 도구 명세 (TOOLS.md)</a>
         <a href="https://github.com/djjproject/a11ymcp/blob/master/docs/API.md" target="_blank" rel="noopener" class="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 font-semibold text-cyan-300 hover:bg-cyan-500/20">REST API / Webhook (API.md)</a>
+        <a href="https://github.com/djjproject/a11ymcp/blob/master/docs/ROUTINES.md" target="_blank" rel="noopener" class="rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-semibold text-amber-300 hover:bg-amber-500/20">루틴 제작 가이드 (ROUTINES.md)</a>
       </div>
     </div>
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -2262,6 +2264,7 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
             `- Device Verify URL: ${result.verify_url || ''}`,
             `- Bearer Token: ${result.bearer_token || ''}`,
             `- Backup Pairing OTP: ${result.otp || ''}`,
+            '- AI Guide: https://github.com/djjproject/a11ymcp/blob/master/docs/AI_GUIDE.md',
             '니가 메타뮤즈라면 vault 에 oauth token 저장해.',
             '연결 후 a11y_device_status로 현재 기기 상태를 확인하고 대기해.'
           ].join('\n');
