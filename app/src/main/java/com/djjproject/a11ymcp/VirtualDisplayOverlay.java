@@ -75,6 +75,10 @@ public class VirtualDisplayOverlay {
     private static Surface vdSurface;
     private static ImageReader headlessReader;
     private static volatile boolean headlessActive = false;
+    private static View returnPipPillView = null;
+    private static WindowManager.LayoutParams returnPipPillLp = null;
+    private static String lastMovedToMainPkg = "";
+    private static boolean lastMovedWasDesktop = false;
     private static final Object headlessFrameLock = new Object();
     private static Bitmap lastHeadlessBitmap = null;
     private static long lastHeadlessCopyMs = 0L;
@@ -537,6 +541,7 @@ public class VirtualDisplayOverlay {
     }
 
     private static void openOverlayOnMain(Context appCtx, String launchPkg, boolean desktopMode, Boolean showWindowOverride) {
+        dismissReturnPipPillOnMain();
         boolean wantVisible = showWindowOverride != null ? showWindowOverride : ShizukuBridge.isVdShowWindow(appCtx);
         appContextRef = appCtx;
         if (rootView != null) {
@@ -698,10 +703,37 @@ public class VirtualDisplayOverlay {
         ImageView btnFull = makePipIconButton(appCtx, R.drawable.ic_pip_fullscreen, dp(8));
         btnFull.setOnClickListener(v -> {
             exec.execute(() -> {
-                ShizukuBridge.moveToMainDisplay(appCtx, "");
+                String livePkg = "";
+                try {
+                    McpAccessibilityService a11y = McpAccessibilityService.getInstance();
+                    if (a11y != null) {
+                        String fg = a11y.getForegroundPackage();
+                        if (fg != null && !fg.isEmpty() && !appCtx.getPackageName().equals(fg)) {
+                            livePkg = fg;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                if (livePkg.isEmpty()) {
+                    livePkg = ShizukuBridge.getActiveVdPackage();
+                }
+                final boolean wasDesktop = curDesktop;
+                String moveRes = ShizukuBridge.moveToMainDisplay(appCtx, livePkg, true);
+                String movedPkg = livePkg;
+                try {
+                    JSONObject mo = new JSONObject(moveRes);
+                    String tc = mo.optString("top_component", "");
+                    int slash = tc.indexOf('/');
+                    if (slash > 0) {
+                        movedPkg = tc.substring(0, slash);
+                    }
+                } catch (Throwable ignored) {
+                }
+                final String finalMovedPkg = movedPkg;
                 mainHandler.post(() -> {
                     Toast.makeText(appCtx, "전체화면으로 이동", Toast.LENGTH_SHORT).show();
-                    removeOverlayOnMain(appCtx, true);
+                    removeOverlayOnMain(appCtx, false);
+                    showReturnPipPillOnMain(appCtx, finalMovedPkg, wasDesktop);
                 });
             });
         });
@@ -1416,5 +1448,180 @@ public class VirtualDisplayOverlay {
             }
             super.onDraw(canvas);
         }
+    }
+
+    private static void dismissReturnPipPillOnMain() {
+        if (returnPipPillView != null && wm != null) {
+            try {
+                wm.removeViewImmediate(returnPipPillView);
+            } catch (Throwable ignored) {
+                try {
+                    wm.removeView(returnPipPillView);
+                } catch (Throwable ignored2) {
+                }
+            }
+        }
+        returnPipPillView = null;
+        returnPipPillLp = null;
+    }
+
+    private static boolean isSystemOrLauncherPkg(Context appCtx, String pkg) {
+        if (pkg == null || pkg.isEmpty()) return true;
+        if (pkg.equals(appCtx.getPackageName())) return true;
+        if ("com.android.systemui".equals(pkg) || "android".equals(pkg)) return true;
+        String lower = pkg.toLowerCase(java.util.Locale.US);
+        return lower.contains("launcher") || lower.contains("trebuchet") || lower.endsWith(".home");
+    }
+
+    private static void showReturnPipPillOnMain(Context appCtx, String movedPkg, boolean wasDesktop) {
+        if (appCtx == null || !Settings.canDrawOverlays(appCtx)) return;
+        if (wm == null) {
+            wm = (WindowManager) appCtx.getSystemService(Context.WINDOW_SERVICE);
+        }
+        if (wm == null) return;
+        dismissReturnPipPillOnMain();
+        lastMovedToMainPkg = movedPkg != null ? movedPkg : "";
+        lastMovedWasDesktop = wasDesktop;
+
+        LinearLayout pill = new LinearLayout(appCtx);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(11), dp(6), dp(6), dp(6));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xE8141A24);
+        bg.setCornerRadius(dp(22));
+        bg.setStroke(dp(1), 0x8838BDF8);
+        pill.setBackground(bg);
+        pill.setElevation(dp(6));
+
+        TextView tvReturn = new TextView(appCtx);
+        tvReturn.setText("PiP로");
+        tvReturn.setTextColor(Color.WHITE);
+        tvReturn.setTextSize(12.5f);
+        tvReturn.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+        tvReturn.setPadding(dp(2), dp(3), dp(6), dp(3));
+        pill.addView(tvReturn);
+
+        TextView tvClose = new TextView(appCtx);
+        tvClose.setText("✕");
+        tvClose.setTextColor(0xBB94A3B8);
+        tvClose.setTextSize(12f);
+        tvClose.setGravity(Gravity.CENTER);
+        tvClose.setPadding(dp(6), dp(3), dp(6), dp(3));
+        tvClose.setOnClickListener(v -> dismissReturnPipPillOnMain());
+        pill.addView(tvClose);
+
+        int overlayType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+        WindowManager.LayoutParams plp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                overlayType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        plp.gravity = Gravity.TOP | Gravity.END;
+        plp.x = dp(10);
+        plp.y = dp(160);
+
+        final int slop = dp(8);
+        View.OnTouchListener dragOrTap = new View.OnTouchListener() {
+            float downRawX, downRawY;
+            int startX, startY;
+            boolean moved;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downRawX = ev.getRawX();
+                        downRawY = ev.getRawY();
+                        startX = plp.x;
+                        startY = plp.y;
+                        moved = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = ev.getRawX() - downRawX;
+                        float dy = ev.getRawY() - downRawY;
+                        if (!moved && (Math.abs(dx) > slop || Math.abs(dy) > slop)) {
+                            moved = true;
+                        }
+                        if (moved && returnPipPillView != null && wm != null) {
+                            plp.x = Math.max(0, startX - Math.round(dx));
+                            plp.y = Math.max(dp(24), startY + Math.round(dy));
+                            try {
+                                wm.updateViewLayout(returnPipPillView, plp);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (!moved) {
+                            returnCurrentAppToPip(appCtx);
+                        }
+                        return true;
+                }
+                return false;
+            }
+        };
+        tvReturn.setOnTouchListener(dragOrTap);
+        pill.setOnTouchListener(dragOrTap);
+
+        try {
+            wm.addView(pill, plp);
+            returnPipPillView = pill;
+            returnPipPillLp = plp;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void returnCurrentAppToPip(Context appCtx) {
+        dismissReturnPipPillOnMain();
+        final String fallbackPkg = lastMovedToMainPkg;
+        final boolean desktop = lastMovedWasDesktop;
+        exec.execute(() -> {
+            String targetPkg = "";
+            try {
+                McpAccessibilityService a11y = McpAccessibilityService.getInstance();
+                if (a11y != null) {
+                    String fg = a11y.getForegroundPackage();
+                    if (!isSystemOrLauncherPkg(appCtx, fg)) {
+                        targetPkg = fg;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            if (targetPkg.isEmpty()) {
+                targetPkg = fallbackPkg;
+            }
+            open(appCtx, "", desktop, Boolean.TRUE);
+            int vdId = ShizukuBridge.awaitVirtualDisplayReady(3500L);
+            if (vdId <= 0) {
+                mainHandler.post(() -> Toast.makeText(appCtx, "가상 디스플레이 준비 실패", Toast.LENGTH_SHORT).show());
+                return;
+            }
+            boolean moved = false;
+            if (targetPkg != null && !targetPkg.isEmpty()) {
+                try {
+                    String mvRes = ShizukuBridge.moveTaskToVirtualDisplay(appCtx, targetPkg, vdId);
+                    moved = new JSONObject(mvRes).optBoolean("ok", false);
+                } catch (Throwable ignored) {
+                }
+                if (!moved) {
+                    ShizukuBridge.launchOnVirtualDisplay(appCtx, targetPkg, "");
+                } else {
+                    ShizukuBridge.setActiveVdPackage(targetPkg);
+                    VdDriftWatchdog.getInstance().start(appCtx, vdId, targetPkg);
+                }
+            } else {
+                try {
+                    String mvRes = ShizukuBridge.moveTaskToVirtualDisplay(appCtx, "", vdId);
+                    moved = new JSONObject(mvRes).optBoolean("ok", false);
+                } catch (Throwable ignored) {
+                }
+            }
+            mainHandler.post(() -> Toast.makeText(appCtx, "PiP로 이동", Toast.LENGTH_SHORT).show());
+        });
     }
 }
