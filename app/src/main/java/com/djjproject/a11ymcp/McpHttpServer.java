@@ -861,6 +861,7 @@ public class McpHttpServer {
         clickProps.put("text", propDef("string", "Substring match on node text"));
         clickProps.put("desc", propDef("string", "Substring match on contentDescription"));
         clickProps.put("resource_id", propDef("string", "Exact or suffix match on viewIdResourceName"));
+        addIncludeDiffProp(clickProps);
         tools.put(toolDef("a11y_click_node", "Find and click matching UI node by node_id or text/desc/resource_id.", clickProps));
 
         JSONObject textProps = new JSONObject();
@@ -870,10 +871,12 @@ public class McpHttpServer {
         textProps.put("submit", propDef("boolean", "Press IME Enter/Search after setting text (default false)"));
         textProps.put("ime_fallback", propDef("boolean", "Android 13+: fall back to AccessibilityService InputMethod when no EditText node is found"));
         textProps.put("append", propDef("boolean", "Append to existing text instead of replacing (ime_fallback mode, default false)"));
+        addIncludeDiffProp(textProps);
         tools.put(toolDef("a11y_set_text", "Set text on focused or matching EditText (or custom Compose/WebView via ime_fallback), optionally submitting.", textProps));
 
         JSONObject keyProps = new JSONObject();
         keyProps.put("action", propDef("string", "back | home | recents | notifications | quick_settings | lock_screen | enter | search | tab | del"));
+        addIncludeDiffProp(keyProps);
         tools.put(toolDef("a11y_global_action", "Perform global Android navigation, lock_screen, or keyboard key (enter/search/tab/del) action.", keyProps));
 
         JSONObject waitProps = new JSONObject();
@@ -890,6 +893,7 @@ public class McpHttpServer {
         scrollProps.put("resource_id", propDef("string", "Exact or suffix match on viewIdResourceName"));
         scrollProps.put("direction", propDef("string", "down | up | left | right (default down)"));
         scrollProps.put("max_scrolls", propDef("integer", "Max scroll attempts (default 6, max 20)"));
+        addIncludeDiffProp(scrollProps);
         tools.put(toolDef("a11y_scroll_to", "Scroll until a matching UI node becomes visible.", scrollProps));
 
         tools.put(toolDef("a11y_clipboard_get", "Read current Android clipboard text.", new JSONObject()));
@@ -1594,6 +1598,7 @@ public class McpHttpServer {
         String fgPkg = "";
         if (a11y != null && waitPkg != null && !waitPkg.isEmpty()) {
             while (System.currentTimeMillis() <= deadline) {
+                long seqBeforeCheck = McpAccessibilityService.getUiEventSeq();
                 java.util.Set<String> pkgs = a11y.getActivePackagesOnTargetDisplay();
                 if (pkgs != null && !pkgs.isEmpty()) {
                     fgPkg = pkgs.iterator().next();
@@ -1602,10 +1607,12 @@ public class McpHttpServer {
                         break;
                     }
                 }
-                try {
-                    Thread.sleep(200L);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
+                long rem = deadline - System.currentTimeMillis();
+                if (rem <= 0L) {
+                    break;
+                }
+                McpAccessibilityService.awaitUiEvent(seqBeforeCheck, Math.min(200L, rem));
+                if (Thread.currentThread().isInterrupted()) {
                     break;
                 }
             }
@@ -1785,10 +1792,47 @@ public class McpHttpServer {
         return meta;
     }
 
-    private void appendReturnScreenshot(
-            McpAccessibilityService svc, String clientId, JSONObject args, JSONArray content) {
+    private static boolean shouldIncludeDiff(JSONObject args, AuthContext authCtx) {
+        if (args != null && args.has("include_diff")) {
+            return args.optBoolean("include_diff", false);
+        }
+        String cid = authCtx != null ? authCtx.clientId : "";
+        return !"script".equals(cid) && !"scheduler".equals(cid);
+    }
+
+    private boolean attachPiggybackUiDiff(
+            JSONObject out,
+            McpAccessibilityService svc,
+            JSONObject args,
+            AuthContext authCtx,
+            long beforeSeq) {
+        if (out == null || svc == null || !shouldIncludeDiff(args, authCtx)) {
+            return false;
+        }
         try {
-            Thread.sleep(200L);
+            long settleMs = McpAccessibilityService.waitForUiSettle(beforeSeq, 160L, 100L, 450L);
+            ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
+            String cid = authCtx != null ? authCtx.clientId : "default";
+            JSONObject diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true);
+            out.put("ui_diff", diffObj);
+            out.put("settle_ms", settleMs);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void appendReturnScreenshot(
+            McpAccessibilityService svc,
+            String clientId,
+            JSONObject args,
+            JSONArray content,
+            long beforeSeq,
+            boolean alreadySettled) {
+        try {
+            if (!alreadySettled) {
+                McpAccessibilityService.waitForUiSettle(beforeSeq, 160L, 100L, 350L);
+            }
             JSONObject ssArgs = new JSONObject();
             if (args.has("max_width")) ssArgs.put("max_width", args.optInt("max_width"));
             if (args.has("format")) ssArgs.put("format", args.optString("format"));
@@ -1916,7 +1960,13 @@ public class McpHttpServer {
                 continue;
             }
 
-            JSONObject stepRes = executeTool(stepTool, stepArgs, authCtx);
+            JSONObject execStepArgs = stepArgs;
+            if (!stepArgs.has("include_diff")) {
+                execStepArgs = new JSONObject(stepArgs.toString());
+                execStepArgs.put("include_diff", false);
+            }
+            long stepBeforeSeq = McpAccessibilityService.getUiEventSeq();
+            JSONObject stepRes = executeTool(stepTool, execStepArgs, authCtx);
             boolean stepErr = stepRes != null && stepRes.optBoolean("isError", false);
             stepSummary.put("ok", !stepErr);
             results.put(stepSummary);
@@ -1948,6 +1998,10 @@ public class McpHttpServer {
         if (returnFinalTree) {
             McpAccessibilityService svc = McpAccessibilityService.getInstance();
             if (svc != null) {
+                if (completed > 0) {
+                    McpAccessibilityService.waitForUiSettle(
+                            McpAccessibilityService.getUiEventSeq(), 120L, 90L, 300L);
+                }
                 ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
                 out.put("final_tree", ScreenDiffCache.getInstance().computeDiff(
                         authCtx != null ? authCtx.clientId : "default", snap, true));
@@ -1961,10 +2015,15 @@ public class McpHttpServer {
         return res;
     }
 
+    private static void addIncludeDiffProp(JSONObject props) throws Exception {
+        props.put("include_diff", propDef("boolean", "Return compact UI diff (ui_diff) after event-driven settle wait so you can skip a separate a11y_dump (default true for MCP clients, false for local goja scripts/batch steps)."));
+    }
+
     private static void addCoordAndReturnProps(JSONObject props) throws Exception {
         props.put("screenshot_id", propDef("string", "Optional screenshot_id from a11y_screenshot to guard against screen changes"));
         props.put("coord_space", propDef("string", "Coordinate space: screen (default) | screenshot"));
         props.put("return_screenshot", propDef("boolean", "If true, capture and return a new screenshot after action succeeds"));
+        addIncludeDiffProp(props);
     }
 
     private static JSONObject propDef(String type, String desc) throws Exception {
@@ -3535,14 +3594,19 @@ public class McpHttpServer {
             }
             case "a11y_scroll_to": {
                 ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
                 JSONObject out = svc.scrollToNode(
                         args.optString("text", ""),
                         args.optString("desc", ""),
                         args.optString("resource_id", ""),
                         args.optString("direction", "down"),
                         args.optInt("max_scrolls", 6));
+                boolean found = out.optBoolean("found", false);
+                if (found) {
+                    attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                }
                 content.put(textContent(out.toString()));
-                res.put("isError", !out.optBoolean("found", false));
+                res.put("isError", !found);
                 break;
             }
             case "a11y_tap": {
@@ -3561,13 +3625,18 @@ public class McpHttpServer {
                     res.put("isError", true);
                     break;
                 }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
                 boolean ok = svc.tap(cr.x, cr.y);
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
+                boolean settled = false;
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
+                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
                 }
-                content.put(textContent("{\"ok\":" + ok + "}"));
+                content.put(textContent(out.toString()));
                 if (ok && args.optBoolean("return_screenshot", false)) {
-                    appendReturnScreenshot(svc, authCtx.clientId, args, content);
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
                 }
                 res.put("isError", !ok);
                 break;
@@ -3588,13 +3657,18 @@ public class McpHttpServer {
                     res.put("isError", true);
                     break;
                 }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
                 boolean ok = svc.doubleTap(cr.x, cr.y, args.optLong("interval_ms", 80L));
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
+                boolean settled = false;
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
+                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
                 }
-                content.put(textContent("{\"ok\":" + ok + "}"));
+                content.put(textContent(out.toString()));
                 if (ok && args.optBoolean("return_screenshot", false)) {
-                    appendReturnScreenshot(svc, authCtx.clientId, args, content);
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
                 }
                 res.put("isError", !ok);
                 break;
@@ -3642,13 +3716,18 @@ public class McpHttpServer {
                     res.put("isError", true);
                     break;
                 }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
                 boolean ok = svc.longPress(cr.x, cr.y, args.optLong("duration_ms", 700L));
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
+                boolean settled = false;
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
+                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
                 }
-                content.put(textContent("{\"ok\":" + ok + "}"));
+                content.put(textContent(out.toString()));
                 if (ok && args.optBoolean("return_screenshot", false)) {
-                    appendReturnScreenshot(svc, authCtx.clientId, args, content);
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
                 }
                 res.put("isError", !ok);
                 break;
@@ -3670,13 +3749,18 @@ public class McpHttpServer {
                     res.put("isError", true);
                     break;
                 }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
                 boolean ok = svc.swipe(cr1.x, cr1.y, cr2.x, cr2.y, args.optLong("duration_ms", 300L));
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
+                boolean settled = false;
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
+                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
                 }
-                content.put(textContent("{\"ok\":" + ok + "}"));
+                content.put(textContent(out.toString()));
                 if (ok && args.optBoolean("return_screenshot", false)) {
-                    appendReturnScreenshot(svc, authCtx.clientId, args, content);
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
                 }
                 res.put("isError", !ok);
                 break;
@@ -3691,15 +3775,22 @@ public class McpHttpServer {
                     res.put("isError", true);
                     break;
                 }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
                 boolean ok = svc.pinchZoom(
                         cr.x,
                         cr.y,
                         (float) args.optDouble("scale", 1.5),
                         (float) args.optDouble("distance_px", 260),
                         args.optLong("duration_ms", 350L));
-                content.put(textContent("{\"ok\":" + ok + "}"));
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
+                boolean settled = false;
+                if (ok) {
+                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                }
+                content.put(textContent(out.toString()));
                 if (ok && args.optBoolean("return_screenshot", false)) {
-                    appendReturnScreenshot(svc, authCtx.clientId, args, content);
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
                 }
                 res.put("isError", !ok);
                 break;
@@ -3713,10 +3804,15 @@ public class McpHttpServer {
                         res.put("isError", true);
                         break;
                     }
+                    long beforeSeq = McpAccessibilityService.getUiEventSeq();
                     McpAccessibilityService.NodeActionResult nr = svc.clickNodeById(nodeId);
                     if (nr.ok) {
                         scheduleVirtualDisplayPinCheck();
-                        content.put(textContent("{\"ok\":true,\"node_id\":" + nodeId + "}"));
+                        JSONObject out = new JSONObject();
+                        out.put("ok", true);
+                        out.put("node_id", nodeId);
+                        attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                        content.put(textContent(out.toString()));
                     } else if (nr.stale) {
                         JSONObject errObj = new JSONObject();
                         errObj.put("ok", false);
@@ -3742,11 +3838,15 @@ public class McpHttpServer {
                     res.put("isError", true);
                     break;
                 }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
                 boolean ok = svc.clickNode(qText, qDesc, qRes);
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
+                    attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
                 }
-                content.put(textContent("{\"ok\":" + ok + "}"));
+                content.put(textContent(out.toString()));
                 res.put("isError", !ok);
                 break;
             }
@@ -3769,11 +3869,16 @@ public class McpHttpServer {
                         res.put("isError", true);
                         break;
                     }
+                    long beforeSeq = McpAccessibilityService.getUiEventSeq();
                     McpAccessibilityService.NodeActionResult nr = svc.setTextById(
                             nodeId, args.optString("text", ""), submit);
                     if (nr.ok) {
                         if (submit) scheduleVirtualDisplayPinCheck();
-                        content.put(textContent("{\"ok\":true,\"node_id\":" + nodeId + "}"));
+                        JSONObject out = new JSONObject();
+                        out.put("ok", true);
+                        out.put("node_id", nodeId);
+                        attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                        content.put(textContent(out.toString()));
                     } else if (nr.stale) {
                         JSONObject errObj = new JSONObject();
                         errObj.put("ok", false);
@@ -3792,11 +3897,13 @@ public class McpHttpServer {
                 }
                 boolean imeFallback = args.optBoolean("ime_fallback", false);
                 boolean append = args.optBoolean("append", false);
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
                 JSONObject stOut = svc.setTextWithFallback(
                         inputText, args.optString("resource_id", ""), submit, imeFallback, append);
                 boolean ok = stOut.optBoolean("ok", false);
-                if (ok && submit) {
-                    scheduleVirtualDisplayPinCheck();
+                if (ok) {
+                    if (submit) scheduleVirtualDisplayPinCheck();
+                    attachPiggybackUiDiff(stOut, svc, args, authCtx, beforeSeq);
                 }
                 content.put(textContent(stOut.toString()));
                 res.put("isError", !ok);
@@ -3810,11 +3917,15 @@ public class McpHttpServer {
                 break;
             }
             case "a11y_global_action": {
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
                 boolean ok = svc.performGlobal(args.optString("action", ""));
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
+                    attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
                 }
-                content.put(textContent("{\"ok\":" + ok + "}"));
+                content.put(textContent(out.toString()));
                 res.put("isError", !ok);
                 break;
             }

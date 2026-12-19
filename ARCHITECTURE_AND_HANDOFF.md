@@ -161,3 +161,12 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 - **클립보드 (`ShizukuControlService` `TX_GET_CLIPBOARD` / `TX_SET_CLIPBOARD`)**: Full + Shizuku 환경에서는 `UID 2000` `IClipboard` 바인더로 다른 앱 화면에서도 백그라운드 클립보드를 읽고 쓰며, Lite 또는 Shizuku 미연결 시 기본 `ClipboardManager`로 자동 폴백합니다.
 - **Shizuku 자가 업데이트 (`AppUpdateHelper.java`, `ScheduledTaskReceiver.java`)**: `/data/local/tmp/a11ymcp_update.sh`를 `setsid` + `trap '' HUP TERM`으로 분리 실행해 `pidof` 확인 루프로 재실행하고, `MY_PACKAGE_REPLACED` 리시버를 이중 안전장치로 둡니다.
 - **루틴 작성·변환 가이드 (`docs/ROUTINES.md` 10절)**: 단일 파일 가져오기 번들 스키마(`a11ymcp_automation_bundle`), 고정 `id` 덮어쓰기, `unwrapNodes` 방어 파싱, `display_mode: "main"` 및 `a11y_vibrate` 비시각 피드백 패턴을 문서화했습니다.
+
+### E. 고속 UI 파이프라인 (Piggyback UI Diff & 이벤트 기반 즉시 대기)
+- **이벤트 기반 즉시 대기 (`McpAccessibilityService`)**:
+  - `onAccessibilityEvent`가 `TYPE_WINDOW_STATE_CHANGED`, `TYPE_WINDOW_CONTENT_CHANGED`, `TYPE_WINDOWS_CHANGED`, `TYPE_VIEW_SCROLLED` 수신 시 경량 시퀀스(`uiEventSeq`)를 증가시키고 `UI_EVENT_LOCK.notifyAll()`로 대기 스레드를 즉시 깨웁니다(기존 VD 가드는 `TYPE_WINDOW_STATE_CHANGED` 전용 분기 유지).
+  - `awaitUiEvent(afterSeq, maxWaitMs)` 및 `waitForUiSettle(beforeSeq, initialWaitMs, quietMs, maxWaitMs)` 헬퍼를 도입해, 고정 `Thread.sleep` 폴링을 대체합니다(`waitForNode`, `scrollToNode`, `readList`, `McpHttpServer.waitForPackageArrival`, `appendReturnScreenshot`, `executeBatch` 최종 트리 덤프).
+  - 첫 이벤트가 도착하면 `quietMs`(90~110ms) 정적 구간을 확인해 애니메이션·레이아웃 버스트가 끝난 직후 즉시 반환하며, 이벤트를 발행하지 않는 앱(Canvas/게임 등)에서도 `initialWaitMs`/`step` 상한으로 폴백해 멈추지 않습니다.
+- **액션 응답 UI Diff 동봉 (`include_diff`, `McpHttpServer`)**:
+  - UI 변경 액션(`a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_scroll_to`) 실행 전 `beforeSeq`를 기록하고, 성공 시 `waitForUiSettle(beforeSeq, 160, 100, 450)` 후 `ScreenDiffCache.computeDiff(clientId, snap, true)` 결과를 `ui_diff` + `settle_ms` 필드로 응답에 동봉합니다.
+  - **호출 주체별 기본값 분리**: 외부 AI MCP 클라이언트는 기본 `true`(액션 직후 `a11y_dump` 왕복 턴 제거), 로컬 `goja` 스크립트(`clientId="script"`), 스케줄러(`clientId="scheduler"`), `a11y_batch` 중간 스텝은 기본 `false`로 두어 기존 루틴 실행 속도와 호환성을 그대로 유지합니다(명시적 `include_diff: true/false`로 언제든 재정의 가능).

@@ -2,6 +2,7 @@
 
 > **AI 에이전트용 요약**  
 > MCP 엔드포인트: `POST /mcp` (`Authorization: Bearer <token>` 또는 `X-OTP: <8자리>`)  
+> **고속 제어 팁 (`include_diff`)**: UI 조작 도구(`a11y_tap`·`a11y_click_node`·`a11y_set_text`·`a11y_swipe`·`a11y_global_action`·`a11y_scroll_to` 등)는 외부 MCP 호출 시 기본 `include_diff: true`로 동작해 이벤트 기반 안정화 대기(`settle_ms`) 후 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리)를 함께 반환합니다. 액션 직후 별도 `a11y_dump`를 호출하지 말고 `ui_diff`로 바로 다음 단계를 이어가세요(`goja` 루틴·`a11y_batch` 중간 스텝은 기본 `false`, 연타 등 필요 시 `include_diff: false`로 생략 가능).  
 > 마지막 제어 도구 호출 시 **`finish: true`** 를 전달하면 화면 락 해제 · 엣지라이팅 종료 · 완료 햅틱/알림음이 한 번에 처리됩니다.  
 > **Full**: 121개 전체 · **Lite**: 82개 (Shizuku 불필요)
 
@@ -9,7 +10,7 @@
 - **`a11y_dump`** (`Lite` · `Full`)  
   현재 화면 UI 트리 덤프 (`format: "compact"`, `diff: true`, 세대형 `node_id`, 제어문자 제거)
 - **`a11y_tap`** (`Lite` · `Full`)  
-  지정 좌표 탭
+  지정 좌표 탭 (`include_diff` 기본 `true`로 변경 `ui_diff` 동봉, `return_screenshot` 지원)
 - **`a11y_double_tap`** (`Lite` · `Full`)  
   빠른 2회 탭 (더블 탭)
 - **`a11y_multi_tap`** (`Lite` · `Full`)  
@@ -23,15 +24,15 @@
 - **`a11y_pinch_zoom`** (`Lite` · `Full`)  
   2손가락 핀치 줌 (확대/축소)
 - **`a11y_click_node`** (`Lite` · `Full`)  
-  텍스트·설명·리소스 ID로 UI 노드 클릭
+  `node_id` 또는 텍스트·설명·리소스 ID로 UI 노드 클릭 (`include_diff` 기본 `true`)
 - **`a11y_set_text`** (`Lite` · `Full`)  
-  입력창에 텍스트 입력 (`submit`, `node_id`, Android 13+ `ime_fallback`·`append` 지원)
+  입력창에 텍스트 입력 (`submit`, `node_id`, Android 13+ `ime_fallback`·`append`, `include_diff` 지원)
 - **`a11y_wait_for_node`** (`Lite` · `Full`)  
-  특정 노드가 화면에 나타날 때까지 대기
+  접근성 이벤트 기반으로 특정 노드가 화면에 나타나자마자 즉시 감지·반환
 - **`a11y_scroll_to`** (`Lite` · `Full`)  
-  특정 노드가 보일 때까지 자동 스크롤
+  특정 노드가 보일 때까지 이벤트 기반 안정화 대기로 고속 자동 스크롤 (`include_diff` 지원)
 - **`a11y_global_action`** (`Lite` · `Full`)  
-  시스템/키 액션 (`back`·`home`·`recents`·`notifications`·`quick_settings`·`lock_screen`·`enter`·`search`·`tab`·`del`)
+  시스템/키 액션 (`back`·`home`·`recents`·`notifications`·`quick_settings`·`lock_screen`·`enter`·`search`·`tab`·`del`, `include_diff` 지원)
 - **`a11y_launch_app`** (`Lite` · `Full`)  
   패키지명으로 앱 실행 (`show_window`로 가상 디스플레이 창 표시/숨김 선택 가능)
 - **`a11y_virtual_display_visibility`** (`Full`)  
