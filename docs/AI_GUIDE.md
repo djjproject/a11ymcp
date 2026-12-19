@@ -7,7 +7,8 @@
 
 ## 1. 연결 · 인증 요약
 
-- **MCP 엔드포인트**: `POST /mcp` (JSON-RPC 2.0)
+- **MCP 엔드포인트**: `POST /mcp` (JSON-RPC 2.0) — 3도구 게이트웨이 모드가 필요하면 `POST /mcp?mode=gateway` (`a11y_catalog` / `a11y_read` / `a11y_action`)
+- **HTTP/1.1 Keep-Alive 연결 재사용 (필수 권장)**: A11yMCP 서버는 `Connection: keep-alive` + `TCP_NODELAY`를 지원합니다. 매 호출마다 새 TCP/TLS 연결을 맺지 말고 **영구 세션(`requests.Session` / `httpx.Client` / Node `http.Agent({ keepAlive: true })`)** 으로 커넥션을 재사용하면 왕복 지연(TLS 핸드셰이크)을 크게 줄일 수 있습니다.
 - **인증 헤더**: `Authorization: Bearer <token>` 또는 `X-OTP: <8자리 OTP>`
 - **페어링 방식**:
   - **OAuth 2.0 (권장)**: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server` (PKCE S256 · Device Flow, 스코프 `phone:read` / `phone:control`)
@@ -28,7 +29,8 @@
      `a11y_launch_app`, `a11y_open_url`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_scroll_to`
    - 실행 성공 시 `onAccessibilityEvent` 기반 안정화 대기(`settle_ms`) 직후의 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리 + 최신 `node_id`)가 응답에 동봉됩니다.
    - 따라서 액션 직후 습관적으로 `a11y_dump`를 다시 호출하지 말고, 응답의 `ui_diff`를 읽어 바로 다음 액션을 실행하세요.
-   - **셀렉터 우선 조작 (좌표 `a11y_tap` 최소화)**: 버튼·입력창 조작 시 좌표(`a11y_tap`)보다 `a11y_click_node` / `a11y_set_text`(`resource_id` → `text` → `desc` → `node_id` 순)를 우선 사용하세요. 클릭이 안 먹으면 `fallback_tap: true`로 자동 좌표 탭 폴백되며, `a11y_ai_traces` 기록과 `goja` 루틴도 화면 변화에 강한 셀렉터로 남습니다.
+   - **초경량 `ui_diff` (`diff_interactive_only: true`)**: 텍스트/장식 노드를 빼고 클릭·입력·스크롤 가능한 컨트롤만 diff로 받으려면 액션에 `diff_interactive_only: true`(또는 `interactive_only: true`)를 넘기세요. 응답 크기와 파싱·토큰을 크게 줄일 수 있습니다.
+   - **셀렉터 우선 조작 (좌표 `a11y_tap` 최소화)**: 버튼·입력창 조작 시 좌표(`a11y_tap`)보다 `a11y_click_node` / `a11y_set_text`(`resource_id` → `text` → `desc` → `node_id` 순)를 우선 사용하세요. 같은 텍스트 버튼이 여러 개일 때는 `match_index`(0부터 시작)로 N번째를 정확히 지정할 수 있으며 응답에 `matched_count`가 포함됩니다. 클릭이 안 먹으면 `fallback_tap: true`로 자동 좌표 탭 폴백되며, `a11y_ai_traces` 기록과 `goja` 루틴도 화면 변화에 강한 셀렉터로 남습니다.
 2. **느린 화면 · WebView · 네트워크 로딩 대응 (`diff_wait_ms` & `a11y_wait_for_node`)**  
    - 기본 안정화 대기 상한은 `450ms`입니다. 로딩이 긴 WebView·결제/검색 결과 화면을 여는 액션에는 `diff_wait_ms`(0~3000ms, 예: `1200`~`2000`)를 지정하세요.
    - 응답의 `ui_diff`가 아직 로딩 전(`unchanged: true` 또는 스피너)이면 `a11y_click_node(..., wait_ms: 3000)` 또는 `a11y_set_text(..., wait_ms: 3000)`으로 **대기+실행을 1턴에 통합**하거나 `a11y_wait_for_node`로 대기하세요(`40ms` 접근성 이벤트 기반으로 즉시 깨어납니다). `a11y_click_node`는 기본 `fallback_tap: true`로 `ACTION_CLICK` 실패 시 노드 중심 좌표 탭으로 자동 폴백합니다.
@@ -44,7 +46,8 @@
 
 ## 3. 디스플레이 모드 · 안전 · 루틴 규칙
 
-- **앱 UI 설정 우선**: `a11y_launch_app` / `a11y_open_url`의 `show_window` 등 디스플레이 옵션은 사용자가 명시하지 않으면 생략해 앱 UI 설정(`virtual` / `desktop` / `main`)을 그대로 따릅니다.
+- **앱 UI 설정 우선**: `a11y_launch_app` / `a11y_open_url`의 `show_window` 등 디스플레이 옵션은 사용자가 명시하지 않으면 생략해 앱 UI 설정(`virtual` / `desktop` / `main`)을 그대로 따릅니다. 듀얼 메신저/워크 프로필 앱은 `a11y_launch_app(..., user_id=95)` 등으로 지정할 수 있고, 앱 실행 전 `a11y_inspect_deeplinks`로 딥링크 스킴을 미리 조회할 수 있습니다.
+- **수동 개입 구간 (`a11y_guide_user`) & 비밀번호 보호**: 캡차·2FA·생체인증 등 사용자 조작이 필요할 때는 `a11y_guide_user(x, y, message)`로 터치 통과 포인터를 띄우고 완료를 기다립니다. `a11y_screenshot`은 기본 `mask_passwords: true`로 비밀번호 필드를 검정 마스킹합니다.
 - **안전 가드 준수**: `RiskGuard`(송금·이체·민감 금융 작업 차단)나 앱 차단 정책에 걸린 작업은 우회하지 말고 사용자에게 안내합니다. 사용자가 볼륨 다운 3연타 킬스위치로 일시정지하면 즉시 중단합니다.
 - **단독 실행 루틴 (`goja` JS)**: 반복 작업을 루틴으로 저장할 때는 로컬 스크립트에서 `include_diff`가 기본 `false`로 동작합니다. 상세 스키마와 변환 규칙은 [`docs/ROUTINES.md`](./ROUTINES.md)를 따릅니다.
 
@@ -59,7 +62,7 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 (전체 문서: https://github.com/djjproject/a11ymcp/blob/master/docs/AI_GUIDE.md)
 
 0. 저장된 루틴 우선 재사용: 작업 시작 전 a11y_device_status의 saved_routines 또는 a11y_automation_list에서 일치하는 루틴이 있는지 먼저 확인하고, 있으면 앱을 직접 조작하지 말고 a11y_automation_run 1턴으로 실행하세요.
-1. 액션·앱 실행 응답의 ui_diff 재사용: a11y_launch_app, a11y_open_url, a11y_tap, a11y_click_node, a11y_set_text, a11y_swipe, a11y_global_action, a11y_scroll_to는 기본 include_diff=true로 응답에 ui_diff를 동봉합니다. 액션 직후 별도 a11y_dump를 호출하지 말고 ui_diff로 바로 다음 액션을 실행하세요.
+1. Keep-Alive & 액션 응답 ui_diff 재사용: HTTP/1.1 Keep-Alive 영구 연결을 재사용하고, a11y_launch_app·a11y_open_url·a11y_tap·a11y_click_node·a11y_set_text·a11y_swipe·a11y_global_action·a11y_scroll_to 응답에 동봉된 ui_diff로 별도 a11y_dump 없이 바로 다음 액션을 실행하세요. 클릭·입력 요소만 가볍게 받으려면 diff_interactive_only=true를 함께 전달하세요.
 2. 느린 화면·WebView 대응: 로딩이 긴 화면에는 diff_wait_ms(1200~2000)를 지정하거나, 응답이 로딩 중이면 이벤트 기반 a11y_wait_for_node로 목표 노드를 즉시 대기하세요.
 3. 셀렉터 우선 및 왕복 턴 최소화: 좌표(a11y_tap)보다 a11y_click_node/a11y_set_text(resource_id·text·desc·node_id)를 우선 사용해 실행 기록(a11y_ai_traces)과 루틴 재사용성을 높이세요. 고정 연속 조작은 a11y_batch(return_final_tree=true), 목록 수집은 a11y_read_list를 사용하고, 중간 확인이 불필요한 액션은 include_diff=false를 전달하세요.
 4. 단독 조회 및 종료: 처음 화면 조회는 a11y_dump(format="compact", diff=true), 마지막 제어 호출에는 finish=true(VD도 함께 닫을 때는 close_vd=true 추가)를 전달해 종료·VD 닫기·ui_diff 생략을 1턴에 끝내세요.
