@@ -47,6 +47,28 @@ public class MainActivity extends Activity {
     public static final String EXTRA_RETURN_TAB = "a11ymcp_return_tab";
     private static final String UI_PREFS = "a11y_mcp_ui";
     private static final String PREF_SECURE_SCREEN = "secure_screen_enabled";
+    private static final String PREF_MASK_TAILSCALE_URL = "mask_tailscale_url";
+    private static final String PREF_MASK_SIMPLIFY_LOGS = "mask_simplify_logs";
+    private static final java.util.regex.Pattern PAT_TS_URL =
+            java.util.regex.Pattern.compile("(https?://)[a-zA-Z0-9._-]+\\.ts\\.net");
+    private static final java.util.regex.Pattern PAT_TS_HOST =
+            java.util.regex.Pattern.compile("\\b[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+\\.ts\\.net\\b");
+    private static final java.util.regex.Pattern PAT_TS_LOGIN =
+            java.util.regex.Pattern.compile("https?://login\\.tailscale\\.com/[a-zA-Z0-9/_-]+");
+    private static final java.util.regex.Pattern PAT_TSKEY =
+            java.util.regex.Pattern.compile("tskey-[a-zA-Z0-9_-]+");
+    private static final java.util.regex.Pattern PAT_BEARER =
+            java.util.regex.Pattern.compile("(?i)(bearer\\s+)[a-zA-Z0-9._~+/=-]{8,}");
+    private static final java.util.regex.Pattern PAT_SECRET_KV =
+            java.util.regex.Pattern.compile("(?i)((?:token|secret|key|code|otp|auth|password|pin)\\s*[=:]\\s*)[^\\s,&\"'}\\]]+");
+    private static final java.util.regex.Pattern PAT_EMAIL =
+            java.util.regex.Pattern.compile("[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}");
+    private static final java.util.regex.Pattern PAT_IPV4 =
+            java.util.regex.Pattern.compile("\\b(?!127\\.0\\.0\\.1\\b)(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d+)?\\b");
+    private static final java.util.regex.Pattern PAT_LONG_HEX =
+            java.util.regex.Pattern.compile("\\b[0-9a-fA-F]{24,}\\b");
+    private static final java.util.regex.Pattern PAT_QUOTED_SENSITIVE =
+            java.util.regex.Pattern.compile("(?i)((?:text|value|url|input|query|body|clipboard|content|msg|message)\\s*[=:]\\s*\")([^\"]{4,})(\")");
     private static final android.util.LruCache<String, android.graphics.drawable.Drawable> APP_ICON_CACHE =
             new android.util.LruCache<>(120);
     private static final int[] NAV_TITLE_RES = new int[] {
@@ -1307,7 +1329,7 @@ public class MainActivity extends Activity {
         if (tsUrlLine != null && !tsUrlLine.trim().isEmpty()) {
             final String cleanUrl = tsUrlLine.trim();
             TextView tvUrlChip = new TextView(this);
-            tvUrlChip.setText(cleanUrl);
+            tvUrlChip.setText(isMaskTailscaleUrlEnabled() ? maskTailscaleText(cleanUrl) : cleanUrl);
             tvUrlChip.setTextSize(11.5f);
             tvUrlChip.setTypeface(Typeface.MONOSPACE);
             tvUrlChip.setTextColor(colPrimary);
@@ -1705,6 +1727,42 @@ public class MainActivity extends Activity {
                     Toast.makeText(this,
                             getString(R.string.toast_disconnect_alert, getString(next ? R.string.opt_on : R.string.opt_off)),
                             Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+
+        LinearLayout cardPrivacy = makeCard(root, getString(R.string.card_privacy_mask));
+        TextView tvPrivacyDesc = new TextView(this);
+        tvPrivacyDesc.setText(getString(R.string.desc_privacy_mask));
+        tvPrivacyDesc.setTextSize(12f);
+        tvPrivacyDesc.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams privDescLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        privDescLp.bottomMargin = dp(8);
+        cardPrivacy.addView(tvPrivacyDesc, privDescLp);
+
+        addPrivacyToggleRow(
+                cardPrivacy,
+                getString(R.string.label_mask_tailscale_url),
+                getString(R.string.desc_mask_tailscale_url),
+                isMaskTailscaleUrlEnabled(),
+                checked -> {
+                    if (uiPrefs != null) {
+                        uiPrefs.edit().putBoolean(PREF_MASK_TAILSCALE_URL, checked).apply();
+                    }
+                    lastTopStatusSignature = "";
+                    refreshUi();
+                });
+
+        addPrivacyToggleRow(
+                cardPrivacy,
+                getString(R.string.label_mask_simplify_logs),
+                getString(R.string.desc_mask_simplify_logs),
+                isMaskSimplifyLogsEnabled(),
+                checked -> {
+                    if (uiPrefs != null) {
+                        uiPrefs.edit().putBoolean(PREF_MASK_SIMPLIFY_LOGS, checked).apply();
+                    }
                     refreshUi();
                 });
 
@@ -2639,6 +2697,100 @@ public class MainActivity extends Activity {
         cardWebhook.addView(whActionRow);
 
         return page;
+    }
+
+    private boolean isMaskTailscaleUrlEnabled() {
+        return uiPrefs != null && uiPrefs.getBoolean(PREF_MASK_TAILSCALE_URL, false);
+    }
+
+    private boolean isMaskSimplifyLogsEnabled() {
+        return uiPrefs != null && uiPrefs.getBoolean(PREF_MASK_SIMPLIFY_LOGS, false);
+    }
+
+    private void addPrivacyToggleRow(LinearLayout parent, String title, String desc,
+                                     boolean initialChecked, java.util.function.Consumer<Boolean> onChanged) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(10), dp(10), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(12));
+        bg.setColor(colSurfaceAlt);
+        bg.setStroke(dp(1), colOutline);
+        row.setBackground(bg);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = dp(6);
+        row.setLayoutParams(rowLp);
+
+        LinearLayout textCol = new LinearLayout(this);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(title);
+        tvTitle.setTextSize(13.5f);
+        tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tvTitle.setTextColor(colTextPrimary);
+        textCol.addView(tvTitle);
+
+        TextView tvDesc = new TextView(this);
+        tvDesc.setText(desc);
+        tvDesc.setTextSize(11.5f);
+        tvDesc.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dLp.topMargin = dp(2);
+        textCol.addView(tvDesc, dLp);
+
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        textLp.rightMargin = dp(10);
+        row.addView(textCol, textLp);
+
+        Switch sw = new Switch(this);
+        styleMaterialSwitch(sw);
+        sw.setChecked(initialChecked);
+        sw.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (onChanged != null) onChanged.accept(isChecked);
+        });
+        row.addView(sw);
+        row.setOnClickListener(v -> sw.toggle());
+        parent.addView(row);
+    }
+
+    private static String maskTailscaleText(String text) {
+        if (text == null || text.isEmpty()) return "";
+        String out = PAT_TS_LOGIN.matcher(text).replaceAll("https://login.tailscale.com/••••");
+        out = PAT_TS_URL.matcher(out).replaceAll("$1••••••••.ts.net");
+        out = PAT_TS_HOST.matcher(out).replaceAll("••••••••.ts.net");
+        return out;
+    }
+
+    private static String formatLogLineForDisplay(String raw, boolean maskTailscale, boolean simplifyLogs) {
+        if (raw == null || raw.isEmpty()) return "";
+        if (!maskTailscale && !simplifyLogs) return raw;
+        String out = raw;
+        if (simplifyLogs) {
+            int pipeIdx = out.indexOf(" | ");
+            if (pipeIdx > 0) {
+                String tail = out.substring(pipeIdx + 3);
+                if (tail.contains("url=") || tail.contains("from=") || tail.contains("ts=") || tail.contains("ua=")) {
+                    out = out.substring(0, pipeIdx);
+                }
+            }
+            out = maskTailscaleText(out);
+            out = PAT_TSKEY.matcher(out).replaceAll("tskey-••••");
+            out = PAT_BEARER.matcher(out).replaceAll("$1••••");
+            out = PAT_SECRET_KV.matcher(out).replaceAll("$1••••");
+            out = PAT_EMAIL.matcher(out).replaceAll("•••@•••");
+            out = PAT_IPV4.matcher(out).replaceAll("•••.•••.•••.•••");
+            out = PAT_LONG_HEX.matcher(out).replaceAll("••••");
+            out = PAT_QUOTED_SENSITIVE.matcher(out).replaceAll("$1•••$3");
+            if (out.length() > 110) {
+                out = out.substring(0, 107) + "...";
+            }
+        } else if (maskTailscale) {
+            out = maskTailscaleText(out);
+        }
+        return out;
     }
 
     // Tab 4: 자동화 루틴
@@ -3773,7 +3925,7 @@ public class MainActivity extends Activity {
         String topStatusSig = a11yOk + "|" + notiOk + "|" + shizukuPillVal + "|" + shizukuPillState + "|"
                 + effectiveDispLine + "|" + isSrvRunningNow + "|" + srvLine + "|"
                 + authAlways + "|" + authWindow + "|" + authGateLine + "|"
-                + tsLabel + "|" + tsLine + "|" + tsUrlLine + "|" + isLiteStatus;
+                + tsLabel + "|" + tsLine + "|" + tsUrlLine + "|" + isLiteStatus + "|" + isMaskTailscaleUrlEnabled();
         if (topStatusContainer != null && !topStatusSig.equals(lastTopStatusSignature)) {
             lastTopStatusSignature = topStatusSig;
             renderTopStatusDashboard(a11yOk, notiOk, isLiteStatus, shizukuPillVal, shizukuPillState,
@@ -3931,12 +4083,15 @@ public class MainActivity extends Activity {
             bBg.setColor(ok ? gBg : (busy ? aBg : colSurfaceAlt));
             tvTsStatusBadge.setBackground(bBg);
         }
+        boolean maskTsDisplay = isMaskTailscaleUrlEnabled();
         if (tvTsUrlChip != null) {
             if (!ts.authUrl.isEmpty()) {
-                setTextIfChanged(tvTsUrlChip, "로그인 필요: " + ts.authUrl);
+                String dispAuthUrl = maskTsDisplay ? maskTailscaleText(ts.authUrl) : ts.authUrl;
+                setTextIfChanged(tvTsUrlChip, "로그인 필요: " + dispAuthUrl);
                 tvTsUrlChip.setVisibility(View.VISIBLE);
             } else if (!ts.funnelUrl.isEmpty()) {
-                setTextIfChanged(tvTsUrlChip, ts.funnelUrl);
+                String dispFunnelUrl = maskTsDisplay ? maskTailscaleText(ts.funnelUrl) : ts.funnelUrl;
+                setTextIfChanged(tvTsUrlChip, dispFunnelUrl);
                 tvTsUrlChip.setVisibility(View.VISIBLE);
             } else {
                 tvTsUrlChip.setVisibility(View.GONE);
@@ -3944,7 +4099,8 @@ public class MainActivity extends Activity {
         }
         if (tvTsErrorBanner != null) {
             if (!ts.error.isEmpty()) {
-                setTextIfChanged(tvTsErrorBanner, "오류: " + ts.error);
+                String dispErr = maskTsDisplay ? maskTailscaleText(ts.error) : ts.error;
+                setTextIfChanged(tvTsErrorBanner, "오류: " + dispErr);
                 tvTsErrorBanner.setVisibility(View.VISIBLE);
             } else {
                 tvTsErrorBanner.setVisibility(View.GONE);
@@ -4060,8 +4216,10 @@ public class MainActivity extends Activity {
         if (filteredLogs.isEmpty()) {
             sb.append(getString(logFilterMode == 0 ? R.string.log_empty : R.string.log_empty_filtered));
         } else {
+            boolean maskTsLogs = isMaskTailscaleUrlEnabled();
+            boolean simplifyLogs = isMaskSimplifyLogsEnabled();
             for (String l : filteredLogs) {
-                sb.append(l).append('\n');
+                sb.append(formatLogLineForDisplay(l, maskTsLogs, simplifyLogs)).append('\n');
             }
         }
         String newLogText = sb.toString().trim();

@@ -933,4 +933,11 @@
     <string name="cond_wifi_on">Wi-Fi 연결됨</string>
     <string name="cond_wifi_off">Wi-Fi 미연결</string>
     <string name="cond_once_per_day_desc">추가 입력 없이 하루 1회만 실행되도록 제한합니다.</string>
+
+    <string name="card_privacy_mask">민감정보 가리기</string>
+    <string name="desc_privacy_mask">화면 표시에서만 민감정보를 가립니다. 원본 주소와 로그는 그대로 유지되며, 기능을 끄면 원래대로 표시됩니다.</string>
+    <string name="label_mask_tailscale_url">Tailscale 주소</string>
+    <string name="desc_mask_tailscale_url">상태창·연결 화면의 Tailscale 주소(*.ts.net, 로그인 URL)를 가립니다. 탭하여 복사는 그대로 동작합니다.</string>
+    <string name="label_mask_simplify_logs">로그 간략화 표시</string>
+    <string name="desc_mask_simplify_logs">로그는 원본 그대로 저장하되, 로그창에서만 요청 주소·IP·계정·토큰 등 민감정보를 가리고 간략하게 표시합니다.</string>
 </resources>
