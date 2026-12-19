@@ -203,6 +203,12 @@ public final class OAuthManager {
     private final ConcurrentHashMap<String, TokenRecord> tokensById = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, TokenRecord> tokensByAccessHash = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, TokenRecord> tokensByRefreshHash = new ConcurrentHashMap<>();
+    private final Map<String, String> retiredRefreshToClient = new java.util.LinkedHashMap<String, String>(64, 0.75f, false) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+            return size() > 512;
+        }
+    };
 
     private OAuthManager(Context ctx) {
         this.appCtx = ctx.getApplicationContext();
@@ -403,6 +409,10 @@ public final class OAuthManager {
         long now = System.currentTimeMillis();
         TokenRecord rec = tokensByRefreshHash.get(hash);
         if (rec == null) {
+            String compromisedClient = retiredRefreshToClient.get(hash);
+            if (compromisedClient != null) {
+                revokeAllForClient(compromisedClient);
+            }
             return null;
         }
         if (rec.refreshExpiresAt <= now) {
@@ -415,6 +425,7 @@ public final class OAuthManager {
         boolean isCurrent = hash.equals(rec.refreshTokenHash);
         boolean isPrevInGrace = hash.equals(rec.prevRefreshTokenHash) && now <= rec.prevRefreshGraceUntil;
         if (!isCurrent && !isPrevInGrace) {
+            revokeAllForClient(rec.clientId);
             return null;
         }
 
@@ -427,6 +438,7 @@ public final class OAuthManager {
         tokensByAccessHash.remove(rec.accessTokenHash);
         if (rec.prevRefreshTokenHash != null) {
             tokensByRefreshHash.remove(rec.prevRefreshTokenHash);
+            retiredRefreshToClient.put(rec.prevRefreshTokenHash, rec.clientId);
         }
         rec.prevRefreshTokenHash = rec.refreshTokenHash;
         rec.prevRefreshGraceUntil = now + REFRESH_GRACE_MS;
@@ -440,6 +452,25 @@ public final class OAuthManager {
         tokensByRefreshHash.put(newRefreshHash, rec);
         saveStore();
         return new TokenPair(newAccess, newRefresh, rec);
+    }
+
+    private synchronized void revokeAllForClient(String clientId) {
+        if (clientId == null || clientId.isEmpty()) return;
+        List<String> toRevoke = new ArrayList<>();
+        for (TokenRecord t : tokensById.values()) {
+            if (clientId.equals(t.clientId)) {
+                toRevoke.add(t.tokenId);
+            }
+        }
+        for (String tid : toRevoke) {
+            revokeToken(tid);
+        }
+        Iterator<Map.Entry<String, String>> it = retiredRefreshToClient.entrySet().iterator();
+        while (it.hasNext()) {
+            if (clientId.equals(it.next().getValue())) {
+                it.remove();
+            }
+        }
     }
 
     public synchronized DeviceCode createDeviceCode(String clientId, String scope, String fallbackName) {
