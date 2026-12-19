@@ -67,8 +67,14 @@ public class ShizukuBridge {
         return getVirtualDisplayId();
     }
     private static volatile IBinder remoteBinder = null;
+    private static volatile IBinder cachedVdBinder = null;
+    private static volatile int cachedVirtualDisplayId = -1;
     private static volatile CountDownLatch bindLatch = null;
     private static volatile String activeVdPackage = "";
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> LAUNCH_COMPONENT_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ExecutorService BG_LAUNCH_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private static volatile boolean everConnected = false;
     private static volatile long lastBindAttemptMs = 0L;
     private static volatile ShellListener shellListener = null;
@@ -693,6 +699,11 @@ public class ShizukuBridge {
                     lastVdBackendActive = bName;
                 }
                 if (jo.optBoolean("ok", false)) {
+                    int did = jo.optInt("display_id", -1);
+                    if (did > 0) {
+                        cachedVirtualDisplayId = did;
+                        cachedVdBinder = b;
+                    }
                     notifyVirtualDisplayReady();
                 }
             } catch (Exception ignored) {
@@ -732,6 +743,8 @@ public class ShizukuBridge {
 
     public static void destroyVirtualDisplay(Context ctx) {
         clearActiveVdPackage();
+        cachedVirtualDisplayId = -1;
+        cachedVdBinder = null;
         IBinder b = remoteBinder;
         if (b == null || !b.pingBinder()) return;
         Parcel data = Parcel.obtain();
@@ -749,15 +762,27 @@ public class ShizukuBridge {
 
     public static int getVirtualDisplayId() {
         IBinder b = remoteBinder;
-        if (b == null || !b.pingBinder()) return -1;
+        if (b == null || !b.pingBinder()) {
+            cachedVirtualDisplayId = -1;
+            cachedVdBinder = null;
+            return -1;
+        }
+        if (cachedVdBinder == b) {
+            return cachedVirtualDisplayId;
+        }
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
         try {
             data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
             b.transact(ShizukuControlService.TX_GET_VD_ID, data, reply, 0);
             reply.readException();
-            return reply.readInt();
+            int id = reply.readInt();
+            cachedVirtualDisplayId = id;
+            cachedVdBinder = b;
+            return id;
         } catch (Exception e) {
+            cachedVirtualDisplayId = -1;
+            cachedVdBinder = null;
             return -1;
         } finally {
             data.recycle();
@@ -968,13 +993,9 @@ public class ShizukuBridge {
                 ? "am start --display " + vd + " -n " + cleanPkg + "/" + activity.trim()
                 : "monkey -p " + cleanPkg + " -c android.intent.category.LAUNCHER 1";
         if (activity == null || activity.trim().isEmpty()) {
-            String res = execShell(ctx, "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER " + cleanPkg + " | tail -n 1");
-            try {
-                String comp = new JSONObject(res).optString("stdout", "").trim();
-                if (comp.contains("/")) {
-                    target = "am start --display " + vd + " -n " + comp;
-                }
-            } catch (Exception ignored) {
+            String comp = resolveLauncherComponentFast(ctx, cleanPkg);
+            if (comp != null && comp.contains("/")) {
+                target = "am start --display " + vd + " -n " + comp;
             }
         }
         String out = execShell(ctx, target);
@@ -984,13 +1005,22 @@ public class ShizukuBridge {
         } catch (Exception ignored) {
         }
 
-        // 2. Trampoline SplashActivity apps (e.g. KakaoTalk) may jump to Display 0; move stack back to vd.
-        try {
-            Thread.sleep(700L);
-        } catch (InterruptedException ignored) {
-            Thread.currentThread().interrupt();
+        // 2. Trampoline SplashActivity apps (e.g. KakaoTalk) may jump to Display 0; check asynchronously so launch returns immediately.
+        if (ok) {
+            final Context appCtx = ctx != null ? ctx.getApplicationContext() : null;
+            final int targetVd = vd;
+            BG_LAUNCH_EXEC.execute(() -> {
+                try {
+                    Thread.sleep(700L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                if (appCtx != null && getVirtualDisplayId() == targetVd) {
+                    movePkgStackToDisplay(appCtx, cleanPkg, targetVd);
+                }
+            });
         }
-        movePkgStackToDisplay(ctx, cleanPkg, vd);
         return ok;
     }
 
@@ -1007,13 +1037,9 @@ public class ShizukuBridge {
             if (activity != null && !activity.trim().isEmpty()) {
                 target = "am start --display 0 -n " + cleanPkg + "/" + activity.trim();
             } else {
-                String res = execShell(ctx, "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER " + cleanPkg + " | tail -n 1");
-                try {
-                    String comp = new JSONObject(res).optString("stdout", "").trim();
-                    if (comp.contains("/")) {
-                        target = "am start --display 0 -n " + comp;
-                    }
-                } catch (Exception ignored) {
+                String comp = resolveLauncherComponentFast(ctx, cleanPkg);
+                if (comp != null && comp.contains("/")) {
+                    target = "am start --display 0 -n " + comp;
                 }
             }
             if (target != null) {
@@ -1049,8 +1075,19 @@ public class ShizukuBridge {
             try {
                 boolean ok = new JSONObject(out).optInt("exit", -1) == 0;
                 if (ok && displayId > 0 && !cleanPkg.isEmpty()) {
-                    try { Thread.sleep(600L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
-                    movePkgStackToDisplay(ctx, cleanPkg, displayId);
+                    final Context appCtx = ctx != null ? ctx.getApplicationContext() : null;
+                    final int targetVd = displayId;
+                    BG_LAUNCH_EXEC.execute(() -> {
+                        try {
+                            Thread.sleep(600L);
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
+                        if (appCtx != null && getVirtualDisplayId() == targetVd) {
+                            movePkgStackToDisplay(appCtx, cleanPkg, targetVd);
+                        }
+                    });
                 }
                 return ok;
             } catch (Exception ignored) {
@@ -1078,6 +1115,37 @@ public class ShizukuBridge {
         return "'" + s.replace("'", "'\"'\"'") + "'";
     }
 
+    private static String resolveLauncherComponentFast(Context ctx, String cleanPkg) {
+        if (cleanPkg == null || cleanPkg.isEmpty()) return null;
+        String cached = LAUNCH_COMPONENT_CACHE.get(cleanPkg);
+        if (cached != null && !cached.isEmpty()) {
+            return cached;
+        }
+        if (ctx != null) {
+            try {
+                android.content.Intent li = ctx.getPackageManager().getLaunchIntentForPackage(cleanPkg);
+                if (li != null && li.getComponent() != null) {
+                    String comp = li.getComponent().flattenToShortString();
+                    if (comp != null && comp.contains("/")) {
+                        LAUNCH_COMPONENT_CACHE.put(cleanPkg, comp);
+                        return comp;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        String res = execShell(ctx, "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER " + cleanPkg + " | tail -n 1");
+        try {
+            String comp = new JSONObject(res).optString("stdout", "").trim();
+            if (comp.contains("/")) {
+                LAUNCH_COMPONENT_CACHE.put(cleanPkg, comp);
+                return comp;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
     public static void ensureActivePkgOnVirtualDisplay(Context ctx) {
         if (!isPreferVirtualDisplay(ctx)) {
             return;
@@ -1085,6 +1153,13 @@ public class ShizukuBridge {
         int vd = getVirtualDisplayId();
         String pkg = activeVdPackage;
         if (vd > 0 && pkg != null && !pkg.isEmpty()) {
+            McpAccessibilityService svc = McpAccessibilityService.getInstance();
+            if (svc != null) {
+                java.util.Set<String> activePkgs = svc.getActivePackagesOnTargetDisplay();
+                if (activePkgs != null && activePkgs.contains(pkg)) {
+                    return;
+                }
+            }
             movePkgStackToDisplay(ctx, pkg, vd);
         }
     }
