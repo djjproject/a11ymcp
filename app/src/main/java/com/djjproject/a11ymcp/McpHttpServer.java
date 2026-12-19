@@ -2392,11 +2392,12 @@ public class McpHttpServer {
             }
             String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
-            if (useVd && args.has("show_window") && !args.isNull("show_window")) {
-                VirtualDisplayOverlay.setWindowVisible(ctx, args.optBoolean("show_window", true));
-            }
+            Boolean showOverride = (useVd && args.has("show_window") && !args.isNull("show_window"))
+                    ? Boolean.valueOf(args.optBoolean("show_window"))
+                    : null;
+            boolean effectiveShowWindow = showOverride != null ? showOverride : ShizukuBridge.isVdShowWindow(ctx);
             long beforeSeq = McpAccessibilityService.getUiEventSeq();
-            boolean ok = openUrlOnConfiguredDisplay(url, pkg);
+            boolean ok = openUrlOnConfiguredDisplay(url, pkg, showOverride);
             McpAccessibilityService a11y = McpAccessibilityService.getInstance();
             if (ok) {
                 McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
@@ -2411,7 +2412,7 @@ public class McpHttpServer {
             out.put("ok", ok);
             out.put("display_id", targetDid);
             out.put("mode", mode);
-            out.put("show_window", ShizukuBridge.isVdShowWindow(ctx));
+            out.put("show_window", effectiveShowWindow);
             if (useVd && !ok) {
                 out.put("error", "virtual_display_unavailable");
                 out.put("hint", "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
@@ -2439,7 +2440,7 @@ public class McpHttpServer {
                 boolean visible = args.has("visible") && !args.isNull("visible")
                         ? args.optBoolean("visible")
                         : ShizukuBridge.isVdShowWindow(ctx);
-                VirtualDisplayOverlay.setWindowVisible(ctx, visible);
+                VirtualDisplayOverlay.setWindowVisible(ctx, visible, false);
                 out.put("ok", true);
                 out.put("visible", visible);
                 out.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
@@ -3552,11 +3553,12 @@ public class McpHttpServer {
             String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
             int timeoutMs = Math.max(500, Math.min(10_000, args.optInt("timeout_ms", 3000)));
-            if (useVd && args.has("show_window") && !args.isNull("show_window")) {
-                VirtualDisplayOverlay.setWindowVisible(ctx, args.optBoolean("show_window", true));
-            }
+            Boolean showOverride = (useVd && args.has("show_window") && !args.isNull("show_window"))
+                    ? Boolean.valueOf(args.optBoolean("show_window"))
+                    : null;
+            boolean effectiveShowWindow = showOverride != null ? showOverride : ShizukuBridge.isVdShowWindow(ctx);
             long beforeSeq = McpAccessibilityService.getUiEventSeq();
-            boolean ok = launchOnConfiguredDisplay(pkg, act);
+            boolean ok = launchOnConfiguredDisplay(pkg, act, showOverride);
             McpAccessibilityService a11y = McpAccessibilityService.getInstance();
             if (ok) {
                 McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
@@ -3571,7 +3573,7 @@ public class McpHttpServer {
             out.put("ok", ok);
             out.put("display_id", targetDid);
             out.put("mode", mode);
-            out.put("show_window", ShizukuBridge.isVdShowWindow(ctx));
+            out.put("show_window", effectiveShowWindow);
             if (useVd && !ok) {
                 out.put("error", "virtual_display_unavailable");
                 out.put("hint", "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
@@ -4367,7 +4369,7 @@ public class McpHttpServer {
         }
     }
 
-    private boolean launchOnConfiguredDisplay(String pkg, String activity) {
+    private boolean launchOnConfiguredDisplay(String pkg, String activity, Boolean showWindowOverride) {
         if (pkg == null || pkg.trim().isEmpty()) {
             return false;
         }
@@ -4379,11 +4381,13 @@ public class McpHttpServer {
             return false;
         }
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
+        boolean wantVisible = showWindowOverride != null ? showWindowOverride : ShizukuBridge.isVdShowWindow(ctx);
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd > 0 && VirtualDisplayOverlay.isOpenForMode(desktopMode)) {
+            VirtualDisplayOverlay.setWindowVisible(ctx, wantVisible, false);
             return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity);
         }
-        VirtualDisplayOverlay.open(ctx, pkg.trim(), desktopMode);
+        VirtualDisplayOverlay.open(ctx, pkg.trim(), desktopMode, showWindowOverride);
         for (int i = 0; i < 20; i++) {
             try {
                 Thread.sleep(150L);
@@ -4397,7 +4401,7 @@ public class McpHttpServer {
         return vd > 0;
     }
 
-    private boolean openUrlOnConfiguredDisplay(String url, String pkg) {
+    private boolean openUrlOnConfiguredDisplay(String url, String pkg, Boolean showWindowOverride) {
         if (url == null || url.trim().isEmpty()) {
             return false;
         }
@@ -4409,9 +4413,10 @@ public class McpHttpServer {
             return false;
         }
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
+        boolean wantVisible = showWindowOverride != null ? showWindowOverride : ShizukuBridge.isVdShowWindow(ctx);
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd <= 0 || !VirtualDisplayOverlay.isOpenForMode(desktopMode)) {
-            VirtualDisplayOverlay.open(ctx, "", desktopMode);
+            VirtualDisplayOverlay.open(ctx, "", desktopMode, showWindowOverride);
             for (int i = 0; i < 20; i++) {
                 try {
                     Thread.sleep(150L);
@@ -4422,6 +4427,8 @@ public class McpHttpServer {
                 vd = ShizukuBridge.getVirtualDisplayId();
                 if (vd > 0) break;
             }
+        } else {
+            VirtualDisplayOverlay.setWindowVisible(ctx, wantVisible, false);
         }
         if (vd <= 0) {
             return false;
