@@ -400,6 +400,11 @@
     <string name="app_access_summary_allow_fmt">Allowlist · %1$d allowed</string>
     <string name="app_access_summary_block_fmt">Blocklist · %1$d blocked</string>
     <string name="webhook_not_sent">Not sent</string>
+    <string name="card_gateway_mode">MCP 3-Tool Gateway Mode</string>
+    <string name="label_gateway_mode_toggle">Use 3-tool gateway for all /mcp connections</string>
+    <string name="desc_gateway_mode">When enabled, all /mcp requests expose only a11y_catalog, a11y_read, and a11y_action to save AI context tokens. When off, you can still opt in per client via ?mode=gateway.</string>
+    <string name="toast_gateway_mode_on">3-tool gateway mode enabled.</string>
+    <string name="toast_gateway_mode_off">3-tool gateway mode disabled (?mode=gateway still works per client).</string>
     <string name="card_shizuku_auth">Shizuku Automation Auth Token</string>
     <string name="hint_shizuku_auth_desc">Enter the Automation Auth Token from Shizuku settings so a11y_shizuku_control(start/stop) attaches it automatically.</string>
     <string name="hint_shizuku_auth_input">Enter Shizuku Auth Token</string>

@@ -2613,6 +2613,39 @@ public class MainActivity extends Activity {
         btnAppAccessSettings = makeMaterialButton(cardPolicies, getString(R.string.btn_app_access_settings), Style.TONAL);
         btnAppAccessSettings.setOnClickListener(v -> showAppAccessDialog());
 
+        LinearLayout cardGateway = makeCard(root, getString(R.string.card_gateway_mode));
+        LinearLayout gwRow = new LinearLayout(this);
+        gwRow.setOrientation(LinearLayout.HORIZONTAL);
+        gwRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tvGwLabel = new TextView(this);
+        tvGwLabel.setText(getString(R.string.label_gateway_mode_toggle));
+        tvGwLabel.setTextSize(13.5f);
+        tvGwLabel.setTextColor(colTextPrimary);
+        tvGwLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        LinearLayout.LayoutParams gwLblLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        gwLblLp.rightMargin = dp(8);
+        gwRow.addView(tvGwLabel, gwLblLp);
+
+        Switch swGateway = new Switch(this);
+        styleMaterialSwitch(swGateway);
+        swGateway.setChecked(McpToolConfig.isGatewayModeEnabled(this));
+        swGateway.setOnCheckedChangeListener((bv, isChecked) -> {
+            McpToolConfig.setGatewayModeEnabled(this, isChecked);
+            Toast.makeText(this,
+                    getString(isChecked ? R.string.toast_gateway_mode_on : R.string.toast_gateway_mode_off),
+                    Toast.LENGTH_SHORT).show();
+        });
+        gwRow.addView(swGateway);
+        cardGateway.addView(gwRow);
+
+        TextView tvGwDesc = makeBodyText(cardGateway, 12f, false);
+        tvGwDesc.setText(getString(R.string.desc_gateway_mode));
+        tvGwDesc.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams gwDescLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        gwDescLp.topMargin = dp(6);
+        tvGwDesc.setLayoutParams(gwDescLp);
+
         if (!McpToolConfig.isLiteFlavor(this)) {
             LinearLayout cardShizukuAuth = makeCard(root, getString(R.string.card_shizuku_auth));
             TextView tvShizukuTokenHint = makeBodyText(cardShizukuAuth, 12.5f, false);
@@ -4493,17 +4526,20 @@ public class MainActivity extends Activity {
         }
 
         // Logs (Tab 8)
-        List<String> logs = McpBridgeService.getRecentLogs(this);
         List<String> filteredLogs = new java.util.ArrayList<>();
-        for (String l : logs) {
-            if (l == null) continue;
-            boolean isSched = l.contains("[SCHED]");
-            boolean isTrig = l.contains("[TRIGGER]");
-            if (logFilterMode == 0
-                    || (logFilterMode == 1 && !isSched && !isTrig)
-                    || (logFilterMode == 2 && isSched)
-                    || (logFilterMode == 3 && isTrig)) {
-                filteredLogs.add(l);
+        if (logFilterMode == 2) {
+            filteredLogs.addAll(McpBridgeService.getSchedLogs(this));
+        } else if (logFilterMode == 3) {
+            filteredLogs.addAll(McpBridgeService.getTriggerLogs(this));
+        } else {
+            List<String> logs = McpBridgeService.getRecentLogs(this);
+            for (String l : logs) {
+                if (l == null) continue;
+                boolean isSched = l.contains("[SCHED]");
+                boolean isTrig = l.contains("[TRIGGER]");
+                if (logFilterMode == 0 || (logFilterMode == 1 && !isSched && !isTrig)) {
+                    filteredLogs.add(l);
+                }
             }
         }
         if (tvLogStats != null) {
@@ -8903,15 +8939,35 @@ public class MainActivity extends Activity {
             root.addView(tvDesc, dLp);
         }
 
-        // Top log pane
+        // Top log pane (recent up to 10 runs persisted in runHistory)
         StringBuilder logSb = new StringBuilder();
         logSb.append(getString(R.string.dlg_log_status_fmt, r.lastStatus != null ? r.lastStatus : getString(R.string.state_idle), formatDurationSec(r.lastDurationMs)));
-        logSb.append(getString(R.string.dlg_log_recent_header));
-        if (r.lastLogs == null || r.lastLogs.isEmpty()) {
-            logSb.append(getString(R.string.dlg_none));
+        if (r.runHistory != null && !r.runHistory.isEmpty()) {
+            SimpleDateFormat sdfRun = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
+            for (int idx = 0; idx < r.runHistory.size(); idx++) {
+                AutomationStore.RunRecord rec = r.runHistory.get(idx);
+                if (rec == null) continue;
+                String tsStr = rec.runMs > 0 ? sdfRun.format(new Date(rec.runMs)) : "-";
+                logSb.append("\n[").append(idx + 1).append("] ")
+                        .append(tsStr).append(" · ")
+                        .append(rec.status != null && !rec.status.isEmpty() ? rec.status : "-")
+                        .append(" (").append(formatDurationSec(rec.durationMs)).append(")\n");
+                if (rec.logs == null || rec.logs.isEmpty()) {
+                    logSb.append("  ").append(getString(R.string.dlg_none)).append('\n');
+                } else {
+                    for (String line : rec.logs) {
+                        logSb.append("• ").append(line).append('\n');
+                    }
+                }
+            }
         } else {
-            for (String line : r.lastLogs) {
-                logSb.append("• ").append(line).append('\n');
+            logSb.append(getString(R.string.dlg_log_recent_header));
+            if (r.lastLogs == null || r.lastLogs.isEmpty()) {
+                logSb.append(getString(R.string.dlg_none));
+            } else {
+                for (String line : r.lastLogs) {
+                    logSb.append("• ").append(line).append('\n');
+                }
             }
         }
         String logText = logSb.toString();

@@ -7,7 +7,8 @@
 
 ## 1. 연결 · 인증 요약
 
-- **MCP 엔드포인트**: `POST /mcp` (JSON-RPC 2.0) — 3도구 게이트웨이 모드가 필요하면 `POST /mcp?mode=gateway` (`a11y_catalog` / `a11y_read` / `a11y_action`)
+- **MCP 엔드포인트**: `POST /mcp` (JSON-RPC 2.0) — 3도구 게이트웨이 모드는 `POST /mcp?mode=gateway` (또는 앱 설정 **MCP 3-도구 게이트웨이 모드** ON)
+  - 게이트웨이 모드 사용법: 먼저 `a11y_catalog({"query": "click"})` 또는 `a11y_catalog({"tool": "a11y_click_node"})`로 도구 목록·파라미터 스키마를 조회한 뒤, 읽기 도구는 `a11y_read({"tool": "a11y_dump", "arguments": {"interactive_only": true}})`, 제어 도구는 `a11y_action({"tool": "a11y_click_node", "arguments": {"text": "확인"}})` 형식으로 호출합니다.
 - **HTTP/1.1 Keep-Alive 연결 재사용 (필수 권장)**: A11yMCP 서버는 `Connection: keep-alive` + `TCP_NODELAY`를 지원합니다. 매 호출마다 새 TCP/TLS 연결을 맺지 말고 **영구 세션(`requests.Session` / `httpx.Client` / Node `http.Agent({ keepAlive: true })`)** 으로 커넥션을 재사용하면 왕복 지연(TLS 핸드셰이크)을 크게 줄일 수 있습니다.
 - **인증 헤더**: `Authorization: Bearer <token>` 또는 `X-OTP: <8자리 OTP>`
 - **페어링 방식**:
