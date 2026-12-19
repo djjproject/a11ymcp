@@ -167,12 +167,134 @@ public class McpHttpServer {
         }
     }
 
+    private static final int MAX_TAG_MEMORY_LOG_LINES = 300;
+    private static final long MAX_TAG_LOG_FILE_BYTES = 512L * 1024L;
+    private static final Object TAG_LOG_CACHE_LOCK = new Object();
+    private static final ArrayDeque<String> SCHED_LOG_CACHE = new ArrayDeque<>();
+    private static final ArrayDeque<String> TRIGGER_LOG_CACHE = new ArrayDeque<>();
+    private static boolean schedLogCacheLoaded = false;
+    private static boolean triggerLogCacheLoaded = false;
+
     public static String appendExternalLog(Context ctx, String tag, String msg) {
         String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
-        String cleanTag = (tag != null && !tag.trim().isEmpty()) ? ("[" + tag.trim() + "] ") : "";
+        String rawTag = tag != null ? tag.trim() : "";
+        String cleanTag = !rawTag.isEmpty() ? ("[" + rawTag + "] ") : "";
         String line = "[" + ts + "] " + cleanTag + (msg != null ? msg : "");
         appendLogLineToDisk(ctx, line);
+        if ("SCHED".equals(rawTag) || "TRIGGER".equals(rawTag)) {
+            String fname = "SCHED".equals(rawTag) ? "sched.log" : "trigger.log";
+            appendNamedLogLineToDisk(ctx, fname, MAX_TAG_LOG_FILE_BYTES, line);
+            synchronized (TAG_LOG_CACHE_LOCK) {
+                ArrayDeque<String> q = "SCHED".equals(rawTag) ? SCHED_LOG_CACHE : TRIGGER_LOG_CACHE;
+                if (("SCHED".equals(rawTag) && schedLogCacheLoaded)
+                        || ("TRIGGER".equals(rawTag) && triggerLogCacheLoaded)) {
+                    q.addLast(line);
+                    while (q.size() > MAX_TAG_MEMORY_LOG_LINES) {
+                        q.removeFirst();
+                    }
+                }
+            }
+        }
         return line;
+    }
+
+    public static List<String> getTagLogs(Context ctx, String tag) {
+        if (!"SCHED".equals(tag) && !"TRIGGER".equals(tag)) {
+            return new ArrayList<>();
+        }
+        boolean isSched = "SCHED".equals(tag);
+        synchronized (TAG_LOG_CACHE_LOCK) {
+            ArrayDeque<String> q = isSched ? SCHED_LOG_CACHE : TRIGGER_LOG_CACHE;
+            boolean loaded = isSched ? schedLogCacheLoaded : triggerLogCacheLoaded;
+            if (!loaded && ctx != null) {
+                String fname = isSched ? "sched.log" : "trigger.log";
+                List<String> fromDisk = readTailFromNamedLog(ctx, fname, MAX_TAG_MEMORY_LOG_LINES);
+                if (fromDisk.isEmpty()) {
+                    // Fallback migration: scan existing mcp_server.log* for matching tag lines
+                    String needle = "[" + tag + "]";
+                    List<String> fallback = readFilteredLinesFromMainLog(ctx, needle, MAX_TAG_MEMORY_LOG_LINES);
+                    fromDisk.addAll(fallback);
+                }
+                q.clear();
+                for (String l : fromDisk) {
+                    q.addLast(l);
+                }
+                if (isSched) schedLogCacheLoaded = true;
+                else triggerLogCacheLoaded = true;
+            }
+            return new ArrayList<>(q);
+        }
+    }
+
+    private static void appendNamedLogLineToDisk(Context ctx, String baseName, long maxBytes, String line) {
+        if (ctx == null || line == null) return;
+        synchronized (LOG_FILE_LOCK) {
+            try {
+                File dir = getLogDir(ctx);
+                File cur = new File(dir, baseName);
+                if (cur.exists() && cur.length() >= maxBytes) {
+                    File bak = new File(dir, baseName + ".1");
+                    if (bak.exists()) {
+                        bak.delete();
+                    }
+                    cur.renameTo(bak);
+                }
+                try (FileOutputStream fos = new FileOutputStream(cur, true)) {
+                    fos.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static List<String> readTailFromNamedLog(Context ctx, String baseName, int maxLines) {
+        List<String> out = new ArrayList<>();
+        if (ctx == null || maxLines <= 0) return out;
+        synchronized (LOG_FILE_LOCK) {
+            try {
+                File dir = new File(ctx.getFilesDir(), "logs");
+                File cur = new File(dir, baseName);
+                File bak = new File(dir, baseName + ".1");
+                if (cur.exists()) {
+                    readLastLines(cur, maxLines, out);
+                }
+                if (out.size() < maxLines && bak.exists()) {
+                    List<String> older = new ArrayList<>();
+                    readLastLines(bak, maxLines - out.size(), older);
+                    older.addAll(out);
+                    return older;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+
+    private static List<String> readFilteredLinesFromMainLog(Context ctx, String needle, int maxLines) {
+        ArrayDeque<String> matched = new ArrayDeque<>();
+        if (ctx == null || needle == null || maxLines <= 0) return new ArrayList<>();
+        synchronized (LOG_FILE_LOCK) {
+            try {
+                File dir = new File(ctx.getFilesDir(), "logs");
+                for (File f : new File[]{new File(dir, "mcp_server.log.1"), new File(dir, "mcp_server.log")}) {
+                    if (!f.isFile()) continue;
+                    try (java.io.BufferedReader br = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(new java.io.FileInputStream(f), StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = br.readLine()) != null) {
+                            if (line.contains(needle)) {
+                                matched.addLast(line);
+                                while (matched.size() > maxLines) {
+                                    matched.removeFirst();
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return new ArrayList<>(matched);
     }
 
     private static File getLogDir(Context ctx) {
@@ -260,11 +382,12 @@ public class McpHttpServer {
         if (ctx == null) return 0L;
         synchronized (LOG_FILE_LOCK) {
             File dir = new File(ctx.getFilesDir(), "logs");
-            File cur = new File(dir, "mcp_server.log");
-            File bak = new File(dir, "mcp_server.log.1");
             long total = 0L;
-            if (cur.exists()) total += cur.length();
-            if (bak.exists()) total += bak.length();
+            for (String name : new String[]{"mcp_server.log", "mcp_server.log.1",
+                    "sched.log", "sched.log.1", "trigger.log", "trigger.log.1"}) {
+                File f = new File(dir, name);
+                if (f.exists()) total += f.length();
+            }
             return total;
         }
     }
@@ -277,10 +400,17 @@ public class McpHttpServer {
         if (ctx == null) return;
         synchronized (LOG_FILE_LOCK) {
             File dir = new File(ctx.getFilesDir(), "logs");
-            File cur = new File(dir, "mcp_server.log");
-            File bak = new File(dir, "mcp_server.log.1");
-            if (cur.exists()) cur.delete();
-            if (bak.exists()) bak.delete();
+            for (String name : new String[]{"mcp_server.log", "mcp_server.log.1",
+                    "sched.log", "sched.log.1", "trigger.log", "trigger.log.1"}) {
+                File f = new File(dir, name);
+                if (f.exists()) f.delete();
+            }
+        }
+        synchronized (TAG_LOG_CACHE_LOCK) {
+            SCHED_LOG_CACHE.clear();
+            TRIGGER_LOG_CACHE.clear();
+            schedLogCacheLoaded = true;
+            triggerLogCacheLoaded = true;
         }
     }
 

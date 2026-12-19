@@ -19,6 +19,43 @@ public final class AutomationStore {
     private static final String KEY_ROUTINES = "routines_json";
     public static final int MAX_ROUTINES = 500;
     private static final int MAX_LOG_LINES = 50;
+    private static final int MAX_RUN_HISTORY = 10;
+
+    public static final class RunRecord {
+        public long runMs = 0L;
+        public long durationMs = 0L;
+        public String status = "";
+        public List<String> logs = new ArrayList<>();
+
+        public JSONObject toJson() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("run_ms", runMs);
+                o.put("duration_ms", durationMs);
+                o.put("status", status != null ? status : "");
+                JSONArray lArr = new JSONArray();
+                for (String l : logs) lArr.put(l);
+                o.put("logs", lArr);
+            } catch (Exception ignored) {
+            }
+            return o;
+        }
+
+        public static RunRecord fromJson(JSONObject o) {
+            if (o == null) return null;
+            RunRecord rec = new RunRecord();
+            rec.runMs = o.optLong("run_ms", 0L);
+            rec.durationMs = o.optLong("duration_ms", 0L);
+            rec.status = o.optString("status", "");
+            JSONArray lArr = o.optJSONArray("logs");
+            if (lArr != null) {
+                for (int i = 0; i < lArr.length() && i < MAX_LOG_LINES; i++) {
+                    rec.logs.add(lArr.optString(i, ""));
+                }
+            }
+            return rec;
+        }
+    }
     private static final SecureRandom RNG = new SecureRandom();
 
     public static final class Routine {
@@ -35,6 +72,7 @@ public final class AutomationStore {
         public String lastStatus = "대기 중";
         public long lastDurationMs = 0L;
         public List<String> lastLogs = new ArrayList<>();
+        public List<RunRecord> runHistory = new ArrayList<>();
 
         public JSONObject toJson(boolean includeCode) {
             JSONObject o = new JSONObject();
@@ -59,6 +97,11 @@ public final class AutomationStore {
                     JSONArray lArr = new JSONArray();
                     for (String l : lastLogs) lArr.put(l);
                     o.put("last_logs", lArr);
+                    JSONArray hArr = new JSONArray();
+                    for (RunRecord rec : runHistory) {
+                        if (rec != null) hArr.put(rec.toJson());
+                    }
+                    o.put("run_history", hArr);
                 }
             } catch (Exception ignored) {
             }
@@ -91,6 +134,13 @@ public final class AutomationStore {
             if (lArr != null) {
                 for (int i = 0; i < lArr.length() && i < MAX_LOG_LINES; i++) {
                     r.lastLogs.add(lArr.optString(i, ""));
+                }
+            }
+            JSONArray hArr = o.optJSONArray("run_history");
+            if (hArr != null) {
+                for (int i = 0; i < hArr.length() && i < MAX_RUN_HISTORY; i++) {
+                    RunRecord rec = RunRecord.fromJson(hArr.optJSONObject(i));
+                    if (rec != null) r.runHistory.add(rec);
                 }
             }
             return r;
@@ -300,15 +350,26 @@ public final class AutomationStore {
         List<Routine> all = list(ctx);
         for (Routine r : all) {
             if (id.equals(r.id)) {
-                r.lastRunMs = System.currentTimeMillis();
+                long nowMs = System.currentTimeMillis();
+                String statusStr = ok ? "성공" : ("오류: " + (err != null && !err.isEmpty() ? err : "실패"));
+                r.lastRunMs = nowMs;
                 r.lastDurationMs = durationMs;
-                r.lastStatus = ok ? "성공" : ("오류: " + (err != null && !err.isEmpty() ? err : "실패"));
+                r.lastStatus = statusStr;
                 r.lastLogs.clear();
                 if (logsArr != null) {
                     int start = Math.max(0, logsArr.length() - MAX_LOG_LINES);
                     for (int i = start; i < logsArr.length(); i++) {
                         r.lastLogs.add(logsArr.optString(i, ""));
                     }
+                }
+                RunRecord rec = new RunRecord();
+                rec.runMs = nowMs;
+                rec.durationMs = durationMs;
+                rec.status = statusStr;
+                rec.logs.addAll(r.lastLogs);
+                r.runHistory.add(0, rec);
+                while (r.runHistory.size() > MAX_RUN_HISTORY) {
+                    r.runHistory.remove(r.runHistory.size() - 1);
                 }
                 saveAll(ctx, all);
                 break;
