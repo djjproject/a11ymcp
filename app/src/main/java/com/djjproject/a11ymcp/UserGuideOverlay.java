@@ -447,6 +447,7 @@ public final class UserGuideOverlay {
             AtomicReference<String> completedByRef) {
         DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
         final float d = dm.density;
+        final int screenW = dm.widthPixels > 0 ? dm.widthPixels : 1080;
         final int screenH = dm.heightPixels > 0 ? dm.heightPixels : 1920;
         final boolean showPointer = opts.x >= 0f && opts.y >= 0f;
         final int overlayType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -515,12 +516,12 @@ public final class UserGuideOverlay {
             LinearLayout banner = new LinearLayout(ctx);
             banner.setOrientation(LinearLayout.HORIZONTAL);
             banner.setGravity(Gravity.CENTER_VERTICAL);
-            int padH = Math.round((opts.compact ? 10f : 14f) * d);
-            int padV = Math.round((opts.compact ? 6f : 10f) * d);
+            int padH = Math.round((opts.compact ? 14f : 16f) * d);
+            int padV = Math.round((opts.compact ? 9f : 12f) * d);
             banner.setPadding(padH, padV, padH, padV);
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(0xEE181C24);
-            bg.setCornerRadius((opts.compact ? 20f : 16f) * d);
+            bg.setCornerRadius((opts.compact ? 24f : 18f) * d);
             bg.setStroke(Math.round(1.5f * d), 0xFF00E5FF);
             banner.setBackground(bg);
 
@@ -529,9 +530,9 @@ public final class UserGuideOverlay {
 
             TextView tvTitle = new TextView(ctx);
             tvTitle.setTextColor(0xFF38BDF8);
-            tvTitle.setTextSize(opts.compact ? 11.5f : 13f);
+            tvTitle.setTextSize(opts.compact ? 14.5f : 15f);
             tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-            tvTitle.setMaxWidth(Math.round((opts.compact ? 180f : 210f) * d));
+            tvTitle.setMaxWidth(Math.round((opts.compact ? 210f : 230f) * d));
             if (opts.compact) {
                 tvTitle.setSingleLine(true);
                 tvTitle.setEllipsize(TextUtils.TruncateAt.END);
@@ -540,8 +541,8 @@ public final class UserGuideOverlay {
 
             TextView tvMsg = new TextView(ctx);
             tvMsg.setTextColor(Color.WHITE);
-            tvMsg.setTextSize(opts.compact ? 12f : 13f);
-            tvMsg.setMaxWidth(Math.round((opts.compact ? 180f : 210f) * d));
+            tvMsg.setTextSize(14.5f);
+            tvMsg.setMaxWidth(Math.round((opts.compact ? 210f : 230f) * d));
             if (opts.compact) {
                 tvMsg.setSingleLine(true);
                 tvMsg.setEllipsize(TextUtils.TruncateAt.END);
@@ -551,14 +552,14 @@ public final class UserGuideOverlay {
             LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT);
-            tvLp.rightMargin = Math.round((opts.compact ? 8f : 10f) * d);
+            tvLp.rightMargin = Math.round(10f * d);
             banner.addView(textCol, tvLp);
 
             Button btnDone = makeActionButton(ctx, "완료", 0xFF00C853, Color.WHITE, d, opts.compact);
             LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT);
-            doneLp.rightMargin = Math.round((opts.compact ? 4f : 6f) * d);
+            doneLp.rightMargin = Math.round(8f * d);
             banner.addView(btnDone, doneLp);
 
             Button btnCancel = makeActionButton(ctx, "취소", 0xFF455A64, Color.WHITE, d, opts.compact);
@@ -569,7 +570,8 @@ public final class UserGuideOverlay {
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     overlayType,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
             bLp.setTitle(WINDOW_TITLE);
             applyBannerPosition(bLp, bannerGravity, hasCustomBannerCoords, opts.bannerX, opts.bannerY, normPos, d);
@@ -578,6 +580,7 @@ public final class UserGuideOverlay {
                 float downRawX, downRawY;
                 int startX, startY;
                 boolean dragging;
+                final int[] loc = new int[2];
 
                 @Override
                 public boolean onTouch(View v, MotionEvent ev) {
@@ -585,8 +588,9 @@ public final class UserGuideOverlay {
                         case MotionEvent.ACTION_DOWN:
                             downRawX = ev.getRawX();
                             downRawY = ev.getRawY();
-                            startX = bLp.x;
-                            startY = bLp.y;
+                            v.getLocationOnScreen(loc);
+                            startX = loc[0];
+                            startY = loc[1];
                             dragging = false;
                             return true;
                         case MotionEvent.ACTION_MOVE:
@@ -596,14 +600,11 @@ public final class UserGuideOverlay {
                                 dragging = true;
                             }
                             if (dragging && activeBanner != null && activeWm != null) {
-                                if ((bLp.gravity & Gravity.START) == Gravity.START) {
-                                    bLp.x = startX + Math.round(dx);
-                                }
-                                if ((bLp.gravity & Gravity.BOTTOM) == Gravity.BOTTOM) {
-                                    bLp.y = Math.max(0, startY - Math.round(dy));
-                                } else {
-                                    bLp.y = startY + Math.round(dy);
-                                }
+                                int maxX = Math.max(0, screenW - v.getWidth());
+                                int maxY = Math.max(0, screenH - v.getHeight());
+                                bLp.gravity = Gravity.TOP | Gravity.START;
+                                bLp.x = Math.max(0, Math.min(maxX, startX + Math.round(dx)));
+                                bLp.y = Math.max(0, Math.min(maxY, startY + Math.round(dy)));
                                 try {
                                     activeWm.updateViewLayout(activeBanner, bLp);
                                 } catch (Throwable ignored) {
@@ -701,19 +702,20 @@ public final class UserGuideOverlay {
         Button b = new Button(ctx);
         b.setText(label);
         b.setTextColor(textColor);
-        b.setTextSize(compact ? 11.5f : 12.5f);
+        b.setTextSize(compact ? 14f : 14.5f);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
-        int ph = Math.round((compact ? 9f : 12f) * d);
-        int pv = Math.round((compact ? 4f : 6f) * d);
+        int minH = Math.round((compact ? 38f : 42f) * d);
+        b.setMinHeight(minH);
+        b.setMinimumHeight(minH);
+        int ph = Math.round((compact ? 14f : 16f) * d);
+        int pv = Math.round((compact ? 8f : 10f) * d);
         b.setPadding(ph, pv, ph, pv);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgColor);
-        bg.setCornerRadius((compact ? 14f : 10f) * d);
+        bg.setCornerRadius((compact ? 19f : 14f) * d);
         b.setBackground(bg);
         return b;
     }
