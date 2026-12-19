@@ -9536,21 +9536,89 @@ public class MainActivity extends Activity {
     }
 
     private void handleIncomingViewIntent(Intent intent) {
-        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
-        Uri uri = intent.getData();
-        if (uri == null) return;
-        intent.setData(null);
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(action)) {
+            Uri uri = intent.getData();
+            if (uri == null) return;
+            intent.setData(null);
+            importIncomingUriAsync(uri);
+            return;
+        }
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri streamUri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (streamUri == null && intent.getClipData() != null && intent.getClipData().getItemCount() > 0) {
+                streamUri = intent.getClipData().getItemAt(0).getUri();
+            }
+            CharSequence sharedCs = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            String sharedText = sharedCs != null ? sharedCs.toString() : null;
+            intent.removeExtra(Intent.EXTRA_STREAM);
+            intent.removeExtra(Intent.EXTRA_TEXT);
+            intent.setAction(null);
+            if (streamUri != null) {
+                importIncomingUriAsync(streamUri);
+            } else if (sharedText != null && !sharedText.trim().isEmpty()) {
+                importIncomingTextAsync(sharedText);
+            }
+        }
+    }
+
+    private void importIncomingUriAsync(Uri uri) {
         new Thread(() -> {
             try {
                 byte[] raw = readUriBytes(uri, AutomationBackupHelper.MAX_INPUT_BYTES);
                 AutomationBackupHelper.ParsedBundle bundle = AutomationBackupHelper.parseBytes(raw);
-                runOnUiThread(() -> showImportConfirmDialog(bundle, false));
+                runOnUiThread(() -> {
+                    navigateToBundleTab(bundle);
+                    showImportConfirmDialog(bundle, false);
+                });
             } catch (Throwable e) {
                 runOnUiThread(() -> Toast.makeText(this,
                         getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())),
                         Toast.LENGTH_SHORT).show());
             }
         }, "open-a11ymcp-uri").start();
+    }
+
+    private void importIncomingTextAsync(String rawText) {
+        new Thread(() -> {
+            try {
+                String trimmed = rawText.trim();
+                AutomationBackupHelper.ParsedBundle bundle;
+                try {
+                    bundle = AutomationBackupHelper.parseBytes(trimmed.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (Throwable firstErr) {
+                    int sIdx = trimmed.indexOf('{');
+                    int eIdx = trimmed.lastIndexOf('}');
+                    if (sIdx >= 0 && eIdx > sIdx) {
+                        String slice = trimmed.substring(sIdx, eIdx + 1);
+                        bundle = AutomationBackupHelper.parseBytes(slice.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    } else {
+                        throw firstErr;
+                    }
+                }
+                final AutomationBackupHelper.ParsedBundle parsed = bundle;
+                runOnUiThread(() -> {
+                    navigateToBundleTab(parsed);
+                    showImportConfirmDialog(parsed, false);
+                });
+            } catch (Throwable e) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())),
+                        Toast.LENGTH_SHORT).show());
+            }
+        }, "open-a11ymcp-text").start();
+    }
+
+    private void navigateToBundleTab(AutomationBackupHelper.ParsedBundle bundle) {
+        if (bundle == null || pager == null) return;
+        if (bundle.routines.isEmpty() && !bundle.scheduledTasks.isEmpty() && bundle.notificationTriggers.isEmpty()) {
+            pager.goToPage(7, true);
+        } else if (bundle.routines.isEmpty() && bundle.scheduledTasks.isEmpty() && !bundle.notificationTriggers.isEmpty()) {
+            pager.goToPage(8, true);
+        } else if (!bundle.routines.isEmpty()) {
+            pager.goToPage(6, true);
+        }
     }
 
     private void showImportConfirmDialog(AutomationBackupHelper.ParsedBundle bundle, boolean allowReplace) {
