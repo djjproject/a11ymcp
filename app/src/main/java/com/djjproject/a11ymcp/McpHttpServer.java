@@ -1773,9 +1773,14 @@ public class McpHttpServer {
         JSONObject guideProps = new JSONObject();
         guideProps.put("x", propDef("number", "Optional target X pixel coordinate to highlight with click-through pointer (-1 to show banner only)"));
         guideProps.put("y", propDef("number", "Optional target Y pixel coordinate to highlight with click-through pointer (-1 to show banner only)"));
-        guideProps.put("message", propDef("string", "Instruction shown to the user (e.g. Complete CAPTCHA and tap Done)"));
+        guideProps.put("message", propDef("string", "Instruction message shown to the user (e.g. Complete CAPTCHA and tap Done)"));
+        guideProps.put("title", propDef("string", "Optional bold title displayed above the instruction message"));
+        guideProps.put("pointer_label", propDef("string", "Optional short label pill rendered next to the target pointer at (x, y)"));
+        guideProps.put("banner_x", propDef("number", "Optional exact X pixel coordinate for the instruction banner"));
+        guideProps.put("banner_y", propDef("number", "Optional exact Y pixel coordinate for the instruction banner"));
+        guideProps.put("banner_position", propDef("string", "Banner placement when banner_x/banner_y are omitted: auto | top | bottom | center (default auto)"));
         guideProps.put("timeout_sec", propDef("integer", "Max wait seconds for user completion (10-300, default 90)"));
-        tools.put(toolDef("a11y_guide_user", "Show a click-through target pointer and instruction banner for manual human-in-the-loop steps (CAPTCHA, 2FA, biometrics) and wait until Done.", guideProps));
+        tools.put(toolDef("a11y_guide_user", "Show a click-through target pointer at (x, y) and draggable instruction banner with custom message/position for manual steps (CAPTCHA, 2FA, biometrics) and wait until Done.", guideProps));
         tools.put(toolDef("a11y_release", "Release this client's active screen lease immediately.", new JSONObject()));
 
         JSONObject batchProps = new JSONObject();
@@ -4133,8 +4138,14 @@ public class McpHttpServer {
             float gx = args.has("x") && !args.isNull("x") ? (float) args.optDouble("x", -1.0) : -1f;
             float gy = args.has("y") && !args.isNull("y") ? (float) args.optDouble("y", -1.0) : -1f;
             String gMsg = args.optString("message", "");
+            String gTitle = args.optString("title", "");
+            String gPointerLabel = args.optString("pointer_label", "");
+            float gBannerX = args.has("banner_x") && !args.isNull("banner_x") ? (float) args.optDouble("banner_x", -1.0) : -1f;
+            float gBannerY = args.has("banner_y") && !args.isNull("banner_y") ? (float) args.optDouble("banner_y", -1.0) : -1f;
+            String gBannerPos = args.optString("banner_position", "auto");
             int gTimeout = args.optInt("timeout_sec", 90);
-            JSONObject gOut = UserGuideOverlay.showAndWait(ctx, gx, gy, gMsg, gTimeout);
+            JSONObject gOut = UserGuideOverlay.showAndWait(
+                    ctx, gx, gy, gMsg, gTitle, gPointerLabel, gBannerX, gBannerY, gBannerPos, gTimeout);
             content.put(textContent(gOut.toString()));
             res.put("isError", !gOut.optBoolean("ok", false));
             res.put("content", content);
