@@ -983,19 +983,19 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_notification_trigger_delete", "Delete a notification trigger by ID.", nTrigDelProps));
 
         JSONObject trigListProps = new JSONObject();
-        trigListProps.put("trigger_type", propDef("string", "Optional filter by trigger_type (notification, app_foreground, screen, power, battery, wifi, bluetooth, webhook, broadcast, call, file_watch, quick_tile)"));
+        trigListProps.put("trigger_type", propDef("string", "Optional filter by trigger_type (notification, app_foreground, screen, power, battery, wifi, bluetooth, webhook, broadcast, call, file_watch, quick_tile, location)"));
         tools.put(toolDef("a11y_trigger_list", "List unified event-driven automation triggers across all trigger types.", trigListProps));
 
         JSONObject trigSaveProps = new JSONObject();
         trigSaveProps.put("id", propDef("string", "Optional trigger ID to update"));
         trigSaveProps.put("name", propDef("string", "Trigger display name"));
         trigSaveProps.put("description", propDef("string", "Optional description"));
-        trigSaveProps.put("trigger_type", propDef("string", "Trigger source type: notification, app_foreground, screen, power, battery, wifi, bluetooth, webhook, broadcast, call, file_watch, quick_tile"));
+        trigSaveProps.put("trigger_type", propDef("string", "Trigger source type: notification, app_foreground, screen, power, battery, wifi, bluetooth, webhook, broadcast, call, file_watch, quick_tile, location"));
         trigSaveProps.put("automation_id", propDef("string", "Target automation routine ID to execute"));
         trigSaveProps.put("package_name", propDef("string", "Notification package filter (when trigger_type=notification)"));
         trigSaveProps.put("title", propDef("string", "Notification title filter (when trigger_type=notification)"));
         trigSaveProps.put("text", propDef("string", "Notification text filter (when trigger_type=notification)"));
-        trigSaveProps.put("config", propDef("object", "Type-specific config JSON (e.g. package_name/event for app_foreground, screen_event, power_event, battery_op/battery_level, wifi_event/ssid, bt_event/device_name, webhook_secret, broadcast_action, call_event/phone_filter, watch_path/file_pattern, tile_slot)"));
+        trigSaveProps.put("config", propDef("object", "Type-specific config JSON (e.g. package_name/title/text/use_regex/match_mode[and|or] for notification, package_name/event for app_foreground, screen_event, power_event, battery_op/battery_level, wifi_event/ssid, bt_event/device_name, webhook_secret, broadcast_action, call_event/phone_filter, watch_path/file_pattern, tile_slot, or location_event[enter|exit]/latitude/longitude/radius_m/place_name for location)"));
         trigSaveProps.put("cooldown_sec", propDef("integer", "Minimum seconds between repeated firings (default 0)"));
         trigSaveProps.put("once_per_day", propDef("boolean", "Fire at most once per calendar day (default false)"));
         trigSaveProps.put("active_days", propDef("string", "Comma-separated ISO weekdays 1=Mon..7=Sun (empty = every day)"));
