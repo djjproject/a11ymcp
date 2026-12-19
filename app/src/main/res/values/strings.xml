@@ -27,6 +27,17 @@
     <string name="sub_auth">인증</string>
     <string name="sub_tailscale">Tailscale</string>
     <string name="sub_sessions">세션목록</string>
+    <string name="sub_favorites">즐겨찾기</string>
+    <string name="card_favorites">즐겨찾기 루틴</string>
+    <string name="favorites_summary_fmt">즐겨찾기 %1$d개 · 전체 루틴 %2$d개</string>
+    <string name="favorites_empty">즐겨찾기한 루틴이 없습니다. 루틴 탭에서 ☆ 아이콘을 눌러 자주 쓰는 루틴을 추가해보세요.</string>
+    <string name="favorites_no_match">검색어와 일치하는 즐겨찾기 루틴이 없습니다.</string>
+    <string name="hint_sched_search">예약 작업 이름 · 대상 루틴 검색</string>
+    <string name="hint_trigger_search">트리거 이름 · 설명 · 조건 · 대상 루틴 검색</string>
+    <string name="sched_no_match">검색어와 일치하는 예약 작업이 없습니다.</string>
+    <string name="triggers_no_match">검색어와 일치하는 알림 트리거가 없습니다.</string>
+    <string name="toast_fav_added">즐겨찾기에 추가했습니다.</string>
+    <string name="toast_fav_removed">즐겨찾기에서 해제했습니다.</string>
     <string name="sub_routine">루틴</string>
     <string name="sub_schedule">예약작업</string>
     <string name="sub_trigger">트리거</string>

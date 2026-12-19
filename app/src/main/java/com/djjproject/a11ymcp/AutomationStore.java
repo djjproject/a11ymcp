@@ -65,6 +65,7 @@ public final class AutomationStore {
         public String code = "";
         public int timeoutSec = 0;
         public String displayMode = "default"; // default | virtual | desktop | main
+        public boolean favorite = false;
         public List<String> tags = new ArrayList<>();
         public long createdMs = 0L;
         public long updatedMs = 0L;
@@ -85,6 +86,7 @@ public final class AutomationStore {
                 }
                 o.put("timeout_sec", timeoutSec);
                 o.put("display_mode", normalizeDisplayMode(displayMode));
+                o.put("favorite", favorite);
                 JSONArray tArr = new JSONArray();
                 for (String t : tags) tArr.put(t);
                 o.put("tags", tArr);
@@ -118,6 +120,7 @@ public final class AutomationStore {
             int rawTimeout = o.optInt("timeout_sec", 0);
             r.timeoutSec = rawTimeout <= 0 ? 0 : Math.max(5, rawTimeout);
             r.displayMode = normalizeDisplayMode(o.optString("display_mode", "default"));
+            r.favorite = o.optBoolean("favorite", false);
             JSONArray tArr = o.optJSONArray("tags");
             if (tArr != null) {
                 for (int i = 0; i < tArr.length(); i++) {
@@ -343,6 +346,19 @@ public final class AutomationStore {
             saveAll(ctx, all);
         }
         return removed;
+    }
+
+    public static synchronized boolean setFavorite(Context ctx, String id, boolean favorite) {
+        if (ctx == null || id == null || id.trim().isEmpty()) return false;
+        List<Routine> all = list(ctx);
+        for (Routine r : all) {
+            if (id.equals(r.id)) {
+                r.favorite = favorite;
+                saveAll(ctx, all);
+                return true;
+            }
+        }
+        return false;
     }
 
     public static synchronized void recordRun(
