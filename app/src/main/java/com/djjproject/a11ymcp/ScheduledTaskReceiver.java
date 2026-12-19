@@ -40,6 +40,19 @@ public class ScheduledTaskReceiver extends BroadcastReceiver {
             return;
         }
 
+        if (EventTriggerEngine.ACTION_LOCATION_GEOFENCE.equals(action)) {
+            final Intent fIntent = intent;
+            final PendingResult pending = goAsync();
+            new Thread(() -> {
+                try {
+                    EventTriggerEngine.onGeofenceBroadcast(appCtx, fIntent);
+                } finally {
+                    pending.finish();
+                }
+            }, "loc-geofence-exec").start();
+            return;
+        }
+
         if (ScheduledTaskScheduler.ACTION_TRIGGER.equals(action)) {
             final String taskId = intent.getStringExtra(ScheduledTaskScheduler.EXTRA_TASK_ID);
             if (taskId == null || taskId.isEmpty()) return;

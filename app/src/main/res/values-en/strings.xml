@@ -940,4 +940,18 @@
     <string name="desc_mask_tailscale_url">Masks Tailscale URLs (*.ts.net and login links) in status and connection screens. Tap-to-copy still copies the real address.</string>
     <string name="label_mask_simplify_logs">Simplified Log Display</string>
     <string name="desc_mask_simplify_logs">Saves full logs normally, while masking URLs, IPs, accounts, and tokens and shortening lines in the Log tab only.</string>
+
+    <string name="trig_type_location">Location (Google)</string>
+    <string name="trig_mode_loc_enter">Arrive (Enter)</string>
+    <string name="trig_mode_loc_exit">Leave (Exit)</string>
+    <string name="hint_trig_loc_name">Place name (optional, e.g. Home, Office)</string>
+    <string name="hint_trig_loc_coords">Latitude, Longitude (e.g. 37.5665, 126.9780)</string>
+    <string name="hint_trig_loc_radius">Radius in meters (default 150)</string>
+    <string name="hint_trig_loc_info">Uses Google Location API (geofence &amp; passive location) without active GPS polling. Set Location permission to \'Allow all the time\' for background detection.</string>
+    <string name="btn_trig_fetch_location">📍 Use Current Location (Google Location API)</string>
+    <string name="toast_loc_fetching">Fetching location via Google Location API...</string>
+    <string name="toast_loc_fetched">Current location filled.</string>
+    <string name="toast_loc_fetch_fail">Could not get location: %1$s</string>
+    <string name="toast_loc_invalid_coords">Enter valid latitude, longitude (e.g. 37.5665, 126.9780).</string>
+    <string name="toast_loc_bg_hint">Enable \'Allow all the time\' location permission in Settings for background geofencing.</string>
 </resources>

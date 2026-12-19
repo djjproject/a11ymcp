@@ -44,6 +44,7 @@ public final class NotificationTriggerStore {
     public static final String TYPE_CALL = "call";
     public static final String TYPE_FILE_WATCH = "file_watch";
     public static final String TYPE_QUICK_TILE = "quick_tile";
+    public static final String TYPE_LOCATION = "location";
 
     public static final String[] ALL_TYPES = new String[]{
             TYPE_NOTIFICATION,
@@ -57,7 +58,8 @@ public final class NotificationTriggerStore {
             TYPE_BROADCAST,
             TYPE_CALL,
             TYPE_FILE_WATCH,
-            TYPE_QUICK_TILE
+            TYPE_QUICK_TILE,
+            TYPE_LOCATION
     };
 
     public interface TriggerMatcher {

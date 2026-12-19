@@ -12,7 +12,16 @@ import android.net.NetworkRequest;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.Manifest;
+import android.app.PendingIntent;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.os.FileObserver;
+import android.os.Looper;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import android.telephony.TelephonyManager;
 import android.util.Log;
 import java.io.File;
@@ -55,7 +64,12 @@ public final class EventTriggerEngine {
     private static BroadcastReceiver systemReceiver = null;
     private static BroadcastReceiver customBroadcastReceiver = null;
     private static ConnectivityManager.NetworkCallback wifiCallback = null;
+    public static final String ACTION_LOCATION_GEOFENCE = "com.djjproject.a11ymcp.ACTION_LOCATION_GEOFENCE";
+    public static final String EXTRA_GEOFENCE_TRIGGER_ID = "trigger_id";
     private static final List<FileObserver> activeFileObservers = new ArrayList<>();
+    private static final List<PendingIntent> activeGeofenceIntents = new ArrayList<>();
+    private static final Map<String, Boolean> lastLocationInside = new ConcurrentHashMap<>();
+    private static LocationListener passiveLocationListener = null;
 
     private EventTriggerEngine() {
     }
@@ -85,6 +99,7 @@ public final class EventTriggerEngine {
         systemReceiver = null;
         unregisterCustomBroadcastReceiver(app);
         stopFileObservers();
+        stopLocationGeofences(app);
         if (app != null && wifiCallback != null) {
             try {
                 ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -103,6 +118,7 @@ public final class EventTriggerEngine {
         Context app = ctx.getApplicationContext();
         refreshCustomBroadcastReceiver(app);
         refreshFileObservers(app);
+        refreshLocationGeofences(app);
     }
 
     /**
@@ -584,4 +600,210 @@ public final class EventTriggerEngine {
         } catch (Throwable ignored) {
         }
     }
+
+    private static void stopLocationGeofences(Context app) {
+        if (app != null) {
+            try {
+                LocationManager lm = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE);
+                if (lm != null) {
+                    for (PendingIntent pi : activeGeofenceIntents) {
+                        try {
+                            lm.removeProximityAlert(pi);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    if (passiveLocationListener != null) {
+                        try {
+                            lm.removeUpdates(passiveLocationListener);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        activeGeofenceIntents.clear();
+        passiveLocationListener = null;
+    }
+
+    private static boolean hasLocationPermission(Context app) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+        return app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private static Location getBestLastKnownLocation(LocationManager lm) {
+        if (lm == null) return null;
+        Location best = null;
+        String[] prefs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? new String[]{LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER}
+                : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER};
+        for (String p : prefs) {
+            try {
+                Location loc = lm.getLastKnownLocation(p);
+                if (loc != null && (best == null || loc.getTime() > best.getTime())) {
+                    best = loc;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return best;
+    }
+
+    private static void refreshLocationGeofences(Context app) {
+        stopLocationGeofences(app);
+        if (app == null) return;
+        List<NotificationTriggerStore.Trigger> locTriggers = new ArrayList<>();
+        for (NotificationTriggerStore.Trigger t : NotificationTriggerStore.listByType(app, NotificationTriggerStore.TYPE_LOCATION)) {
+            if (!t.enabled) continue;
+            JSONObject cfg = t.getConfig();
+            double lat = cfg.optDouble("latitude", Double.NaN);
+            double lng = cfg.optDouble("longitude", Double.NaN);
+            if (!Double.isNaN(lat) && !Double.isNaN(lng) && Math.abs(lat) <= 90.0 && Math.abs(lng) <= 180.0) {
+                locTriggers.add(t);
+            }
+        }
+        if (locTriggers.isEmpty()) {
+            lastLocationInside.clear();
+            return;
+        }
+        if (!hasLocationPermission(app)) {
+            Log.w(TAG, "Location triggers configured but location permission not granted");
+            return;
+        }
+        LocationManager lm = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE);
+        if (lm == null) return;
+
+        // Seed initial inside/outside state from last known Google Fused/Network location to avoid spurious fires
+        Location seed = getBestLastKnownLocation(lm);
+        Set<String> activeIds = new LinkedHashSet<>();
+        for (NotificationTriggerStore.Trigger t : locTriggers) {
+            activeIds.add(t.id);
+            JSONObject cfg = t.getConfig();
+            double lat = cfg.optDouble("latitude", Double.NaN);
+            double lng = cfg.optDouble("longitude", Double.NaN);
+            float radiusM = (float) Math.max(30, Math.min(50000, cfg.optInt("radius_m", 150)));
+            if (seed != null && !lastLocationInside.containsKey(t.id)) {
+                float[] dist = new float[1];
+                Location.distanceBetween(seed.getLatitude(), seed.getLongitude(), lat, lng, dist);
+                lastLocationInside.put(t.id, dist[0] <= radiusM);
+            }
+            try {
+                Intent intent = new Intent(app, ScheduledTaskReceiver.class);
+                intent.setAction(ACTION_LOCATION_GEOFENCE);
+                intent.putExtra(EXTRA_GEOFENCE_TRIGGER_ID, t.id);
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    flags |= PendingIntent.FLAG_MUTABLE;
+                }
+                int reqCode = ("loc_" + t.id).hashCode();
+                PendingIntent pi = PendingIntent.getBroadcast(app, reqCode, intent, flags);
+                lm.addProximityAlert(lat, lng, radiusM, -1L, pi);
+                activeGeofenceIntents.add(pi);
+            } catch (Throwable ex) {
+                Log.w(TAG, "addProximityAlert failed for " + t.id + ": " + ex.getMessage());
+            }
+        }
+        lastLocationInside.keySet().retainAll(activeIds);
+
+        // Zero-polling passive listener: only receives locations already computed by Google Play Services / OS
+        try {
+            if (lm.isProviderEnabled(LocationManager.PASSIVE_PROVIDER)) {
+                final Context appRef = app.getApplicationContext();
+                passiveLocationListener = new LocationListener() {
+                    @Override
+                    public void onLocationChanged(Location location) {
+                        if (location == null) return;
+                        EXEC.execute(() -> handlePassiveLocation(appRef, location));
+                    }
+                    @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
+                    @Override public void onProviderEnabled(String provider) {}
+                    @Override public void onProviderDisabled(String provider) {}
+                };
+                lm.requestLocationUpdates(
+                        LocationManager.PASSIVE_PROVIDER,
+                        30_000L,
+                        25f,
+                        passiveLocationListener,
+                        Looper.getMainLooper());
+            }
+        } catch (Throwable ex) {
+            Log.w(TAG, "PASSIVE_PROVIDER listener failed: " + ex.getMessage());
+        }
+    }
+
+    private static void handlePassiveLocation(Context app, Location loc) {
+        try {
+            if (app == null || loc == null) return;
+            for (NotificationTriggerStore.Trigger t : NotificationTriggerStore.listByType(app, NotificationTriggerStore.TYPE_LOCATION)) {
+                if (!t.enabled) continue;
+                JSONObject cfg = t.getConfig();
+                double lat = cfg.optDouble("latitude", Double.NaN);
+                double lng = cfg.optDouble("longitude", Double.NaN);
+                if (Double.isNaN(lat) || Double.isNaN(lng)) continue;
+                float radiusM = (float) Math.max(30, Math.min(50000, cfg.optInt("radius_m", 150)));
+                float[] dist = new float[1];
+                Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), lat, lng, dist);
+                float d = dist[0];
+                Boolean prev = lastLocationInside.get(t.id);
+                if (prev == null) {
+                    lastLocationInside.put(t.id, d <= radiusM);
+                    continue;
+                }
+                // Hysteresis: enter at <= radiusM, exit at > radiusM + 15m to avoid boundary jitter
+                if (!prev && d <= radiusM) {
+                    lastLocationInside.put(t.id, true);
+                    dispatchLocationTransition(app, t.id, true, loc, d);
+                } else if (prev && d > radiusM + 15f) {
+                    lastLocationInside.put(t.id, false);
+                    dispatchLocationTransition(app, t.id, false, loc, d);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void onGeofenceBroadcast(Context ctx, Intent intent) {
+        if (ctx == null || intent == null) return;
+        Context app = ctx.getApplicationContext();
+        String triggerId = intent.getStringExtra(EXTRA_GEOFENCE_TRIGGER_ID);
+        if (triggerId == null || triggerId.trim().isEmpty()) return;
+        boolean entering = intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, true);
+        Boolean prev = lastLocationInside.put(triggerId, entering);
+        if (prev != null && prev == entering) {
+            return; // Already handled by passive listener
+        }
+        LocationManager lm = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE);
+        Location cur = getBestLastKnownLocation(lm);
+        dispatchLocationTransition(app, triggerId, entering, cur, -1f);
+    }
+
+    private static void dispatchLocationTransition(Context app, String triggerId, boolean entering, Location loc, float distanceM) {
+        try {
+            final String evType = entering ? "enter" : "exit";
+            JSONObject ev = new JSONObject();
+            ev.put("location_event", evType);
+            ev.put("entering", entering);
+            if (loc != null) {
+                ev.put("latitude", loc.getLatitude());
+                ev.put("longitude", loc.getLongitude());
+                ev.put("accuracy_m", loc.getAccuracy());
+                ev.put("provider", loc.getProvider() != null ? loc.getProvider() : "fused");
+            }
+            if (distanceM >= 0f) {
+                ev.put("distance_m", Math.round(distanceM));
+            }
+            NotificationTriggerStore.dispatchTriggers(
+                    app,
+                    NotificationTriggerStore.TYPE_LOCATION,
+                    t -> {
+                        if (!triggerId.equals(t.id)) return false;
+                        String want = t.getConfig().optString("location_event", "enter").trim().toLowerCase(Locale.ROOT);
+                        return want.equals(evType);
+                    },
+                    ev);
+        } catch (Throwable ignored) {
+        }
+    }
+
 }

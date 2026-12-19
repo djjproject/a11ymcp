@@ -6334,6 +6334,7 @@ public class MainActivity extends Activity {
         if (NotificationTriggerStore.TYPE_CALL.equals(norm)) return getString(R.string.trig_type_call);
         if (NotificationTriggerStore.TYPE_FILE_WATCH.equals(norm)) return getString(R.string.trig_type_file_watch);
         if (NotificationTriggerStore.TYPE_QUICK_TILE.equals(norm)) return getString(R.string.trig_type_quick_tile);
+        if (NotificationTriggerStore.TYPE_LOCATION.equals(norm)) return getString(R.string.trig_type_location);
         return getString(R.string.trig_type_notification);
     }
 
@@ -6383,6 +6384,18 @@ public class MainActivity extends Activity {
         }
         if (NotificationTriggerStore.TYPE_QUICK_TILE.equals(type)) {
             return "QS Tile #" + cfg.optInt("tile_slot", 1);
+        }
+        if (NotificationTriggerStore.TYPE_LOCATION.equals(type)) {
+            String ev = "exit".equals(cfg.optString("location_event", "enter"))
+                    ? getString(R.string.trig_mode_loc_exit)
+                    : getString(R.string.trig_mode_loc_enter);
+            String pname = cfg.optString("place_name", "").trim();
+            int rad = cfg.optInt("radius_m", 150);
+            if (!pname.isEmpty()) {
+                return ev + " · " + pname + " (" + rad + "m)";
+            }
+            return ev + String.format(Locale.US, " (%.4f, %.4f · %dm)",
+                    cfg.optDouble("latitude", 0.0), cfg.optDouble("longitude", 0.0), rad);
         }
         String pkg = (t.packageName != null && !t.packageName.isEmpty()) ? t.packageName : "*";
         StringBuilder sb = new StringBuilder(pkg);
@@ -6741,6 +6754,15 @@ public class MainActivity extends Activity {
             return wp + (fp.isEmpty() ? "" : (" (" + fp + ")"));
         } else if (NotificationTriggerStore.TYPE_QUICK_TILE.equals(tKey)) {
             return getString(R.string.trig_sum_tile_fmt, Math.max(1, Math.min(3, cfg.optInt("tile_slot", 1))));
+        } else if (NotificationTriggerStore.TYPE_LOCATION.equals(tKey)) {
+            String ev = "exit".equals(cfg.optString("location_event", "enter"))
+                    ? getString(R.string.trig_mode_loc_exit)
+                    : getString(R.string.trig_mode_loc_enter);
+            String pname = cfg.optString("place_name", "").trim();
+            int rad = cfg.optInt("radius_m", 150);
+            if (!pname.isEmpty()) return ev + " · " + pname + " (" + rad + "m)";
+            return ev + String.format(Locale.US, " · %.4f, %.4f (%dm)",
+                    cfg.optDouble("latitude", 0.0), cfg.optDouble("longitude", 0.0), rad);
         }
         return tKey;
     }
@@ -6883,6 +6905,52 @@ public class MainActivity extends Activity {
         final EditText etCfg3 = makeOutlinedInput(cardCond, "", false);
         etCfg3.setSingleLine(true);
 
+        final LinearLayout locationExtras = new LinearLayout(this);
+        locationExtras.setOrientation(LinearLayout.VERTICAL);
+        locationExtras.setVisibility(View.GONE);
+        Button btnFetchCurrentLoc = makeCompactPillButton(getString(R.string.btn_trig_fetch_location), Style.TONAL);
+        LinearLayout.LayoutParams flLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        flLp.topMargin = dp(8);
+        locationExtras.addView(btnFetchCurrentLoc, flLp);
+        btnFetchCurrentLoc.setOnClickListener(v -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                    && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                    && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                }, 4012);
+                Toast.makeText(this, getString(R.string.toast_loc_bg_hint), Toast.LENGTH_LONG).show();
+                return;
+            }
+            Toast.makeText(this, getString(R.string.toast_loc_fetching), Toast.LENGTH_SHORT).show();
+            btnFetchCurrentLoc.setEnabled(false);
+            new Thread(() -> {
+                try {
+                    org.json.JSONObject loc = DeviceControlHelper.getLocation(this, 6000);
+                    handler.post(() -> {
+                        btnFetchCurrentLoc.setEnabled(true);
+                        if (loc != null && loc.optBoolean("ok", false)) {
+                            double lat = loc.optDouble("latitude", 0.0);
+                            double lng = loc.optDouble("longitude", 0.0);
+                            etCfg2.setText(String.format(Locale.US, "%.6f, %.6f", lat, lng));
+                            Toast.makeText(this, getString(R.string.toast_loc_fetched), Toast.LENGTH_SHORT).show();
+                        } else {
+                            String err = loc != null ? loc.optString("error", "unknown") : "unknown";
+                            Toast.makeText(this, getString(R.string.toast_loc_fetch_fail, err), Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } catch (Throwable ex) {
+                    handler.post(() -> {
+                        btnFetchCurrentLoc.setEnabled(true);
+                        Toast.makeText(this, getString(R.string.toast_loc_fetch_fail, String.valueOf(ex.getMessage())), Toast.LENGTH_LONG).show();
+                    });
+                }
+            }, "fetch-loc-ui").start();
+        });
+        cardCond.addView(locationExtras);
+
         final LinearLayout notiExtras = new LinearLayout(this);
         notiExtras.setOrientation(LinearLayout.VERTICAL);
         cardCond.addView(notiExtras);
@@ -7001,11 +7069,14 @@ public class MainActivity extends Activity {
             etCfg2.setVisibility(View.GONE);
             etCfg3.setVisibility(View.GONE);
             etCfg1.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+            etCfg2.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+            etCfg3.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
             etCfg1.setFocusable(true);
             etCfg1.setFocusableInTouchMode(true);
             etCfg1.setCursorVisible(true);
             etCfg1.setOnClickListener(null);
             notiExtras.setVisibility(View.GONE);
+            locationExtras.setVisibility(View.GONE);
             tvCfgHint.setVisibility(View.GONE);
             selectedModeVal[0] = "";
 
@@ -7084,6 +7155,28 @@ public class MainActivity extends Activity {
                 int slot = Math.max(1, Math.min(3, initCfg.optInt("tile_slot", 1)));
                 selectedModeVal[0] = String.valueOf(slot);
                 populateModePills.accept(new String[]{"1", "2", "3"}, new String[]{getString(R.string.trig_mode_tile_fmt, 1), getString(R.string.trig_mode_tile_fmt, 2), getString(R.string.trig_mode_tile_fmt, 3)});
+            } else if (NotificationTriggerStore.TYPE_LOCATION.equals(tKey)) {
+                selectedModeVal[0] = "exit".equals(initCfg.optString("location_event", "enter")) ? "exit" : "enter";
+                populateModePills.accept(
+                        new String[]{"enter", "exit"},
+                        new String[]{getString(R.string.trig_mode_loc_enter), getString(R.string.trig_mode_loc_exit)});
+                tvCfgHint.setText(getString(R.string.hint_trig_loc_info));
+                tvCfgHint.setVisibility(View.VISIBLE);
+                etCfg1.setVisibility(View.VISIBLE);
+                etCfg1.setHint(getString(R.string.hint_trig_loc_name));
+                etCfg1.setText(initCfg.optString("place_name", ""));
+                etCfg2.setVisibility(View.VISIBLE);
+                etCfg2.setHint(getString(R.string.hint_trig_loc_coords));
+                double initLat = initCfg.optDouble("latitude", Double.NaN);
+                double initLng = initCfg.optDouble("longitude", Double.NaN);
+                etCfg2.setText((!Double.isNaN(initLat) && !Double.isNaN(initLng))
+                        ? String.format(Locale.US, "%.6f, %.6f", initLat, initLng)
+                        : "");
+                etCfg3.setVisibility(View.VISIBLE);
+                etCfg3.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                etCfg3.setHint(getString(R.string.hint_trig_loc_radius));
+                etCfg3.setText(String.valueOf(initCfg.optInt("radius_m", 150)));
+                locationExtras.setVisibility(View.VISIBLE);
             }
         };
 
@@ -7144,6 +7237,31 @@ public class MainActivity extends Activity {
                 } else if (NotificationTriggerStore.TYPE_QUICK_TILE.equals(tKey)) {
                     int slot = 1; try { slot = Integer.parseInt(modeVal); } catch (Exception ignored) {}
                     cfg.put("tile_slot", slot);
+                } else if (NotificationTriggerStore.TYPE_LOCATION.equals(tKey)) {
+                    String[] parts = c2.replace(";", ",").split("[,\\s]+");
+                    double lat = Double.NaN;
+                    double lng = Double.NaN;
+                    if (parts.length >= 2) {
+                        try {
+                            lat = Double.parseDouble(parts[0].trim());
+                            lng = Double.parseDouble(parts[1].trim());
+                        } catch (Exception ignored) {}
+                    }
+                    if (Double.isNaN(lat) || Double.isNaN(lng) || Math.abs(lat) > 90.0 || Math.abs(lng) > 180.0) {
+                        Toast.makeText(this, getString(R.string.toast_loc_invalid_coords), Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    int rad = 150;
+                    try { rad = Math.max(30, Math.min(50000, Integer.parseInt(c3))); } catch (Exception ignored) {}
+                    cfg.put("location_event", "exit".equals(modeVal) ? "exit" : "enter");
+                    cfg.put("place_name", c1);
+                    cfg.put("latitude", lat);
+                    cfg.put("longitude", lng);
+                    cfg.put("radius_m", rad);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                            && checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                        Toast.makeText(this, getString(R.string.toast_loc_bg_hint), Toast.LENGTH_LONG).show();
+                    }
                 }
                 org.json.JSONObject out = new org.json.JSONObject();
                 out.put("type", tKey);
