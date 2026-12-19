@@ -31,7 +31,7 @@ public final class AiTraceRecorder {
     private static final Set<String> RECORDABLE_TOOLS = new HashSet<>(Arrays.asList(
             "a11y_launch_app", "a11y_open_url", "a11y_tap", "a11y_double_tap",
             "a11y_multi_tap", "a11y_tap_sequence", "a11y_long_press", "a11y_swipe",
-            "a11y_click_node", "a11y_set_text", "a11y_wait_for_node", "a11y_scroll_to",
+            "a11y_click_node", "a11y_set_text", "a11y_wait_for_node", "a11y_scroll_to", "a11y_scroll",
             "a11y_global_action", "a11y_batch", "a11y_set_display_mode",
             "a11y_return_to", "a11y_toast", "a11y_notify"
     ));
@@ -46,12 +46,20 @@ public final class AiTraceRecorder {
         public final JSONObject args;
         public final long ts;
         public final String summary;
+        public final long durationMs;
+        public final boolean ok;
 
         public TraceStep(String tool, JSONObject args, long ts, String summary) {
+            this(tool, args, ts, summary, -1L, true);
+        }
+
+        public TraceStep(String tool, JSONObject args, long ts, String summary, long durationMs, boolean ok) {
             this.tool = tool;
             this.args = args != null ? args : new JSONObject();
             this.ts = ts;
             this.summary = summary != null ? summary : tool;
+            this.durationMs = durationMs;
+            this.ok = ok;
         }
     }
 
@@ -90,6 +98,19 @@ public final class AiTraceRecorder {
             JSONObject rawArgs,
             JSONObject resolvedNode,
             boolean isFinish) {
+        recordStep(ctx, clientId, clientName, toolName, rawArgs, resolvedNode, isFinish, -1L, true);
+    }
+
+    public static synchronized void recordStep(
+            Context ctx,
+            String clientId,
+            String clientName,
+            String toolName,
+            JSONObject rawArgs,
+            JSONObject resolvedNode,
+            boolean isFinish,
+            long durationMs,
+            boolean ok) {
         if (ctx == null || !isRecordable(toolName)) {
             return;
         }
@@ -156,7 +177,7 @@ public final class AiTraceRecorder {
             }
 
             String summary = buildStepSummary(recTool, cleanArgs);
-            active.steps.add(new TraceStep(recTool, cleanArgs, now, summary));
+            active.steps.add(new TraceStep(recTool, cleanArgs, now, summary, durationMs, ok));
             active.updatedMs = now;
             if (isFinish) {
                 active.finished = true;
@@ -239,6 +260,7 @@ public final class AiTraceRecorder {
         sb.append("  try {\n");
         for (int i = 0; i < s.steps.size(); i++) {
             TraceStep st = s.steps.get(i);
+            if (!st.ok) continue;
             sb.append("    // #").append(i + 1).append(" ").append(st.summary.replace("\n", " ")).append("\n");
             sb.append("    call('").append(st.tool).append("', ").append(st.args.toString()).append(");\n");
             if (i + 1 < s.steps.size()
@@ -295,6 +317,8 @@ public final class AiTraceRecorder {
                     so.put("args", st.args);
                     so.put("ts", st.ts);
                     so.put("summary", st.summary);
+                    if (st.durationMs >= 0L) so.put("duration_ms", st.durationMs);
+                    so.put("ok", st.ok);
                     stArr.put(so);
                 }
                 o.put("steps", stArr);
@@ -386,7 +410,9 @@ public final class AiTraceRecorder {
                                 so.optString("tool", ""),
                                 so.optJSONObject("args"),
                                 so.optLong("ts", 0L),
-                                so.optString("summary", "")));
+                                so.optString("summary", ""),
+                                so.optLong("duration_ms", -1L),
+                                so.optBoolean("ok", true)));
                     }
                 }
                 if (!s.steps.isEmpty()) {
@@ -432,6 +458,8 @@ public final class AiTraceRecorder {
                         so.put("args", st.args);
                         so.put("ts", st.ts);
                         so.put("summary", st.summary);
+                        if (st.durationMs >= 0L) so.put("duration_ms", st.durationMs);
+                        so.put("ok", st.ok);
                         stArr.put(so);
                     }
                     o.put("steps", stArr);

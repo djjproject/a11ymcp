@@ -24,13 +24,15 @@
 - **`a11y_pinch_zoom`** (`Lite` · `Full`)  
   2손가락 핀치 줌 (확대/축소)
 - **`a11y_click_node`** (`Lite` · `Full`)  
-  `node_id` 또는 텍스트·설명·리소스 ID로 UI 노드 클릭 (`wait_ms` 내장 대기, `fallback_tap` 기본 `true`, `include_diff` 기본 `true`)
+  `node_id` · `stable_key`(`@xxxxxxxx`) 또는 텍스트·설명·리소스 ID로 UI 노드 클릭 (`wait_ms` 내장 대기, `fallback_tap` 기본 `true`, `include_diff` 기본 `true`, 실패 시 `screen_summary` 동봉)
 - **`a11y_set_text`** (`Lite` · `Full`)  
   입력창에 텍스트 입력 (`submit`, `node_id`, `wait_ms` 내장 대기, Android 13+ `ime_fallback`·`append`, `then_click_text`/`then_click_desc`/`then_click_resource_id`/`then_click_node_id` 1액션 입력+클릭 통합, `include_diff`/`diff_wait_until`/`diff_wait_gone` 지원)
 - **`a11y_wait_for_node`** (`Lite` · `Full`)  
   접근성 이벤트 기반으로 특정 노드가 화면에 나타나자마자 즉시 감지·반환
 - **`a11y_scroll_to`** (`Lite` · `Full`)  
-  특정 노드가 보일 때까지 이벤트 기반 안정화 대기로 고속 자동 스크롤 (`include_diff` 지원)
+  특정 노드가 보일 때까지 이벤트 기반 안정화 대기로 고속 자동 스크롤 (`include_diff` 지원, 실패 시 `screen_summary` 동봉)
+- **`a11y_scroll`** (`Lite` · `Full`)  
+  제스처 스와이프 없이 접근성 `ACTION_SCROLL_FORWARD`/`BACKWARD`만 1회 고속 실행 (`direction`, `resource_id`, `node_id`, `stable_key`, `include_diff` 지원, 바텀시트 WebView 안전)
 - **`a11y_global_action`** (`Lite` · `Full`)  
   시스템/키 액션 (`back`·`home`·`recents`·`notifications`·`quick_settings`·`lock_screen`·`enter`·`search`·`tab`·`del`, `include_diff` 지원)
 - **`a11y_launch_app`** (`Lite` · `Full`)  
@@ -56,13 +58,13 @@
 - **`a11y_share_text`** (`Lite` · `Full`)  
   다른 앱으로 텍스트 공유 인텐트 전송
 - **`a11y_screenshot`** (`Lite` · `Full`)  
-  현재 화면 스크린샷 캡처 (`grid`, `crop`, `zoom`, `format: jpeg|webp|png`, `quality`, `mask_passwords`, `save_path` 원본 해상도 원자적 저장·MediaStore 스캔, `return_image: false` 이미지 생략, `screenshot_id` 화면 변경 가드 지원; `return_screenshot`은 기본 720px JPEG q=70)
+  현재 화면 스크린샷 캡처 (`grid`, `crop`, `zoom`, `format: jpeg|webp|png`, `quality`, `mask_passwords`, `ocr: true`/`ocr_lang` 영역 OCR 1회 통합, `save_path` 원본 해상도 원자적 저장·MediaStore 스캔, `return_image: false` 이미지 생략, `screenshot_id` 화면 변경 가드 지원; `return_screenshot`은 기본 720px JPEG q=70)
 - **`a11y_guide_user`** (`Lite` · `Full`)  
   캡차·2FA·지문 등 수동 조작 위치(`x`, `y`, `pointer_label`)와 안내 배너(`title`, `message`, `banner_x`, `banner_y`, `banner_position`, `compact` 슬림 배너, 자유 드래그 이동)를 표시 (`watch_gone`/`watch_text` 화면 변화 자동 완료, `keep_open`·`action: update|close` 무깜빡임 인플레이스 갱신, `async: true`/`action: start|status` 비동기 실행·상태 조회, `timeout_sec`)
 - **`a11y_release`** (`Lite` · `Full`)  
   현재 클라이언트의 화면 점유(Screen Lease) 즉시 반납
 - **`a11y_batch`** (`Lite` · `Full`)  
-  최대 50개 UI 제어·대기·조회 액션을 중간 대기 없이 1회 호출로 일괄 실행 (스텝별 `if_text`/`if_desc`/`if_resource_id`/`if_not_*`/`if_wait_ms` 조건 분기 · `optional: true` · `return_final_tree` + `diff_wait_until`/`diff_wait_gone` 조기 종료 지원)
+  최대 50개 UI 제어·대기·조회 액션을 중간 대기 없이 1회 호출로 일괄 실행 (스텝별 `if_text`/`if_desc`/`if_resource_id`/`if_not_*`/`if_wait_ms` 조건 분기 · `optional: true` · `errors_only: true` 결과 압축 · `return_final_tree` + `diff_wait_until`/`diff_wait_gone` 조기 종료 지원)
 - **`a11y_read_list`** (`Lite` · `Full`)  
   스크롤 가능한 목록을 자동 스크롤·위치 기반 중복 병합하여 수집
 

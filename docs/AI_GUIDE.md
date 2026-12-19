@@ -8,7 +8,7 @@
 ## 1. 연결 · 인증 요약
 
 - **MCP 엔드포인트**: `POST /mcp` (JSON-RPC 2.0) — 3도구 게이트웨이 모드는 `POST /mcp?mode=gateway` (또는 앱 설정 **MCP 3-도구 게이트웨이 모드** ON)
-  - **토큰·초기 응답(TTFT) 절감**: 123개 전체 스키마 대신 3개 도구만 노출해 매 턴 프롬프트 토큰과 응답 지연을 크게 줄입니다. 먼저 `a11y_catalog({"query": "click"})` 또는 `a11y_catalog({"tool": "a11y_click_node"})`로 스키마를 조회한 뒤, 읽기는 `a11y_read({"tool": "a11y_dump", "arguments": {"interactive_only": true}})`, 제어는 `a11y_action({"tool": "a11y_click_node", "arguments": {"text": "확인"}})`으로 호출합니다.
+  - **토큰·초기 응답(TTFT) 절감**: 124개 전체 스키마 대신 3개 도구만 노출해 매 턴 프롬프트 토큰과 응답 지연을 크게 줄입니다. 먼저 `a11y_catalog({"query": "click"})` 또는 `a11y_catalog({"tool": "a11y_click_node"})`로 스키마를 조회한 뒤, 읽기는 `a11y_read({"tool": "a11y_dump", "arguments": {"interactive_only": true}})`, 제어는 `a11y_action({"tool": "a11y_click_node", "arguments": {"text": "확인"}})`으로 호출합니다.
 - **HTTP/1.1 Keep-Alive + Gzip 압축 (필수 권장)**: A11yMCP 서버는 `Connection: keep-alive`, `TCP_NODELAY`, `Accept-Encoding: gzip`(1KB 이상 JSON 자동 압축)을 지원합니다. 매 호출마다 새 TCP/TLS 연결을 맺지 말고 **영구 세션(`requests.Session` / `httpx.Client` / Node `http.Agent({ keepAlive: true })`)** 과 `Accept-Encoding: gzip`을 함께 사용하면 TLS 핸드셰이크와 전송 지연을 크게 줄일 수 있습니다.
 - **인증 헤더**: `Authorization: Bearer <token>` 또는 `X-OTP: <8자리 OTP>`
 - **페어링 방식**:
@@ -31,14 +31,14 @@
    - 실행 성공 시 `onAccessibilityEvent` 기반 안정화 대기(`settle_ms`) 직후의 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리 + 최신 `node_id`)가 응답에 동봉됩니다.
    - 따라서 액션 직후 습관적으로 `a11y_dump`를 다시 호출하지 말고, 응답의 `ui_diff`를 읽어 바로 다음 액션을 실행하세요.
    - **초경량 `ui_diff` (`diff_interactive_only` 기본 `true`)**: `ui_diff`는 기본적으로 클릭·입력·스크롤·체크 가능한 컨트롤만 담아 페이로드와 토큰을 대폭 절감합니다. 결과 문구 등 정적 텍스트까지 함께 읽어야 할 때만 `diff_interactive_only: false`를 넘기세요.
-   - **셀렉터 우선 조작 (좌표 `a11y_tap` 최소화)**: 버튼·입력창 조작 시 좌표(`a11y_tap`)보다 `a11y_click_node` / `a11y_set_text`(`resource_id` → `text` → `desc` → `node_id` 순)를 우선 사용하세요. 같은 텍스트 버튼이 여러 개일 때는 `match_index`(0부터 시작)로 N번째를 정확히 지정할 수 있으며 응답에 `matched_count`가 포함됩니다. 클릭이 안 먹으면 `fallback_tap: true`로 자동 좌표 탭 폴백되며, `a11y_ai_traces` 기록과 `goja` 루틴도 화면 변화에 강한 셀렉터로 남습니다.
+   - **안정 노드 키 (`stable_key`, `@xxxxxxxx`) & 셀렉터 우선 조작**: `a11y_dump`/`ui_diff` 각 노드에 표시되는 8자리 결정적 해시 `@xxxxxxxx`(`stable_key`)는 화면이 갱신되어 `node_id`가 바뀌어도 유지됩니다. `a11y_click_node`, `a11y_set_text`(`then_click_stable_key` 포함), `a11y_wait_for_node`, `a11y_scroll`에서 `stable_key` 또는 `resource_id`/`text`/`desc`를 우선 사용하세요(같은 텍스트가 여러 개면 `match_index` 0부터 지정). UI 액션 실패 시 응답에 현재 화면의 `screen_summary`(최대 20줄)가 자동 동봉되므로 실패 직후 별도 `a11y_dump` 재호출을 생략할 수 있습니다.
 2. **웹뷰 로딩 조기 종료 (`diff_wait_until` / `diff_wait_gone`) & 단축 안정화 대기**  
    - 기본 안정화 대기는 일반 액션 `250ms` / 앱 실행 `300ms`(quiet `55ms`)로 단축되었습니다. 로딩이 긴 WebView·결제/뉴스 화면은 고정 `diff_wait_ms` 대신 목표 텍스트 등장(`diff_wait_until`) 또는 로딩 문구 소멸(`diff_wait_gone`, 예: `"로딩중..."`)을 넘겨 **조건 충족 즉시 `ui_diff`를 조기 반환**받으세요(`diff_wait_ms` 기본 `3000ms`·최대 `10000ms`, 응답에 `diff_wait_matched: "until" | "gone" | "timeout"` 포함).
    - 곧 뜰 버튼/입력창은 `a11y_click_node(..., wait_ms: 3000)` 또는 `a11y_set_text(..., wait_ms: 3000)`으로 **대기+실행을 1턴에 통합**하거나 `a11y_wait_for_node`로 대기하세요(`40ms` 접근성 이벤트 기반). `a11y_click_node`는 기본 `fallback_tap: true`로 자동 좌표 탭 폴백합니다.
 3. **연속 폼 입력 1액션 통합 (`set_text` + `click`) & 조건부 배치 (`a11y_batch` 50스텝)**  
    - 입력창 채우기 직후 버튼을 누르는 패턴(북앤라이프·옥션 등)은 **`a11y_set_text`** 에 **`then_click_text` / `then_click_desc` / `then_click_resource_id` / `then_click_node_id`** (필요 시 `then_click_wait_ms`, `diff_wait_until`/`diff_wait_gone`)를 함께 넘겨 **중간 대기 없이 1액션으로 입력+클릭+결과 diff까지** 끝내세요.
    - 다중 입력·카톡 전송 같은 연속 조작(최대 **50스텝**, 60초)은 **`a11y_batch`** (`return_final_tree: true`, `diff_wait_until`/`diff_wait_gone` 지원)로 묶어 1회 호출로 처리하세요. 스텝마다 **`if_text` / `if_desc` / `if_resource_id` / `if_not_text` / `if_wait_ms`** 조건 분기와 **`optional: true`** 를 지원해 `"노드 뜨면 클릭, 없으면 스킵"` 흐름을 1턴에 처리합니다(중간 스텝은 `include_diff: false` · `wait_ms: 0` 무지연 실행).
-   - 스크롤 목록 수집은 **`a11y_read_list`** 를 사용하고, 중간 확인이 불필요한 연타·스크롤에는 `include_diff: false`를 전달하세요.
+   - 바텀시트 WebView 등 스와이프가 창을 닫아버리는 화면에서 1회만 빠르게 스크롤할 때는 **`a11y_scroll(direction="down"|"up")`** (`ACTION_SCROLL_FORWARD`/`BACKWARD`, ~0.2초)를 사용하고, 20~50스텝 대형 배치 응답을 줄이려면 **`errors_only: true`** 로 실패 스텝만 받으세요. 스크롤 목록 수집은 **`a11y_read_list`** 를 사용합니다.
 4. **단독 화면 조회(`unchanged` 요약 포함) & 1턴 종료 (`finish: true`)**  
    - 현재 화면만 처음 조회할 때는 `a11y_dump(format="compact", diff=true)`를 우선 사용하세요. 화면 무변화(`unchanged: true`)여도 **`node_count`와 최근 트리 `summary`(최대 20줄)** 가 함께 반환되므로 `diff=false`로 재호출할 필요가 없습니다. 스크린샷이 필요하면 `format: "webp"` 또는 `return_screenshot: true`(기본 720px JPEG q=70)를 활용하세요.
    - 작업의 마지막 제어 도구 호출에는 반드시 **`finish: true`** 를 전달하세요(화면 점유·엣지라이팅·완료 알림 정리 + 후속 `ui_diff` 자동 생략). 가상 디스플레이까지 함께 닫으려면 **`finish: true, close_vd: true`** 를 같이 넘겨 별도 `a11y_virtual_display_close` 1턴을 생략하세요.
@@ -52,7 +52,7 @@
   - 캡차·2FA·생체인증 등 사용자 조작이 필요할 때는 `a11y_guide_user`로 터치 통과 포인터와 드래그 가능한 안내 배너(`title`, `message`, `pointer_label`, `banner_x`/`banner_y`/`banner_position`)를 띄웁니다.
   - **화면 변화 자동 완료**: `watch_gone`(예: `"지문을 입력하세요"`) 또는 `watch_text`(예: `"캐시충전결과"`)를 넘기면 사용자가 `[완료]`를 따로 누르지 않아도 화면 전환 즉시 `completed` (`completed_by: "watch_gone" | "watch_text"`)로 자동 종료됩니다(가상 디스플레이 실행 중 Display 0 시스템 지문 다이얼로그 포함).
   - **슬림 배너 · 인플레이스 갱신 · 비동기 실행**: 간단한 안내는 `compact: true`, 다단계(`1/3 → 2/3`) 흐름은 `keep_open: true` + `action: "update"`/`"close"`로 깜빡임 없이 갱신합니다. HTTP/루틴 타임아웃을 피하려면 **`async: true`** (또는 `action: "start"`)로 배너만 즉시 띄워 반환받고 **`action: "status"`** 로 완료 여부(`showing` / `completed` / `cancelled` / `timeout`)를 비동기 조회하세요.
-  - `a11y_screenshot`은 기본 `mask_passwords: true`로 비밀번호 필드를 검정 마스킹하며, 루틴 등에서 원본 해상도 크롭 파일을 기기에 바로 저장할 때는 `save_path`와 `return_image: false`를 함께 전달하세요(확장자 기반 포맷 추론·원자적 저장·갤러리 MediaStore 스캔 자동 처리).
+  - `a11y_screenshot`은 기본 `mask_passwords: true`로 비밀번호 필드를 검정 마스킹합니다. 영역 캡처 + OCR을 1회 호출로 처리하려면 `a11y_screenshot(crop={...}, ocr=true, return_image=false)` 또는 `a11y_ocr(from_screen=true, crop={...})`를 사용하세요. 원본 해상도 크롭 저장 시에는 `save_path`와 `return_image: false`를 함께 전달하세요.
 - **안전 가드 준수**: `RiskGuard`(송금·이체·민감 금융 작업 차단)나 앱 차단 정책에 걸린 작업은 우회하지 말고 사용자에게 안내합니다. 사용자가 볼륨 다운 3연타 킬스위치로 일시정지하면 즉시 중단합니다.
 - **단독 실행 루틴 (`goja` JS)**: 반복 작업을 루틴으로 저장할 때는 로컬 스크립트에서 `include_diff`가 기본 `false`로 동작합니다. 상세 스키마와 변환 규칙은 [`docs/ROUTINES.md`](./ROUTINES.md)를 따릅니다.
 
@@ -69,7 +69,7 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 0. 저장된 루틴 우선 재사용: 작업 시작 전 a11y_device_status의 saved_routines 또는 a11y_automation_list에서 일치하는 루틴이 있는지 먼저 확인하고, 있으면 앱을 직접 조작하지 말고 a11y_automation_run 1턴으로 실행하세요.
 1. Keep-Alive·Gzip & 초경량 ui_diff 재사용: HTTP/1.1 Keep-Alive 영구 연결과 Accept-Encoding: gzip을 사용하고, 액션·앱 실행 응답의 ui_diff(기본 diff_interactive_only=true, 정적 텍스트가 필요할 때만 false)로 별도 a11y_dump 없이 바로 다음 액션을 실행하세요.
 2. WebView 로딩 조기 종료 & 1턴 대기: 로딩이 긴 화면은 고정 diff_wait_ms 대신 diff_wait_until(목표 텍스트) 또는 diff_wait_gone("로딩중..." 등)으로 조건 충족 즉시 ui_diff를 받으세요(최대 10000ms). 곧 뜰 버튼/입력창은 a11y_click_node(..., wait_ms=3000) / a11y_set_text(..., wait_ms=3000)로 1턴에 처리하세요.
-3. 폼 입력+클릭 1액션 통합 & 조건부 배치(50스텝): 입력 후 바로 버튼을 누를 때는 a11y_set_text에 then_click_text/then_click_resource_id/then_click_node_id를 함께 넘겨 중간 대기 없이 1액션으로 처리하세요. 다중 조작·조건부 분기("노드 뜨면 클릭, 없으면 스킵")는 a11y_batch(최대 50스텝, if_text/if_not_text/if_wait_ms/optional=true, diff_wait_until/diff_wait_gone 지원), 목록 수집은 a11y_read_list를 쓰고 좌표보다 셀렉터를 우선하세요.
+3. 안정 키(@xxxxxxxx)·1액션 폼·조건부 배치·단일 스크롤: 화면 갱신에도 유지되는 stable_key(@xxxxxxxx)나 resource_id/text를 우선 사용하고, 에러 응답에 자동 동봉되는 screen_summary로 별도 dump를 생략하세요. 입력+클릭은 a11y_set_text(then_click_*), 다중 조작은 a11y_batch(최대 50스텝, if_text/if_not_text/optional/errors_only=true), 바텀시트 1회 스크롤은 a11y_scroll(direction="down"|"up"), 영역 OCR은 a11y_screenshot(crop={...}, ocr=true, return_image=false) 1회 호출로 처리하세요.
 4. 단독 조회(unchanged 요약 활용) 및 1턴 종료: 처음 화면 조회는 a11y_dump(format="compact", diff=true — unchanged여도 summary 포함), 마지막 제어 호출에는 finish=true(VD도 닫을 때는 close_vd=true 추가)를 전달해 종료·VD 닫기·ui_diff 생략을 1턴에 끝내세요.
 5. 수동 개입 고속·비동기 처리(a11y_guide_user): 지문·캡차에는 watch_gone/watch_text로 자동 완료하고, 긴 대기 시 타임아웃을 피하려면 async=true(또는 action="start")로 즉시 반환 후 action="status"로 조회하세요. 간단한 안내는 compact=true, 연속 단계는 keep_open=true + action="update"/"close"로 갱신하세요.
 ```
@@ -78,6 +78,6 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 
 ## 5. 세부 문서 바로가기
 
-- **[123개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)** — Full 123개 / Lite 84개 전체 도구 및 파라미터
+- **[124개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)** — Full 124개 / Lite 85개 전체 도구 및 파라미터
 - **[REST API / 알림 Webhook (`docs/API.md`)](./API.md)** — `/api/*` HTTP 엔드포인트 및 HMAC 서명 Webhook 규격
 - **[자동화 루틴 제작·변환 가이드 (`docs/ROUTINES.md`)](./ROUTINES.md)** — `goja` JS 런타임 API, 번들 JSON 가져오기, `.flo` 변환 규칙

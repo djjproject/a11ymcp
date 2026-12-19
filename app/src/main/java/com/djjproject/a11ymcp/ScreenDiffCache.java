@@ -135,7 +135,7 @@ public final class ScreenDiffCache {
         return out;
     }
 
-    private static String buildSummary(List<String> lines, int maxLines) {
+    public static String buildSummary(List<String> lines, int maxLines) {
         int limit = Math.min(lines.size(), maxLines);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < limit; i++) {

@@ -193,9 +193,13 @@ public final class ScreenshotHelper {
                 ? args.optString("save_path", "").trim()
                 : "";
         boolean hasSavePath = !savePath.isEmpty();
+        boolean wantOcr = args != null && args.optBoolean("ocr", false);
         boolean returnImage = args == null || args.optBoolean("return_image", true);
-        if (!returnImage && !hasSavePath) {
-            return CaptureResult.err("invalid_arguments", "return_image=false requires save_path.");
+        if (!returnImage && !hasSavePath && !wantOcr) {
+            return CaptureResult.err("invalid_arguments", "return_image=false requires save_path or ocr=true.");
+        }
+        if (wantOcr && !hasSavePath) {
+            returnImage = true;
         }
 
         boolean hasOptions = args != null && (

@@ -624,9 +624,10 @@ public class McpAccessibilityService extends AccessibilityService {
         int gen = prepareDumpGeneration(displayId, dws.fgPkg, dws.winSig);
         Rect screenRect = getTargetScreenRect(displayId);
         int[] counter = new int[]{0};
+        java.util.HashMap<String, Integer> sigCounts = new java.util.HashMap<>();
         for (AccessibilityNodeInfo root : dws.roots) {
             try {
-                collectNodes(root, arr, null, counter, 0, gen, screenRect, false);
+                collectNodes(root, arr, null, counter, 0, gen, screenRect, false, sigCounts);
             } finally {
                 root.recycle();
             }
@@ -658,9 +659,10 @@ public class McpAccessibilityService extends AccessibilityService {
         int gen = prepareDumpGeneration(displayId, dws.fgPkg, dws.winSig);
         Rect screenRect = getTargetScreenRect(displayId);
         int[] counter = new int[]{0};
+        java.util.HashMap<String, Integer> sigCounts = new java.util.HashMap<>();
         for (AccessibilityNodeInfo root : dws.roots) {
             try {
-                collectNodes(root, null, lines, counter, 0, gen, screenRect, interactiveOnly);
+                collectNodes(root, null, lines, counter, 0, gen, screenRect, interactiveOnly, sigCounts);
             } catch (Exception ignored) {
             } finally {
                 root.recycle();
@@ -696,9 +698,33 @@ public class McpAccessibilityService extends AccessibilityService {
         return new Rect(0, 0, Math.max(1080, dm.widthPixels), Math.max(1920, dm.heightPixels));
     }
 
+    public static String computeStableKey(String pkg, String cls, String resId, String text, String desc, int occIdx) {
+        String base = computeBaseSig(pkg, cls, resId, text, desc) + "|" + occIdx;
+        int h = 0x811c9dc5;
+        for (int i = 0; i < base.length(); i++) {
+            h ^= base.charAt(i);
+            h *= 0x01000193;
+        }
+        return String.format(java.util.Locale.US, "%08x", h);
+    }
+
+    private static String computeBaseSig(String pkg, String cls, String resId, String text, String desc) {
+        String shortCls = cls != null ? cls : "";
+        int dot = shortCls.lastIndexOf('.');
+        if (dot >= 0 && dot + 1 < shortCls.length()) shortCls = shortCls.substring(dot + 1);
+        String shortId = resId != null ? resId : "";
+        int slash = shortId.indexOf('/');
+        if (slash >= 0 && slash + 1 < shortId.length()) shortId = shortId.substring(slash + 1);
+        String t = text != null ? text.trim() : "";
+        if (t.length() > 48) t = t.substring(0, 48);
+        String ds = desc != null ? desc.trim() : "";
+        if (ds.length() > 48) ds = ds.substring(0, 48);
+        return (pkg != null ? pkg : "") + "|" + shortCls + "|" + shortId + "|" + t + "|" + ds;
+    }
+
     private void collectNodes(AccessibilityNodeInfo node, JSONArray out, List<String> compactOut,
                               int[] counter, int depth, int gen, Rect screenRect,
-                              boolean interactiveOnly) throws Exception {
+                              boolean interactiveOnly, java.util.Map<String, Integer> sigCounts) throws Exception {
         if (node == null) return;
         Rect rect = new Rect();
         node.getBoundsInScreen(rect);
@@ -730,11 +756,16 @@ public class McpAccessibilityService extends AccessibilityService {
         if (include) {
             int idx = counter[0]++;
             int nodeId = gen * 1000 + idx + 1;
+            String baseSig = computeBaseSig(pkg, cls, resId, text, desc);
+            int occ = sigCounts.getOrDefault(baseSig, 0);
+            sigCounts.put(baseSig, occ + 1);
+            String stableKey = computeStableKey(pkg, cls, resId, text, desc, occ);
             nodeRefs.put(nodeId, new NodeRef(nodeId, gen, pkg, cls, resId, text, desc, rect));
 
             if (out != null) {
                 JSONObject obj = new JSONObject();
                 obj.put("node_id", nodeId);
+                obj.put("stable_key", stableKey);
                 obj.put("index", idx);
                 obj.put("depth", depth);
                 obj.put("text", text);
@@ -754,7 +785,7 @@ public class McpAccessibilityService extends AccessibilityService {
             }
 
             if (compactOut != null) {
-                compactOut.add(formatCompactLine(nodeId, cls, text, desc, resId, node, rect));
+                compactOut.add(formatCompactLine(nodeId, stableKey, cls, text, desc, resId, node, rect));
             }
         }
 
@@ -763,7 +794,7 @@ public class McpAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 try {
-                    collectNodes(child, out, compactOut, counter, depth + 1, gen, screenRect, interactiveOnly);
+                    collectNodes(child, out, compactOut, counter, depth + 1, gen, screenRect, interactiveOnly, sigCounts);
                 } finally {
                     child.recycle();
                 }
@@ -771,7 +802,7 @@ public class McpAccessibilityService extends AccessibilityService {
         }
     }
 
-    private static String formatCompactLine(int nodeId, String cls, String text, String desc,
+    private static String formatCompactLine(int nodeId, String stableKey, String cls, String text, String desc,
                                             String resId, AccessibilityNodeInfo node, Rect rect) {
         String shortCls = cls;
         int dot = cls.lastIndexOf('.');
@@ -779,7 +810,7 @@ public class McpAccessibilityService extends AccessibilityService {
             shortCls = cls.substring(dot + 1);
         }
         StringBuilder sb = new StringBuilder();
-        sb.append('[').append(nodeId).append("] ").append(shortCls);
+        sb.append('[').append(nodeId).append("] @").append(stableKey).append(' ').append(shortCls);
         String label = !text.isEmpty() ? text : desc;
         if (!label.isEmpty()) {
             String clipped = label.length() > 80 ? label.substring(0, 80) + "…" : label;
@@ -1903,6 +1934,288 @@ public class McpAccessibilityService extends AccessibilityService {
         } catch (Exception ignored) {
         }
         return o;
+    }
+
+    public boolean hasNodeWithStableKey(String stableKey) {
+        AccessibilityNodeInfo found = findLiveNodeByStableKey(stableKey);
+        if (found != null) {
+            found.recycle();
+            return true;
+        }
+        return false;
+    }
+
+    public String checkRiskForStableKey(String stableKey) {
+        if (!RiskGuard.isEnabled(this)) return null;
+        AccessibilityNodeInfo found = findLiveNodeByStableKey(stableKey);
+        if (found == null) return null;
+        try {
+            CharSequence t = found.getText();
+            CharSequence d = found.getContentDescription();
+            String combined = (t != null ? t.toString() : "") + " " + (d != null ? d.toString() : "");
+            return RiskGuard.classifyText(combined);
+        } finally {
+            found.recycle();
+        }
+    }
+
+    private AccessibilityNodeInfo findLiveNodeByStableKey(String rawKey) {
+        if (rawKey == null) return null;
+        String key = rawKey.trim();
+        if (key.startsWith("@")) key = key.substring(1);
+        if (key.isEmpty()) return null;
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return null;
+        Rect screenRect = getTargetScreenRect(displayId);
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        java.util.HashMap<String, Integer> sigCounts = new java.util.HashMap<>();
+        try {
+            for (int pass = 0; pass < 2; pass++) {
+                sigCounts.clear();
+                boolean interactiveOnly = (pass == 0);
+                for (AccessibilityNodeInfo root : roots) {
+                    AccessibilityNodeInfo hit = searchStableKeyRecursive(root, key, screenRect, interactiveOnly, sigCounts);
+                    if (hit != null) {
+                        return hit;
+                    }
+                }
+            }
+            return null;
+        } finally {
+            for (AccessibilityNodeInfo r : roots) {
+                try { r.recycle(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private AccessibilityNodeInfo searchStableKeyRecursive(
+            AccessibilityNodeInfo node, String targetKey, Rect screenRect,
+            boolean interactiveOnly, java.util.Map<String, Integer> sigCounts) {
+        if (node == null) return null;
+        Rect rect = new Rect();
+        node.getBoundsInScreen(rect);
+        if (rect.width() > 0 && rect.height() > 0 && screenRect != null && !Rect.intersects(rect, screenRect)) {
+            return null;
+        }
+        boolean visible = rect.width() > 0 && rect.height() > 0 && node.isVisibleToUser();
+        CharSequence textCs = node.getText();
+        CharSequence descCs = node.getContentDescription();
+        String text = RiskGuard.stripInvisible(textCs != null ? textCs.toString() : "");
+        String desc = RiskGuard.stripInvisible(descCs != null ? descCs.toString() : "");
+        String resId = node.getViewIdResourceName() != null ? node.getViewIdResourceName() : "";
+        String cls = node.getClassName() != null ? node.getClassName().toString() : "";
+        String pkg = node.getPackageName() != null ? node.getPackageName().toString() : "";
+        boolean isInteractive = node.isClickable() || node.isEditable() || node.isScrollable() || node.isCheckable();
+        boolean hasLabel = !text.isEmpty() || !desc.isEmpty();
+        boolean include = interactiveOnly ? (visible && isInteractive) : (visible && (hasLabel || !resId.isEmpty() || isInteractive));
+        if (include) {
+            String baseSig = computeBaseSig(pkg, cls, resId, text, desc);
+            int occ = sigCounts.getOrDefault(baseSig, 0);
+            sigCounts.put(baseSig, occ + 1);
+            String sk = computeStableKey(pkg, cls, resId, text, desc, occ);
+            if (targetKey.equalsIgnoreCase(sk)) {
+                return AccessibilityNodeInfo.obtain(node);
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                try {
+                    AccessibilityNodeInfo hit = searchStableKeyRecursive(child, targetKey, screenRect, interactiveOnly, sigCounts);
+                    if (hit != null) return hit;
+                } finally {
+                    child.recycle();
+                }
+            }
+        }
+        return null;
+    }
+
+    public NodeActionResult clickNodeByStableKey(String stableKey, boolean fallbackTap) {
+        AccessibilityNodeInfo target = findLiveNodeByStableKey(stableKey);
+        if (target == null) {
+            return NodeActionResult.fail("node_not_found", "No visible node matched stable_key=" + stableKey);
+        }
+        markUiMutated();
+        try {
+            Rect rect = new Rect();
+            target.getBoundsInScreen(rect);
+            AccessibilityNodeInfo clickable = findClickableAncestor(target);
+            if (clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                return NodeActionResult.ok();
+            }
+            if (fallbackTap && rect.width() > 0 && rect.height() > 0) {
+                boolean tapped = tap(rect.centerX(), rect.centerY());
+                return tapped ? NodeActionResult.ok()
+                        : NodeActionResult.fail("tap_failed", "Tap on node bounds failed for stable_key=" + stableKey);
+            }
+            return NodeActionResult.fail("click_failed", "ACTION_CLICK failed for stable_key=" + stableKey);
+        } finally {
+            target.recycle();
+        }
+    }
+
+    public NodeActionResult setTextByStableKey(String stableKey, String text, boolean submit) {
+        AccessibilityNodeInfo target = findLiveNodeByStableKey(stableKey);
+        if (target == null) {
+            return NodeActionResult.fail("node_not_found", "No visible node matched stable_key=" + stableKey);
+        }
+        markUiMutated();
+        try {
+            Bundle args = new Bundle();
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                    text != null ? text : "");
+            boolean ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+            if (!ok) {
+                target.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+            }
+            if (ok && submit) {
+                boolean submitted = false;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    submitted = target.performAction(
+                            AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+                }
+                if (!submitted) {
+                    ShizukuBridge.sendKeyToDisplay(this, getTargetDisplayId(), KeyEvent.KEYCODE_ENTER);
+                }
+            }
+            return ok ? NodeActionResult.ok()
+                    : NodeActionResult.fail("set_text_failed", "ACTION_SET_TEXT failed for stable_key=" + stableKey);
+        } finally {
+            target.recycle();
+        }
+    }
+
+    public JSONObject scrollOnce(String direction, String resId, int nodeId, String stableKey) {
+        JSONObject out = new JSONObject();
+        try {
+            int displayId = getTargetDisplayId();
+            if (displayId < 0) {
+                out.put("ok", false);
+                out.put("error", "Target display unavailable");
+                return out;
+            }
+            String dir = direction != null ? direction.trim().toLowerCase(java.util.Locale.US) : "down";
+            boolean backward = "up".equals(dir) || "left".equals(dir) || "backward".equals(dir);
+            int action = backward
+                    ? AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                    : AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+
+            AccessibilityNodeInfo target = null;
+            if (stableKey != null && !stableKey.trim().isEmpty()) {
+                target = findLiveNodeByStableKey(stableKey);
+            }
+            List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+            try {
+                if (target == null && nodeId > 0) {
+                    NodeRef ref = nodeRefs.get(nodeId);
+                    if (ref != null) {
+                        for (AccessibilityNodeInfo r : roots) {
+                            target = findNodeByRef(r, ref);
+                            if (target != null) break;
+                        }
+                    }
+                }
+                if (target == null && resId != null && !resId.trim().isEmpty()) {
+                    for (AccessibilityNodeInfo r : roots) {
+                        target = findScrollableByResId(r, resId.trim());
+                        if (target != null) break;
+                    }
+                }
+                if (target != null && !target.isScrollable()) {
+                    AccessibilityNodeInfo anc = findScrollableAncestorOrChild(target);
+                    if (anc != null) {
+                        target.recycle();
+                        target = anc;
+                    }
+                }
+                if (target == null) {
+                    long bestArea = -1L;
+                    for (AccessibilityNodeInfo r : roots) {
+                        AccessibilityNodeInfo cand = findLargestScrollable(r);
+                        if (cand != null) {
+                            Rect br = new Rect();
+                            cand.getBoundsInScreen(br);
+                            long area = (long) Math.max(0, br.width()) * Math.max(0, br.height());
+                            if (area > bestArea) {
+                                if (target != null) target.recycle();
+                                target = cand;
+                                bestArea = area;
+                            } else {
+                                cand.recycle();
+                            }
+                        }
+                    }
+                }
+                if (target == null) {
+                    out.put("ok", false);
+                    out.put("error", "No scrollable container found on screen");
+                    return out;
+                }
+                markUiMutated();
+                boolean ok = target.performAction(action);
+                out.put("ok", ok);
+                out.put("direction", backward ? "up" : "down");
+                out.put("action", backward ? "ACTION_SCROLL_BACKWARD" : "ACTION_SCROLL_FORWARD");
+                String tRes = target.getViewIdResourceName() != null ? target.getViewIdResourceName() : "";
+                if (!tRes.isEmpty()) out.put("container_resource_id", tRes);
+                if (!ok) {
+                    out.put("error", "Scroll action returned false (may be at end of scroll range)");
+                }
+                target.recycle();
+                return out;
+            } finally {
+                for (AccessibilityNodeInfo r : roots) {
+                    try { r.recycle(); } catch (Throwable ignored) {}
+                }
+            }
+        } catch (Throwable t) {
+            try {
+                out.put("ok", false);
+                out.put("error", String.valueOf(t.getMessage()));
+            } catch (Exception ignored) {}
+            return out;
+        }
+    }
+
+    private static AccessibilityNodeInfo findScrollableByResId(AccessibilityNodeInfo node, String resId) {
+        if (node == null) return null;
+        String rid = node.getViewIdResourceName();
+        if (rid != null && (rid.equals(resId) || rid.endsWith("/" + resId))) {
+            return AccessibilityNodeInfo.obtain(node);
+        }
+        int n = node.getChildCount();
+        for (int i = 0; i < n; i++) {
+            AccessibilityNodeInfo c = node.getChild(i);
+            if (c != null) {
+                try {
+                    AccessibilityNodeInfo hit = findScrollableByResId(c, resId);
+                    if (hit != null) return hit;
+                } finally {
+                    c.recycle();
+                }
+            }
+        }
+        return null;
+    }
+
+    private AccessibilityNodeInfo findScrollableAncestorOrChild(AccessibilityNodeInfo node) {
+        if (node == null) return null;
+        AccessibilityNodeInfo childHit = findLargestScrollable(node);
+        if (childHit != null) return childHit;
+        AccessibilityNodeInfo cur = node.getParent();
+        int depth = 0;
+        while (cur != null && depth < 12) {
+            if (cur.isScrollable()) return cur;
+            AccessibilityNodeInfo next = cur.getParent();
+            cur.recycle();
+            cur = next;
+            depth++;
+        }
+        if (cur != null) cur.recycle();
+        return null;
     }
 
     public NodeActionResult clickNodeById(int nodeId) {

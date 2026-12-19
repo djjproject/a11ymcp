@@ -6,7 +6,7 @@
 - **기능 단위 커밋**: 하나의 기능이나 수정을 구현·검증할 때마다 기능 단위로 바로 커밋합니다(여러 기능을 한꺼번에 몰아서 커밋하지 않음).
 - **Lite 동시 반영**: Full 버전에 기능을 추가하거나 수정할 때 Lite 버전(`AndroidManifest.lite.xml`, `McpToolConfig.isLiteFlavor()`)에도 반영 가능한 내용은 누락 없이 함께 반영합니다.
 - **문서 동시 업데이트**: 기능·UI·권한·도구가 변경되면 `README.md`, `README.en.md`, `ARCHITECTURE_AND_HANDOFF.md`, `docs/index.html`을 함께 최신화합니다.
-- **MCP 도구 수 일치**: 문서 내 MCP 도구 수 표기는 실제 코드(`McpHttpServer.java` / `McpToolConfig.java`)와 반드시 일치시킵니다 (현재 Full **123개** + 게이트웨이 3도구 / Lite **84개**).
+- **MCP 도구 수 일치**: 문서 내 MCP 도구 수 표기는 실제 코드(`McpHttpServer.java` / `McpToolConfig.java`)와 반드시 일치시킵니다 (현재 Full **124개** + 게이트웨이 3도구 / Lite **85개**).
 
 ## 2. 빌드 · 설치 · 릴리즈 규칙
 - **온디바이스 빌드 및 스크립트 보존**: APK 빌드는 `bash build_apk.sh`(필요 시 `APP_VERSION_NAME`, `APP_VERSION_CODE` 환경변수 주입)로 서명된 Full(`a11ymcp-full.apk`, `a11ymcp.apk`)과 Lite(`a11ymcp-lite.apk`) arm64-v8a APK를 함께 생성합니다. Termux 호환성을 위해 `build_apk.sh`는 임의로 수정하지 않으며, 빌드 후 `apksigner verify`로 서명을 검증합니다.

@@ -117,6 +117,7 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_set_text", R.string.tool_a11y_set_text_label, catUi, R.string.tool_a11y_set_text_desc));
         list.add(new ToolInfo("a11y_wait_for_node", R.string.tool_a11y_wait_for_node_label, catUi, R.string.tool_a11y_wait_for_node_desc));
         list.add(new ToolInfo("a11y_scroll_to", R.string.tool_a11y_scroll_to_label, catUi, R.string.tool_a11y_scroll_to_desc));
+        list.add(new ToolInfo("a11y_scroll", R.string.tool_a11y_scroll_label, catUi, R.string.tool_a11y_scroll_desc));
         list.add(new ToolInfo("a11y_global_action", R.string.tool_a11y_global_action_label, catUi, R.string.tool_a11y_global_action_desc));
         list.add(new ToolInfo("a11y_batch", R.string.tool_a11y_batch_label, catUi, R.string.tool_a11y_batch_desc));
         list.add(new ToolInfo("a11y_release", R.string.tool_a11y_release_label, catUi, R.string.tool_a11y_release_desc));
