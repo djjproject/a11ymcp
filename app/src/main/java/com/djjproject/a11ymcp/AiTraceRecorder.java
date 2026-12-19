@@ -21,7 +21,7 @@ import org.json.JSONObject;
 public final class AiTraceRecorder {
     private static final String PREF_NAME = "a11y_mcp_ai_traces";
     private static final String KEY_SESSIONS = "sessions_json";
-    private static final int MAX_SESSIONS = 20;
+    private static final int MAX_SESSIONS = 100;
     private static final int MAX_STEPS_PER_SESSION = 80;
     private static final long SESSION_IDLE_MS = 3 * 60 * 1000L;
 
