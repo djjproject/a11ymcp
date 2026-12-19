@@ -17,6 +17,7 @@ import org.json.JSONObject;
 public final class AutomationStore {
     private static final String PREFS = "a11ymcp_automations";
     private static final String KEY_ROUTINES = "routines_json";
+    private static final String KEY_FAVORITE_ORDER = "favorite_order_json";
     public static final int MAX_ROUTINES = 500;
     private static final int MAX_LOG_LINES = 50;
     private static final int MAX_RUN_HISTORY = 10;
@@ -189,6 +190,78 @@ public final class AutomationStore {
                 .edit()
                 .putString(KEY_ROUTINES, arr.toString())
                 .apply();
+    }
+
+    public static synchronized void reorder(Context ctx, List<String> orderedIds) {
+        if (ctx == null || orderedIds == null || orderedIds.isEmpty()) return;
+        List<Routine> all = list(ctx);
+        if (all.size() <= 1) return;
+        java.util.LinkedHashMap<String, Routine> map = new java.util.LinkedHashMap<>();
+        for (Routine r : all) {
+            if (r != null && r.id != null) map.put(r.id, r);
+        }
+        List<Routine> reordered = new ArrayList<>(all.size());
+        for (String id : orderedIds) {
+            Routine r = map.remove(id);
+            if (r != null) reordered.add(r);
+        }
+        reordered.addAll(map.values());
+        saveAll(ctx, reordered);
+    }
+
+    public static synchronized List<String> getFavoriteOrder(Context ctx) {
+        List<String> out = new ArrayList<>();
+        if (ctx == null) return out;
+        String raw = ctx.getApplicationContext()
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_FAVORITE_ORDER, "[]");
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                String id = arr.optString(i, "").trim();
+                if (!id.isEmpty() && !out.contains(id)) out.add(id);
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    public static synchronized void setFavoriteOrder(Context ctx, List<String> orderedIds) {
+        if (ctx == null) return;
+        List<String> existing = getFavoriteOrder(ctx);
+        java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>();
+        if (orderedIds != null) {
+            for (String id : orderedIds) {
+                if (id != null && !id.trim().isEmpty()) merged.add(id.trim());
+            }
+        }
+        for (String id : existing) {
+            if (id != null && !id.trim().isEmpty()) merged.add(id.trim());
+        }
+        JSONArray arr = new JSONArray();
+        for (String id : merged) arr.put(id);
+        ctx.getApplicationContext()
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_FAVORITE_ORDER, arr.toString())
+                .apply();
+    }
+
+    public static synchronized List<Routine> listFavorites(Context ctx) {
+        List<Routine> all = list(ctx);
+        java.util.LinkedHashMap<String, Routine> favMap = new java.util.LinkedHashMap<>();
+        for (Routine r : all) {
+            if (r != null && r.favorite && r.id != null) {
+                favMap.put(r.id, r);
+            }
+        }
+        List<Routine> ordered = new ArrayList<>(favMap.size());
+        for (String id : getFavoriteOrder(ctx)) {
+            Routine r = favMap.remove(id);
+            if (r != null) ordered.add(r);
+        }
+        ordered.addAll(favMap.values());
+        return ordered;
     }
 
     public static synchronized Routine getById(Context ctx, String id) {

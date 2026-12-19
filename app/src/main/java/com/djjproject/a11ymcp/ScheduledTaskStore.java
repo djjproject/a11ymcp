@@ -151,6 +151,23 @@ public final class ScheduledTaskStore {
                 .commit();
     }
 
+    public static synchronized void reorder(Context ctx, List<String> orderedIds) {
+        if (ctx == null || orderedIds == null || orderedIds.isEmpty()) return;
+        List<Task> all = list(ctx);
+        if (all.size() <= 1) return;
+        java.util.LinkedHashMap<String, Task> map = new java.util.LinkedHashMap<>();
+        for (Task t : all) {
+            if (t != null && t.id != null) map.put(t.id, t);
+        }
+        List<Task> reordered = new ArrayList<>(all.size());
+        for (String id : orderedIds) {
+            Task t = map.remove(id);
+            if (t != null) reordered.add(t);
+        }
+        reordered.addAll(map.values());
+        saveAll(ctx, reordered);
+    }
+
     public static synchronized Task getById(Context ctx, String id) {
         if (id == null || id.isEmpty()) return null;
         for (Task t : list(ctx)) {
