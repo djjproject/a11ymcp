@@ -7,10 +7,10 @@
 **Android Accessibility & Shizuku MCP Server for AI Agents**
 
 [![Release](https://img.shields.io/github/v/release/djjproject/a11ymcp?color=06b6d4)](https://github.com/djjproject/a11ymcp/releases/latest)
-[![Tools](https://img.shields.io/badge/MCP%20Tools-121%20Full%20%2F%2082%20Lite-34d399)](./docs/TOOLS.md)
+[![Tools](https://img.shields.io/badge/MCP%20Tools-123%20Full%20%2F%2084%20Lite-34d399)](./docs/TOOLS.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-**[Web Setup Wizard](https://djjproject.github.io/a11ymcp/)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI Agent Guide](./docs/AI_GUIDE.md)** · **[121 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[Routines Guide](./docs/ROUTINES.md)** · **[한국어](./README.md)**
+**[Web Setup Wizard](https://djjproject.github.io/a11ymcp/)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI Agent Guide](./docs/AI_GUIDE.md)** · **[123 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[Routines Guide](./docs/ROUTINES.md)** · **[한국어](./README.md)**
 
 </div>
 
@@ -27,14 +27,16 @@
 ## Core Features
 
 ### Control · Display · Safety
-- **3 Display Modes (`Full`)**  
-  `Main (Display 0)` · `Virtual (Device Resolution PiP)` · `Desktop (1920×1080 PiP)`
+- **3 Display Modes & PiP Round-Trip (`Full`)**  
+  `Main (Display 0)` · `Virtual (Device Resolution PiP)` · `Desktop (1920×1080 PiP)` automatically toggles focus isolation (ON for Virtual/Desktop, OFF for Main), with a floating **Return to PiP** pill after expanding a PiP app to fullscreen.
 - **Dynamic Island Pill & Screen-Off Execution**  
   Collapse PiP into a top-center pill, and run background VD automation without unlocking Display 0.
 - **Dynamic Island Edge Lighting & AMOLED Black Overlay**  
   Rotating Gemini 5-color border on Display 0; dismiss AMOLED black immediately by **double-tapping** or **tapping the `✕` pill**.
 - **Low-Latency AI Control (`ui_diff` Piggyback & Event-Driven Wait)**  
   Action & app-launch responses (`tap`, `click_node`, `set_text`, `swipe`, `launch_app`, `open_url`, etc.) automatically include `ui_diff` (tunable via `diff_wait_ms`) after a `40ms` noise-filtered `AccessibilityEvent`-driven settle wait—cutting redundant `a11y_dump` round-trips and fixed polling sleeps.
+- **User Guide Overlay (`a11y_guide_user`)**  
+  Touch-passthrough pointer and draggable instruction banner for biometrics/CAPTCHA, supporting screen-change auto-completion (`watch_gone`/`watch_text`), slim single-line banner (`compact`), and flicker-free in-place updates (`keep_open`/`action`).
 - **Safety Guards**  
   Volume-Down triple-press killswitch, transfer/withdrawal guard (`RiskGuard`), and 26 Korean finance/auth app block preset.
 
@@ -75,8 +77,8 @@
 ### Automations · Schedules · Triggers · Backup
 - **Standalone Routines (`goja` JS Engine)**  
   Run saved JS routines with zero AI latency and inspect full-screen scripts/logs.
-- **Scheduled Tasks (`TimePicker`)**  
-  Daily/weekly/interval/one-shot schedules with direct **Go to target** routine jumps.
+- **Scheduled Tasks · Tab Memory · Drag Reorder**  
+  Daily/weekly/interval/one-shot schedules with **Go to target** jumps (Back returns to origin tab), last-tab persistence, and long-press vertical drag-and-drop card reordering across Favorites, Routines, Schedules, and Triggers.
 - **Home Assistant-Style Triggers**  
   Combine 12 event sources (`WHEN` OR) × 8 state conditions (`AND IF` AND/OR) × searchable routine target (`THEN DO`).
 - **Backup & Restore (`.zip` / `.a11ymcp`)**  
@@ -118,8 +120,8 @@
 
 ## Detailed Documentation
 
-- **[121 MCP Tools Reference (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
-  AI-ready stacked catalog of all 121 Full / 82 Lite MCP tools
+- **[123 MCP Tools Reference (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
+  AI-ready stacked catalog of all 123 Full / 84 Lite MCP tools
 - **[REST API & Notification Webhook (`docs/API.md`)](./docs/API.md)**  
   Endpoint examples and HMAC-signed webhook payload specification
 
