@@ -163,10 +163,11 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 - **루틴 작성·변환 가이드 (`docs/ROUTINES.md` 10절)**: 단일 파일 가져오기 번들 스키마(`a11ymcp_automation_bundle`), 고정 `id` 덮어쓰기, `unwrapNodes` 방어 파싱, `display_mode: "main"` 및 `a11y_vibrate` 비시각 피드백 패턴을 문서화했습니다.
 
 ### E. 고속 UI 파이프라인 (Piggyback UI Diff & 이벤트 기반 즉시 대기)
-- **이벤트 기반 즉시 대기 (`McpAccessibilityService`)**:
-  - `onAccessibilityEvent`가 `TYPE_WINDOW_STATE_CHANGED`, `TYPE_WINDOW_CONTENT_CHANGED`, `TYPE_WINDOWS_CHANGED`, `TYPE_VIEW_SCROLLED` 수신 시 경량 시퀀스(`uiEventSeq`)를 증가시키고 `UI_EVENT_LOCK.notifyAll()`로 대기 스레드를 즉시 깨웁니다(기존 VD 가드는 `TYPE_WINDOW_STATE_CHANGED` 전용 분기 유지).
-  - `awaitUiEvent(afterSeq, maxWaitMs)` 및 `waitForUiSettle(beforeSeq, initialWaitMs, quietMs, maxWaitMs)` 헬퍼를 도입해, 고정 `Thread.sleep` 폴링을 대체합니다(`waitForNode`, `scrollToNode`, `readList`, `McpHttpServer.waitForPackageArrival`, `appendReturnScreenshot`, `executeBatch` 최종 트리 덤프).
-  - 첫 이벤트가 도착하면 `quietMs`(90~110ms) 정적 구간을 확인해 애니메이션·레이아웃 버스트가 끝난 직후 즉시 반환하며, 이벤트를 발행하지 않는 앱(Canvas/게임 등)에서도 `initialWaitMs`/`step` 상한으로 폴백해 멈추지 않습니다.
-- **액션 응답 UI Diff 동봉 (`include_diff`, `McpHttpServer`)**:
-  - UI 변경 액션(`a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_scroll_to`) 실행 전 `beforeSeq`를 기록하고, 성공 시 `waitForUiSettle(beforeSeq, 160, 100, 450)` 후 `ScreenDiffCache.computeDiff(clientId, snap, true)` 결과를 `ui_diff` + `settle_ms` 필드로 응답에 동봉합니다.
-  - **호출 주체별 기본값 분리**: 외부 AI MCP 클라이언트는 기본 `true`(액션 직후 `a11y_dump` 왕복 턴 제거), 로컬 `goja` 스크립트(`clientId="script"`), 스케줄러(`clientId="scheduler"`), `a11y_batch` 중간 스텝은 기본 `false`로 두어 기존 루틴 실행 속도와 호환성을 그대로 유지합니다(명시적 `include_diff: true/false`로 언제든 재정의 가능).
+- **이벤트 기반 즉시 대기 & 노이즈 필터링 (`McpAccessibilityService`, `accessibility_service_config.xml`)**:
+  - `notificationTimeout`을 `40ms`로 단축해 접근성 이벤트 초기 반응 속도를 높이고, `onAccessibilityEvent`가 `TYPE_WINDOW_STATE_CHANGED`, `TYPE_WINDOW_CONTENT_CHANGED`, `TYPE_WINDOWS_CHANGED`, `TYPE_VIEW_SCROLLED` 수신 시 경량 시퀀스(`uiEventSeq`)를 증가시켜 `UI_EVENT_LOCK.notifyAll()`로 대기 스레드를 즉시 깨웁니다(기존 VD 가드는 `TYPE_WINDOW_STATE_CHANGED` 전용 분기 유지).
+  - `TYPE_WINDOW_CONTENT_CHANGED`·`TYPE_VIEW_SCROLLED`에서는 상태바(`com.android.systemui`)와 VD 실행 중 타 앱(A11yMCP 자체 오버레이·런처) 노이즈 이벤트를 제외해 타이머·알약 갱신으로 `quietMs`가 리셋되지 않도록 필터링합니다.
+  - `awaitUiEvent(afterSeq, maxWaitMs)` 및 `waitForUiSettle(beforeSeq, initialWaitMs, quietMs, maxWaitMs)` 헬퍼로 고정 `Thread.sleep` 폴링을 대체합니다(`waitForNode`, `scrollToNode`, `readList`, `McpHttpServer.waitForPackageArrival`, `appendReturnScreenshot`, `executeBatch` 최종 트리 덤프).
+- **액션·앱 실행 응답 UI Diff 동봉 (`include_diff` · `diff_wait_ms`, `McpHttpServer`)**:
+  - UI 변경 액션(`a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_scroll_to`)과 앱·딥링크 실행(`a11y_launch_app`, `a11y_open_url`) 전 `beforeSeq`를 기록하고, 성공 시 `waitForUiSettle` 후 `ScreenDiffCache.computeDiff(clientId, snap, true)` 결과를 `ui_diff` + `settle_ms` 필드로 동봉합니다.
+  - **`diff_wait_ms` (0~3000ms, 기본 450ms)**: 느린 WebView·네트워크 로딩 화면에서는 상한을 늘려(`1200~2000ms`) 로딩 완료 화면을 한 번에 받고, 즉각 캡처가 필요하면 `0`으로 지정할 수 있습니다.
+  - **호출 주체별 기본값 분리**: 외부 AI MCP 클라이언트는 기본 `true`(액션·앱 실행 직후 `a11y_dump` 왕복 턴 제거), 로컬 `goja` 스크립트(`clientId="script"`), 스케줄러(`clientId="scheduler"`), `a11y_batch` 중간 스텝은 기본 `false`로 두어 기존 루틴 실행 속도와 호환성을 그대로 유지합니다.
