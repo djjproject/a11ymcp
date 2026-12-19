@@ -1723,6 +1723,20 @@ public class McpHttpServer {
                             return parsed;
                         } catch (Exception ignored) {
                         }
+                    } else if (txt.startsWith("[")) {
+                        try {
+                            JSONArray parsedArr = new JSONArray(txt);
+                            JSONObject wrapped = new JSONObject();
+                            wrapped.put("ok", !isErr);
+                            wrapped.put("isError", isErr);
+                            wrapped.put("items", parsedArr);
+                            if ("a11y_dump".equals(cleanTool)) {
+                                wrapped.put("nodes", parsedArr);
+                            }
+                            wrapped.put("text", txt);
+                            return wrapped;
+                        } catch (Exception ignored) {
+                        }
                     }
                     err.put("ok", !isErr);
                     err.put("isError", isErr);
