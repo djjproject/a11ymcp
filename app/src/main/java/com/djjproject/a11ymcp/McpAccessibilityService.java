@@ -374,6 +374,94 @@ public class McpAccessibilityService extends AccessibilityService {
         return vd > 0 ? vd : -1;
     }
 
+    public boolean hasTextOnTargetDisplay(String needle) {
+        if (needle == null) return false;
+        String q = needle.trim().toLowerCase(java.util.Locale.ROOT);
+        if (q.isEmpty()) return false;
+        int targetDisplay = getTargetDisplayId();
+        String ownPkg = getPackageName();
+        if (containsTextInDisplay(targetDisplay, q, ownPkg, false)) {
+            return true;
+        }
+        if (targetDisplay > 0) {
+            // System BiometricPrompt / permission dialogs may appear on Display 0 even when targeting VD
+            if (containsTextInDisplay(Display.DEFAULT_DISPLAY, q, ownPkg, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean containsTextInDisplay(int displayId, String needleLower, String ownPkg, boolean systemDialogsOnly) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
+                if (all != null) {
+                    List<AccessibilityWindowInfo> wins = all.get(displayId);
+                    if (wins != null) {
+                        for (AccessibilityWindowInfo w : wins) {
+                            if (w == null) continue;
+                            CharSequence title = w.getTitle();
+                            if (title != null && (EdgeLightingOverlay.WINDOW_TITLE.contentEquals(title)
+                                    || UserGuideOverlay.WINDOW_TITLE.contentEquals(title))) {
+                                continue;
+                            }
+                            AccessibilityNodeInfo root = w.getRoot();
+                            if (root == null) continue;
+                            CharSequence rPkg = root.getPackageName();
+                            if (rPkg != null && ownPkg != null && ownPkg.contentEquals(rPkg)) {
+                                continue;
+                            }
+                            if (systemDialogsOnly) {
+                                String ps = rPkg != null ? rPkg.toString() : "";
+                                if (!"com.android.systemui".equals(ps) && !"android".equals(ps)) {
+                                    continue;
+                                }
+                            }
+                            if (nodeTreeContainsText(root, needleLower, 0)) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    }
+                }
+            }
+            if (!systemDialogsOnly) {
+                List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+                for (AccessibilityNodeInfo root : roots) {
+                    if (root == null) continue;
+                    CharSequence rPkg = root.getPackageName();
+                    if (rPkg != null && ownPkg != null && ownPkg.contentEquals(rPkg)) continue;
+                    if (nodeTreeContainsText(root, needleLower, 0)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean nodeTreeContainsText(AccessibilityNodeInfo node, String needleLower, int depth) {
+        if (node == null || depth > 40) return false;
+        CharSequence t = node.getText();
+        if (t != null && t.toString().toLowerCase(java.util.Locale.ROOT).contains(needleLower)) {
+            return true;
+        }
+        CharSequence cd = node.getContentDescription();
+        if (cd != null && cd.toString().toLowerCase(java.util.Locale.ROOT).contains(needleLower)) {
+            return true;
+        }
+        int cnt = node.getChildCount();
+        for (int i = 0; i < cnt; i++) {
+            AccessibilityNodeInfo ch = node.getChild(i);
+            if (ch != null && nodeTreeContainsText(ch, needleLower, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private List<AccessibilityNodeInfo> getRootsForDisplay(int displayId) {
         List<AccessibilityNodeInfo> roots = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

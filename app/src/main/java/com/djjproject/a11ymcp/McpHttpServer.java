@@ -1771,16 +1771,21 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) with optional grid, crop, zoom, password masking, direct full-res save_path, and screenshot_id tracking.", ssProps));
 
         JSONObject guideProps = new JSONObject();
-        guideProps.put("x", propDef("number", "Optional target X pixel coordinate to highlight with click-through pointer (-1 to show banner only)"));
-        guideProps.put("y", propDef("number", "Optional target Y pixel coordinate to highlight with click-through pointer (-1 to show banner only)"));
+        guideProps.put("action", propDef("string", "show (default, wait) | update (in-place update without blocking) | close (dismiss open guide)"));
+        guideProps.put("x", propDef("number", "Optional target X pixel coordinate to highlight with click-through pointer (-1 to hide pointer)"));
+        guideProps.put("y", propDef("number", "Optional target Y pixel coordinate to highlight with click-through pointer (-1 to hide pointer)"));
         guideProps.put("message", propDef("string", "Instruction message shown to the user (e.g. Complete CAPTCHA and tap Done)"));
-        guideProps.put("title", propDef("string", "Optional bold title displayed above the instruction message"));
+        guideProps.put("title", propDef("string", "Optional bold title displayed above the instruction message (joined inline in compact mode)"));
         guideProps.put("pointer_label", propDef("string", "Optional short label pill rendered next to the target pointer at (x, y)"));
         guideProps.put("banner_x", propDef("number", "Optional exact X pixel coordinate for the instruction banner"));
         guideProps.put("banner_y", propDef("number", "Optional exact Y pixel coordinate for the instruction banner"));
         guideProps.put("banner_position", propDef("string", "Banner placement when banner_x/banner_y are omitted: auto | top | bottom | center (default auto)"));
+        guideProps.put("compact", propDef("boolean", "Slim single-line mini banner mode to minimize screen coverage (default false)"));
+        guideProps.put("watch_gone", propDef("string", "Auto-complete when this text/description disappears from screen (e.g. biometric prompt text)"));
+        guideProps.put("watch_text", propDef("string", "Auto-complete when this text/description appears on screen (e.g. completion page text)"));
+        guideProps.put("keep_open", propDef("boolean", "Keep overlay attached after completion so the next call updates it in place with zero flicker (default false)"));
         guideProps.put("timeout_sec", propDef("integer", "Max wait seconds for user completion (10-300, default 90)"));
-        tools.put(toolDef("a11y_guide_user", "Show a click-through target pointer at (x, y) and draggable instruction banner with custom message/position for manual steps (CAPTCHA, 2FA, biometrics) and wait until Done.", guideProps));
+        tools.put(toolDef("a11y_guide_user", "Show/update/close a click-through pointer and draggable (or slim compact) instruction banner with optional screen-change auto-completion (watch_gone/watch_text) and flicker-free in-place updates (keep_open).", guideProps));
         tools.put(toolDef("a11y_release", "Release this client's active screen lease immediately.", new JSONObject()));
 
         JSONObject batchProps = new JSONObject();
@@ -4135,17 +4140,22 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_guide_user".equals(name)) {
-            float gx = args.has("x") && !args.isNull("x") ? (float) args.optDouble("x", -1.0) : -1f;
-            float gy = args.has("y") && !args.isNull("y") ? (float) args.optDouble("y", -1.0) : -1f;
-            String gMsg = args.optString("message", "");
-            String gTitle = args.optString("title", "");
-            String gPointerLabel = args.optString("pointer_label", "");
-            float gBannerX = args.has("banner_x") && !args.isNull("banner_x") ? (float) args.optDouble("banner_x", -1.0) : -1f;
-            float gBannerY = args.has("banner_y") && !args.isNull("banner_y") ? (float) args.optDouble("banner_y", -1.0) : -1f;
-            String gBannerPos = args.optString("banner_position", "auto");
-            int gTimeout = args.optInt("timeout_sec", 90);
-            JSONObject gOut = UserGuideOverlay.showAndWait(
-                    ctx, gx, gy, gMsg, gTitle, gPointerLabel, gBannerX, gBannerY, gBannerPos, gTimeout);
+            UserGuideOverlay.Options gOpts = new UserGuideOverlay.Options();
+            gOpts.action = args.optString("action", "show");
+            gOpts.x = args.has("x") && !args.isNull("x") ? (float) args.optDouble("x", -1.0) : -1f;
+            gOpts.y = args.has("y") && !args.isNull("y") ? (float) args.optDouble("y", -1.0) : -1f;
+            gOpts.message = args.optString("message", "");
+            gOpts.title = args.optString("title", "");
+            gOpts.pointerLabel = args.optString("pointer_label", "");
+            gOpts.bannerX = args.has("banner_x") && !args.isNull("banner_x") ? (float) args.optDouble("banner_x", -1.0) : -1f;
+            gOpts.bannerY = args.has("banner_y") && !args.isNull("banner_y") ? (float) args.optDouble("banner_y", -1.0) : -1f;
+            gOpts.bannerPosition = args.optString("banner_position", "auto");
+            gOpts.compact = args.optBoolean("compact", false);
+            gOpts.watchGone = args.optString("watch_gone", "");
+            gOpts.watchText = args.optString("watch_text", "");
+            gOpts.keepOpen = args.optBoolean("keep_open", false);
+            gOpts.timeoutSec = args.optInt("timeout_sec", 90);
+            JSONObject gOut = UserGuideOverlay.handle(ctx, gOpts);
             content.put(textContent(gOut.toString()));
             res.put("isError", !gOut.optBoolean("ok", false));
             res.put("content", content);
