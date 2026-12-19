@@ -171,3 +171,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
   - UI 변경 액션(`a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_scroll_to`)과 앱·딥링크 실행(`a11y_launch_app`, `a11y_open_url`) 전 `beforeSeq`를 기록하고, 성공 시 `waitForUiSettle` 후 `ScreenDiffCache.computeDiff(clientId, snap, true)` 결과를 `ui_diff` + `settle_ms` 필드로 동봉합니다.
   - **`diff_wait_ms` (0~3000ms, 기본 450ms)**: 느린 WebView·네트워크 로딩 화면에서는 상한을 늘려(`1200~2000ms`) 로딩 완료 화면을 한 번에 받고, 즉각 캡처가 필요하면 `0`으로 지정할 수 있습니다.
   - **호출 주체별 기본값 분리**: 외부 AI MCP 클라이언트는 기본 `true`(액션·앱 실행 직후 `a11y_dump` 왕복 턴 제거), 로컬 `goja` 스크립트(`clientId="script"`), 스케줄러(`clientId="scheduler"`), `a11y_batch` 중간 스텝은 기본 `false`로 두어 기존 루틴 실행 속도와 호환성을 그대로 유지합니다.
+- **스냅샷 캐시 · 트리 가지치기 · 조건부 배치 · 경량 스크린샷**:
+  - `dumpUiCompactSnapshot(interactiveOnly)`는 `(displayId, uiEventSeq, interactiveOnly)`가 직전 덤프와 같고 UI 변이가 없으면 캐시 스냅샷을 0 IPC로 재사용하며, compact 순회 시 임시 `JSONObject`를 생성하지 않고 텍스트·설명·인터랙션이 모두 없는 빈 레이아웃 래퍼 노드를 가지치기합니다.
+  - `a11y_batch` 스텝에 `optional: true`를 지원해 선택적 팝업 닫기 등이 실패해도 배치를 중단하지 않고 `skipped: true`로 건너뜁니다.
+  - `ScreenshotHelper`에 `webp` 포맷 및 `quality`(30~100) 옵션을 추가하고, `return_screenshot: true`의 기본값을 720px JPEG(`quality=70`)로 경량화했습니다.

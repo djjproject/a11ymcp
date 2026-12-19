@@ -405,8 +405,14 @@ public class McpAccessibilityService extends AccessibilityService {
         return roots;
     }
 
+    private volatile long lastCachedCompactSeq = -1L;
+    private volatile int lastCachedCompactDisplayId = -99;
+    private volatile boolean lastCachedCompactInteractiveOnly = false;
+    private volatile ScreenDiffCache.ScreenSnapshot lastCachedCompactSnapshot = null;
+
     public void markUiMutated() {
         mutationSinceLastDump = true;
+        lastCachedCompactSnapshot = null;
     }
 
     private String computeWindowSignature(int displayId) {
@@ -464,9 +470,11 @@ public class McpAccessibilityService extends AccessibilityService {
         String winSig = computeWindowSignature(displayId);
         int gen = prepareDumpGeneration(displayId, fgPkg != null ? fgPkg : "", winSig);
         List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        Rect screenRect = getTargetScreenRect(displayId);
+        int[] counter = new int[]{0};
         for (AccessibilityNodeInfo root : roots) {
             try {
-                collectNodes(root, arr, null, 0, gen);
+                collectNodes(root, arr, null, counter, 0, gen, screenRect, false);
             } finally {
                 root.recycle();
             }
@@ -475,26 +483,48 @@ public class McpAccessibilityService extends AccessibilityService {
     }
 
     public ScreenDiffCache.ScreenSnapshot dumpUiCompactSnapshot() {
+        return dumpUiCompactSnapshot(false);
+    }
+
+    public ScreenDiffCache.ScreenSnapshot dumpUiCompactSnapshot(boolean interactiveOnly) {
         int displayId = getTargetDisplayId();
         List<String> lines = new ArrayList<>();
         if (displayId < 0) {
             return new ScreenDiffCache.ScreenSnapshot("", "", treeGeneration.get(), lines);
         }
+        long seqBefore = getUiEventSeq();
+        ScreenDiffCache.ScreenSnapshot cached = lastCachedCompactSnapshot;
+        if (!mutationSinceLastDump
+                && cached != null
+                && lastCachedCompactSeq == seqBefore
+                && lastCachedCompactDisplayId == displayId
+                && lastCachedCompactInteractiveOnly == interactiveOnly
+                && !nodeRefs.isEmpty()) {
+            return cached;
+        }
         String fgPkg = getForegroundPackage();
         if (fgPkg == null) fgPkg = "";
         String winSig = computeWindowSignature(displayId);
         int gen = prepareDumpGeneration(displayId, fgPkg, winSig);
-        JSONArray dummy = new JSONArray();
+        Rect screenRect = getTargetScreenRect(displayId);
+        int[] counter = new int[]{0};
         List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
         for (AccessibilityNodeInfo root : roots) {
             try {
-                collectNodes(root, dummy, lines, 0, gen);
+                collectNodes(root, null, lines, counter, 0, gen, screenRect, interactiveOnly);
             } catch (Exception ignored) {
             } finally {
                 root.recycle();
             }
         }
-        return new ScreenDiffCache.ScreenSnapshot(fgPkg, winSig, gen, lines);
+        ScreenDiffCache.ScreenSnapshot snap = new ScreenDiffCache.ScreenSnapshot(fgPkg, winSig, gen, lines);
+        if (getUiEventSeq() == seqBefore) {
+            lastCachedCompactSeq = seqBefore;
+            lastCachedCompactDisplayId = displayId;
+            lastCachedCompactInteractiveOnly = interactiveOnly;
+            lastCachedCompactSnapshot = snap;
+        }
+        return snap;
     }
 
     private Rect getTargetScreenRect(int displayId) {
@@ -518,12 +548,8 @@ public class McpAccessibilityService extends AccessibilityService {
     }
 
     private void collectNodes(AccessibilityNodeInfo node, JSONArray out, List<String> compactOut,
-                              int depth, int gen) throws Exception {
-        collectNodes(node, out, compactOut, depth, gen, getTargetScreenRect(getTargetDisplayId()));
-    }
-
-    private void collectNodes(AccessibilityNodeInfo node, JSONArray out, List<String> compactOut,
-                              int depth, int gen, Rect screenRect) throws Exception {
+                              int[] counter, int depth, int gen, Rect screenRect,
+                              boolean interactiveOnly) throws Exception {
         if (node == null) return;
         Rect rect = new Rect();
         node.getBoundsInScreen(rect);
@@ -539,30 +565,44 @@ public class McpAccessibilityService extends AccessibilityService {
         String resId = node.getViewIdResourceName() != null ? node.getViewIdResourceName() : "";
         String cls = node.getClassName() != null ? node.getClassName().toString() : "";
         String pkg = node.getPackageName() != null ? node.getPackageName().toString() : "";
+        boolean isInteractive = node.isClickable() || node.isEditable() || node.isScrollable() || node.isCheckable();
+        boolean hasLabel = !text.isEmpty() || !desc.isEmpty();
 
-        if (visible && (!text.isEmpty() || !desc.isEmpty() || !resId.isEmpty() || node.isClickable() || node.isEditable() || node.isScrollable())) {
-            int localIdx = out.length() + 1;
-            int nodeId = gen * 1000 + localIdx;
+        boolean include;
+        if (interactiveOnly) {
+            include = visible && isInteractive;
+        } else if (compactOut != null && out == null) {
+            // Compact mode: drop empty non-interactive layout wrappers that only carry a resource_id
+            include = visible && (hasLabel || isInteractive);
+        } else {
+            include = visible && (hasLabel || !resId.isEmpty() || isInteractive);
+        }
+
+        if (include) {
+            int idx = counter[0]++;
+            int nodeId = gen * 1000 + idx + 1;
             nodeRefs.put(nodeId, new NodeRef(nodeId, gen, pkg, cls, resId, text, desc, rect));
 
-            JSONObject obj = new JSONObject();
-            obj.put("node_id", nodeId);
-            obj.put("index", out.length());
-            obj.put("depth", depth);
-            obj.put("text", text);
-            obj.put("desc", desc);
-            obj.put("resource_id", resId);
-            obj.put("class", cls);
-            obj.put("package", pkg);
-            obj.put("clickable", node.isClickable());
-            obj.put("editable", node.isEditable());
-            obj.put("scrollable", node.isScrollable());
-            obj.put("checked", node.isChecked());
-            obj.put("focused", node.isFocused());
-            obj.put("bounds", "[" + rect.left + "," + rect.top + "][" + rect.right + "," + rect.bottom + "]");
-            obj.put("center_x", rect.centerX());
-            obj.put("center_y", rect.centerY());
-            out.put(obj);
+            if (out != null) {
+                JSONObject obj = new JSONObject();
+                obj.put("node_id", nodeId);
+                obj.put("index", idx);
+                obj.put("depth", depth);
+                obj.put("text", text);
+                obj.put("desc", desc);
+                obj.put("resource_id", resId);
+                obj.put("class", cls);
+                obj.put("package", pkg);
+                obj.put("clickable", node.isClickable());
+                obj.put("editable", node.isEditable());
+                obj.put("scrollable", node.isScrollable());
+                obj.put("checked", node.isChecked());
+                obj.put("focused", node.isFocused());
+                obj.put("bounds", "[" + rect.left + "," + rect.top + "][" + rect.right + "," + rect.bottom + "]");
+                obj.put("center_x", rect.centerX());
+                obj.put("center_y", rect.centerY());
+                out.put(obj);
+            }
 
             if (compactOut != null) {
                 compactOut.add(formatCompactLine(nodeId, cls, text, desc, resId, node, rect));
@@ -574,7 +614,7 @@ public class McpAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 try {
-                    collectNodes(child, out, compactOut, depth + 1, gen, screenRect);
+                    collectNodes(child, out, compactOut, counter, depth + 1, gen, screenRect, interactiveOnly);
                 } finally {
                     child.recycle();
                 }

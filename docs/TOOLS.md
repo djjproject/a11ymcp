@@ -8,7 +8,7 @@
 
 ## UI 조작 · 앱 실행 (26개)
 - **`a11y_dump`** (`Lite` · `Full`)  
-  현재 화면 UI 트리 덤프 (`format: "compact"`, `diff: true`, 세대형 `node_id`, 제어문자 제거)
+  현재 화면 UI 트리 덤프 (`format: "compact"`, `diff: true`, `interactive_only: true`, 이벤트 시퀀스 캐시 · 빈 레이아웃 가지치기, 세대형 `node_id`)
 - **`a11y_tap`** (`Lite` · `Full`)  
   지정 좌표 탭 (`include_diff` 기본 `true`로 변경 `ui_diff` 동봉, `return_screenshot` 지원)
 - **`a11y_double_tap`** (`Lite` · `Full`)  
@@ -56,11 +56,11 @@
 - **`a11y_share_text`** (`Lite` · `Full`)  
   다른 앱으로 텍스트 공유 인텐트 전송
 - **`a11y_screenshot`** (`Lite` · `Full`)  
-  현재 화면 스크린샷 캡처 (`grid`, `crop`, `zoom`, `screenshot_id` 화면 변경 가드 지원)
+  현재 화면 스크린샷 캡처 (`grid`, `crop`, `zoom`, `format: jpeg|webp|png`, `quality`, `screenshot_id` 화면 변경 가드 지원; `return_screenshot`은 기본 720px JPEG q=70)
 - **`a11y_release`** (`Lite` · `Full`)  
   현재 클라이언트의 화면 점유(Screen Lease) 즉시 반납
 - **`a11y_batch`** (`Lite` · `Full`)  
-  최대 20개 UI 제어·대기·조회 액션을 1회 호출로 일괄 실행 (`return_final_tree` 지원)
+  최대 20개 UI 제어·대기·조회 액션을 1회 호출로 일괄 실행 (스텝별 `optional: true` 조건부 실행 · `return_final_tree` 지원)
 - **`a11y_read_list`** (`Lite` · `Full`)  
   스크롤 가능한 목록을 자동 스크롤·위치 기반 중복 병합하여 수집
 
