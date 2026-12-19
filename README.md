@@ -34,7 +34,7 @@
 - **다이나믹 아일랜드 엣지라이팅 & AMOLED 올블랙**  
   `Display 0` 제어 중 Gemini 5색 회전 테두리를 표시하며, 올블랙은 **더블탭 / 하단 `✕` 필 탭**으로 즉시 해제합니다.
 - **고속 AI 제어 파이프라인 (`ui_diff` 동봉 & 이벤트 기반 대기)**  
-  탭·클릭·입력·스와이프·앱 실행(`a11y_launch_app(async=true)` 지원/`a11y_open_url`) 응답에 안정화 직후의 `ui_diff`(`diff_max_nodes` 상한·`diff_wait_until`/`diff_wait_gone` 조기 종료)를 바로 동봉해 별도 `a11y_dump` 왕복 턴을 없애고, `a11y_dump`의 `package_name`/`exclude_systemui` 필터와 `a11y_ai_traces` 반복 패턴 루틴 자동 제안으로 지연과 왕복을 최소화합니다.
+  탭·클릭·입력·스와이프·앱 실행(`a11y_launch_app`/`a11y_open_url` `async=true` 및 `a11y_click_node(return_clipboard=true)` 지원) 응답에 안정화 직후의 `ui_diff`(`diff_max_nodes` 상한·`diff_wait_until`/`diff_wait_gone` 조기 종료)를 바로 동봉해 별도 `a11y_dump` 왕복 턴을 없애고, `a11y_dump`의 `package_name`/`exclude_systemui` 필터와 `a11y_ai_traces` 반복 패턴 루틴 자동 제안으로 지연과 왕복을 최소화합니다.
 - **유저 가이드 오버레이 (`a11y_guide_user`)**  
   지문 인증·캡차 등 수동 개입 구간에 터치 통과 포인터와 드래그 가능한 안내 배너를 띄웁니다. 화면 변화 자동 완료(`watch_gone`/`watch_text`), 한 줄 슬림 배너(`compact`), 깜빡임 없는 인플레이스 갱신(`keep_open`·`action`)을 지원합니다.
 - **안전 가드**  

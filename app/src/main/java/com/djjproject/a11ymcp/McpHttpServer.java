@@ -1289,6 +1289,7 @@ public class McpHttpServer {
         clickProps.put("wait_ms", propDef("integer", "Optional event-driven wait timeout in ms if node is not yet visible (0-15000, default 0)"));
         clickProps.put("fallback_tap", propDef("boolean", "Fall back to coordinate tap on node center if ACTION_CLICK fails (default true)"));
         clickProps.put("match_index", propDef("integer", "0-based match index when multiple nodes match text/desc/resource_id (default 0)"));
+        clickProps.put("return_clipboard", propDef("boolean", "When true, read and return the clipboard text right after clicking (e.g. 'Copy' buttons) to skip a separate a11y_clipboard_get round-trip (default false)"));
         addIncludeDiffProp(clickProps);
         tools.put(toolDef("a11y_click_node", "Find and click matching UI node by node_id or text/desc/resource_id.", clickProps));
 
@@ -1360,6 +1361,7 @@ public class McpHttpServer {
         openUrlProps.put("package_name", propDef("string", "Optional target package name to handle the URI"));
         openUrlProps.put("wait_package", propDef("string", "Optional target package name to wait for after redirect"));
         openUrlProps.put("timeout_ms", propDef("integer", "Wait timeout in ms when wait_package is set (default 3000, max 10000)"));
+        openUrlProps.put("async", propDef("boolean", "When true, return immediately after dispatching the URL/deep-link intent without blocking on wait_package or trailing ui_diff; follow up with a11y_wait_for_node (default false)."));
         openUrlProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
         addIncludeDiffProp(openUrlProps);
         tools.put(toolDef("a11y_open_url", "Open a URL or deep link on the display mode configured in the app UI.", openUrlProps));
@@ -2404,6 +2406,44 @@ public class McpHttpServer {
         }
     }
 
+    private String readClipboardTextSafe() {
+        try {
+            JSONObject c = DeviceControlHelper.getClipboard(ctx);
+            if (c != null && c.optBoolean("ok", false)) {
+                return c.optString("text", "");
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private void attachClipboardIfRequested(JSONObject out, JSONObject args, String prevClip, boolean alreadySettled) {
+        if (out == null || args == null || !args.optBoolean("return_clipboard", false)) {
+            return;
+        }
+        try {
+            long deadline = android.os.SystemClock.uptimeMillis() + (alreadySettled ? 80L : 250L);
+            String cur = readClipboardTextSafe();
+            while (cur != null && prevClip != null && cur.equals(prevClip)
+                    && android.os.SystemClock.uptimeMillis() < deadline) {
+                try {
+                    Thread.sleep(30L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                cur = readClipboardTextSafe();
+            }
+            if (cur != null) {
+                out.put("clipboard", cur);
+                if (prevClip != null) {
+                    out.put("clipboard_changed", !cur.equals(prevClip));
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static final class DiffWaitResult {
         final long elapsedMs;
         final String matched;
@@ -2605,7 +2645,7 @@ public class McpHttpServer {
             "a11y_swipe", "a11y_pinch_zoom", "a11y_click_node", "a11y_set_text",
             "a11y_wait_for_node", "a11y_scroll_to", "a11y_scroll", "a11y_global_action",
             "a11y_launch_app", "a11y_open_url", "a11y_dump", "a11y_screenshot",
-            "a11y_sleep"
+            "a11y_clipboard_get", "a11y_clipboard_set", "a11y_sleep"
     ));
 
     public static JSONObject runInternalBatch(Context ctx, JSONObject batchArgs) {
@@ -2646,6 +2686,7 @@ public class McpHttpServer {
         long deadline = System.currentTimeMillis() + 60_000L;
 
         JSONArray results = new JSONArray();
+        JSONArray clipboards = new JSONArray();
         boolean errorsOnly = args.optBoolean("errors_only", false) || args.optBoolean("compact_results", false);
         int completed = 0;
         int succeededSteps = 0;
@@ -2756,6 +2797,27 @@ public class McpHttpServer {
             JSONObject stepRes = executeTool(stepTool, execStepArgs, authCtx);
             boolean stepErr = stepRes != null && stepRes.optBoolean("isError", false);
             stepSummary.put("ok", !stepErr);
+            if (!stepErr && stepRes != null) {
+                try {
+                    JSONArray sc = stepRes.optJSONArray("content");
+                    if (sc != null && sc.length() > 0) {
+                        String stxt = sc.getJSONObject(0).optString("text", "").trim();
+                        if (stxt.startsWith("{")) {
+                            JSONObject sObj = new JSONObject(stxt);
+                            if ("a11y_clipboard_get".equals(stepTool) && sObj.has("text")) {
+                                String cv = sObj.optString("text", "");
+                                stepSummary.put("clipboard", cv);
+                                clipboards.put(cv);
+                            } else if (sObj.has("clipboard")) {
+                                String cv = sObj.optString("clipboard", "");
+                                stepSummary.put("clipboard", cv);
+                                clipboards.put(cv);
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
             if (stepErr && isOptional) {
                 stepSummary.put("skipped", true);
                 if (!errorsOnly) results.put(stepSummary);
@@ -2794,6 +2856,9 @@ public class McpHttpServer {
             out.put("abort_reason", abortReason);
         }
         out.put("results", results);
+        if (clipboards.length() > 0) {
+            out.put("clipboards", clipboards);
+        }
         if (returnFinalTree) {
             McpAccessibilityService svc = McpAccessibilityService.getInstance();
             if (svc != null) {
@@ -3272,14 +3337,25 @@ public class McpHttpServer {
                 out.put("error", "virtual_display_unavailable");
                 out.put("hint", "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
             }
-            if (ok && !waitPkg.isEmpty()) {
-                JSONObject wRes = waitForPackageArrival(a11y, waitPkg, timeoutMs);
-                out.put("launched", wRes.optBoolean("launched", false));
-                out.put("foreground_package", wRes.optString("foreground_package", ""));
-                out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
-            }
-            if (ok && a11y != null) {
-                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 300L, true);
+            boolean isAsync = args.optBoolean("async", false);
+            if (isAsync) {
+                out.put("async", true);
+                out.put("url", url);
+                out.put("launched", ok);
+                out.put("status", ok ? "opening" : "failed");
+                if (ok && a11y != null && args.optBoolean("include_diff", false)) {
+                    attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 150L, false);
+                }
+            } else {
+                if (ok && !waitPkg.isEmpty()) {
+                    JSONObject wRes = waitForPackageArrival(a11y, waitPkg, timeoutMs);
+                    out.put("launched", wRes.optBoolean("launched", false));
+                    out.put("foreground_package", wRes.optString("foreground_package", ""));
+                    out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
+                }
+                if (ok && a11y != null) {
+                    attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 300L, true);
+                }
             }
             content.put(textContent(out.toString()));
             res.put("isError", !ok);
@@ -4943,6 +5019,8 @@ public class McpHttpServer {
             }
             case "a11y_click_node": {
                 boolean fallbackTap = args.optBoolean("fallback_tap", true);
+                boolean returnClipboard = args.optBoolean("return_clipboard", false);
+                String prevClipboard = returnClipboard ? readClipboardTextSafe() : null;
                 if (args.has("node_id")) {
                     int nodeId = args.optInt("node_id", -1);
                     String riskHit = svc.checkRiskForNodeId(nodeId);
@@ -4958,7 +5036,8 @@ public class McpHttpServer {
                         JSONObject out = new JSONObject();
                         out.put("ok", true);
                         out.put("node_id", nodeId);
-                        attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                        boolean didDiff = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                        attachClipboardIfRequested(out, args, prevClipboard, didDiff);
                         content.put(textContent(out.toString()));
                     } else if (nr.stale) {
                         JSONObject errObj = new JSONObject();
@@ -5008,7 +5087,8 @@ public class McpHttpServer {
                     if (waitedMs > 0L) out.put("waited_ms", waitedMs);
                     if (nr.ok) {
                         scheduleVirtualDisplayPinCheck();
-                        attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                        boolean didDiff = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                        attachClipboardIfRequested(out, args, prevClipboard, didDiff);
                     } else {
                         out.put("error_code", nr.errorCode);
                         out.put("error", nr.errorMessage);
@@ -5066,7 +5146,8 @@ public class McpHttpServer {
                 }
                 if (ok) {
                     scheduleVirtualDisplayPinCheck();
-                    attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                    boolean didDiff = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                    attachClipboardIfRequested(out, args, prevClipboard, didDiff);
                 } else {
                     attachErrorScreenSummary(out, svc);
                 }

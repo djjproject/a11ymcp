@@ -34,7 +34,7 @@
 - **Dynamic Island Edge Lighting & AMOLED Black Overlay**  
   Rotating Gemini 5-color border on Display 0; dismiss AMOLED black immediately by **double-tapping** or **tapping the `✕` pill**.
 - **Low-Latency AI Control (`ui_diff` Piggyback & Event-Driven Wait)**  
-  Action & app-launch responses (`launch_app(async=true)` supported, `tap`, `click_node`, `set_text`, `swipe`, `open_url`, etc.) include compact `ui_diff` (`diff_max_nodes` cap, `diff_wait_until`/`diff_wait_gone` early exit) after a `40ms` `AccessibilityEvent`-driven settle wait, alongside `a11y_dump` `package_name`/`exclude_systemui` filtering and automatic repeated-pattern routine suggestions in `a11y_ai_traces`.
+  Action & app-launch responses (`launch_app`/`open_url` `async=true` and `click_node(return_clipboard=true)` supported, plus `tap`, `set_text`, `swipe`, etc.) include compact `ui_diff` (`diff_max_nodes` cap, `diff_wait_until`/`diff_wait_gone` early exit) after a `40ms` `AccessibilityEvent`-driven settle wait, alongside `a11y_dump` `package_name`/`exclude_systemui` filtering and automatic repeated-pattern routine suggestions in `a11y_ai_traces`.
 - **User Guide Overlay (`a11y_guide_user`)**  
   Touch-passthrough pointer and draggable instruction banner for biometrics/CAPTCHA, supporting screen-change auto-completion (`watch_gone`/`watch_text`), slim single-line banner (`compact`), and flicker-free in-place updates (`keep_open`/`action`).
 - **Safety Guards**  
