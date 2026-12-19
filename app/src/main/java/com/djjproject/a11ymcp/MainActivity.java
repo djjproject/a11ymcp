@@ -3003,10 +3003,17 @@ public class MainActivity extends Activity {
         tvAiTracesSummary.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         Button btnClearAll = makeMaterialButton(topRow, "전체 지우기", Style.OUTLINED);
-        btnClearAll.setMinHeight(dp(34));
-        btnClearAll.setMinimumHeight(dp(34));
-        btnClearAll.setPadding(dp(12), 0, dp(12), 0);
-        btnClearAll.setTextSize(12f);
+        btnClearAll.setMinHeight(dp(36));
+        btnClearAll.setMinimumHeight(dp(36));
+        btnClearAll.setPadding(dp(14), 0, dp(14), 0);
+        btnClearAll.setGravity(Gravity.CENTER);
+        btnClearAll.setIncludeFontPadding(false);
+        btnClearAll.setSingleLine(true);
+        btnClearAll.setTextSize(12.5f);
+        LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
+        clrLp.leftMargin = dp(10);
+        btnClearAll.setLayoutParams(clrLp);
         btnClearAll.setOnClickListener(v -> {
             AiTraceRecorder.clearAll(this);
             refreshAiTracesUi();
@@ -3095,26 +3102,38 @@ public class MainActivity extends Activity {
             brLp.topMargin = dp(10);
 
             Button btnSave = makeMaterialButton(btnRow, "루틴 저장", Style.FILLED);
-            btnSave.setMinHeight(dp(36));
-            btnSave.setMinimumHeight(dp(36));
+            btnSave.setMinHeight(dp(38));
+            btnSave.setMinimumHeight(dp(38));
+            btnSave.setPadding(dp(10), 0, dp(10), 0);
+            btnSave.setGravity(Gravity.CENTER);
+            btnSave.setIncludeFontPadding(false);
+            btnSave.setSingleLine(true);
             btnSave.setTextSize(12.5f);
-            btnSave.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 1.2f));
+            btnSave.setLayoutParams(new LinearLayout.LayoutParams(0, dp(38), 1.2f));
             btnSave.setOnClickListener(v -> showSaveTraceAsRoutineDialog(sess));
 
             Button btnCode = makeMaterialButton(btnRow, "코드", Style.OUTLINED);
-            btnCode.setMinHeight(dp(36));
-            btnCode.setMinimumHeight(dp(36));
+            btnCode.setMinHeight(dp(38));
+            btnCode.setMinimumHeight(dp(38));
+            btnCode.setPadding(dp(10), 0, dp(10), 0);
+            btnCode.setGravity(Gravity.CENTER);
+            btnCode.setIncludeFontPadding(false);
+            btnCode.setSingleLine(true);
             btnCode.setTextSize(12.5f);
-            LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(0, dp(36), 0.9f);
+            LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(0, dp(38), 0.9f);
             codeLp.leftMargin = dp(8);
             btnCode.setLayoutParams(codeLp);
             btnCode.setOnClickListener(v -> showTraceCodeDialog(sess));
 
             Button btnDel = makeMaterialButton(btnRow, "삭제", Style.OUTLINED);
-            btnDel.setMinHeight(dp(36));
-            btnDel.setMinimumHeight(dp(36));
+            btnDel.setMinHeight(dp(38));
+            btnDel.setMinimumHeight(dp(38));
+            btnDel.setPadding(dp(10), 0, dp(10), 0);
+            btnDel.setGravity(Gravity.CENTER);
+            btnDel.setIncludeFontPadding(false);
+            btnDel.setSingleLine(true);
             btnDel.setTextSize(12.5f);
-            LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(0, dp(36), 0.8f);
+            LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(0, dp(38), 0.8f);
             delLp.leftMargin = dp(8);
             btnDel.setLayoutParams(delLp);
             btnDel.setOnClickListener(v -> {
