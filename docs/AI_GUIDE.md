@@ -48,7 +48,7 @@
 ## 3. 디스플레이 모드 · 안전 · 루틴 규칙
 
 - **앱 UI 설정 우선**: `a11y_launch_app` / `a11y_open_url`의 `show_window` 등 디스플레이 옵션은 사용자가 명시하지 않으면 생략해 앱 UI 설정(`virtual` / `desktop` / `main`)을 그대로 따릅니다. 듀얼 메신저/워크 프로필 앱은 `a11y_launch_app(..., user_id=95)` 등으로 지정할 수 있고, 앱 실행 전 `a11y_inspect_deeplinks`로 딥링크 스킴을 미리 조회할 수 있습니다.
-- **수동 개입 구간 (`a11y_guide_user`) & 비밀번호 보호**: 캡차·2FA·생체인증 등 사용자 조작이 필요할 때는 `a11y_guide_user(x, y, message)`로 터치 통과 포인터를 띄우고 완료를 기다립니다. `a11y_screenshot`은 기본 `mask_passwords: true`로 비밀번호 필드를 검정 마스킹합니다.
+- **수동 개입 구간 (`a11y_guide_user`) & 스크린샷 저장/보호**: 캡차·2FA·생체인증 등 사용자 조작이 필요할 때는 `a11y_guide_user(x, y, message)`로 터치 통과 포인터를 띄우고 완료를 기다립니다. `a11y_screenshot`은 기본 `mask_passwords: true`로 비밀번호 필드를 검정 마스킹하며, 루틴 등에서 원본 해상도 크롭 파일을 기기에 바로 저장할 때는 `save_path`와 `return_image: false`를 함께 전달하세요(확장자 기반 포맷 추론·원자적 저장·갤러리 MediaStore 스캔 자동 처리).
 - **안전 가드 준수**: `RiskGuard`(송금·이체·민감 금융 작업 차단)나 앱 차단 정책에 걸린 작업은 우회하지 말고 사용자에게 안내합니다. 사용자가 볼륨 다운 3연타 킬스위치로 일시정지하면 즉시 중단합니다.
 - **단독 실행 루틴 (`goja` JS)**: 반복 작업을 루틴으로 저장할 때는 로컬 스크립트에서 `include_diff`가 기본 `false`로 동작합니다. 상세 스키마와 변환 규칙은 [`docs/ROUTINES.md`](./ROUTINES.md)를 따릅니다.
 

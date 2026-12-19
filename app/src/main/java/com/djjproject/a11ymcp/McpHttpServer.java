@@ -1765,8 +1765,10 @@ public class McpHttpServer {
         ssProps.put("quality", propDef("integer", "Compression quality 30-100 for jpeg/webp (default 75)"));
         ssProps.put("screenshot_id", propDef("string", "Reference screenshot_id when crop/zoom uses coord_space='screenshot'"));
         ssProps.put("coord_space", propDef("string", "Coordinate space for crop/zoom center: screen | screenshot (default screen)"));
-        ssProps.put("mask_passwords", propDef("boolean", "Mask visible isPassword() input fields in solid black before returning image (default true)"));
-        tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) with optional grid, crop, zoom, password masking, and screenshot_id tracking.", ssProps));
+        ssProps.put("mask_passwords", propDef("boolean", "Mask visible isPassword() input fields in solid black before returning/saving image (default true)"));
+        ssProps.put("save_path", propDef("string", "Optional absolute file path to save full-resolution (cropped) screenshot directly on device with atomic write and MediaStore scan"));
+        ssProps.put("return_image", propDef("boolean", "Include base64 image in response (default true; set false with save_path to save without returning image bytes)"));
+        tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) with optional grid, crop, zoom, password masking, direct full-res save_path, and screenshot_id tracking.", ssProps));
 
         JSONObject guideProps = new JSONObject();
         guideProps.put("x", propDef("number", "Optional target X pixel coordinate to highlight with click-through pointer (-1 to show banner only)"));
@@ -4662,16 +4664,30 @@ public class McpHttpServer {
                 if (!cap.ok) {
                     res.put("isError", true);
                     JSONObject err = new JSONObject();
+                    err.put("ok", false);
                     err.put("error_code", cap.errorCode);
                     err.put("error", cap.errorMessage);
                     content.put(textContent(err.toString()));
                 } else {
-                    JSONObject img = new JSONObject();
-                    img.put("type", "image");
-                    img.put("data", cap.base64);
-                    img.put("mimeType", cap.mimeType);
-                    content.put(img);
-                    content.put(textContent(screenshotMetaJson(cap.context).toString()));
+                    if (cap.base64 != null && !cap.base64.isEmpty()) {
+                        JSONObject img = new JSONObject();
+                        img.put("type", "image");
+                        img.put("data", cap.base64);
+                        img.put("mimeType", cap.mimeType);
+                        content.put(img);
+                    }
+                    JSONObject meta = screenshotMetaJson(cap.context);
+                    meta.put("ok", true);
+                    if (cap.savedPath != null && !cap.savedPath.isEmpty()) {
+                        meta.put("saved_path", cap.savedPath);
+                        meta.put("width", cap.savedWidth);
+                        meta.put("height", cap.savedHeight);
+                        meta.put("bytes", cap.savedBytes);
+                        meta.put("format", cap.savedFormat);
+                    } else if (cap.saveError != null && !cap.saveError.isEmpty()) {
+                        meta.put("save_error", cap.saveError);
+                    }
+                    content.put(textContent(meta.toString()));
                 }
                 break;
             }
