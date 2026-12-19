@@ -129,15 +129,19 @@ public class VirtualDisplayOverlay {
     }
 
     public static void setWindowVisible(Context rawCtx, boolean visible) {
+        setWindowVisible(rawCtx, visible, true);
+    }
+
+    public static void setWindowVisible(Context rawCtx, boolean visible, boolean persistPref) {
         final Context appCtx = rawCtx != null ? rawCtx.getApplicationContext() : null;
-        if (appCtx != null) {
+        if (persistPref && appCtx != null) {
             ShizukuBridge.setVdShowWindow(appCtx, visible);
         }
         mainHandler.post(() -> {
             if (rootView != null && lp != null && wm != null) {
                 applyHiddenStateOnMain(appCtx, !visible);
             } else if (visible && headlessActive && appCtx != null && !isScreenOffOrLocked(appCtx)) {
-                open(appCtx, "", curDesktop);
+                open(appCtx, "", curDesktop, Boolean.TRUE);
             }
         });
     }
@@ -436,6 +440,10 @@ public class VirtualDisplayOverlay {
     }
 
     public static void open(Context rawCtx, String launchPkg, boolean desktopMode) {
+        open(rawCtx, launchPkg, desktopMode, null);
+    }
+
+    public static void open(Context rawCtx, String launchPkg, boolean desktopMode, Boolean showWindowOverride) {
         final Context appCtx = rawCtx.getApplicationContext();
         if (ShizukuBridge.isVdScreenOffRun(appCtx) && isScreenOffOrLocked(appCtx)) {
             openHeadless(appCtx, launchPkg, desktopMode);
@@ -462,7 +470,7 @@ public class VirtualDisplayOverlay {
                     appCtx.startActivity(i);
                     return;
                 }
-                openOverlayOnMain(appCtx, launchPkg, desktopMode);
+                openOverlayOnMain(appCtx, launchPkg, desktopMode, showWindowOverride);
             });
         });
     }
@@ -528,8 +536,8 @@ public class VirtualDisplayOverlay {
         }
     }
 
-    private static void openOverlayOnMain(Context appCtx, String launchPkg, boolean desktopMode) {
-        boolean wantVisible = ShizukuBridge.isVdShowWindow(appCtx);
+    private static void openOverlayOnMain(Context appCtx, String launchPkg, boolean desktopMode, Boolean showWindowOverride) {
+        boolean wantVisible = showWindowOverride != null ? showWindowOverride : ShizukuBridge.isVdShowWindow(appCtx);
         appContextRef = appCtx;
         if (rootView != null) {
             if (curDesktop == desktopMode && isVirtualDisplayAlive(appCtx)) {
@@ -764,7 +772,9 @@ public class VirtualDisplayOverlay {
         mainHandler.postDelayed(() -> {
             if (textureView != null && !firstNonBlackRevealed) {
                 firstNonBlackRevealed = true;
-                textureView.setAlpha(1f);
+                if (!isBubbleMode) {
+                    textureView.setAlpha(1f);
+                }
             }
         }, 300L);
         textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
@@ -829,7 +839,9 @@ public class VirtualDisplayOverlay {
                     if (nonBlack) {
                         if (!firstNonBlackRevealed) {
                             firstNonBlackRevealed = true;
-                            textureView.setAlpha(1f);
+                            if (!isBubbleMode) {
+                                textureView.setAlpha(1f);
+                            }
                         }
                         blackFrameStartMs = 0L;
                         if (freezeCoverView != null && freezeCoverView.getVisibility() == View.VISIBLE) {
@@ -866,7 +878,9 @@ public class VirtualDisplayOverlay {
                 } catch (Throwable ignored) {
                     if (!firstNonBlackRevealed) {
                         firstNonBlackRevealed = true;
-                        textureView.setAlpha(1f);
+                        if (!isBubbleMode) {
+                            textureView.setAlpha(1f);
+                        }
                     }
                     if (freezeCoverView != null) {
                         freezeCoverView.setVisibility(View.GONE);
@@ -1044,9 +1058,6 @@ public class VirtualDisplayOverlay {
     private static void enterBubbleMode(Context appCtx) {
         if (isBubbleMode || lp == null || wm == null || rootView == null) return;
         mainHandler.removeCallbacks(hideControlsRunnable);
-        if (appCtx != null) {
-            ShizukuBridge.setVdShowWindow(appCtx, false);
-        }
         isHiddenMode = true;
         savedPipX = lp.x;
         savedPipY = lp.y;
@@ -1098,9 +1109,6 @@ public class VirtualDisplayOverlay {
         savedBubbleY = lp.y;
         isBubbleMode = false;
         isHiddenMode = false;
-        if (appCtx != null) {
-            ShizukuBridge.setVdShowWindow(appCtx, true);
-        }
 
         if (bubbleView != null) {
             bubbleView.stopGlow();

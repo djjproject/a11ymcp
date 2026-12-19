@@ -1477,8 +1477,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, getString(R.string.toast_grant_shizuku_first), Toast.LENGTH_SHORT).show();
                 return;
             }
-            ShizukuBridge.setVdShowWindow(this, true);
-            VirtualDisplayOverlay.open(this, "", ShizukuBridge.isDesktopVirtualDisplay(this));
+            VirtualDisplayOverlay.open(this, "", ShizukuBridge.isDesktopVirtualDisplay(this), Boolean.TRUE);
             refreshUi();
         });
         if (McpToolConfig.isLiteFlavor(this)) {
