@@ -8,8 +8,8 @@
 ## 1. 연결 · 인증 요약
 
 - **MCP 엔드포인트**: `POST /mcp` (JSON-RPC 2.0) — 3도구 게이트웨이 모드는 `POST /mcp?mode=gateway` (또는 앱 설정 **MCP 3-도구 게이트웨이 모드** ON)
-  - 게이트웨이 모드 사용법: 먼저 `a11y_catalog({"query": "click"})` 또는 `a11y_catalog({"tool": "a11y_click_node"})`로 도구 목록·파라미터 스키마를 조회한 뒤, 읽기 도구는 `a11y_read({"tool": "a11y_dump", "arguments": {"interactive_only": true}})`, 제어 도구는 `a11y_action({"tool": "a11y_click_node", "arguments": {"text": "확인"}})` 형식으로 호출합니다.
-- **HTTP/1.1 Keep-Alive 연결 재사용 (필수 권장)**: A11yMCP 서버는 `Connection: keep-alive` + `TCP_NODELAY`를 지원합니다. 매 호출마다 새 TCP/TLS 연결을 맺지 말고 **영구 세션(`requests.Session` / `httpx.Client` / Node `http.Agent({ keepAlive: true })`)** 으로 커넥션을 재사용하면 왕복 지연(TLS 핸드셰이크)을 크게 줄일 수 있습니다.
+  - **토큰·초기 응답(TTFT) 절감**: 123개 전체 스키마 대신 3개 도구만 노출해 매 턴 프롬프트 토큰과 응답 지연을 크게 줄입니다. 먼저 `a11y_catalog({"query": "click"})` 또는 `a11y_catalog({"tool": "a11y_click_node"})`로 스키마를 조회한 뒤, 읽기는 `a11y_read({"tool": "a11y_dump", "arguments": {"interactive_only": true}})`, 제어는 `a11y_action({"tool": "a11y_click_node", "arguments": {"text": "확인"}})`으로 호출합니다.
+- **HTTP/1.1 Keep-Alive + Gzip 압축 (필수 권장)**: A11yMCP 서버는 `Connection: keep-alive`, `TCP_NODELAY`, `Accept-Encoding: gzip`(1KB 이상 JSON 자동 압축)을 지원합니다. 매 호출마다 새 TCP/TLS 연결을 맺지 말고 **영구 세션(`requests.Session` / `httpx.Client` / Node `http.Agent({ keepAlive: true })`)** 과 `Accept-Encoding: gzip`을 함께 사용하면 TLS 핸드셰이크와 전송 지연을 크게 줄일 수 있습니다.
 - **인증 헤더**: `Authorization: Bearer <token>` 또는 `X-OTP: <8자리 OTP>`
 - **페어링 방식**:
   - **OAuth 2.0 (권장)**: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server` (PKCE S256 · Device Flow, 스코프 `phone:read` / `phone:control`)
@@ -67,10 +67,11 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 (전체 문서: https://github.com/djjproject/a11ymcp/blob/master/docs/AI_GUIDE.md)
 
 0. 저장된 루틴 우선 재사용: 작업 시작 전 a11y_device_status의 saved_routines 또는 a11y_automation_list에서 일치하는 루틴이 있는지 먼저 확인하고, 있으면 앱을 직접 조작하지 말고 a11y_automation_run 1턴으로 실행하세요.
-1. Keep-Alive & 액션 응답 ui_diff 재사용: HTTP/1.1 Keep-Alive 영구 연결을 재사용하고, a11y_launch_app·a11y_open_url·a11y_tap·a11y_click_node·a11y_set_text·a11y_swipe·a11y_global_action·a11y_scroll_to 응답에 동봉된 ui_diff로 별도 a11y_dump 없이 바로 다음 액션을 실행하세요. 클릭·입력 요소만 가볍게 받으려면 diff_interactive_only=true를 함께 전달하세요.
-2. 느린 화면·WebView 대응: 로딩이 긴 화면에는 diff_wait_ms(1200~2000)를 지정하거나, 응답이 로딩 중이면 이벤트 기반 a11y_wait_for_node로 목표 노드를 즉시 대기하세요.
-3. 셀렉터 우선 및 왕복 턴 최소화: 좌표(a11y_tap)보다 a11y_click_node/a11y_set_text(resource_id·text·desc·node_id)를 우선 사용해 실행 기록(a11y_ai_traces)과 루틴 재사용성을 높이세요. 고정 연속 조작은 a11y_batch(return_final_tree=true), 목록 수집은 a11y_read_list를 사용하고, 중간 확인이 불필요한 액션은 include_diff=false를 전달하세요.
-4. 단독 조회 및 종료: 처음 화면 조회는 a11y_dump(format="compact", diff=true), 마지막 제어 호출에는 finish=true(VD도 함께 닫을 때는 close_vd=true 추가)를 전달해 종료·VD 닫기·ui_diff 생략을 1턴에 끝내세요.
+1. Keep-Alive·Gzip & 액션 응답 ui_diff 재사용: HTTP/1.1 Keep-Alive 영구 연결과 Accept-Encoding: gzip을 사용하고, a11y_launch_app·a11y_open_url·a11y_tap·a11y_click_node·a11y_set_text·a11y_swipe·a11y_global_action·a11y_scroll_to 응답의 ui_diff로 별도 a11y_dump 없이 바로 다음 액션을 실행하세요. 클릭·입력 요소만 가볍게 받으려면 diff_interactive_only=true를 넘기세요.
+2. 느린 화면·WebView 1턴 처리: 로딩이 긴 화면은 diff_wait_ms(1200~2000)를 지정하고, 곧 뜰 버튼/입력창은 a11y_click_node(..., wait_ms=3000) 또는 a11y_set_text(..., wait_ms=3000)로 대기+실행을 1턴에 끝내세요(단독 대기는 이벤트 기반 a11y_wait_for_node).
+3. 셀렉터 우선 및 배치·목록 최소화: 좌표(a11y_tap)보다 a11y_click_node/a11y_set_text(resource_id·text·desc·node_id)를 우선 사용하세요. 고정 연속 조작은 a11y_batch(return_final_tree=true, 조건부 팝업은 optional=true), 목록 수집은 a11y_read_list를 쓰고, 중간 확인이 불필요한 액션은 include_diff=false를 전달하세요.
+4. 단독 조회 및 1턴 종료: 처음 화면 조회는 a11y_dump(format="compact", diff=true, 필요 시 interactive_only=true), 마지막 제어 호출에는 finish=true(VD도 닫을 때는 close_vd=true 추가)를 전달해 종료·VD 닫기·ui_diff 생략을 1턴에 끝내세요.
+5. 수동 개입 고속 처리(a11y_guide_user): 지문·캡차 구간에는 watch_gone/watch_text를 지정해 화면 전환 시 [완료] 탭 없이 자동 완료하고, 간단한 안내는 compact=true, 연속 단계는 keep_open=true + action="update"/"close"로 깜빡임 없이 갱신하세요.
 ```
 
 ---
