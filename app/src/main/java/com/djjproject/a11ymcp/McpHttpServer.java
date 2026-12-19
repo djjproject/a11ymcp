@@ -144,11 +144,19 @@ public class McpHttpServer {
         return new ArrayList<>(logs);
     }
 
-    private synchronized void log(String msg) {
+    private static final java.util.concurrent.ExecutorService LOG_DISK_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.atomic.AtomicLong vdPinCheckGen =
+            new java.util.concurrent.atomic.AtomicLong(0L);
+
+    private void log(String msg) {
         String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
         String line = "[" + ts + "] " + msg;
         appendMemoryLine(line);
-        appendLogLineToDisk(ctx, line);
+        final Context appCtx = ctx != null ? ctx.getApplicationContext() : null;
+        if (appCtx != null) {
+            LOG_DISK_EXEC.execute(() -> appendLogLineToDisk(appCtx, line));
+        }
     }
 
     public synchronized void appendMemoryLine(String line) {
@@ -4432,8 +4440,7 @@ public class McpHttpServer {
         if (!ShizukuBridge.isPreferVirtualDisplay(ctx) || ShizukuBridge.getVirtualDisplayId() <= 0) {
             return;
         }
-        // Wait long enough for trampoline/SchemeActivity -> WebViewActivity transitions to complete
-        // before pulling an escaped task back to the virtual display.
+        final long myGen = vdPinCheckGen.incrementAndGet();
         pool.execute(() -> {
             try {
                 Thread.sleep(800L);
@@ -4441,6 +4448,7 @@ public class McpHttpServer {
                 Thread.currentThread().interrupt();
                 return;
             }
+            if (vdPinCheckGen.get() != myGen) return;
             ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
             try {
                 Thread.sleep(1000L);
@@ -4448,6 +4456,7 @@ public class McpHttpServer {
                 Thread.currentThread().interrupt();
                 return;
             }
+            if (vdPinCheckGen.get() != myGen) return;
             ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
         });
     }

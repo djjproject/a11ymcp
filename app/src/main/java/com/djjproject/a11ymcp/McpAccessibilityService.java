@@ -460,19 +460,83 @@ public class McpAccessibilityService extends AccessibilityService {
         return gen;
     }
 
+    private static final class DisplayWindowSnapshot {
+        final List<AccessibilityNodeInfo> roots;
+        final String fgPkg;
+        final String winSig;
+        DisplayWindowSnapshot(List<AccessibilityNodeInfo> roots, String fgPkg, String winSig) {
+            this.roots = roots;
+            this.fgPkg = fgPkg != null ? fgPkg : "";
+            this.winSig = winSig != null ? winSig : "";
+        }
+    }
+
+    private DisplayWindowSnapshot captureDisplayWindowSnapshot(int displayId) {
+        List<AccessibilityNodeInfo> roots = new ArrayList<>();
+        StringBuilder sigSb = new StringBuilder();
+        String fgPkg = "";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
+                List<AccessibilityWindowInfo> wins = all != null ? all.get(displayId) : null;
+                if (wins != null) {
+                    for (AccessibilityWindowInfo w : wins) {
+                        if (w == null) continue;
+                        CharSequence title = w.getTitle();
+                        if (title != null && EdgeLightingOverlay.WINDOW_TITLE.contentEquals(title)) continue;
+                        Rect b = new Rect();
+                        w.getBoundsInScreen(b);
+                        sigSb.append(w.getType()).append('|')
+                                .append(title != null ? title : "").append('|')
+                                .append(b.left).append(',').append(b.top).append(',')
+                                .append(b.right).append(',').append(b.bottom).append(';');
+                        AccessibilityNodeInfo root = w.getRoot();
+                        if (root != null) {
+                            roots.add(root);
+                            if (fgPkg.isEmpty() && root.getPackageName() != null) {
+                                String p = root.getPackageName().toString();
+                                if (!p.isEmpty() && !"com.android.systemui".equals(p)) {
+                                    fgPkg = p;
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (roots.isEmpty()) {
+            roots = getRootsForDisplay(displayId);
+            if (sigSb.length() == 0) {
+                sigSb.append(computeWindowSignature(displayId));
+            }
+            for (AccessibilityNodeInfo r : roots) {
+                if (r != null && r.getPackageName() != null) {
+                    String p = r.getPackageName().toString();
+                    if (!p.isEmpty() && !"com.android.systemui".equals(p)) {
+                        fgPkg = p;
+                        break;
+                    }
+                }
+            }
+            if (fgPkg.isEmpty() && !roots.isEmpty() && roots.get(0).getPackageName() != null) {
+                fgPkg = roots.get(0).getPackageName().toString();
+            }
+        }
+        return new DisplayWindowSnapshot(roots, fgPkg, sigSb.toString());
+    }
+
     public JSONArray dumpUiTree() throws Exception {
         int displayId = getTargetDisplayId();
         JSONArray arr = new JSONArray();
         if (displayId < 0) {
             return arr;
         }
-        String fgPkg = getForegroundPackage();
-        String winSig = computeWindowSignature(displayId);
-        int gen = prepareDumpGeneration(displayId, fgPkg != null ? fgPkg : "", winSig);
-        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        DisplayWindowSnapshot dws = captureDisplayWindowSnapshot(displayId);
+        int gen = prepareDumpGeneration(displayId, dws.fgPkg, dws.winSig);
         Rect screenRect = getTargetScreenRect(displayId);
         int[] counter = new int[]{0};
-        for (AccessibilityNodeInfo root : roots) {
+        for (AccessibilityNodeInfo root : dws.roots) {
             try {
                 collectNodes(root, arr, null, counter, 0, gen, screenRect, false);
             } finally {
@@ -502,14 +566,11 @@ public class McpAccessibilityService extends AccessibilityService {
                 && !nodeRefs.isEmpty()) {
             return cached;
         }
-        String fgPkg = getForegroundPackage();
-        if (fgPkg == null) fgPkg = "";
-        String winSig = computeWindowSignature(displayId);
-        int gen = prepareDumpGeneration(displayId, fgPkg, winSig);
+        DisplayWindowSnapshot dws = captureDisplayWindowSnapshot(displayId);
+        int gen = prepareDumpGeneration(displayId, dws.fgPkg, dws.winSig);
         Rect screenRect = getTargetScreenRect(displayId);
         int[] counter = new int[]{0};
-        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
-        for (AccessibilityNodeInfo root : roots) {
+        for (AccessibilityNodeInfo root : dws.roots) {
             try {
                 collectNodes(root, null, lines, counter, 0, gen, screenRect, interactiveOnly);
             } catch (Exception ignored) {
@@ -517,7 +578,7 @@ public class McpAccessibilityService extends AccessibilityService {
                 root.recycle();
             }
         }
-        ScreenDiffCache.ScreenSnapshot snap = new ScreenDiffCache.ScreenSnapshot(fgPkg, winSig, gen, lines);
+        ScreenDiffCache.ScreenSnapshot snap = new ScreenDiffCache.ScreenSnapshot(dws.fgPkg, dws.winSig, gen, lines);
         if (getUiEventSeq() == seqBefore) {
             lastCachedCompactSeq = seqBefore;
             lastCachedCompactDisplayId = displayId;
@@ -1947,10 +2008,22 @@ public class McpAccessibilityService extends AccessibilityService {
         return res;
     }
 
+    private volatile long lastActivePkgsSeq = -1L;
+    private volatile int lastActivePkgsDisplayId = -999;
+    private volatile java.util.Set<String> lastActivePkgsCache = null;
+
     public java.util.Set<String> getActivePackagesOnTargetDisplay() {
-        java.util.Set<String> pkgs = new java.util.LinkedHashSet<>();
         int displayId = getTargetDisplayId();
-        if (displayId < 0) return pkgs;
+        if (displayId < 0) return new java.util.LinkedHashSet<>();
+        long seqBefore = getUiEventSeq();
+        java.util.Set<String> cached = lastActivePkgsCache;
+        if (cached != null
+                && !cached.isEmpty()
+                && lastActivePkgsSeq == seqBefore
+                && lastActivePkgsDisplayId == displayId) {
+            return cached;
+        }
+        java.util.Set<String> pkgs = new java.util.LinkedHashSet<>();
         List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
         try {
             for (AccessibilityNodeInfo r : roots) {
@@ -1965,6 +2038,11 @@ public class McpAccessibilityService extends AccessibilityService {
             for (AccessibilityNodeInfo r : roots) {
                 r.recycle();
             }
+        }
+        if (!pkgs.isEmpty() && getUiEventSeq() == seqBefore) {
+            lastActivePkgsSeq = seqBefore;
+            lastActivePkgsDisplayId = displayId;
+            lastActivePkgsCache = java.util.Collections.unmodifiableSet(pkgs);
         }
         return pkgs;
     }
