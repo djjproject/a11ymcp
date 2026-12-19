@@ -99,6 +99,11 @@ public final class AiTraceRecorder {
         try {
             String recTool = toolName;
             JSONObject cleanArgs = sanitizeArgs(rawArgs);
+            if ("a11y_set_text".equals(toolName)
+                    && resolvedNode != null && resolvedNode.optBoolean("is_password", false)
+                    && cleanArgs.has("text")) {
+                cleanArgs.put("text", "***");
+            }
 
             // Convert ephemeral node_id to replayable selector or tap coordinates
             if (("a11y_click_node".equals(toolName) || "a11y_set_text".equals(toolName))

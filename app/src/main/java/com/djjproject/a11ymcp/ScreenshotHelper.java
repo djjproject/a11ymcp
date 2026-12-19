@@ -223,8 +223,20 @@ public final class ScreenshotHelper {
         }
 
         Bitmap raw = svc.takeScreenshotBitmap();
+        if (raw != null && isAllBlackBitmap(raw)) {
+            try { Thread.sleep(200L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+            Bitmap retry = svc.takeScreenshotBitmap();
+            if (retry != null) {
+                raw.recycle();
+                raw = retry;
+            }
+        }
         if (raw == null) {
             return CaptureResult.err("screenshot_failed", "Screenshot unavailable (requires Android 11+).");
+        }
+        boolean maskPasswords = args == null || args.optBoolean("mask_passwords", true);
+        if (maskPasswords) {
+            raw = maskPasswordRegions(raw, svc, screenW, screenH);
         }
 
         Bitmap working = raw;
@@ -369,6 +381,56 @@ public final class ScreenshotHelper {
                             + ") are outside " + meta.screenWidth + "x" + meta.screenHeight);
         }
         return CoordResult.ok(tx, ty);
+    }
+
+    private static boolean isAllBlackBitmap(Bitmap bmp) {
+        if (bmp == null || bmp.isRecycled()) return false;
+        int w = bmp.getWidth();
+        int h = bmp.getHeight();
+        if (w < 8 || h < 8) return false;
+        for (int gx = 1; gx <= 5; gx++) {
+            int x = (w * gx) / 6;
+            for (int gy = 1; gy <= 5; gy++) {
+                int y = (h * gy) / 6;
+                int c = bmp.getPixel(x, y);
+                if (Color.red(c) > 4 || Color.green(c) > 4 || Color.blue(c) > 4) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static Bitmap maskPasswordRegions(Bitmap raw, McpAccessibilityService svc, int screenW, int screenH) {
+        try {
+            java.util.List<android.graphics.Rect> rects = svc.getVisiblePasswordBounds();
+            if (rects == null || rects.isEmpty()) return raw;
+            Bitmap target = raw;
+            if (!target.isMutable()) {
+                target = raw.copy(Bitmap.Config.ARGB_8888, true);
+                raw.recycle();
+            }
+            int bw = target.getWidth();
+            int bh = target.getHeight();
+            double sx = (double) bw / Math.max(1, screenW);
+            double sy = (double) bh / Math.max(1, screenH);
+            Canvas canvas = new Canvas(target);
+            Paint p = new Paint();
+            p.setColor(Color.BLACK);
+            p.setStyle(Paint.Style.FILL);
+            for (android.graphics.Rect r : rects) {
+                float l = (float) Math.max(0, Math.min(bw, r.left * sx));
+                float t = (float) Math.max(0, Math.min(bh, r.top * sy));
+                float ri = (float) Math.max(0, Math.min(bw, r.right * sx));
+                float b = (float) Math.max(0, Math.min(bh, r.bottom * sy));
+                if (ri > l && b > t) {
+                    canvas.drawRect(l, t, ri, b, p);
+                }
+            }
+            return target;
+        } catch (Throwable ignored) {
+            return raw;
+        }
     }
 
     private static void drawCoordinateGrid(Bitmap img, int stepPx) {
