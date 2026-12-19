@@ -1296,8 +1296,15 @@ public class McpHttpServer {
         textProps.put("ime_fallback", propDef("boolean", "Android 13+: fall back to AccessibilityService InputMethod when no EditText node is found"));
         textProps.put("append", propDef("boolean", "Append to existing text instead of replacing (ime_fallback mode, default false)"));
         textProps.put("wait_ms", propDef("integer", "Optional event-driven wait timeout in ms if target EditText is not yet ready (0-15000, default 0)"));
+        textProps.put("then_click_text", propDef("string", "Optional. Immediately click a button/node matching this text right after set_text with zero intermediate wait (1-action form input+click)"));
+        textProps.put("then_click_desc", propDef("string", "Optional. Immediately click a node matching this contentDescription right after set_text"));
+        textProps.put("then_click_resource_id", propDef("string", "Optional. Immediately click a node matching this resourceId right after set_text"));
+        textProps.put("then_click_node_id", propDef("integer", "Optional. Immediately click this node_id right after set_text"));
+        textProps.put("then_click_index", propDef("integer", "Optional 0-based match index for then_click_text/desc/resource_id (default 0)"));
+        textProps.put("then_click_wait_ms", propDef("integer", "Optional event-driven wait timeout in ms if the follow-up click button appears/enables after input (0-10000, default 0)"));
+        textProps.put("fallback_tap", propDef("boolean", "Fall back to coordinate tap on node center if then_click ACTION_CLICK fails (default true)"));
         addIncludeDiffProp(textProps);
-        tools.put(toolDef("a11y_set_text", "Set text on focused or matching EditText (or custom Compose/WebView via ime_fallback), optionally submitting.", textProps));
+        tools.put(toolDef("a11y_set_text", "Set text on focused or matching EditText (or custom Compose/WebView via ime_fallback), optionally submitting or immediately clicking a follow-up button in one action.", textProps));
 
         JSONObject keyProps = new JSONObject();
         keyProps.put("action", propDef("string", "back | home | recents | notifications | quick_settings | lock_screen | enter | search | tab | del"));
@@ -1771,7 +1778,8 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) with optional grid, crop, zoom, password masking, direct full-res save_path, and screenshot_id tracking.", ssProps));
 
         JSONObject guideProps = new JSONObject();
-        guideProps.put("action", propDef("string", "show (default, wait) | update (in-place update without blocking) | close (dismiss open guide)"));
+        guideProps.put("action", propDef("string", "show (default, wait) | start (non-blocking async show, poll with status) | status (check async guide state) | update (in-place update without blocking) | close (dismiss open guide)"));
+        guideProps.put("async", propDef("boolean", "When true (same as action='start'), show overlay and return immediately without blocking; poll completion via action='status' (default false)"));
         guideProps.put("x", propDef("number", "Optional target X pixel coordinate to highlight with click-through pointer (-1 to hide pointer)"));
         guideProps.put("y", propDef("number", "Optional target Y pixel coordinate to highlight with click-through pointer (-1 to hide pointer)"));
         guideProps.put("message", propDef("string", "Instruction message shown to the user (e.g. Complete CAPTCHA and tap Done)"));
@@ -1794,17 +1802,28 @@ public class McpHttpServer {
         batchStepProps.put("args", propDef("object", "Arguments for the step tool"));
         batchStepProps.put("wait_ms", propDef("integer", "Optional delay in ms after this step (0-10000)"));
         batchStepProps.put("optional", propDef("boolean", "If true, ignore failure of this step and continue batch (e.g. dismissing optional popups)"));
+        batchStepProps.put("if_text", propDef("string", "Conditional step: run only if a node matching this text exists on screen (otherwise skip cleanly)"));
+        batchStepProps.put("if_desc", propDef("string", "Conditional step: run only if a node matching this contentDescription exists"));
+        batchStepProps.put("if_resource_id", propDef("string", "Conditional step: run only if a node matching this resourceId exists"));
+        batchStepProps.put("if_not_text", propDef("string", "Negated condition: run only if NO node matching this text exists"));
+        batchStepProps.put("if_not_desc", propDef("string", "Negated condition: run only if NO node matching this contentDescription exists"));
+        batchStepProps.put("if_not_resource_id", propDef("string", "Negated condition: run only if NO node matching this resourceId exists"));
+        batchStepProps.put("if_wait_ms", propDef("integer", "Optional short event-driven wait (0-5000ms, default 0) for if_* condition before deciding to skip"));
         JSONObject batchStepSchema = new JSONObject();
         batchStepSchema.put("type", "object");
         batchStepSchema.put("properties", batchStepProps);
         JSONObject batchStepsArr = new JSONObject();
         batchStepsArr.put("type", "array");
-        batchStepsArr.put("description", "Ordered list of {tool, args?, wait_ms?, optional?} steps (max 20)");
+        batchStepsArr.put("description", "Ordered list of {tool, args?, wait_ms?, optional?, if_text?, if_not_text?, ...} steps (max 50)");
         batchStepsArr.put("items", batchStepSchema);
         batchProps.put("steps", batchStepsArr);
         batchProps.put("stop_on_error", propDef("boolean", "Stop batch on first step error (default true)"));
         batchProps.put("return_final_tree", propDef("boolean", "Include compact final UI tree/diff after batch completes (default true)"));
-        tools.put(toolDef("a11y_batch", "Execute up to 20 UI/wait/query steps in a single round-trip with optional final UI tree.", batchProps));
+        batchProps.put("diff_wait_ms", propDef("integer", "Optional max wait in ms before capturing final_tree (0-3000, or up to 10000 with diff_wait_until/diff_wait_gone)"));
+        batchProps.put("diff_wait_until", propDef("string", "Optional target text/description to wait for before capturing final_tree (returns immediately once present)"));
+        batchProps.put("diff_wait_gone", propDef("string", "Optional loading text (e.g. '로딩중...') to wait to disappear before capturing final_tree (returns immediately once gone)"));
+        batchProps.put("diff_interactive_only", propDef("boolean", "When true (default), final_tree includes only interactive nodes; set false for all static text nodes"));
+        tools.put(toolDef("a11y_batch", "Execute up to 50 UI/wait/query steps in a single round-trip with per-step conditional branching (if_text/if_not_text/optional) and conditional final UI tree.", batchProps));
 
         JSONObject readListProps = new JSONObject();
         readListProps.put("direction", propDef("string", "Scroll direction: down (default) | up"));
@@ -2272,7 +2291,7 @@ public class McpHttpServer {
             JSONObject args,
             AuthContext authCtx,
             long beforeSeq) {
-        return attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq, 450L, false);
+        return attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq, 250L, false);
     }
 
     private boolean attachPiggybackUiDiff(
@@ -2287,27 +2306,48 @@ public class McpHttpServer {
             return false;
         }
         try {
-            long maxWaitMs = defaultMaxWaitMs;
-            if (args != null && args.has("diff_wait_ms")) {
-                maxWaitMs = Math.max(0L, Math.min(3000L, args.optLong("diff_wait_ms", defaultMaxWaitMs)));
+            String waitUntil = args != null ? args.optString("diff_wait_until", "").trim() : "";
+            String waitGone = args != null ? args.optString("diff_wait_gone", "").trim() : "";
+            boolean hasCondWait = !waitUntil.isEmpty() || !waitGone.isEmpty();
+            long maxWaitMs;
+            long settleMs;
+            String diffWaitMatched = null;
+            if (hasCondWait) {
+                maxWaitMs = (args != null && args.has("diff_wait_ms"))
+                        ? Math.max(0L, Math.min(10_000L, args.optLong("diff_wait_ms", 3000L)))
+                        : 3000L;
+                DiffWaitResult wr = waitForDiffCondition(svc, beforeSeq, waitUntil, waitGone, maxWaitMs);
+                settleMs = wr.elapsedMs;
+                diffWaitMatched = wr.matched;
+            } else {
+                maxWaitMs = defaultMaxWaitMs;
+                if (args != null && args.has("diff_wait_ms")) {
+                    maxWaitMs = Math.max(0L, Math.min(3000L, args.optLong("diff_wait_ms", defaultMaxWaitMs)));
+                }
+                long initialWaitMs = maxWaitMs <= 100L
+                        ? maxWaitMs
+                        : Math.min(180L, Math.max(80L, maxWaitMs / 3L));
+                long quietMs = maxWaitMs <= 60L ? Math.max(20L, maxWaitMs) : 55L;
+                settleMs = McpAccessibilityService.waitForUiSettle(
+                        beforeSeq, initialWaitMs, quietMs, maxWaitMs);
             }
-            long initialWaitMs = maxWaitMs <= 160L
-                    ? maxWaitMs
-                    : Math.min(600L, Math.max(160L, maxWaitMs / 3L));
-            long quietMs = maxWaitMs <= 100L ? Math.max(20L, maxWaitMs) : 100L;
-            long settleMs = McpAccessibilityService.waitForUiSettle(
-                    beforeSeq, initialWaitMs, quietMs, maxWaitMs);
-            boolean diffInteractive = args != null
-                    && (args.optBoolean("diff_interactive_only", false) || args.optBoolean("interactive_only", false));
+            boolean diffInteractive = true;
+            if (args != null) {
+                if (args.has("diff_interactive_only")) {
+                    diffInteractive = args.optBoolean("diff_interactive_only", true);
+                } else if (args.has("interactive_only")) {
+                    diffInteractive = args.optBoolean("interactive_only", true);
+                }
+            }
             ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(diffInteractive);
             String cid = authCtx != null ? authCtx.clientId : "default";
             JSONObject diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true);
-            if (retryOnUnchanged && maxWaitMs > 0L && diffObj.optBoolean("unchanged", false)) {
+            if (!hasCondWait && retryOnUnchanged && maxWaitMs > 0L && diffObj.optBoolean("unchanged", false)) {
                 long seqAfterFirst = McpAccessibilityService.getUiEventSeq();
-                long extraWait = Math.min(600L, maxWaitMs);
+                long extraWait = Math.min(250L, maxWaitMs);
                 long extraStart = android.os.SystemClock.uptimeMillis();
                 if (McpAccessibilityService.awaitUiEvent(seqAfterFirst, extraWait)) {
-                    McpAccessibilityService.waitForUiSettle(seqAfterFirst, 80L, 100L, 350L);
+                    McpAccessibilityService.waitForUiSettle(seqAfterFirst, 60L, 55L, 180L);
                     snap = svc.dumpUiCompactSnapshot(diffInteractive);
                     diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true);
                 }
@@ -2315,10 +2355,141 @@ public class McpHttpServer {
             }
             out.put("ui_diff", diffObj);
             out.put("settle_ms", settleMs);
+            if (diffWaitMatched != null) {
+                out.put("diff_wait_matched", diffWaitMatched);
+            }
             return true;
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    private static final class DiffWaitResult {
+        final long elapsedMs;
+        final String matched;
+        DiffWaitResult(long elapsedMs, String matched) {
+            this.elapsedMs = elapsedMs;
+            this.matched = matched;
+        }
+    }
+
+    private static DiffWaitResult waitForDiffCondition(
+            McpAccessibilityService svc,
+            long beforeSeq,
+            String waitUntil,
+            String waitGone,
+            long maxWaitMs) {
+        long start = android.os.SystemClock.uptimeMillis();
+        long deadline = start + Math.max(0L, maxWaitMs);
+        if (maxWaitMs > 0L) {
+            McpAccessibilityService.awaitUiEvent(beforeSeq, Math.min(120L, maxWaitMs));
+        }
+        boolean sawGone = false;
+        int goneStreak = 0;
+        while (true) {
+            if (!waitUntil.isEmpty() && svc.hasTextOnTargetDisplay(waitUntil)) {
+                return new DiffWaitResult(android.os.SystemClock.uptimeMillis() - start, "until");
+            }
+            if (!waitGone.isEmpty()) {
+                boolean present = svc.hasTextOnTargetDisplay(waitGone);
+                if (present) {
+                    sawGone = true;
+                    goneStreak = 0;
+                } else {
+                    goneStreak++;
+                    long elapsed = android.os.SystemClock.uptimeMillis() - start;
+                    if (sawGone || elapsed >= 350L || goneStreak >= 2) {
+                        return new DiffWaitResult(elapsed, "gone");
+                    }
+                }
+            }
+            long rem = deadline - android.os.SystemClock.uptimeMillis();
+            if (rem <= 0L || Thread.currentThread().isInterrupted()) {
+                return new DiffWaitResult(android.os.SystemClock.uptimeMillis() - start, "timeout");
+            }
+            long curSeq = McpAccessibilityService.getUiEventSeq();
+            McpAccessibilityService.awaitUiEvent(curSeq, Math.min(180L, rem));
+        }
+    }
+
+    private boolean hasThenClickArgs(JSONObject args) {
+        if (args == null) return false;
+        if (args.has("then_click_node_id")) return true;
+        return !args.optString("then_click_text", "").trim().isEmpty()
+                || !args.optString("then_click_desc", "").trim().isEmpty()
+                || !args.optString("then_click_resource_id", "").trim().isEmpty();
+    }
+
+    private boolean executeThenClick(
+            McpAccessibilityService svc,
+            JSONObject args,
+            JSONObject out,
+            long[] beforeSeqRef) throws Exception {
+        boolean fallbackTap = args.optBoolean("fallback_tap", true);
+        if (args.has("then_click_node_id")) {
+            int cid = args.optInt("then_click_node_id", -1);
+            String riskHit = svc.checkRiskForNodeId(cid);
+            if (riskHit != null) {
+                out.put("ok", false);
+                out.put("then_click_ok", false);
+                out.put("error_code", "risk_blocked");
+                out.put("error", "Blocked by RiskGuard: " + riskHit);
+                return false;
+            }
+            beforeSeqRef[0] = McpAccessibilityService.getUiEventSeq();
+            McpAccessibilityService.NodeActionResult cnr = svc.clickNodeById(cid, fallbackTap);
+            out.put("then_click_ok", cnr.ok);
+            out.put("then_click_node_id", cid);
+            if (!cnr.ok) {
+                out.put("ok", false);
+                out.put("then_click_error", cnr.errorMessage);
+            } else {
+                scheduleVirtualDisplayPinCheck();
+            }
+            return cnr.ok;
+        }
+        String qText = args.optString("then_click_text", "");
+        String qDesc = args.optString("then_click_desc", "");
+        String qRes = args.optString("then_click_resource_id", "");
+        int matchIdx = args.optInt("then_click_index", 0);
+        long cWaitMs = Math.max(0L, Math.min(10_000L, args.optLong("then_click_wait_ms", 0L)));
+        String riskHit = svc.checkRiskForQuery(qText, qDesc, qRes);
+        if (riskHit != null) {
+            out.put("ok", false);
+            out.put("then_click_ok", false);
+            out.put("error_code", "risk_blocked");
+            out.put("error", "Blocked by RiskGuard: " + riskHit);
+            return false;
+        }
+        beforeSeqRef[0] = McpAccessibilityService.getUiEventSeq();
+        McpAccessibilityService.ClickMatchResult cmr = svc.clickNodeWithIndex(qText, qDesc, qRes, fallbackTap, matchIdx);
+        boolean cok = cmr.ok;
+        if (!cok && !cmr.outOfRange && cWaitMs > 0L) {
+            JSONObject wRes = svc.waitForNode(qText, qDesc, qRes, cWaitMs, 200L);
+            if (wRes.optBoolean("found", false)) {
+                String riskHit2 = svc.checkRiskForQuery(qText, qDesc, qRes);
+                if (riskHit2 != null) {
+                    out.put("ok", false);
+                    out.put("then_click_ok", false);
+                    out.put("error_code", "risk_blocked");
+                    out.put("error", "Blocked by RiskGuard: " + riskHit2);
+                    return false;
+                }
+                beforeSeqRef[0] = McpAccessibilityService.getUiEventSeq();
+                cmr = svc.clickNodeWithIndex(qText, qDesc, qRes, fallbackTap, matchIdx);
+                cok = cmr.ok;
+            }
+        }
+        out.put("then_click_ok", cok);
+        if (cok) {
+            scheduleVirtualDisplayPinCheck();
+        } else {
+            out.put("ok", false);
+            out.put("then_click_error", cmr.outOfRange
+                    ? ("match_index " + cmr.matchIndex + " out of range for " + cmr.matchedCount)
+                    : "then_click target node not found or click failed");
+        }
+        return cok;
     }
 
     private void appendReturnScreenshot(
@@ -2390,10 +2561,10 @@ public class McpHttpServer {
         if (steps == null || steps.length() == 0) {
             return buildToolError("{\"ok\":false,\"error\":\"steps array is required\"}");
         }
-        int total = Math.min(20, steps.length());
+        int total = Math.min(50, steps.length());
         boolean stopOnError = args.optBoolean("stop_on_error", true);
         boolean returnFinalTree = args.optBoolean("return_final_tree", true);
-        long deadline = System.currentTimeMillis() + 30_000L;
+        long deadline = System.currentTimeMillis() + 60_000L;
 
         JSONArray results = new JSONArray();
         int completed = 0;
@@ -2460,6 +2631,38 @@ public class McpHttpServer {
                 continue;
             }
 
+            String ifText = step.optString("if_text", "").trim();
+            String ifDesc = step.optString("if_desc", "").trim();
+            String ifRes = step.optString("if_resource_id", "").trim();
+            String ifNotText = step.optString("if_not_text", "").trim();
+            String ifNotDesc = step.optString("if_not_desc", "").trim();
+            String ifNotRes = step.optString("if_not_resource_id", "").trim();
+            boolean hasIfPos = !ifText.isEmpty() || !ifDesc.isEmpty() || !ifRes.isEmpty();
+            boolean hasIfNeg = !ifNotText.isEmpty() || !ifNotDesc.isEmpty() || !ifNotRes.isEmpty();
+            if (hasIfPos || hasIfNeg) {
+                McpAccessibilityService condSvc = McpAccessibilityService.getInstance();
+                long ifWait = Math.max(0L, Math.min(5000L, step.optLong("if_wait_ms", 0L)));
+                boolean condMet = true;
+                if (condSvc != null) {
+                    if (hasIfPos) {
+                        JSONObject chk = condSvc.waitForNode(ifText, ifDesc, ifRes, ifWait, 120L);
+                        condMet = chk.optBoolean("found", false);
+                    }
+                    if (condMet && hasIfNeg) {
+                        JSONObject chk = condSvc.waitForNode(ifNotText, ifNotDesc, ifNotRes, 0L, 100L);
+                        condMet = !chk.optBoolean("found", false);
+                    }
+                }
+                if (!condMet) {
+                    stepSummary.put("ok", true);
+                    stepSummary.put("skipped", true);
+                    stepSummary.put("skip_reason", "condition_not_met");
+                    results.put(stepSummary);
+                    completed++;
+                    continue;
+                }
+            }
+
             JSONObject execStepArgs = stepArgs;
             if (!stepArgs.has("include_diff")) {
                 execStepArgs = new JSONObject(stepArgs.toString());
@@ -2504,12 +2707,27 @@ public class McpHttpServer {
         if (returnFinalTree) {
             McpAccessibilityService svc = McpAccessibilityService.getInstance();
             if (svc != null) {
+                String bWaitUntil = args != null ? args.optString("diff_wait_until", "").trim() : "";
+                String bWaitGone = args != null ? args.optString("diff_wait_gone", "").trim() : "";
                 if (completed > 0) {
-                    McpAccessibilityService.waitForUiSettle(
-                            McpAccessibilityService.getUiEventSeq(), 120L, 90L, 300L);
+                    if (!bWaitUntil.isEmpty() || !bWaitGone.isEmpty()) {
+                        long condMax = (args != null && args.has("diff_wait_ms"))
+                                ? Math.max(0L, Math.min(10_000L, args.optLong("diff_wait_ms", 3000L)))
+                                : 3000L;
+                        DiffWaitResult wr = waitForDiffCondition(
+                                svc, McpAccessibilityService.getUiEventSeq(), bWaitUntil, bWaitGone, condMax);
+                        out.put("settle_ms", wr.elapsedMs);
+                        out.put("diff_wait_matched", wr.matched);
+                    } else {
+                        long maxW = (args != null && args.has("diff_wait_ms"))
+                                ? Math.max(0L, Math.min(3000L, args.optLong("diff_wait_ms", 300L)))
+                                : 300L;
+                        long sMs = McpAccessibilityService.waitForUiSettle(
+                                McpAccessibilityService.getUiEventSeq(), Math.min(120L, maxW), Math.min(90L, maxW), maxW);
+                        out.put("settle_ms", sMs);
+                    }
                 }
-                boolean diffInteractive = args != null
-                        && (args.optBoolean("diff_interactive_only", false) || args.optBoolean("interactive_only", false));
+                boolean diffInteractive = args == null || (args.has("diff_interactive_only") ? args.optBoolean("diff_interactive_only", true) : args.optBoolean("interactive_only", true));
                 ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(diffInteractive);
                 out.put("final_tree", ScreenDiffCache.getInstance().computeDiff(
                         authCtx != null ? authCtx.clientId : "default", snap, true));
@@ -2525,8 +2743,10 @@ public class McpHttpServer {
 
     private static void addIncludeDiffProp(JSONObject props) throws Exception {
         props.put("include_diff", propDef("boolean", "Return compact UI diff (ui_diff) after event-driven settle wait so you can skip a separate a11y_dump (default true for MCP clients, false for local goja scripts/batch steps)."));
-        props.put("diff_wait_ms", propDef("integer", "Optional max settle wait in ms before capturing ui_diff (0-3000, default 450). Increase for slow WebViews/API screens or set 0 for immediate capture."));
-        props.put("diff_interactive_only", propDef("boolean", "When true, ui_diff includes only clickable/editable/scrollable/checkable nodes (same as a11y_dump interactive_only=true), reducing payload size and tokens (default false)."));
+        props.put("diff_wait_ms", propDef("integer", "Optional max wait in ms before capturing ui_diff (0-3000 default 250, or up to 10000 default 3000 when diff_wait_until/diff_wait_gone is set)."));
+        props.put("diff_wait_until", propDef("string", "Optional target text/description to wait for before capturing ui_diff. Returns ui_diff immediately as soon as it appears (early exit without waiting full settle time)."));
+        props.put("diff_wait_gone", propDef("string", "Optional loading text (e.g. '로딩중...') to wait to disappear before capturing ui_diff. Returns ui_diff immediately once gone."));
+        props.put("diff_interactive_only", propDef("boolean", "When true (default), ui_diff includes only clickable/editable/scrollable/checkable nodes for minimal payload/tokens. Set false to include all static text nodes."));
     }
 
     private static void addCoordAndReturnProps(JSONObject props) throws Exception {
@@ -2933,7 +3153,7 @@ public class McpHttpServer {
                 out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
             }
             if (ok && a11y != null) {
-                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 900L, true);
+                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 300L, true);
             }
             content.put(textContent(out.toString()));
             res.put("isError", !ok);
@@ -4154,6 +4374,7 @@ public class McpHttpServer {
             gOpts.watchGone = args.optString("watch_gone", "");
             gOpts.watchText = args.optString("watch_text", "");
             gOpts.keepOpen = args.optBoolean("keep_open", false);
+                gOpts.async = args.optBoolean("async", false);
             gOpts.timeoutSec = args.optInt("timeout_sec", 90);
             JSONObject gOut = UserGuideOverlay.handle(ctx, gOpts);
             content.put(textContent(gOut.toString()));
@@ -4206,7 +4427,7 @@ public class McpHttpServer {
                 out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
             }
             if (ok && a11y != null) {
-                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 900L, true);
+                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 300L, true);
             }
             content.put(textContent(out.toString()));
             res.put("isError", !ok);
@@ -4610,8 +4831,16 @@ public class McpHttpServer {
                         JSONObject out = new JSONObject();
                         out.put("ok", true);
                         out.put("node_id", nodeId);
-                        attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                        long[] seqRef = new long[] { beforeSeq };
+                        boolean finalOk = true;
+                        if (hasThenClickArgs(args)) {
+                            finalOk = executeThenClick(svc, args, out, seqRef);
+                        }
+                        if (finalOk) {
+                            attachPiggybackUiDiff(out, svc, args, authCtx, seqRef[0]);
+                        }
                         content.put(textContent(out.toString()));
+                        res.put("isError", !finalOk);
                     } else if (nr.stale) {
                         JSONObject errObj = new JSONObject();
                         errObj.put("ok", false);
@@ -4653,7 +4882,13 @@ public class McpHttpServer {
                 }
                 if (ok) {
                     if (submit) scheduleVirtualDisplayPinCheck();
-                    attachPiggybackUiDiff(stOut, svc, args, authCtx, beforeSeq);
+                    long[] seqRef = new long[] { beforeSeq };
+                    if (hasThenClickArgs(args)) {
+                        ok = executeThenClick(svc, args, stOut, seqRef);
+                    }
+                    if (ok) {
+                        attachPiggybackUiDiff(stOut, svc, args, authCtx, seqRef[0]);
+                    }
                 }
                 content.put(textContent(stOut.toString()));
                 res.put("isError", !ok);

@@ -50,12 +50,20 @@ public final class UserGuideOverlay {
     private static CountDownLatch activeLatch = null;
     private static AtomicReference<String> activeStatusRef = null;
     private static AtomicReference<String> activeCompletedByRef = null;
+    private static Thread activeAsyncThread = null;
+    private static volatile String lastStatus = "idle";
+    private static volatile String lastCompletedBy = "";
+    private static volatile long lastStartMs = 0L;
+    private static volatile long lastElapsedMs = 0L;
+    private static volatile boolean lastKeptOpen = false;
+    private static volatile int sessionSeq = 0;
 
     private UserGuideOverlay() {
     }
 
     public static final class Options {
-        public String action = "show"; // show | update | close
+        public String action = "show"; // show | start | status | update | close
+        public boolean async = false;
         public float x = -1f;
         public float y = -1f;
         public String message = "";
@@ -187,10 +195,231 @@ public final class UserGuideOverlay {
             }
             return out;
         }
+        if ("status".equals(act)) {
+            return getStatusJson();
+        }
         if ("update".equals(act)) {
             return updateInPlace(rawCtx, opts);
         }
+        if ("start".equals(act) || opts.async) {
+            return startAsync(rawCtx, opts);
+        }
         return showAndWait(rawCtx, opts);
+    }
+
+    private static JSONObject getStatusJson() {
+        JSONObject out = new JSONObject();
+        try {
+            String st;
+            String cby;
+            long elapsed;
+            boolean active;
+            boolean kept;
+            int sid;
+            synchronized (SESSION_LOCK) {
+                st = lastStatus;
+                cby = lastCompletedBy;
+                kept = lastKeptOpen;
+                sid = sessionSeq;
+                active = activeBanner != null;
+                elapsed = "showing".equals(st) && lastStartMs > 0L
+                        ? (System.currentTimeMillis() - lastStartMs)
+                        : lastElapsedMs;
+            }
+            out.put("ok", true);
+            out.put("status", st);
+            out.put("active", active);
+            out.put("session_id", sid);
+            if (cby != null && !cby.isEmpty()) {
+                out.put("completed_by", cby);
+            }
+            out.put("elapsed_ms", Math.max(0L, elapsed));
+            if (kept) {
+                out.put("kept_open", true);
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    private static JSONObject startAsync(Context rawCtx, Options opts) {
+        JSONObject out = new JSONObject();
+        try {
+            Context ctx = rawCtx.getApplicationContext();
+            if (!ensureOverlayPermission(ctx)) {
+                out.put("ok", false);
+                out.put("error_code", "overlay_permission_required");
+                out.put("error", "SYSTEM_ALERT_WINDOW permission is required for a11y_guide_user.");
+                return out;
+            }
+            final int clampedTimeout = Math.max(10, Math.min(300, opts.timeoutSec > 0 ? opts.timeoutSec : 90));
+            final WindowManager wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
+            if (wm == null) {
+                out.put("ok", false);
+                out.put("error", "WindowManager unavailable.");
+                return out;
+            }
+
+            final CountDownLatch latch = new CountDownLatch(1);
+            final AtomicReference<String> statusRef = new AtomicReference<>("timeout");
+            final AtomicReference<String> completedByRef = new AtomicReference<>("");
+            final AtomicReference<String> addErrRef = new AtomicReference<>(null);
+            final long t0 = System.currentTimeMillis();
+            final int mySeq;
+
+            synchronized (SESSION_LOCK) {
+                if (activeAsyncThread != null) {
+                    activeAsyncThread.interrupt();
+                    activeAsyncThread = null;
+                }
+                if (activeLatch != null) {
+                    activeLatch.countDown();
+                }
+                mySeq = ++sessionSeq;
+                activeLatch = latch;
+                activeStatusRef = statusRef;
+                activeCompletedByRef = completedByRef;
+                lastStatus = "showing";
+                lastCompletedBy = "";
+                lastStartMs = t0;
+                lastElapsedMs = 0L;
+                lastKeptOpen = false;
+            }
+
+            CountDownLatch addedLatch = new CountDownLatch(1);
+            MAIN.post(() -> {
+                try {
+                    ensureOrUpdateOverlayOnMain(ctx, wm, opts, latch, statusRef, completedByRef);
+                } catch (Throwable t) {
+                    addErrRef.set(String.valueOf(t.getMessage()));
+                    latch.countDown();
+                } finally {
+                    addedLatch.countDown();
+                }
+            });
+
+            addedLatch.await(3, TimeUnit.SECONDS);
+            if (addErrRef.get() != null) {
+                closeActive();
+                out.put("ok", false);
+                out.put("error", "Failed to show guide overlay: " + addErrRef.get());
+                return out;
+            }
+
+            final String watchGone = opts.watchGone != null ? opts.watchGone.trim() : "";
+            final String watchText = opts.watchText != null ? opts.watchText.trim() : "";
+            final boolean hasWatch = !watchGone.isEmpty() || !watchText.isEmpty();
+            final boolean keepOpen = opts.keepOpen;
+
+            Thread bg = new Thread(() -> {
+                Thread watchThread = null;
+                if (hasWatch) {
+                    watchThread = spawnWatchThread(latch, statusRef, completedByRef, watchGone, watchText);
+                }
+                try {
+                    latch.await(clampedTimeout, TimeUnit.SECONDS);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    statusRef.compareAndSet("timeout", "closed");
+                } finally {
+                    if (watchThread != null) {
+                        watchThread.interrupt();
+                    }
+                }
+                String finalSt = statusRef.get();
+                String finalCby = completedByRef.get();
+                boolean keepNow = keepOpen && "completed".equals(finalSt);
+                boolean stillCurrent;
+                synchronized (SESSION_LOCK) {
+                    stillCurrent = (sessionSeq == mySeq);
+                    if (stillCurrent) {
+                        lastStatus = finalSt;
+                        lastCompletedBy = finalCby != null ? finalCby : "";
+                        lastElapsedMs = System.currentTimeMillis() - t0;
+                        lastKeptOpen = keepNow;
+                        if (activeAsyncThread == Thread.currentThread()) {
+                            activeAsyncThread = null;
+                        }
+                    }
+                }
+                if (stillCurrent && !keepNow) {
+                    MAIN.post(UserGuideOverlay::tearDownViewsOnMain);
+                }
+            }, "guide-async-" + mySeq);
+            bg.setDaemon(true);
+            synchronized (SESSION_LOCK) {
+                activeAsyncThread = bg;
+            }
+            bg.start();
+
+            out.put("ok", true);
+            out.put("status", "showing");
+            out.put("async", true);
+            out.put("session_id", mySeq);
+            out.put("compact", opts.compact);
+            if (opts.x >= 0f && opts.y >= 0f) {
+                out.put("x", Math.round(opts.x));
+                out.put("y", Math.round(opts.y));
+            }
+        } catch (Throwable t) {
+            try {
+                out.put("ok", false);
+                out.put("error", String.valueOf(t.getMessage()));
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
+
+    private static Thread spawnWatchThread(
+            CountDownLatch latch,
+            AtomicReference<String> statusRef,
+            AtomicReference<String> completedByRef,
+            String watchGone,
+            String watchText) {
+        Thread watchThread = new Thread(() -> {
+            boolean sawWatchGone = false;
+            int goneStreak = 0;
+            long startMs = System.currentTimeMillis();
+            while (latch.getCount() > 0) {
+                try {
+                    Thread.sleep(250L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                if (latch.getCount() <= 0) return;
+                McpAccessibilityService a11y = McpAccessibilityService.getInstance();
+                if (a11y == null) continue;
+                if (!watchText.isEmpty() && a11y.hasTextOnTargetDisplay(watchText)) {
+                    if (statusRef.compareAndSet("timeout", "completed")) {
+                        completedByRef.set("watch_text");
+                        latch.countDown();
+                    }
+                    return;
+                }
+                if (!watchGone.isEmpty()) {
+                    boolean present = a11y.hasTextOnTargetDisplay(watchGone);
+                    if (present) {
+                        sawWatchGone = true;
+                        goneStreak = 0;
+                    } else {
+                        goneStreak++;
+                        long elapsedMs = System.currentTimeMillis() - startMs;
+                        if ((sawWatchGone && goneStreak >= 2) || (!sawWatchGone && elapsedMs >= 1500L && goneStreak >= 2)) {
+                            if (statusRef.compareAndSet("timeout", "completed")) {
+                                completedByRef.set("watch_gone");
+                                latch.countDown();
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+        }, "guide-watch");
+        watchThread.setDaemon(true);
+        watchThread.start();
+        return watchThread;
     }
 
     public static void closeActive() {
@@ -199,6 +428,12 @@ public final class UserGuideOverlay {
         synchronized (SESSION_LOCK) {
             toCancel = activeLatch;
             stRef = activeStatusRef;
+            if (activeAsyncThread != null) {
+                activeAsyncThread.interrupt();
+                activeAsyncThread = null;
+            }
+            lastStatus = "closed";
+            lastKeptOpen = false;
         }
         if (stRef != null) {
             stRef.compareAndSet("timeout", "closed");

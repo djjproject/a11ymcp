@@ -30,7 +30,7 @@
      `a11y_launch_app`, `a11y_open_url`, `a11y_tap`, `a11y_double_tap`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_global_action`, `a11y_scroll_to`
    - 실행 성공 시 `onAccessibilityEvent` 기반 안정화 대기(`settle_ms`) 직후의 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리 + 최신 `node_id`)가 응답에 동봉됩니다.
    - 따라서 액션 직후 습관적으로 `a11y_dump`를 다시 호출하지 말고, 응답의 `ui_diff`를 읽어 바로 다음 액션을 실행하세요.
-   - **초경량 `ui_diff` (`diff_interactive_only: true`)**: 텍스트/장식 노드를 빼고 클릭·입력·스크롤 가능한 컨트롤만 diff로 받으려면 액션에 `diff_interactive_only: true`(또는 `interactive_only: true`)를 넘기세요. 응답 크기와 파싱·토큰을 크게 줄일 수 있습니다.
+   - **초경량 `ui_diff` (`diff_interactive_only` 기본 `true`)**: `ui_diff`는 기본적으로 클릭·입력·스크롤·체크 가능한 컨트롤만 담아 페이로드와 토큰을 대폭 절감합니다. 결과 문구 등 정적 텍스트까지 함께 읽어야 할 때만 `diff_interactive_only: false`를 넘기세요.
    - **셀렉터 우선 조작 (좌표 `a11y_tap` 최소화)**: 버튼·입력창 조작 시 좌표(`a11y_tap`)보다 `a11y_click_node` / `a11y_set_text`(`resource_id` → `text` → `desc` → `node_id` 순)를 우선 사용하세요. 같은 텍스트 버튼이 여러 개일 때는 `match_index`(0부터 시작)로 N번째를 정확히 지정할 수 있으며 응답에 `matched_count`가 포함됩니다. 클릭이 안 먹으면 `fallback_tap: true`로 자동 좌표 탭 폴백되며, `a11y_ai_traces` 기록과 `goja` 루틴도 화면 변화에 강한 셀렉터로 남습니다.
 2. **느린 화면 · WebView · 네트워크 로딩 대응 (`diff_wait_ms` & `a11y_wait_for_node`)**  
    - 기본 안정화 대기 상한은 `450ms`입니다. 로딩이 긴 WebView·결제/검색 결과 화면을 여는 액션에는 `diff_wait_ms`(0~3000ms, 예: `1200`~`2000`)를 지정하세요.
