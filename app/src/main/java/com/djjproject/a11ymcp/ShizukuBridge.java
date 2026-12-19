@@ -1167,13 +1167,8 @@ public class ShizukuBridge {
         int vd = getVirtualDisplayId();
         String pkg = activeVdPackage;
         if (vd > 0 && pkg != null && !pkg.isEmpty()) {
-            McpAccessibilityService svc = McpAccessibilityService.getInstance();
-            if (svc != null) {
-                java.util.Set<String> activePkgs = svc.getActivePackagesOnTargetDisplay();
-                if (activePkgs != null && activePkgs.contains(pkg)) {
-                    return;
-                }
-            }
+            // Do not skip when activePkgs already contains pkg on VD: a newly opened menu/WebView
+            // task of the same package can escape to Display 0 while the root task remains on VD.
             movePkgStackToDisplay(ctx, pkg, vd);
         }
     }
