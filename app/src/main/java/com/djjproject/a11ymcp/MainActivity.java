@@ -215,6 +215,7 @@ public class MainActivity extends Activity {
     private LinearLayout notificationTriggersContainer;
     private String lastNotificationTriggersSignature = null;
     private final java.util.Set<String> expandedTriggerIds = new java.util.HashSet<>();
+    private final java.util.Set<String> expandedTraceIds = new java.util.HashSet<>();
     private TextView tvWadbStatus;
     private Button btnToolSettings;
     private Button btnAppAccessSettings;
@@ -3076,23 +3077,63 @@ public class MainActivity extends Activity {
             metaLp.topMargin = dp(2);
             itemCard.addView(tvMeta, metaLp);
 
+            final boolean hasMoreSteps = sess.steps.size() > 4;
+            final boolean isTraceExpanded = expandedTraceIds.contains(sess.id);
+            final java.text.SimpleDateFormat stepTimeFmt = new java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault());
             StringBuilder preview = new StringBuilder();
-            int showCount = Math.min(4, sess.steps.size());
-            for (int j = 0; j < showCount; j++) {
-                if (j > 0) preview.append(" → ");
-                preview.append(sess.steps.get(j).summary);
-            }
-            if (sess.steps.size() > showCount) {
-                preview.append(" … (+").append(sess.steps.size() - showCount).append(")");
+            if (isTraceExpanded) {
+                for (int j = 0; j < sess.steps.size(); j++) {
+                    if (j > 0) preview.append("\n");
+                    AiTraceRecorder.TraceStep st = sess.steps.get(j);
+                    preview.append(j + 1).append(". ").append(st.summary);
+                    if (st.ts > 0L) {
+                        preview.append("  (").append(stepTimeFmt.format(new Date(st.ts))).append(")");
+                    }
+                }
+            } else {
+                int showCount = Math.min(4, sess.steps.size());
+                for (int j = 0; j < showCount; j++) {
+                    if (j > 0) preview.append(" → ");
+                    preview.append(sess.steps.get(j).summary);
+                }
+                if (hasMoreSteps) {
+                    preview.append(" … (+").append(sess.steps.size() - showCount).append(")");
+                }
             }
             TextView tvPreview = new TextView(this);
             tvPreview.setText(preview.toString());
             tvPreview.setTextSize(12f);
             tvPreview.setTextColor(colTextPrimary);
+            if (isTraceExpanded) {
+                tvPreview.setLineSpacing(dp(2), 1.05f);
+            }
             LinearLayout.LayoutParams pvLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             pvLp.topMargin = dp(6);
             itemCard.addView(tvPreview, pvLp);
+
+            if (hasMoreSteps || isTraceExpanded) {
+                TextView tvToggle = new TextView(this);
+                tvToggle.setText(isTraceExpanded ? "접기 ▴" : ("전체 " + sess.steps.size() + "스텝 보기 ▾"));
+                tvToggle.setTextSize(11.5f);
+                tvToggle.setTextColor(colAccent);
+                LinearLayout.LayoutParams tgLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                tgLp.topMargin = dp(4);
+                itemCard.addView(tvToggle, tgLp);
+
+                View.OnClickListener toggleSteps = v -> {
+                    if (expandedTraceIds.contains(sess.id)) {
+                        expandedTraceIds.remove(sess.id);
+                    } else {
+                        expandedTraceIds.add(sess.id);
+                    }
+                    refreshAiTracesUi();
+                };
+                tvPreview.setOnClickListener(toggleSteps);
+                tvToggle.setOnClickListener(toggleSteps);
+                itemCard.setOnClickListener(toggleSteps);
+            }
 
             LinearLayout btnRow = new LinearLayout(this);
             btnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -3136,6 +3177,7 @@ public class MainActivity extends Activity {
             delLp.leftMargin = dp(8);
             btnDel.setLayoutParams(delLp);
             btnDel.setOnClickListener(v -> {
+                expandedTraceIds.remove(sess.id);
                 AiTraceRecorder.deleteSession(this, sess.id);
                 refreshAiTracesUi();
             });
