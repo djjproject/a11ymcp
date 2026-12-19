@@ -168,7 +168,7 @@ public class McpHttpServer {
     }
 
     private static final int MAX_TAG_MEMORY_LOG_LINES = 300;
-    private static final long MAX_TAG_LOG_FILE_BYTES = 512L * 1024L;
+    private static final long MAX_TAG_LOG_FILE_BYTES = 5L * 1024L * 1024L; // 5MB x 2 files = 10MB max
     private static final Object TAG_LOG_CACHE_LOCK = new Object();
     private static final ArrayDeque<String> SCHED_LOG_CACHE = new ArrayDeque<>();
     private static final ArrayDeque<String> TRIGGER_LOG_CACHE = new ArrayDeque<>();
@@ -379,12 +379,26 @@ public class McpHttpServer {
     }
 
     public static long getTotalLogSizeBytes(Context ctx) {
+        return getLogSizeBytesForFilter(ctx, 0);
+    }
+
+    public static long getLogSizeBytesForFilter(Context ctx, int filterMode) {
         if (ctx == null) return 0L;
+        String[] names;
+        if (filterMode == 1) {
+            names = new String[]{"mcp_server.log", "mcp_server.log.1"};
+        } else if (filterMode == 2) {
+            names = new String[]{"sched.log", "sched.log.1"};
+        } else if (filterMode == 3) {
+            names = new String[]{"trigger.log", "trigger.log.1"};
+        } else {
+            names = new String[]{"mcp_server.log", "mcp_server.log.1",
+                    "sched.log", "sched.log.1", "trigger.log", "trigger.log.1"};
+        }
         synchronized (LOG_FILE_LOCK) {
             File dir = new File(ctx.getFilesDir(), "logs");
             long total = 0L;
-            for (String name : new String[]{"mcp_server.log", "mcp_server.log.1",
-                    "sched.log", "sched.log.1", "trigger.log", "trigger.log.1"}) {
+            for (String name : names) {
                 File f = new File(dir, name);
                 if (f.exists()) total += f.length();
             }
@@ -397,20 +411,122 @@ public class McpHttpServer {
     }
 
     public static void clearDiskLogs(Context ctx) {
+        clearDiskLogsForFilter(ctx, 0);
+    }
+
+    public static void clearDiskLogsForFilter(Context ctx, int filterMode) {
         if (ctx == null) return;
+        String[] names;
+        if (filterMode == 1) {
+            names = new String[]{"mcp_server.log", "mcp_server.log.1"};
+        } else if (filterMode == 2) {
+            names = new String[]{"sched.log", "sched.log.1"};
+        } else if (filterMode == 3) {
+            names = new String[]{"trigger.log", "trigger.log.1"};
+        } else {
+            names = new String[]{"mcp_server.log", "mcp_server.log.1",
+                    "sched.log", "sched.log.1", "trigger.log", "trigger.log.1"};
+        }
         synchronized (LOG_FILE_LOCK) {
             File dir = new File(ctx.getFilesDir(), "logs");
-            for (String name : new String[]{"mcp_server.log", "mcp_server.log.1",
-                    "sched.log", "sched.log.1", "trigger.log", "trigger.log.1"}) {
+            for (String name : names) {
                 File f = new File(dir, name);
                 if (f.exists()) f.delete();
             }
         }
         synchronized (TAG_LOG_CACHE_LOCK) {
-            SCHED_LOG_CACHE.clear();
-            TRIGGER_LOG_CACHE.clear();
-            schedLogCacheLoaded = true;
-            triggerLogCacheLoaded = true;
+            if (filterMode == 0 || filterMode == 2) {
+                SCHED_LOG_CACHE.clear();
+                schedLogCacheLoaded = true;
+            }
+            if (filterMode == 0 || filterMode == 3) {
+                TRIGGER_LOG_CACHE.clear();
+                triggerLogCacheLoaded = true;
+            }
+        }
+    }
+
+    public static long exportLogsForFilterToFile(Context ctx, int filterMode, File destFile) {
+        if (ctx == null || destFile == null) return 0L;
+        synchronized (LOG_FILE_LOCK) {
+            long total = 0L;
+            try {
+                File dir = new File(ctx.getFilesDir(), "logs");
+                File parent = destFile.getParentFile();
+                if (parent != null && !parent.exists()) parent.mkdirs();
+                byte[] buf = new byte[16384];
+                try (FileOutputStream out = new FileOutputStream(destFile, false)) {
+                    if (filterMode == 1) {
+                        for (File srcFile : new File[]{new File(dir, "mcp_server.log.1"), new File(dir, "mcp_server.log")}) {
+                            if (!srcFile.isFile()) continue;
+                            try (java.io.BufferedReader br = new java.io.BufferedReader(
+                                    new java.io.InputStreamReader(new java.io.FileInputStream(srcFile), StandardCharsets.UTF_8))) {
+                                String line;
+                                while ((line = br.readLine()) != null) {
+                                    if (line.contains("[SCHED]") || line.contains("[TRIGGER]")) continue;
+                                    byte[] b = (line + "\n").getBytes(StandardCharsets.UTF_8);
+                                    out.write(b);
+                                    total += b.length;
+                                }
+                            }
+                        }
+                    } else if (filterMode == 2 || filterMode == 3) {
+                        String base = (filterMode == 2) ? "sched.log" : "trigger.log";
+                        for (File srcFile : new File[]{new File(dir, base + ".1"), new File(dir, base)}) {
+                            if (!srcFile.isFile()) continue;
+                            try (java.io.FileInputStream in = new java.io.FileInputStream(srcFile)) {
+                                int n;
+                                while ((n = in.read(buf)) > 0) {
+                                    out.write(buf, 0, n);
+                                    total += n;
+                                }
+                            }
+                        }
+                        if (total == 0L) {
+                            String needle = (filterMode == 2) ? "[SCHED]" : "[TRIGGER]";
+                            for (File srcFile : new File[]{new File(dir, "mcp_server.log.1"), new File(dir, "mcp_server.log")}) {
+                                if (!srcFile.isFile()) continue;
+                                try (java.io.BufferedReader br = new java.io.BufferedReader(
+                                        new java.io.InputStreamReader(new java.io.FileInputStream(srcFile), StandardCharsets.UTF_8))) {
+                                    String line;
+                                    while ((line = br.readLine()) != null) {
+                                        if (!line.contains(needle)) continue;
+                                        byte[] b = (line + "\n").getBytes(StandardCharsets.UTF_8);
+                                        out.write(b);
+                                        total += b.length;
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        String[][] sections = new String[][]{
+                                {"=== SERVER & ALL LOGS ===", "mcp_server.log.1", "mcp_server.log"},
+                                {"\n=== SCHEDULED TASK LOGS ([SCHED]) ===", "sched.log.1", "sched.log"},
+                                {"\n=== TRIGGER LOGS ([TRIGGER]) ===", "trigger.log.1", "trigger.log"}
+                        };
+                        for (String[] sec : sections) {
+                            File f1 = new File(dir, sec[1]);
+                            File f2 = new File(dir, sec[2]);
+                            if (!f1.isFile() && !f2.isFile()) continue;
+                            byte[] hdr = (sec[0] + "\n").getBytes(StandardCharsets.UTF_8);
+                            out.write(hdr);
+                            total += hdr.length;
+                            for (File srcFile : new File[]{f1, f2}) {
+                                if (!srcFile.isFile()) continue;
+                                try (java.io.FileInputStream in = new java.io.FileInputStream(srcFile)) {
+                                    int n;
+                                    while ((n = in.read(buf)) > 0) {
+                                        out.write(buf, 0, n);
+                                        total += n;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            return total;
         }
     }
 

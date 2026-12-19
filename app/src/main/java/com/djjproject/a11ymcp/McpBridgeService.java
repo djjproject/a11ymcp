@@ -260,8 +260,14 @@ public class McpBridgeService extends Service {
     }
 
     public static void clearLogs(Context ctx) {
-        if (server != null) server.clearMemoryLogs();
-        McpHttpServer.clearDiskLogs(ctx);
+        clearLogs(ctx, 0);
+    }
+
+    public static void clearLogs(Context ctx, int filterMode) {
+        if ((filterMode == 0 || filterMode == 1) && server != null) {
+            server.clearMemoryLogs();
+        }
+        McpHttpServer.clearDiskLogsForFilter(ctx, filterMode);
     }
 
     public static void appendLog(Context ctx, String tag, String msg) {
