@@ -171,7 +171,7 @@ for idx, blk in enumerate(blocks):
 | `datetime.now().strftime("%Y-%m-%d")` | `new Date().toISOString().slice(0, 10)` *(UTC 기준)* |
 | `time.time() * 1000` | `nowMs()` |
 | 앱 실행 (`am start` / launch) | `call("a11y_launch_app", { package_name: "com.example.app", wait_package: "com.example.app" });` |
-| 화면 덤프 / 요소 확인 | `call("a11y_dump", { format: "compact", diff: false });` |
+| 화면 덤프 / 요소 확인 | `call("a11y_dump", { format: "compact", diff: false });` *(JSON 배열은 `{ format: "json", diff: false }` → `res.nodes` / `res.items`, 구버전 호환 시 `JSON.parse(res.text)`)* |
 | 텍스트 대기 | `waitForText("확인", 5000);` |
 | 노드 클릭 | `call("a11y_click_node", { text: "확인" });` |
 | 좌표 탭 (예외 시) | `call("a11y_tap", { x: 540, y: 1200 });` |
