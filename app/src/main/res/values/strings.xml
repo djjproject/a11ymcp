@@ -940,4 +940,18 @@
     <string name="desc_mask_tailscale_url">상태창·연결 화면의 Tailscale 주소(*.ts.net, 로그인 URL)를 가립니다. 탭하여 복사는 그대로 동작합니다.</string>
     <string name="label_mask_simplify_logs">로그 간략화 표시</string>
     <string name="desc_mask_simplify_logs">로그는 원본 그대로 저장하되, 로그창에서만 요청 주소·IP·계정·토큰 등 민감정보를 가리고 간략하게 표시합니다.</string>
+
+    <string name="trig_type_location">위치 (Google)</string>
+    <string name="trig_mode_loc_enter">도착 (진입)</string>
+    <string name="trig_mode_loc_exit">이탈 (떠남)</string>
+    <string name="hint_trig_loc_name">장소 이름 (선택, 예: 집, 회사)</string>
+    <string name="hint_trig_loc_coords">위도, 경도 (예: 37.5665, 126.9780)</string>
+    <string name="hint_trig_loc_radius">반경 (m, 기본 150)</string>
+    <string name="hint_trig_loc_info">앱이 GPS를 실시간으로 켜지 않고 Google 위치 API(지오펜스·패시브 위치)로 진입/이탈을 감지합니다. 백그라운드 감지를 위해 앱 위치 권한을 \'항상 허용\'으로 설정하세요.</string>
+    <string name="btn_trig_fetch_location">📍 현재 위치 불러오기 (Google 위치 API)</string>
+    <string name="toast_loc_fetching">Google 위치 API로 현재 위치 조회 중...</string>
+    <string name="toast_loc_fetched">현재 위치를 불러왔습니다.</string>
+    <string name="toast_loc_fetch_fail">위치를 가져오지 못했습니다: %1$s</string>
+    <string name="toast_loc_invalid_coords">위도, 경도를 올바르게 입력하세요. (예: 37.5665, 126.9780)</string>
+    <string name="toast_loc_bg_hint">백그라운드 위치 감지를 위해 설정에서 위치 권한을 \'항상 허용\'으로 켜주세요.</string>
 </resources>
