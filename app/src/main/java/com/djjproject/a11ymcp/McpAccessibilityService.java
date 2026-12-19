@@ -1237,6 +1237,199 @@ public class McpAccessibilityService extends AccessibilityService {
         }
     }
 
+    public static final class ClickMatchResult {
+        public final boolean ok;
+        public final int matchedCount;
+        public final int matchIndex;
+        public final boolean outOfRange;
+        public final JSONArray candidates;
+
+        ClickMatchResult(boolean ok, int matchedCount, int matchIndex, boolean outOfRange, JSONArray candidates) {
+            this.ok = ok;
+            this.matchedCount = matchedCount;
+            this.matchIndex = matchIndex;
+            this.outOfRange = outOfRange;
+            this.candidates = candidates;
+        }
+    }
+
+    public List<Rect> getVisiblePasswordBounds() {
+        List<Rect> rects = new ArrayList<>();
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return rects;
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        try {
+            for (AccessibilityNodeInfo root : roots) {
+                collectPasswordBounds(root, rects);
+            }
+        } finally {
+            for (AccessibilityNodeInfo r : roots) {
+                r.recycle();
+            }
+        }
+        return rects;
+    }
+
+    private void collectPasswordBounds(AccessibilityNodeInfo node, List<Rect> out) {
+        if (node == null) return;
+        if (node.isPassword() && node.isVisibleToUser()) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (r.width() > 0 && r.height() > 0) {
+                out.add(r);
+            }
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                try {
+                    collectPasswordBounds(child, out);
+                } finally {
+                    child.recycle();
+                }
+            }
+        }
+    }
+
+    public boolean isPasswordTarget(int nodeId, String resourceId) {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return false;
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        try {
+            if (nodeId > 0) {
+                NodeRef ref = nodeRefs.get(nodeId);
+                if (ref != null) {
+                    for (AccessibilityNodeInfo root : roots) {
+                        AccessibilityNodeInfo n = findNodeByRef(root, ref);
+                        if (n != null) {
+                            try {
+                                if (n.isPassword()) return true;
+                            } finally {
+                                n.recycle();
+                            }
+                        }
+                    }
+                }
+            }
+            if (resourceId != null && !resourceId.isEmpty()) {
+                for (AccessibilityNodeInfo root : roots) {
+                    AccessibilityNodeInfo n = findMatchingNode(root, null, null, resourceId);
+                    if (n != null) {
+                        try {
+                            if (n.isPassword()) return true;
+                        } finally {
+                            n.recycle();
+                        }
+                    }
+                }
+            }
+            for (AccessibilityNodeInfo root : roots) {
+                AccessibilityNodeInfo focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                if (focused != null) {
+                    try {
+                        if (focused.isPassword()) return true;
+                    } finally {
+                        focused.recycle();
+                    }
+                }
+            }
+            return false;
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            for (AccessibilityNodeInfo r : roots) {
+                r.recycle();
+            }
+        }
+    }
+
+    public ClickMatchResult clickNodeWithIndex(String text, String desc, String resourceId, boolean fallbackTap, int matchIndex) {
+        markUiMutated();
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) {
+            return new ClickMatchResult(false, 0, matchIndex, false, null);
+        }
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        List<AccessibilityNodeInfo> matches = new ArrayList<>();
+        try {
+            for (AccessibilityNodeInfo root : roots) {
+                collectMatchingNodes(root, text, desc, resourceId, matches);
+            }
+            int count = matches.size();
+            if (count == 0) {
+                return new ClickMatchResult(false, 0, matchIndex, false, null);
+            }
+            if (matchIndex < 0 || matchIndex >= count) {
+                JSONArray cands = new JSONArray();
+                int limit = Math.min(count, 10);
+                for (int i = 0; i < limit; i++) {
+                    AccessibilityNodeInfo n = matches.get(i);
+                    Rect r = new Rect();
+                    n.getBoundsInScreen(r);
+                    try {
+                        JSONObject o = new JSONObject();
+                        o.put("match_index", i);
+                        o.put("text", n.getText() != null ? n.getText().toString() : "");
+                        o.put("desc", n.getContentDescription() != null ? n.getContentDescription().toString() : "");
+                        o.put("cx", r.centerX());
+                        o.put("cy", r.centerY());
+                        cands.put(o);
+                    } catch (Exception ignored) {
+                    }
+                }
+                return new ClickMatchResult(false, count, matchIndex, true, cands);
+            }
+            AccessibilityNodeInfo target = matches.get(matchIndex);
+            boolean clicked = false;
+            AccessibilityNodeInfo clickable = findClickableAncestor(target);
+            if (clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                clicked = true;
+            } else if (fallbackTap) {
+                Rect r = new Rect();
+                target.getBoundsInScreen(r);
+                if (r.width() > 0 && r.height() > 0) {
+                    clicked = tap(r.centerX(), r.centerY());
+                }
+            }
+            return new ClickMatchResult(clicked, count, matchIndex, false, null);
+        } finally {
+            for (AccessibilityNodeInfo m : matches) {
+                m.recycle();
+            }
+            for (AccessibilityNodeInfo r : roots) {
+                r.recycle();
+            }
+        }
+    }
+
+    private void collectMatchingNodes(AccessibilityNodeInfo node, String text, String desc, String resourceId, List<AccessibilityNodeInfo> out) {
+        if (node == null) return;
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        if (r.width() > 0 && r.height() > 0 && node.isVisibleToUser()) {
+            String nText = node.getText() != null ? node.getText().toString() : "";
+            String nDesc = node.getContentDescription() != null ? node.getContentDescription().toString() : "";
+            String nId = node.getViewIdResourceName() != null ? node.getViewIdResourceName() : "";
+            boolean ok = true;
+            if (text != null && !text.isEmpty()) ok &= nText.contains(text);
+            if (desc != null && !desc.isEmpty()) ok &= nDesc.contains(desc);
+            if (resourceId != null && !resourceId.isEmpty()) ok &= nId.endsWith(resourceId) || nId.equals(resourceId);
+            if (ok && ((text != null && !text.isEmpty()) || (desc != null && !desc.isEmpty()) || (resourceId != null && !resourceId.isEmpty()))) {
+                out.add(AccessibilityNodeInfo.obtain(node));
+            }
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                try {
+                    collectMatchingNodes(child, text, desc, resourceId, out);
+                } finally {
+                    child.recycle();
+                }
+            }
+        }
+    }
+
     public boolean clickNode(String text, String desc, String resourceId) {
         return clickNode(text, desc, resourceId, true);
     }

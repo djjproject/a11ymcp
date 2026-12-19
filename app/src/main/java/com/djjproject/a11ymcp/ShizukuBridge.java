@@ -977,6 +977,10 @@ public class ShizukuBridge {
     }
 
     public static boolean launchOnVirtualDisplay(Context ctx, String pkg, String activity) {
+        return launchOnVirtualDisplay(ctx, pkg, activity, -1);
+    }
+
+    public static boolean launchOnVirtualDisplay(Context ctx, String pkg, String activity, int userId) {
         int vd = getVirtualDisplayId();
         if (vd <= 0 || pkg == null || pkg.trim().isEmpty()) return false;
         String cleanPkg = pkg.trim();
@@ -984,18 +988,21 @@ public class ShizukuBridge {
         VdDriftWatchdog.getInstance().start(ctx, vd, cleanPkg);
         BackgroundMuteManager.getInstance().onActiveVdPackageChanged(ctx, cleanPkg);
 
-        // 1. If pkg already has a stack on another display (e.g. Display 0), move it straight to vd.
-        if (movePkgStackToDisplay(ctx, cleanPkg, vd)) {
+        // 1. If default user and pkg already has a stack on another display (e.g. Display 0), move it straight to vd.
+        if (userId < 0 && movePkgStackToDisplay(ctx, cleanPkg, vd)) {
             return true;
         }
 
+        String userFlag = userId >= 0 ? (" --user " + userId) : "";
         String target = (activity != null && !activity.trim().isEmpty())
-                ? "am start --display " + vd + " -n " + cleanPkg + "/" + activity.trim()
-                : "monkey -p " + cleanPkg + " -c android.intent.category.LAUNCHER 1";
+                ? "am start" + userFlag + " --display " + vd + " -n " + cleanPkg + "/" + activity.trim()
+                : (userId >= 0
+                        ? "am start" + userFlag + " --display " + vd + " -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p " + cleanPkg
+                        : "monkey -p " + cleanPkg + " -c android.intent.category.LAUNCHER 1");
         if (activity == null || activity.trim().isEmpty()) {
             String comp = resolveLauncherComponentFast(ctx, cleanPkg);
             if (comp != null && comp.contains("/")) {
-                target = "am start --display " + vd + " -n " + comp;
+                target = "am start" + userFlag + " --display " + vd + " -n " + comp;
             }
         }
         String out = execShell(ctx, target);
@@ -1025,21 +1032,28 @@ public class ShizukuBridge {
     }
 
     public static boolean launchOnMainDisplay(Context ctx, String pkg, String activity) {
+        return launchOnMainDisplay(ctx, pkg, activity, -1);
+    }
+
+    public static boolean launchOnMainDisplay(Context ctx, String pkg, String activity, int userId) {
         if (pkg == null || pkg.trim().isEmpty()) return false;
         String cleanPkg = pkg.trim();
         activeVdPackage = "";
         if (hasPermission()) {
-            if (movePkgStackToDisplay(ctx, cleanPkg, 0)) {
+            if (userId < 0 && movePkgStackToDisplay(ctx, cleanPkg, 0)) {
                 execShell(ctx, "am start --display 0 -f 0x10200000 -p " + cleanPkg + " >/dev/null 2>&1 || true");
                 return true;
             }
+            String userFlag = userId >= 0 ? (" --user " + userId) : "";
             String target = null;
             if (activity != null && !activity.trim().isEmpty()) {
-                target = "am start --display 0 -n " + cleanPkg + "/" + activity.trim();
+                target = "am start" + userFlag + " --display 0 -n " + cleanPkg + "/" + activity.trim();
             } else {
                 String comp = resolveLauncherComponentFast(ctx, cleanPkg);
                 if (comp != null && comp.contains("/")) {
-                    target = "am start --display 0 -n " + comp;
+                    target = "am start" + userFlag + " --display 0 -n " + comp;
+                } else if (userId >= 0) {
+                    target = "am start" + userFlag + " --display 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p " + cleanPkg;
                 }
             }
             if (target != null) {
