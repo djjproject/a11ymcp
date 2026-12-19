@@ -524,6 +524,8 @@
     <string name="tool_a11y_batch_label">Batch UI actions</string>
     <string name="tool_a11y_batch_desc">Executes multiple UI actions in a single request to reduce round-trips.</string>
     <string name="tool_a11y_release_label">Release screen lease</string>
+    <string name="tool_a11y_guide_user_label">User guide pointer</string>
+    <string name="tool_a11y_guide_user_desc">Show a click-through target pointer and wait until the user taps Done (for CAPTCHA/2FA).</string>
     <string name="tool_a11y_release_desc">Immediately releases the active screen control lock and edge lighting.</string>
     <string name="tool_a11y_launch_app_label">Launch app</string>
     <string name="tool_a11y_launch_app_desc">Launches an app by package name and verifies entry.</string>

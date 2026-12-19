@@ -581,7 +581,8 @@ public class McpHttpServer {
                     sendJson(out, 503, "{\"error_code\":\"server_paused\",\"error\":\"Server is paused by user\"}");
                     return wantKeepAlive;
                 }
-                handleMcp(out, bodyStr, reqMeta, authCtx);
+                boolean gatewayMode = isGatewayModeQuery(queryStr) || McpToolConfig.isGatewayModeEnabled(ctx);
+                handleMcp(out, bodyStr, reqMeta, authCtx, gatewayMode);
                 return wantKeepAlive;
             }
             long restStart = System.currentTimeMillis();
@@ -719,7 +720,17 @@ public class McpHttpServer {
         return " [" + OtpAuthManager.formatFriendlyClientName(authCtx.clientName) + "]";
     }
 
-    private void handleMcp(OutputStream out, String bodyStr, String reqMeta, AuthContext authCtx) throws Exception {
+    private static boolean isGatewayModeQuery(String queryStr) {
+        if (queryStr == null || queryStr.isEmpty()) return false;
+        for (String pair : queryStr.split("&")) {
+            if ("mode=gateway".equalsIgnoreCase(pair.trim()) || "gateway=1".equalsIgnoreCase(pair.trim()) || "gateway=true".equalsIgnoreCase(pair.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void handleMcp(OutputStream out, String bodyStr, String reqMeta, AuthContext authCtx, boolean gatewayMode) throws Exception {
         JSONObject req = new JSONObject(bodyStr);
         Object id = req.opt("id");
         String rpcMethod = req.optString("method", "");
@@ -783,8 +794,8 @@ public class McpHttpServer {
             contents.put(item);
             result.put("contents", contents);
         } else if ("tools/list".equals(rpcMethod)) {
-            log("MCP tools/list" + clientTag(authCtx) + " | " + reqMeta);
-            result.put("tools", buildMcpToolsSchema(authCtx));
+            log("MCP tools/list" + (gatewayMode ? " [gateway]" : "") + clientTag(authCtx) + " | " + reqMeta);
+            result.put("tools", gatewayMode ? buildGatewayToolsSchema(authCtx) : buildMcpToolsSchema(authCtx));
         } else if ("tools/call".equals(rpcMethod)) {
             String toolName = params.optString("name", "");
             JSONObject args = params.optJSONObject("arguments");
@@ -799,28 +810,12 @@ public class McpHttpServer {
                 result = buildToolError("{\"error_code\":\"insufficient_scope\",\"required_scope\":\""
                         + McpScopeConfig.getRequiredScope(toolName).value + "\",\"tool\":\"" + toolName + "\"}");
             } else {
-                ScreenLeaseManager.ScreenUse screenUse = ScreenLeaseManager.classifyTool(toolName);
-                ScreenLeaseManager.LeaseResult lease = leaseManager.acquire(
-                        authCtx.clientId, authCtx.clientName, toolName, screenUse);
-                if (!lease.granted) {
-                    JSONObject busy = new JSONObject();
-                    busy.put("error_code", "busy");
-                    busy.put("reason", lease.reason);
-                    busy.put("retry_after_ms", lease.retryAfterMs);
-                    busy.put("holder", lease.holderClientName);
-                    busy.put("holder_tool", lease.holderTool);
-                    result = buildToolError(busy.toString());
+                if ("a11y_catalog".equals(toolName)) {
+                    result = executeGatewayCatalog(args, authCtx);
+                } else if ("a11y_read".equals(toolName) || "a11y_action".equals(toolName)) {
+                    result = executeGatewayProxy(toolName, args, authCtx);
                 } else {
-                    try {
-                        if (screenUse != ScreenLeaseManager.ScreenUse.NONE) {
-                            resetScreenOffTimeout();
-                        }
-                        result = executeTool(toolName, args, authCtx);
-                    } finally {
-                        if (screenUse != ScreenLeaseManager.ScreenUse.NONE) {
-                            leaseManager.finishExecution(authCtx.clientId);
-                        }
-                    }
+                    result = executeToolWithLease(toolName, args, authCtx);
                 }
             }
             long elapsedMs = System.currentTimeMillis() - t0;
@@ -845,6 +840,126 @@ public class McpHttpServer {
         okResp.put("id", id != null ? id : JSONObject.NULL);
         okResp.put("result", result);
         sendJson(out, 200, okResp.toString());
+    }
+
+    private JSONObject executeToolWithLease(String toolName, JSONObject args, AuthContext authCtx) throws Exception {
+        ScreenLeaseManager.ScreenUse screenUse = ScreenLeaseManager.classifyTool(toolName);
+        ScreenLeaseManager.LeaseResult lease = leaseManager.acquire(
+                authCtx.clientId, authCtx.clientName, toolName, screenUse);
+        if (!lease.granted) {
+            JSONObject busy = new JSONObject();
+            busy.put("error_code", "busy");
+            busy.put("reason", lease.reason);
+            busy.put("retry_after_ms", lease.retryAfterMs);
+            busy.put("holder", lease.holderClientName);
+            busy.put("holder_tool", lease.holderTool);
+            return buildToolError(busy.toString());
+        }
+        try {
+            if (screenUse != ScreenLeaseManager.ScreenUse.NONE) {
+                resetScreenOffTimeout();
+            }
+            return executeTool(toolName, args, authCtx);
+        } finally {
+            if (screenUse != ScreenLeaseManager.ScreenUse.NONE) {
+                leaseManager.finishExecution(authCtx.clientId);
+            }
+        }
+    }
+
+    private JSONArray buildGatewayToolsSchema(AuthContext authCtx) throws Exception {
+        JSONArray tools = new JSONArray();
+        JSONObject catProps = new JSONObject();
+        catProps.put("query", propDef("string", "Optional keyword to filter available tools by name or description"));
+        catProps.put("tool", propDef("string", "Optional exact tool name to inspect its full JSON inputSchema"));
+        tools.put(toolDef("a11y_catalog", "Discover available A11yMCP tools and inspect full parameter schemas (gateway mode).", catProps));
+
+        JSONObject readProps = new JSONObject();
+        readProps.put("tool", propDef("string", "Exact name of a read-only A11yMCP tool (e.g. a11y_dump, a11y_screenshot, a11y_list_apps)"));
+        readProps.put("arguments", propDef("object", "Arguments object for the target read tool"));
+        tools.put(toolDef("a11y_read", "Invoke any read-only A11yMCP tool by name through the gateway.", readProps));
+
+        if (authCtx == null || McpScopeConfig.hasScope(authCtx.scopes, "a11y_action")) {
+            JSONObject actProps = new JSONObject();
+            actProps.put("tool", propDef("string", "Exact name of any A11yMCP tool (e.g. a11y_launch_app, a11y_click_node, a11y_batch)"));
+            actProps.put("arguments", propDef("object", "Arguments object for the target tool"));
+            tools.put(toolDef("a11y_action", "Invoke any A11yMCP control or read tool by name through the gateway.", actProps));
+        }
+        return tools;
+    }
+
+    private JSONObject executeGatewayCatalog(JSONObject args, AuthContext authCtx) throws Exception {
+        String exactTool = args != null ? args.optString("tool", "").trim() : "";
+        String query = args != null ? args.optString("query", "").trim().toLowerCase(java.util.Locale.ROOT) : "";
+        JSONArray all = buildMcpToolsSchema(authCtx);
+        JSONObject out = new JSONObject();
+        if (!exactTool.isEmpty()) {
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject t = all.getJSONObject(i);
+                if (exactTool.equals(t.optString("name", ""))) {
+                    out.put("ok", true);
+                    out.put("scope", McpScopeConfig.getRequiredScope(exactTool).value);
+                    out.put("tool", t);
+                    JSONObject res = new JSONObject();
+                    JSONArray c = new JSONArray();
+                    c.put(textContent(out.toString()));
+                    res.put("content", c);
+                    res.put("isError", false);
+                    return res;
+                }
+            }
+            return buildToolError(new JSONObject().put("error_code", "tool_not_found").put("tool", exactTool).toString());
+        }
+        JSONArray items = new JSONArray();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject t = all.getJSONObject(i);
+            String name = t.optString("name", "");
+            String desc = t.optString("description", "");
+            if (!query.isEmpty()
+                    && !name.toLowerCase(java.util.Locale.ROOT).contains(query)
+                    && !desc.toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                continue;
+            }
+            JSONObject row = new JSONObject();
+            row.put("name", name);
+            row.put("scope", McpScopeConfig.getRequiredScope(name).value);
+            row.put("description", desc);
+            items.put(row);
+        }
+        out.put("ok", true);
+        out.put("count", items.length());
+        out.put("tools", items);
+        JSONObject res = new JSONObject();
+        JSONArray c = new JSONArray();
+        c.put(textContent(out.toString()));
+        res.put("content", c);
+        res.put("isError", false);
+        return res;
+    }
+
+    private JSONObject executeGatewayProxy(String gatewayTool, JSONObject args, AuthContext authCtx) throws Exception {
+        String target = args != null ? args.optString("tool", "").trim() : "";
+        if (target.isEmpty()) {
+            return buildToolError(new JSONObject().put("error_code", "missing_tool").put("error", "Specify target tool name in arguments.tool").toString());
+        }
+        if ("a11y_catalog".equals(target) || "a11y_read".equals(target) || "a11y_action".equals(target)) {
+            return buildToolError(new JSONObject().put("error_code", "recursive_gateway_call").put("error", "Cannot nest gateway tools.").toString());
+        }
+        if ("a11y_read".equals(gatewayTool) && McpScopeConfig.getRequiredScope(target) != McpScopeConfig.Scope.READ) {
+            return buildToolError(new JSONObject().put("error_code", "read_only_gateway").put("error", "Tool '" + target + "' requires control scope; use a11y_action instead.").toString());
+        }
+        if (!McpToolConfig.isToolEnabled(ctx, target)) {
+            return buildToolError("Tool '" + target + "' is disabled in app settings.");
+        }
+        if (!McpScopeConfig.hasScope(authCtx.scopes, target)) {
+            return buildToolError(new JSONObject()
+                    .put("error_code", "insufficient_scope")
+                    .put("required_scope", McpScopeConfig.getRequiredScope(target).value)
+                    .put("tool", target).toString());
+        }
+        JSONObject innerArgs = args.optJSONObject("arguments");
+        if (innerArgs == null) innerArgs = new JSONObject();
+        return executeToolWithLease(target, innerArgs, authCtx);
     }
 
     private JSONArray buildMcpToolsSchema(AuthContext authCtx) throws Exception {
@@ -923,6 +1038,7 @@ public class McpHttpServer {
         clickProps.put("resource_id", propDef("string", "Exact or suffix match on viewIdResourceName"));
         clickProps.put("wait_ms", propDef("integer", "Optional event-driven wait timeout in ms if node is not yet visible (0-15000, default 0)"));
         clickProps.put("fallback_tap", propDef("boolean", "Fall back to coordinate tap on node center if ACTION_CLICK fails (default true)"));
+        clickProps.put("match_index", propDef("integer", "0-based match index when multiple nodes match text/desc/resource_id (default 0)"));
         addIncludeDiffProp(clickProps);
         tools.put(toolDef("a11y_click_node", "Find and click matching UI node by node_id or text/desc/resource_id.", clickProps));
 
@@ -992,6 +1108,7 @@ public class McpHttpServer {
         launchProps.put("timeout_ms", propDef("integer", "Optional max wait ms for target package to appear (default 3000, max 10000)"));
         launchProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
         addIncludeDiffProp(launchProps);
+        launchProps.put("user_id", propDef("integer", "Optional Android user/profile ID for dual/work apps (e.g. 95 for Samsung Dual Messenger, 10 for Work Profile; requires Shizuku/WADB)"));
         tools.put(toolDef("a11y_launch_app", "Launch an Android app by package name on the display mode configured in the app UI.", launchProps));
 
         JSONObject vdVisProps = new JSONObject();
@@ -1402,7 +1519,15 @@ public class McpHttpServer {
         ssProps.put("quality", propDef("integer", "Compression quality 30-100 for jpeg/webp (default 75)"));
         ssProps.put("screenshot_id", propDef("string", "Reference screenshot_id when crop/zoom uses coord_space='screenshot'"));
         ssProps.put("coord_space", propDef("string", "Coordinate space for crop/zoom center: screen | screenshot (default screen)"));
-        tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) with optional grid, crop, zoom, and screenshot_id tracking.", ssProps));
+        ssProps.put("mask_passwords", propDef("boolean", "Mask visible isPassword() input fields in solid black before returning image (default true)"));
+        tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) with optional grid, crop, zoom, password masking, and screenshot_id tracking.", ssProps));
+
+        JSONObject guideProps = new JSONObject();
+        guideProps.put("x", propDef("number", "Optional target X pixel coordinate to highlight with click-through pointer (-1 to show banner only)"));
+        guideProps.put("y", propDef("number", "Optional target Y pixel coordinate to highlight with click-through pointer (-1 to show banner only)"));
+        guideProps.put("message", propDef("string", "Instruction shown to the user (e.g. Complete CAPTCHA and tap Done)"));
+        guideProps.put("timeout_sec", propDef("integer", "Max wait seconds for user completion (10-300, default 90)"));
+        tools.put(toolDef("a11y_guide_user", "Show a click-through target pointer and instruction banner for manual human-in-the-loop steps (CAPTCHA, 2FA, biometrics) and wait until Done.", guideProps));
         tools.put(toolDef("a11y_release", "Release this client's active screen lease immediately.", new JSONObject()));
 
         JSONObject batchProps = new JSONObject();
@@ -1911,7 +2036,9 @@ public class McpHttpServer {
             long quietMs = maxWaitMs <= 100L ? Math.max(20L, maxWaitMs) : 100L;
             long settleMs = McpAccessibilityService.waitForUiSettle(
                     beforeSeq, initialWaitMs, quietMs, maxWaitMs);
-            ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
+            boolean diffInteractive = args != null
+                    && (args.optBoolean("diff_interactive_only", false) || args.optBoolean("interactive_only", false));
+            ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(diffInteractive);
             String cid = authCtx != null ? authCtx.clientId : "default";
             JSONObject diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true);
             if (retryOnUnchanged && maxWaitMs > 0L && diffObj.optBoolean("unchanged", false)) {
@@ -1920,7 +2047,7 @@ public class McpHttpServer {
                 long extraStart = android.os.SystemClock.uptimeMillis();
                 if (McpAccessibilityService.awaitUiEvent(seqAfterFirst, extraWait)) {
                     McpAccessibilityService.waitForUiSettle(seqAfterFirst, 80L, 100L, 350L);
-                    snap = svc.dumpUiCompactSnapshot();
+                    snap = svc.dumpUiCompactSnapshot(diffInteractive);
                     diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true);
                 }
                 settleMs += (android.os.SystemClock.uptimeMillis() - extraStart);
@@ -2120,7 +2247,9 @@ public class McpHttpServer {
                     McpAccessibilityService.waitForUiSettle(
                             McpAccessibilityService.getUiEventSeq(), 120L, 90L, 300L);
                 }
-                ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
+                boolean diffInteractive = args != null
+                        && (args.optBoolean("diff_interactive_only", false) || args.optBoolean("interactive_only", false));
+                ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(diffInteractive);
                 out.put("final_tree", ScreenDiffCache.getInstance().computeDiff(
                         authCtx != null ? authCtx.clientId : "default", snap, true));
             }
@@ -2136,6 +2265,7 @@ public class McpHttpServer {
     private static void addIncludeDiffProp(JSONObject props) throws Exception {
         props.put("include_diff", propDef("boolean", "Return compact UI diff (ui_diff) after event-driven settle wait so you can skip a separate a11y_dump (default true for MCP clients, false for local goja scripts/batch steps)."));
         props.put("diff_wait_ms", propDef("integer", "Optional max settle wait in ms before capturing ui_diff (0-3000, default 450). Increase for slow WebViews/API screens or set 0 for immediate capture."));
+        props.put("diff_interactive_only", propDef("boolean", "When true, ui_diff includes only clickable/editable/scrollable/checkable nodes (same as a11y_dump interactive_only=true), reducing payload size and tokens (default false)."));
     }
 
     private static void addCoordAndReturnProps(JSONObject props) throws Exception {
@@ -2179,10 +2309,20 @@ public class McpHttpServer {
                     authCtx != null ? authCtx.clientName : null);
         }
         JSONObject resolvedNodeForTrace = null;
-        if (args != null && args.has("node_id") && ("a11y_click_node".equals(name) || "a11y_set_text".equals(name))) {
+        if (args != null && ("a11y_click_node".equals(name) || "a11y_set_text".equals(name))) {
             McpAccessibilityService traceSvc = McpAccessibilityService.getInstance();
             if (traceSvc != null) {
-                resolvedNodeForTrace = traceSvc.describeNodeRef(args.optInt("node_id", -1));
+                if (args.has("node_id")) {
+                    resolvedNodeForTrace = traceSvc.describeNodeRef(args.optInt("node_id", -1));
+                }
+                if ("a11y_set_text".equals(name)) {
+                    int nId = args.has("node_id") ? args.optInt("node_id", -1) : -1;
+                    String rId = args.optString("resource_id", "");
+                    if (traceSvc.isPasswordTarget(nId, rId)) {
+                        if (resolvedNodeForTrace == null) resolvedNodeForTrace = new JSONObject();
+                        resolvedNodeForTrace.put("is_password", true);
+                    }
+                }
             }
         }
         JSONObject res = executeToolInner(name, args, authCtx);
@@ -3722,6 +3862,17 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
+        if ("a11y_guide_user".equals(name)) {
+            float gx = args.has("x") && !args.isNull("x") ? (float) args.optDouble("x", -1.0) : -1f;
+            float gy = args.has("y") && !args.isNull("y") ? (float) args.optDouble("y", -1.0) : -1f;
+            String gMsg = args.optString("message", "");
+            int gTimeout = args.optInt("timeout_sec", 90);
+            JSONObject gOut = UserGuideOverlay.showAndWait(ctx, gx, gy, gMsg, gTimeout);
+            content.put(textContent(gOut.toString()));
+            res.put("isError", !gOut.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
         if ("a11y_launch_app".equals(name)) {
             String pkg = args.optString("package_name", "");
             String act = args.optString("activity", "");
@@ -3738,8 +3889,9 @@ public class McpHttpServer {
                     ? Boolean.valueOf(args.optBoolean("show_window"))
                     : null;
             boolean effectiveShowWindow = showOverride != null ? showOverride : ShizukuBridge.isVdShowWindow(ctx);
+            int userId = (args.has("user_id") && !args.isNull("user_id")) ? args.optInt("user_id", -1) : -1;
             long beforeSeq = McpAccessibilityService.getUiEventSeq();
-            boolean ok = launchOnConfiguredDisplay(pkg, act, showOverride);
+            boolean ok = launchOnConfiguredDisplay(pkg, act, showOverride, userId);
             McpAccessibilityService a11y = McpAccessibilityService.getInstance();
             if (ok) {
                 McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
@@ -4092,6 +4244,7 @@ public class McpHttpServer {
                 String qText = args.optString("text", "");
                 String qDesc = args.optString("desc", "");
                 String qRes = args.optString("resource_id", "");
+                int matchIndex = args.optInt("match_index", 0);
                 long waitMs = Math.max(0L, Math.min(15_000L, args.optLong("wait_ms", 0L)));
                 String riskHit = svc.checkRiskForQuery(qText, qDesc, qRes);
                 if (riskHit != null) {
@@ -4100,9 +4253,10 @@ public class McpHttpServer {
                     break;
                 }
                 long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                boolean ok = svc.clickNode(qText, qDesc, qRes, fallbackTap);
+                McpAccessibilityService.ClickMatchResult cmr = svc.clickNodeWithIndex(qText, qDesc, qRes, fallbackTap, matchIndex);
+                boolean ok = cmr.ok;
                 long waitedMs = 0L;
-                if (!ok && waitMs > 0L) {
+                if (!ok && !cmr.outOfRange && waitMs > 0L) {
                     JSONObject wRes = svc.waitForNode(qText, qDesc, qRes, waitMs, 250L);
                     waitedMs = wRes.optLong("elapsed_ms", 0L);
                     if (wRes.optBoolean("found", false)) {
@@ -4113,11 +4267,23 @@ public class McpHttpServer {
                             break;
                         }
                         beforeSeq = McpAccessibilityService.getUiEventSeq();
-                        ok = svc.clickNode(qText, qDesc, qRes, fallbackTap);
+                        cmr = svc.clickNodeWithIndex(qText, qDesc, qRes, fallbackTap, matchIndex);
+                        ok = cmr.ok;
                     }
                 }
                 JSONObject out = new JSONObject();
                 out.put("ok", ok);
+                out.put("matched_count", cmr.matchedCount);
+                if (matchIndex != 0 || cmr.matchedCount > 1) {
+                    out.put("match_index", cmr.matchIndex);
+                }
+                if (cmr.outOfRange) {
+                    out.put("error_code", "match_index_out_of_range");
+                    out.put("error", "match_index " + cmr.matchIndex + " is out of range for " + cmr.matchedCount + " matches.");
+                    if (cmr.candidates != null) {
+                        out.put("candidates", cmr.candidates);
+                    }
+                }
                 if (waitedMs > 0L) {
                     out.put("waited_ms", waitedMs);
                 }
@@ -4556,12 +4722,16 @@ public class McpHttpServer {
     }
 
     private boolean launchOnConfiguredDisplay(String pkg, String activity, Boolean showWindowOverride) {
+        return launchOnConfiguredDisplay(pkg, activity, showWindowOverride, -1);
+    }
+
+    private boolean launchOnConfiguredDisplay(String pkg, String activity, Boolean showWindowOverride, int userId) {
         if (pkg == null || pkg.trim().isEmpty()) {
             return false;
         }
         String resolvedMode = ShizukuBridge.getEffectiveLaunchMode(ctx);
         if (ShizukuBridge.MODE_MAIN.equals(resolvedMode)) {
-            return ShizukuBridge.launchOnMainDisplay(ctx, pkg, activity);
+            return ShizukuBridge.launchOnMainDisplay(ctx, pkg, activity, userId);
         }
         if (!ShellBackendRegistry.get().hasPermission()) {
             return false;
@@ -4571,11 +4741,15 @@ public class McpHttpServer {
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd > 0 && VirtualDisplayOverlay.isOpenForMode(desktopMode)) {
             VirtualDisplayOverlay.setWindowVisible(ctx, wantVisible, false);
-            return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity);
+            return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity, userId);
         }
-        VirtualDisplayOverlay.open(ctx, pkg.trim(), desktopMode, showWindowOverride);
+        VirtualDisplayOverlay.open(ctx, userId >= 0 ? "" : pkg.trim(), desktopMode, showWindowOverride);
         vd = ShizukuBridge.awaitVirtualDisplayReady(3000L);
-        return vd > 0;
+        if (vd <= 0) return false;
+        if (userId >= 0) {
+            return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity, userId);
+        }
+        return true;
     }
 
     private boolean openUrlOnConfiguredDisplay(String url, String pkg, Boolean showWindowOverride) {

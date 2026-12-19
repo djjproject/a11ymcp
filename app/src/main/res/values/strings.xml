@@ -524,6 +524,8 @@
     <string name="tool_a11y_batch_label">다단계 UI 액션 일괄 실행</string>
     <string name="tool_a11y_batch_desc">여러 UI 동작을 한 번의 요청으로 순차 실행해 왕복을 줄입니다.</string>
     <string name="tool_a11y_release_label">화면 제어권(Lease) 즉시 반납</string>
+    <string name="tool_a11y_guide_user_label">사용자 안내 포인터</string>
+    <string name="tool_a11y_guide_user_desc">캡차·2FA 등 수동 조작 위치에 터치 통과 포인터를 표시하고 완료까지 대기합니다.</string>
     <string name="tool_a11y_release_desc">점유 중인 화면 제어 락과 엣지라이팅을 즉시 해제합니다.</string>
     <string name="tool_a11y_launch_app_label">앱 실행</string>
     <string name="tool_a11y_launch_app_desc">패키지명으로 앱을 실행하고 진입 여부를 확인합니다.</string>
