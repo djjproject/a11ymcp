@@ -3036,7 +3036,7 @@ public class MainActivity extends Activity {
         if (aiTracesListContainer == null) return;
         List<AiTraceRecorder.TraceSession> sessions = AiTraceRecorder.listSessions(this);
         if (tvAiTracesSummary != null) {
-            tvAiTracesSummary.setText("기록된 AI 세션 " + sessions.size() + "개 · 최근 20개 자동 보관");
+            tvAiTracesSummary.setText("기록된 AI 세션 " + sessions.size() + "개 · 최근 100개 자동 보관");
         }
         aiTracesListContainer.removeAllViews();
         if (sessions.isEmpty()) {
