@@ -1215,6 +1215,9 @@ public class McpHttpServer {
         dumpProps.put("diff", propDef("boolean", "Return line-level screen diff when possible (default false; implies compact)"));
         dumpProps.put("full", propDef("boolean", "Force full tree even if diff=true"));
         dumpProps.put("interactive_only", propDef("boolean", "Compact mode only: return only clickable/editable/scrollable/checkable controls to minimize tokens (default false)"));
+        dumpProps.put("package_name", propDef("string", "Optional package filter (exact/substring, or 'foreground'/'app') to serialize only the target app tree and skip systemui/Edge panel overlays for faster parsing"));
+        dumpProps.put("exclude_systemui", propDef("boolean", "When true, omit systemui and Samsung Edge panel overlay windows even without package_name (default false)"));
+        dumpProps.put("max_nodes", propDef("integer", "Optional max nodes/lines to return (0 = unlimited). Truncates large screens with truncated=true and total_nodes."));
         tools.put(toolDef("a11y_dump", "Dump visible Android accessibility UI hierarchy as JSON or compact diff.", dumpProps));
 
         JSONObject tapProps = new JSONObject();
@@ -1371,6 +1374,7 @@ public class McpHttpServer {
         launchProps.put("package_name", propDef("string", "Target Android package name (e.g. com.ehyundai.greenfood)"));
         launchProps.put("activity", propDef("string", "Optional explicit activity class name"));
         launchProps.put("timeout_ms", propDef("integer", "Optional max wait ms for target package to appear (default 3000, max 10000)"));
+        launchProps.put("async", propDef("boolean", "When true, return immediately after dispatching the launch intent without blocking on package arrival or trailing ui_diff; follow up with a11y_wait_for_node (default false)."));
         launchProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
         addIncludeDiffProp(launchProps);
         launchProps.put("user_id", propDef("integer", "Optional Android user/profile ID for dual/work apps (e.g. 95 for Samsung Dual Messenger, 10 for Work Profile; requires Shizuku/WADB)"));
@@ -1812,8 +1816,16 @@ public class McpHttpServer {
 
         JSONObject batchProps = new JSONObject();
         JSONObject batchStepProps = new JSONObject();
-        batchStepProps.put("tool", propDef("string", "Allowed UI/wait/query tool name"));
-        batchStepProps.put("args", propDef("object", "Arguments for the step tool"));
+        JSONObject batchToolProp = propDef("string", "Allowed UI/wait/query tool name in batch");
+        JSONArray batchToolEnum = new JSONArray();
+        List<String> sortedBatchTools = new ArrayList<>(BATCH_ALLOWED_TOOLS);
+        java.util.Collections.sort(sortedBatchTools);
+        for (String bt : sortedBatchTools) {
+            batchToolEnum.put(bt);
+        }
+        batchToolProp.put("enum", batchToolEnum);
+        batchStepProps.put("tool", batchToolProp);
+        batchStepProps.put("args", propDef("object", "Arguments for the step tool (e.g. a11y_click_node:{text|desc|resource_id|stable_key|node_id}, a11y_set_text:{text,resource_id?,then_click_text?}, a11y_wait_for_node:{text|desc|resource_id,timeout_ms?}, a11y_scroll:{direction}, a11y_sleep:{ms})"));
         batchStepProps.put("wait_ms", propDef("integer", "Optional delay in ms after this step (0-10000)"));
         batchStepProps.put("optional", propDef("boolean", "If true, ignore failure of this step and continue batch (e.g. dismissing optional popups)"));
         batchStepProps.put("if_text", propDef("string", "Conditional step: run only if a node matching this text exists on screen (otherwise skip cleanly)"));
@@ -1826,6 +1838,7 @@ public class McpHttpServer {
         JSONObject batchStepSchema = new JSONObject();
         batchStepSchema.put("type", "object");
         batchStepSchema.put("properties", batchStepProps);
+        batchStepSchema.put("required", new JSONArray().put("tool"));
         JSONObject batchStepsArr = new JSONObject();
         batchStepsArr.put("type", "array");
         batchStepsArr.put("description", "Ordered list of {tool, args?, wait_ms?, optional?, if_text?, if_not_text?, ...} steps (max 50)");
@@ -1838,6 +1851,7 @@ public class McpHttpServer {
         batchProps.put("diff_wait_until", propDef("string", "Optional target text/description to wait for before capturing final_tree (returns immediately once present)"));
         batchProps.put("diff_wait_gone", propDef("string", "Optional loading text (e.g. '로딩중...') to wait to disappear before capturing final_tree (returns immediately once gone)"));
         batchProps.put("diff_interactive_only", propDef("boolean", "When true (default), final_tree includes only interactive nodes; set false for all static text nodes"));
+        batchProps.put("diff_max_nodes", propDef("integer", "Optional max nodes/changes returned in final_tree (alias max_nodes; 0 = unlimited, e.g. 50-120 for large screens)"));
         tools.put(toolDef("a11y_batch", "Execute up to 50 UI/wait/query steps in a single round-trip with per-step conditional branching (if_text/if_not_text/optional) and conditional final UI tree.", batchProps));
 
         JSONObject readListProps = new JSONObject();
@@ -2045,7 +2059,9 @@ public class McpHttpServer {
         aiTracesProps.put("offset", propDef("integer", "Pagination offset in list mode (default 0)."));
         aiTracesProps.put("include_steps", propDef("boolean", "Include full tool steps and sanitized args (default false in list mode, true when trace_id is provided)."));
         aiTracesProps.put("include_code", propDef("boolean", "Include auto-generated goja JS routine code (default false in list mode, true when trace_id is provided)."));
-        tools.put(toolDef("a11y_ai_traces", "List, search, or inspect recently recorded AI execution traces (up to 100 sessions) and retrieve step sequences or auto-generated goja JS code to review or save as a routine via a11y_automation_save.", aiTracesProps));
+        aiTracesProps.put("suggest_routines", propDef("boolean", "When true, analyze recorded sessions and return repeated action patterns with ready-to-save goja JS code (default false; list mode also includes compact suggested_routines)."));
+        aiTracesProps.put("min_repeats", propDef("integer", "Minimum repetitions required to suggest a routine pattern (default 2)."));
+        tools.put(toolDef("a11y_ai_traces", "List, search, or inspect recently recorded AI execution traces (up to 100 sessions, with per-step duration_ms/ok and automatic repeated-pattern routine suggestions) and retrieve auto-generated goja JS code for a11y_automation_save.", aiTracesProps));
 
         JSONObject autoSaveProps = new JSONObject();
         autoSaveProps.put("id", propDef("string", "Optional routine ID to update (omit to create new)"));
@@ -2355,9 +2371,17 @@ public class McpHttpServer {
                     diffInteractive = args.optBoolean("interactive_only", true);
                 }
             }
+            int diffMaxNodes = 0;
+            if (args != null) {
+                if (args.has("diff_max_nodes")) {
+                    diffMaxNodes = Math.max(0, args.optInt("diff_max_nodes", 0));
+                } else if (args.has("max_nodes")) {
+                    diffMaxNodes = Math.max(0, args.optInt("max_nodes", 0));
+                }
+            }
             ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(diffInteractive);
             String cid = authCtx != null ? authCtx.clientId : "default";
-            JSONObject diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true);
+            JSONObject diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true, diffMaxNodes);
             if (!hasCondWait && retryOnUnchanged && maxWaitMs > 0L && diffObj.optBoolean("unchanged", false)) {
                 long seqAfterFirst = McpAccessibilityService.getUiEventSeq();
                 long extraWait = Math.min(250L, maxWaitMs);
@@ -2365,7 +2389,7 @@ public class McpHttpServer {
                 if (McpAccessibilityService.awaitUiEvent(seqAfterFirst, extraWait)) {
                     McpAccessibilityService.waitForUiSettle(seqAfterFirst, 60L, 55L, 180L);
                     snap = svc.dumpUiCompactSnapshot(diffInteractive);
-                    diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true);
+                    diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true, diffMaxNodes);
                 }
                 settleMs += (android.os.SystemClock.uptimeMillis() - extraStart);
             }
@@ -2794,9 +2818,14 @@ public class McpHttpServer {
                     }
                 }
                 boolean diffInteractive = args == null || (args.has("diff_interactive_only") ? args.optBoolean("diff_interactive_only", true) : args.optBoolean("interactive_only", true));
+                int batchMaxNodes = 0;
+                if (args != null) {
+                    if (args.has("diff_max_nodes")) batchMaxNodes = Math.max(0, args.optInt("diff_max_nodes", 0));
+                    else if (args.has("max_nodes")) batchMaxNodes = Math.max(0, args.optInt("max_nodes", 0));
+                }
                 ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(diffInteractive);
                 out.put("final_tree", ScreenDiffCache.getInstance().computeDiff(
-                        authCtx != null ? authCtx.clientId : "default", snap, true));
+                        authCtx != null ? authCtx.clientId : "default", snap, true, batchMaxNodes));
             }
         }
         if (!allOk && !returnFinalTree) {
@@ -2816,6 +2845,7 @@ public class McpHttpServer {
         props.put("diff_wait_until", propDef("string", "Optional target text/description to wait for before capturing ui_diff. Returns ui_diff immediately as soon as it appears (early exit without waiting full settle time)."));
         props.put("diff_wait_gone", propDef("string", "Optional loading text (e.g. '로딩중...') to wait to disappear before capturing ui_diff. Returns ui_diff immediately once gone."));
         props.put("diff_interactive_only", propDef("boolean", "When true (default), ui_diff includes only clickable/editable/scrollable/checkable nodes for minimal payload/tokens. Set false to include all static text nodes."));
+        props.put("diff_max_nodes", propDef("integer", "Optional max nodes/changes returned in ui_diff (alias max_nodes; 0 = unlimited, e.g. 50-120 to cap large screens with truncated=true)."));
     }
 
     private static void addCoordAndReturnProps(JSONObject props) throws Exception {
@@ -2881,14 +2911,38 @@ public class McpHttpServer {
         boolean okRes = res != null && !res.optBoolean("isError", false);
         boolean isFinish = args != null && args.optBoolean("finish", false);
         if (authCtx != null) {
+            boolean sessionJustFinished = false;
             if (okRes && "a11y_release".equals(name)) {
                 AiTraceRecorder.markSessionFinished(ctx, authCtx.clientId);
+                sessionJustFinished = true;
             } else if (AiTraceRecorder.isRecordable(name)) {
                 AiTraceRecorder.recordStep(
                         ctx, authCtx.clientId, authCtx.clientName, name, args,
                         resolvedNodeForTrace, okRes && isFinish, traceDurationMs, okRes);
+                sessionJustFinished = okRes && isFinish;
             } else if (okRes && isFinish) {
                 AiTraceRecorder.markSessionFinished(ctx, authCtx.clientId);
+                sessionJustFinished = true;
+            }
+            if (sessionJustFinished) {
+                JSONObject sug = AiTraceRecorder.checkLatestSessionSuggestion(ctx, authCtx.clientId, 2);
+                if (sug != null && res != null) {
+                    try {
+                        JSONArray cArr = res.optJSONArray("content");
+                        if (cArr != null && cArr.length() > 0) {
+                            JSONObject c0 = cArr.optJSONObject(0);
+                            if (c0 != null && "text".equals(c0.optString("type", ""))) {
+                                String t = c0.optString("text", "").trim();
+                                if (t.startsWith("{")) {
+                                    JSONObject payload = new JSONObject(t);
+                                    payload.put("routine_suggestion", sug);
+                                    c0.put("text", payload.toString());
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
             }
         }
         if (isFinish && okRes) {
@@ -4114,7 +4168,24 @@ public class McpHttpServer {
         if ("a11y_ai_traces".equals(name)) {
             List<AiTraceRecorder.TraceSession> allSessions = AiTraceRecorder.listSessions(ctx);
             String traceId = args.optString("trace_id", "").trim();
+            boolean suggestOnly = args.optBoolean("suggest_routines", false)
+                    || "suggest".equalsIgnoreCase(args.optString("action", "").trim());
+            int minRepeats = Math.max(2, args.optInt("min_repeats", 2));
             JSONObject out = new JSONObject();
+            if (suggestOnly) {
+                int sLimit = Math.max(1, Math.min(20, args.optInt("limit", 10)));
+                boolean incCode = !args.has("include_code") || args.optBoolean("include_code", true);
+                JSONArray sugArr = AiTraceRecorder.detectRoutineSuggestions(allSessions, minRepeats, sLimit, incCode);
+                out.put("ok", true);
+                out.put("total_sessions", allSessions.size());
+                out.put("min_repeats", minRepeats);
+                out.put("count", sugArr.length());
+                out.put("suggested_routines", sugArr);
+                content.put(textContent(out.toString()));
+                res.put("isError", false);
+                res.put("content", content);
+                return res;
+            }
             if (!traceId.isEmpty()) {
                 boolean incSteps = !args.has("include_steps") || args.optBoolean("include_steps", true);
                 boolean incCode = !args.has("include_code") || args.optBoolean("include_code", true);
@@ -4184,6 +4255,10 @@ public class McpHttpServer {
             out.put("limit", limit);
             out.put("count", arr.length());
             out.put("traces", arr);
+            JSONArray autoSug = AiTraceRecorder.detectRoutineSuggestions(allSessions, minRepeats, 5, false);
+            if (autoSug.length() > 0) {
+                out.put("suggested_routines", autoSug);
+            }
             content.put(textContent(out.toString()));
             res.put("isError", false);
             res.put("content", content);
@@ -4493,14 +4568,25 @@ public class McpHttpServer {
                 out.put("error", "virtual_display_unavailable");
                 out.put("hint", "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
             }
-            if (ok && !pkg.trim().isEmpty()) {
-                JSONObject wRes = waitForPackageArrival(a11y, pkg.trim(), timeoutMs);
-                out.put("launched", wRes.optBoolean("launched", false));
-                out.put("foreground_package", wRes.optString("foreground_package", ""));
-                out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
-            }
-            if (ok && a11y != null) {
-                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 300L, true);
+            boolean isAsync = args.optBoolean("async", false);
+            if (isAsync) {
+                out.put("async", true);
+                out.put("package_name", pkg.trim());
+                out.put("launched", ok);
+                out.put("status", ok ? "launching" : "failed");
+                if (ok && a11y != null && args.optBoolean("include_diff", false)) {
+                    attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 150L, false);
+                }
+            } else {
+                if (ok && !pkg.trim().isEmpty()) {
+                    JSONObject wRes = waitForPackageArrival(a11y, pkg.trim(), timeoutMs);
+                    out.put("launched", wRes.optBoolean("launched", false));
+                    out.put("foreground_package", wRes.optString("foreground_package", ""));
+                    out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
+                }
+                if (ok && a11y != null) {
+                    attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 300L, true);
+                }
             }
             content.put(textContent(out.toString()));
             res.put("isError", !ok);
@@ -4562,14 +4648,35 @@ public class McpHttpServer {
                 String format = args.optString("format", "json").toLowerCase(Locale.US);
                 boolean useDiff = args.optBoolean("diff", false) && !args.optBoolean("full", false);
                 boolean interactiveOnly = args.optBoolean("interactive_only", false);
+                String pkgFilter = args.optString("package_name", "").trim();
+                boolean excludeSystemUi = args.optBoolean("exclude_systemui", false);
+                int maxNodes = Math.max(0, args.optInt("max_nodes", args.optInt("diff_max_nodes", 0)));
                 if ("compact".equals(format) || useDiff || interactiveOnly) {
-                    ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(interactiveOnly);
+                    ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(
+                            interactiveOnly, pkgFilter, excludeSystemUi);
                     JSONObject diffRes = ScreenDiffCache.getInstance().computeDiff(
-                            authCtx != null ? authCtx.clientId : "default", snap, useDiff);
+                            authCtx != null ? authCtx.clientId : "default", snap, useDiff, maxNodes);
+                    if (!pkgFilter.isEmpty()) {
+                        diffRes.put("package_filter", pkgFilter);
+                    }
                     content.put(textContent(diffRes.toString()));
                 } else {
-                    JSONArray nodes = svc.dumpUiTree();
-                    content.put(textContent(nodes.toString()));
+                    JSONArray nodes = svc.dumpUiTree(pkgFilter, excludeSystemUi);
+                    if (maxNodes > 0 && nodes.length() > maxNodes) {
+                        JSONArray sliced = new JSONArray();
+                        for (int i = 0; i < maxNodes; i++) {
+                            sliced.put(nodes.get(i));
+                        }
+                        JSONObject wrapped = new JSONObject();
+                        wrapped.put("nodes", sliced);
+                        wrapped.put("truncated", true);
+                        wrapped.put("total_nodes", nodes.length());
+                        wrapped.put("shown_nodes", maxNodes);
+                        if (!pkgFilter.isEmpty()) wrapped.put("package_filter", pkgFilter);
+                        content.put(textContent(wrapped.toString()));
+                    } else {
+                        content.put(textContent(nodes.toString()));
+                    }
                 }
                 break;
             }

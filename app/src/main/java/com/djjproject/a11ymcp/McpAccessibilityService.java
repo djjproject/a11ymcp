@@ -496,6 +496,8 @@ public class McpAccessibilityService extends AccessibilityService {
     private volatile long lastCachedCompactSeq = -1L;
     private volatile int lastCachedCompactDisplayId = -99;
     private volatile boolean lastCachedCompactInteractiveOnly = false;
+    private volatile String lastCachedCompactPackageFilter = "";
+    private volatile boolean lastCachedCompactExcludeSystemUi = false;
     private volatile ScreenDiffCache.ScreenSnapshot lastCachedCompactSnapshot = null;
 
     public void markUiMutated() {
@@ -583,7 +585,7 @@ public class McpAccessibilityService extends AccessibilityService {
                             roots.add(root);
                             if (fgPkg.isEmpty() && root.getPackageName() != null) {
                                 String p = root.getPackageName().toString();
-                                if (!p.isEmpty() && !"com.android.systemui".equals(p)) {
+                                if (!p.isEmpty() && !isSystemOverlayPackage(p)) {
                                     fgPkg = p;
                                 }
                             }
@@ -601,7 +603,7 @@ public class McpAccessibilityService extends AccessibilityService {
             for (AccessibilityNodeInfo r : roots) {
                 if (r != null && r.getPackageName() != null) {
                     String p = r.getPackageName().toString();
-                    if (!p.isEmpty() && !"com.android.systemui".equals(p)) {
+                    if (!p.isEmpty() && !isSystemOverlayPackage(p)) {
                         fgPkg = p;
                         break;
                     }
@@ -614,7 +616,42 @@ public class McpAccessibilityService extends AccessibilityService {
         return new DisplayWindowSnapshot(roots, fgPkg, sigSb.toString());
     }
 
+    private static boolean isSystemOverlayPackage(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        return "com.android.systemui".equals(pkg)
+                || "com.samsung.android.app.cocktailbarservice".equals(pkg)
+                || "com.samsung.android.app.appsedge".equals(pkg)
+                || "com.samsung.android.app.taskedge".equals(pkg)
+                || "com.samsung.android.app.clipboardedge".equals(pkg)
+                || "com.samsung.android.app.aodservice".equals(pkg);
+    }
+
+    private static boolean shouldIncludeRootPackage(
+            AccessibilityNodeInfo root, String packageFilter, boolean excludeSystemUi, String fgPkg) {
+        if (root == null) return false;
+        String rootPkg = root.getPackageName() != null ? root.getPackageName().toString() : "";
+        String pf = packageFilter != null ? packageFilter.trim() : "";
+        if (!pf.isEmpty()) {
+            if ("foreground".equalsIgnoreCase(pf) || "app".equalsIgnoreCase(pf)) {
+                if (fgPkg != null && !fgPkg.isEmpty()) {
+                    return fgPkg.equals(rootPkg);
+                }
+                return !isSystemOverlayPackage(rootPkg);
+            }
+            if (rootPkg.equalsIgnoreCase(pf)) return true;
+            return rootPkg.toLowerCase(java.util.Locale.US).contains(pf.toLowerCase(java.util.Locale.US));
+        }
+        if (excludeSystemUi && isSystemOverlayPackage(rootPkg)) {
+            return false;
+        }
+        return true;
+    }
+
     public JSONArray dumpUiTree() throws Exception {
+        return dumpUiTree(null, false);
+    }
+
+    public JSONArray dumpUiTree(String packageFilter, boolean excludeSystemUi) throws Exception {
         int displayId = getTargetDisplayId();
         JSONArray arr = new JSONArray();
         if (displayId < 0) {
@@ -627,6 +664,9 @@ public class McpAccessibilityService extends AccessibilityService {
         java.util.HashMap<String, Integer> sigCounts = new java.util.HashMap<>();
         for (AccessibilityNodeInfo root : dws.roots) {
             try {
+                if (!shouldIncludeRootPackage(root, packageFilter, excludeSystemUi, dws.fgPkg)) {
+                    continue;
+                }
                 collectNodes(root, arr, null, counter, 0, gen, screenRect, false, sigCounts);
             } finally {
                 root.recycle();
@@ -636,15 +676,21 @@ public class McpAccessibilityService extends AccessibilityService {
     }
 
     public ScreenDiffCache.ScreenSnapshot dumpUiCompactSnapshot() {
-        return dumpUiCompactSnapshot(false);
+        return dumpUiCompactSnapshot(false, null, false);
     }
 
     public ScreenDiffCache.ScreenSnapshot dumpUiCompactSnapshot(boolean interactiveOnly) {
+        return dumpUiCompactSnapshot(interactiveOnly, null, false);
+    }
+
+    public ScreenDiffCache.ScreenSnapshot dumpUiCompactSnapshot(
+            boolean interactiveOnly, String packageFilter, boolean excludeSystemUi) {
         int displayId = getTargetDisplayId();
         List<String> lines = new ArrayList<>();
         if (displayId < 0) {
             return new ScreenDiffCache.ScreenSnapshot("", "", treeGeneration.get(), lines);
         }
+        String normFilter = packageFilter != null ? packageFilter.trim() : "";
         long seqBefore = getUiEventSeq();
         ScreenDiffCache.ScreenSnapshot cached = lastCachedCompactSnapshot;
         if (!mutationSinceLastDump
@@ -652,6 +698,8 @@ public class McpAccessibilityService extends AccessibilityService {
                 && lastCachedCompactSeq == seqBefore
                 && lastCachedCompactDisplayId == displayId
                 && lastCachedCompactInteractiveOnly == interactiveOnly
+                && normFilter.equals(lastCachedCompactPackageFilter)
+                && lastCachedCompactExcludeSystemUi == excludeSystemUi
                 && !nodeRefs.isEmpty()) {
             return cached;
         }
@@ -662,6 +710,9 @@ public class McpAccessibilityService extends AccessibilityService {
         java.util.HashMap<String, Integer> sigCounts = new java.util.HashMap<>();
         for (AccessibilityNodeInfo root : dws.roots) {
             try {
+                if (!shouldIncludeRootPackage(root, normFilter, excludeSystemUi, dws.fgPkg)) {
+                    continue;
+                }
                 collectNodes(root, null, lines, counter, 0, gen, screenRect, interactiveOnly, sigCounts);
             } catch (Exception ignored) {
             } finally {
@@ -673,6 +724,8 @@ public class McpAccessibilityService extends AccessibilityService {
             lastCachedCompactSeq = seqBefore;
             lastCachedCompactDisplayId = displayId;
             lastCachedCompactInteractiveOnly = interactiveOnly;
+            lastCachedCompactPackageFilter = normFilter;
+            lastCachedCompactExcludeSystemUi = excludeSystemUi;
             lastCachedCompactSnapshot = snap;
         }
         return snap;

@@ -4,11 +4,11 @@
 > MCP 엔드포인트: `POST /mcp` (`Authorization: Bearer <token>` 또는 `X-OTP: <8자리>`)  
 > **고속 제어 팁 (`include_diff` · `diff_wait_ms`)**: UI 조작 및 앱 실행 도구(`a11y_tap`·`a11y_click_node`·`a11y_set_text`·`a11y_swipe`·`a11y_global_action`·`a11y_scroll_to`·`a11y_launch_app`·`a11y_open_url` 등)는 외부 MCP 호출 시 기본 `include_diff: true`로 동작해 이벤트 기반 안정화 대기(`settle_ms`) 후 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리)를 함께 반환합니다. 액션·앱 실행 직후 별도 `a11y_dump`를 호출하지 말고 `ui_diff`로 바로 다음 단계를 이어가세요. 기본 `diff_interactive_only: true` 및 단축 안정화 대기(일반 `250ms`/앱 실행 `300ms`)로 경량·고속 반환하며, 느린 WebView/네트워크 로딩은 `diff_wait_until`(목표 텍스트 등장 즉시 반환) 또는 `diff_wait_gone`(로딩 문구 소멸 즉시 반환, `diff_wait_ms` 최대 10000ms)으로 조기 종료할 수 있습니다. 정적 텍스트가 필요하면 `diff_interactive_only: false`를 지정하고, 연타 등 생략이 필요하면 `include_diff: false`를 전달하세요(`goja` 루틴·`a11y_batch` 중간 스텝은 기본 `false`).  
 > 마지막 제어 도구 호출 시 **`finish: true`** 를 전달하면 화면 락 해제 · 엣지라이팅 종료 · 완료 햅틱/알림음이 한 번에 처리됩니다.  
-> **Full**: 121개 전체 · **Lite**: 82개 (Shizuku 불필요)
+> **Full**: 124개 전체 · **Lite**: 85개 (Shizuku 불필요)
 
 ## UI 조작 · 앱 실행 (26개)
 - **`a11y_dump`** (`Lite` · `Full`)  
-  현재 화면 UI 트리 덤프 (`format: "compact"`, `diff: true`, `interactive_only: true`, 이벤트 시퀀스 캐시 · 빈 레이아웃 가지치기, 세대형 `node_id`)
+  현재 화면 UI 트리 덤프 (`format: "compact"`, `diff: true`, `interactive_only: true`, `package_name`/`exclude_systemui` 대상 앱 전용 직렬화, `max_nodes` 상한 절삭, 이벤트 시퀀스 캐시 · 세대형 `node_id` · `stable_key`)
 - **`a11y_tap`** (`Lite` · `Full`)  
   지정 좌표 탭 (`include_diff` 기본 `true`로 변경 `ui_diff` 동봉, `return_screenshot` 지원)
 - **`a11y_double_tap`** (`Lite` · `Full`)  
@@ -36,7 +36,7 @@
 - **`a11y_global_action`** (`Lite` · `Full`)  
   시스템/키 액션 (`back`·`home`·`recents`·`notifications`·`quick_settings`·`lock_screen`·`enter`·`search`·`tab`·`del`, `include_diff` 지원)
 - **`a11y_launch_app`** (`Lite` · `Full`)  
-  패키지명으로 앱 실행 (`show_window` 선택 가능, 이벤트 기반 도착 대기 + `include_diff`/`diff_wait_ms` 지원)
+  패키지명으로 앱 실행 (`async: true` 비블로킹 즉시 반환 지원, `show_window`·`user_id` 선택 가능, 이벤트 기반 도착 대기 + `include_diff`/`diff_wait_ms`/`diff_max_nodes` 지원)
 - **`a11y_virtual_display_visibility`** (`Full`)  
   가상 디스플레이 PiP 창 표시/숨김 전환 (실행 중인 앱 유지)
 - **`a11y_virtual_display_close`** (`Full`)  
@@ -64,7 +64,7 @@
 - **`a11y_release`** (`Lite` · `Full`)  
   현재 클라이언트의 화면 점유(Screen Lease) 즉시 반납
 - **`a11y_batch`** (`Lite` · `Full`)  
-  최대 50개 UI 제어·대기·조회 액션을 중간 대기 없이 1회 호출로 일괄 실행 (스텝별 `if_text`/`if_desc`/`if_resource_id`/`if_not_*`/`if_wait_ms` 조건 분기 · `optional: true` · `errors_only: true` 결과 압축 · `return_final_tree` + `diff_wait_until`/`diff_wait_gone` 조기 종료 지원)
+  최대 50개 UI 제어·대기·조회 액션을 중간 대기 없이 1회 호출로 일괄 실행 (`steps[].tool` enum 스키마 노출, 스텝별 `if_text`/`if_desc`/`if_resource_id`/`if_not_*`/`if_wait_ms` 조건 분기 · `optional: true` · `errors_only: true` 결과 압축 · `return_final_tree` + `diff_wait_until`/`diff_wait_gone`/`diff_max_nodes` 지원)
 - **`a11y_read_list`** (`Lite` · `Full`)  
   스크롤 가능한 목록을 자동 스크롤·위치 기반 중복 병합하여 수집
 
@@ -262,5 +262,5 @@
 - **`a11y_automation_stop`** (`Lite` · `Full`)  
   실행 중인 스크립트/자동화 루틴 즉시 강제 중지
 - **`a11y_ai_traces`** (`Lite` · `Full`)  
-  자동 보관된 최근 100개 AI 실행 기록 조회·검색 및 상세 스텝/자동 생성 `goja` JS 코드 반환 (`trace_id`, `query`, `package_name`, `limit`, `offset`, `include_steps`, `include_code`)
+  자동 보관된 최근 100개 AI 실행 기록 조회·검색(스텝별 `duration_ms`·`ok` 및 `total_duration_ms`/`slowest_step` 통계 포함) 및 반복 패턴 루틴 자동 제안(`suggest_routines: true`, `min_repeats`, `finish: true` 시 `routine_suggestion` 자동 첨부)·자동 생성 `goja` JS 코드 반환 (`trace_id`, `query`, `package_name`, `limit`, `offset`, `include_steps`, `include_code`)
 
