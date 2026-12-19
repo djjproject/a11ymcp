@@ -208,6 +208,7 @@ public class MainActivity extends Activity {
     private TextView tvScheduledTasksSummary;
     private LinearLayout scheduledTasksContainer;
     private String lastScheduledTasksSignature = null;
+    private final java.util.Set<String> expandedScheduledTaskIds = new java.util.HashSet<>();
     private TextView tvNotificationTriggersSummary;
     private LinearLayout notificationTriggersContainer;
     private String lastNotificationTriggersSignature = null;
@@ -5642,6 +5643,11 @@ public class MainActivity extends Activity {
             topRow.setOrientation(LinearLayout.HORIZONTAL);
             topRow.setGravity(Gravity.CENTER_VERTICAL);
 
+            boolean isExpanded = expandedScheduledTaskIds.contains(t.id);
+
+            LinearLayout titleCol = new LinearLayout(this);
+            titleCol.setOrientation(LinearLayout.VERTICAL);
+
             String badge = "webhook".equals(t.mode)
                     ? "[Webhook]"
                     : ("automation".equals(t.mode) ? getString(R.string.badge_routine)
@@ -5649,13 +5655,12 @@ public class MainActivity extends Activity {
                     : getString(R.string.badge_batch_fmt, t.batchSteps != null ? t.batchSteps.length() : 0)));
             TextView tvTitle = new TextView(this);
             tvTitle.setText(t.name + "  " + badge);
-            tvTitle.setTextSize(13f);
+            tvTitle.setTextSize(13.5f);
             tvTitle.setTextColor(colTextPrimary);
             tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-            tvTitle.setSingleLine(true);
+            tvTitle.setMaxLines(2);
             tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            tvTitle.setOnClickListener(v -> showEditScheduledTaskDialog(t));
-            topRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            titleCol.addView(tvTitle);
 
             if (t.automationId != null && !t.automationId.isEmpty()) {
                 TextView tvTargetId = new TextView(this);
@@ -5664,13 +5669,26 @@ public class MainActivity extends Activity {
                 tvTargetId.setTypeface(Typeface.MONOSPACE);
                 tvTargetId.setTextColor(colTextSecondary);
                 tvTargetId.setSingleLine(true);
+                tvTargetId.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 tvTargetId.setOnClickListener(v -> copyText("automation_id", t.automationId));
                 LinearLayout.LayoutParams tidLp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                tidLp.leftMargin = dp(6);
-                tidLp.rightMargin = dp(4);
-                topRow.addView(tvTargetId, tidLp);
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                tidLp.topMargin = dp(2);
+                titleCol.addView(tvTargetId, tidLp);
             }
+
+            LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            tcLp.rightMargin = dp(6);
+            topRow.addView(titleCol, tcLp);
+
+            final TextView tvChevron = new TextView(this);
+            tvChevron.setText(isExpanded ? "▴" : "▾");
+            tvChevron.setTextSize(12f);
+            tvChevron.setTextColor(colTextSecondary);
+            LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            chevLp.rightMargin = dp(6);
+            topRow.addView(tvChevron, chevLp);
 
             Switch sw = new Switch(this);
             styleMaterialSwitch(sw);
@@ -5744,12 +5762,32 @@ public class MainActivity extends Activity {
                 msM.appendTail(sbMs);
                 displayStatus = sbMs.toString();
             } catch (Throwable ignored) {}
-            TextView tvMeta = new TextView(this);
-            tvMeta.setText(getString(R.string.sched_meta_fmt, schedDesc, nextStr, displayStatus));
-            tvMeta.setTextSize(11.5f);
-            tvMeta.setTextColor(colTextSecondary);
-            tvMeta.setPadding(0, dp(2), 0, dp(6));
-            row.addView(tvMeta);
+            String fullMeta = getString(R.string.sched_meta_fmt, schedDesc, nextStr, displayStatus);
+            int nlIdx = fullMeta.indexOf('\n');
+            String briefLine = nlIdx >= 0 ? fullMeta.substring(0, nlIdx) : fullMeta;
+            String statusLine = nlIdx >= 0 ? fullMeta.substring(nlIdx + 1) : "";
+
+            TextView tvBrief = new TextView(this);
+            tvBrief.setText(briefLine);
+            tvBrief.setTextSize(11.5f);
+            tvBrief.setTextColor(colTextSecondary);
+            tvBrief.setSingleLine(true);
+            tvBrief.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tvBrief.setPadding(0, dp(4), 0, 0);
+            row.addView(tvBrief);
+
+            final LinearLayout detailBox = new LinearLayout(this);
+            detailBox.setOrientation(LinearLayout.VERTICAL);
+            detailBox.setVisibility(isExpanded ? View.VISIBLE : View.GONE);
+
+            if (!statusLine.isEmpty()) {
+                TextView tvStatusLine = new TextView(this);
+                tvStatusLine.setText(statusLine);
+                tvStatusLine.setTextSize(11.5f);
+                tvStatusLine.setTextColor(colTextSecondary);
+                tvStatusLine.setPadding(0, dp(2), 0, dp(6));
+                detailBox.addView(tvStatusLine);
+            }
 
             LinearLayout btnRow = new LinearLayout(this);
             btnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -5788,7 +5826,22 @@ public class MainActivity extends Activity {
                 btnScript.setOnClickListener(v -> showScheduledTaskScriptDialog(t));
                 btnRow.addView(btnScript);
             }
-            row.addView(btnRow);
+            detailBox.addView(btnRow);
+            row.addView(detailBox);
+
+            View.OnClickListener toggleExpand = v -> {
+                boolean now = !expandedScheduledTaskIds.contains(t.id);
+                if (now) expandedScheduledTaskIds.add(t.id);
+                else expandedScheduledTaskIds.remove(t.id);
+                detailBox.setVisibility(now ? View.VISIBLE : View.GONE);
+                tvChevron.setText(now ? "▴" : "▾");
+            };
+            row.setOnClickListener(toggleExpand);
+            titleCol.setOnClickListener(toggleExpand);
+            tvTitle.setOnClickListener(toggleExpand);
+            tvChevron.setOnClickListener(toggleExpand);
+            tvBrief.setOnClickListener(toggleExpand);
+
             scheduledTasksContainer.addView(row);
         }
     }
@@ -6048,14 +6101,17 @@ public class MainActivity extends Activity {
             titleRow.setOrientation(LinearLayout.HORIZONTAL);
             titleRow.setGravity(Gravity.CENTER_VERTICAL);
 
+            LinearLayout autoTitleCol = new LinearLayout(this);
+            autoTitleCol.setOrientation(LinearLayout.VERTICAL);
+
             TextView tvTitle = new TextView(this);
             tvTitle.setText(r.name);
             tvTitle.setTextSize(14f);
             tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             tvTitle.setTextColor(colTextPrimary);
-            tvTitle.setSingleLine(true);
+            tvTitle.setMaxLines(2);
             tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            titleRow.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            autoTitleCol.addView(tvTitle);
 
             if (r.id != null && !r.id.isEmpty()) {
                 TextView tvId = new TextView(this);
@@ -6064,12 +6120,16 @@ public class MainActivity extends Activity {
                 tvId.setTypeface(Typeface.MONOSPACE);
                 tvId.setTextColor(colTextSecondary);
                 tvId.setSingleLine(true);
+                tvId.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 tvId.setOnClickListener(v -> copyText("routine_id", r.id));
                 LinearLayout.LayoutParams idLp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                idLp.leftMargin = dp(6);
-                titleRow.addView(tvId, idLp);
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                idLp.topMargin = dp(2);
+                autoTitleCol.addView(tvId, idLp);
             }
+            LinearLayout.LayoutParams atcLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            atcLp.rightMargin = dp(6);
+            titleRow.addView(autoTitleCol, atcLp);
 
             android.widget.ImageButton btnMore = makeMoreOverflowButton(v -> {
                 android.widget.PopupMenu popup = createThemedPopupMenu(v);
@@ -6250,9 +6310,12 @@ public class MainActivity extends Activity {
     }
 
     private void showEditRoutineDialog(AutomationStore.Routine r) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(18), dp(10), dp(18), dp(4));
+        box.setPadding(dp(18), dp(10), dp(18), dp(8));
 
         EditText etName = makeOutlinedInput(box, getString(R.string.hint_routine_name), false);
         etName.setText(r.name != null ? r.name : "");
@@ -6260,14 +6323,19 @@ public class MainActivity extends Activity {
 
         EditText etDesc = makeOutlinedInput(box, getString(R.string.hint_routine_desc), false);
         etDesc.setSingleLine(false);
-        etDesc.setMaxLines(4);
+        etDesc.setMinLines(6);
+        etDesc.setMaxLines(Integer.MAX_VALUE);
+        etDesc.setGravity(Gravity.TOP | Gravity.START);
         etDesc.setText(r.description != null ? r.description : "");
+        etDesc.setSelection(0);
+
+        scroll.addView(box);
 
         showCentered(new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle(getString(R.string.dlg_edit_routine_title))
-                .setView(box)
+                .setView(scroll)
                 .setPositiveButton(getString(R.string.btn_save), (d, w) -> {
                     String newName = etName.getText() != null ? etName.getText().toString().trim() : "";
                     String newDesc = etDesc.getText() != null ? etDesc.getText().toString().trim() : "";
