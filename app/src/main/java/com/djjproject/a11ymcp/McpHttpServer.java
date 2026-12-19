@@ -1836,6 +1836,9 @@ public class McpHttpServer {
         schedUpdateProps.put("id", propDef("string", "Task ID (e.g. sched_a1b2c3d4)"));
         schedUpdateProps.put("name", propDef("string", "Updated task name"));
         schedUpdateProps.put("enabled", propDef("boolean", "Enable or disable task"));
+        schedUpdateProps.put("mode", propDef("string", "batch | webhook | automation | script"));
+        schedUpdateProps.put("automation_id", propDef("string", "Saved routine ID (for mode=automation)"));
+        schedUpdateProps.put("script_code", propDef("string", "Inline goja JS script code (for mode=script)"));
         schedUpdateProps.put("schedule_type", propDef("string", "once | daily | weekly | interval_min"));
         schedUpdateProps.put("hour", propDef("integer", "Hour 0..23"));
         schedUpdateProps.put("minute", propDef("integer", "Minute 0..59"));
@@ -3147,6 +3150,20 @@ public class McpHttpServer {
             }
             if (args.has("name")) t.name = args.optString("name", t.name).trim();
             if (args.has("enabled")) t.enabled = args.optBoolean("enabled", t.enabled);
+            if (args.has("mode")) {
+                String m = args.optString("mode", t.mode).trim();
+                if ("batch".equals(m) || "webhook".equals(m) || "automation".equals(m) || "script".equals(m)) {
+                    t.mode = m;
+                }
+            }
+            if (args.has("automation_id")) {
+                t.automationId = args.optString("automation_id", t.automationId).trim();
+            }
+            if (args.has("script_code")) {
+                t.scriptCode = args.optString("script_code", t.scriptCode);
+            } else if (args.has("code")) {
+                t.scriptCode = args.optString("code", t.scriptCode);
+            }
             if (args.has("schedule_type")) {
                 String st = args.optString("schedule_type", t.scheduleType);
                 if ("once".equals(st) || "daily".equals(st) || "weekly".equals(st) || "interval_min".equals(st)) {
