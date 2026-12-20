@@ -145,15 +145,3 @@
 | **Android SDK (API 34)** | 표준 프레임워크 API | Apache-2.0 | UI · AccessibilityService · ForegroundService (`specialUse`) |
 
 > 참고: 앱 UI/안내에서 링크하는 [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) 및 [Tailscale](https://tailscale.com) 서비스·앱은 각 저작권자의 라이선스 및 이용약관을 따릅니다.
-
-
-## 최근 추가 기능 (v2026.12.20-19 ~ v2026.12.20-20)
-- **자체 디스플레이 고속 실행 (폰유즈 도구 제한)**: 디스플레이 선택 하단에서 **자체 디스플레이 + 고속 모드**를 켜면 폰유즈 필수 도구 20개만 MCP에 노출해 AI 최초 응답 지연을 크게 줄입니다. (로컬 예약 루틴은 영향 없음)
-- **AI 연결 프롬프트 가이드 URL**: `docs/AI_GUIDE.md` raw 링크를 직접 연결합니다.
-- **관측·대기 안정화 엔진**: 스플래시 자동 통과(`wait_settled=true`), `ProgressBar` 소멸 대기(`wait_loading=true`), 자체 오버레이/창 이동(`windowMoving`) 노이즈 필터, 덤프 `diagnostics`·`focus` 요약(`password` 마스킹), 스크린샷 표준 에러 코드(`secure_window`, `rate_limited` 등), 설치 앱 목록 핑거프린트 캐시.
-- **PiP 권한 온보딩 가이드 & 민감 액션 사전 승인 시트**: 접근성/오버레이/알림 권한 설정 시 PiP 안내 창 표시 및 자동 복귀, 송금·결제 등 민감 버튼 클릭 전 선택형 승인 바텀시트(기본 OFF, MCP 제어 전용).
-- **내장 백그라운드 WebView (`a11y_webview`)**: 크롬 콜드스타트 없이 비로그인 웹페이지 텍스트 추출·JS 평가·DOM 클릭·팝업 보기 지원.
-
-- **v2026.12.20-22**: `android:isAccessibilityTool="true"` (Android 14+ 민감 노드 가시성 확보), 배터리 최적화 제외 3단계 폴백 + 상태 버튼, 접근성 설정 직행 하이라이트(`:settings:fragment_args_key`), 비블로킹 작업 결과 바텀시트(`a11y_result_sheet`, `createWindowContext` + 알림 자동 폴백).
-
-- **v2026.12.20-23**: Android 13+ 제한된 설정 허용(앱 정보) 1탭 버튼 + PiP 안내 보강, 캡차·인증번호 사용자 인계/이어하기(`a11y_handover`, 폰유즈 고속 모드 20개 포함), 제어 중 상단 `[■ 중지]` 1탭 긴급 정지 버튼.

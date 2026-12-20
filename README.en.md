@@ -143,15 +143,3 @@ This project bundles or depends on the following open-source components:
 | **Android SDK (API 34)** | Standard framework APIs | Apache-2.0 | UI, `AccessibilityService`, and `specialUse` `ForegroundService` |
 
 > Note: External apps/services linked from the UI or docs (such as [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) and [Tailscale](https://tailscale.com)) are governed by their respective licenses and terms.
-
-
-## Recent Additions (v2026.12.20-19 ~ v2026.12.20-20)
-- **Main-Display Fast Mode (Phone-Use Tool Limit)**: Placed right below the Display selector; when Main Display + Fast Mode are active, only 20 core Phone-Use tools are exposed to MCP for faster AI cold start (local routines unaffected).
-- **AI Prompt Copy URL**: Points directly to raw `docs/AI_GUIDE.md`.
-- **Observation & Wait Stabilization**: Splash/gateway auto-pass (`wait_settled=true`), opt-in `ProgressBar` clear wait (`wait_loading=true`), own-overlay/background event & `windowMoving` filter, `diagnostics` + `focus` (`MinimalFocus`, password-masked) on `a11y_dump`, standardized screenshot error codes (`secure_window`, `rate_limited`, etc.), and fingerprint-cached `a11y_list_apps`.
-- **PiP Permission Guide & Sensitive Action Confirmation**: Picture-in-Picture setup guide with auto-return, plus opt-in bottom-sheet confirmation before sensitive MCP clicks (default OFF, scheduled routines exempt).
-- **Built-in Background WebView (`a11y_webview`)**: Fast offscreen DOM reading, JS eval, DOM clicking, and optional popup view without Chrome cold start.
-
-- **v2026.12.20-22**: `android:isAccessibilityTool="true"` (Android 14+ sensitive node visibility), 3-step battery optimization exemption fallback button, Accessibility Settings deep highlight (`:settings:fragment_args_key`), and non-blocking `a11y_result_sheet` overlay (`createWindowContext` + notification fallback).
-
-- **v2026.12.20-23**: Android 13+ Restricted Settings (App Info) 1-tap helper, human-in-the-loop CAPTCHA/OTP handover (`a11y_handover`, included in 20-tool Fast Mode), and 1-tap `[■ Stop]` emergency pause pill on active control overlay.
