@@ -208,7 +208,7 @@ public final class CompletionCueHelper {
         addGlassTone(left, right, 0.145, 0.520, 1318.51, 0.24, 5.8, -0.12);
 
         applyAiryStereoReverb(left, right, 0.24);
-        return masterStereoPcm(left, right, 0.66);
+        return masterStereoPcm(left, right, 0.30);
     }
 
     /**
@@ -227,7 +227,7 @@ public final class CompletionCueHelper {
         addRhodesTone(left, right, 0.172, 0.640, 1174.66, 0.42, 4.5, 0.02); // D6
 
         applyAiryStereoReverb(left, right, 0.22);
-        return masterStereoPcm(left, right, 0.65);
+        return masterStereoPcm(left, right, 0.30);
     }
 
     /**
@@ -247,7 +247,7 @@ public final class CompletionCueHelper {
         addPluckTone(left, right, 0.082, 0.260, 659.25, 0.24, 11.0, 0.06);
 
         applyAiryStereoReverb(left, right, 0.15);
-        return masterStereoPcm(left, right, 0.66);
+        return masterStereoPcm(left, right, 0.30);
     }
 
     private static void addGlassTone(
@@ -411,15 +411,13 @@ public final class CompletionCueHelper {
             if (aR > peak) peak = aR;
         }
         double scale = peak > 1e-9 ? (targetPeak / peak) : 0.0;
-        double drive = 1.15;
-        double normDiv = Math.tanh(drive);
 
         short[] pcm = new short[n * 2];
         for (int i = 0; i < n; i++) {
-            double sL = Math.tanh(left[i] * scale * drive) / normDiv;
-            double sR = Math.tanh(right[i] * scale * drive) / normDiv;
-            pcm[i * 2] = (short) Math.round(Math.max(-1.0, Math.min(1.0, sL)) * Short.MAX_VALUE);
-            pcm[i * 2 + 1] = (short) Math.round(Math.max(-1.0, Math.min(1.0, sR)) * Short.MAX_VALUE);
+            double sL = Math.max(-1.0, Math.min(1.0, left[i] * scale));
+            double sR = Math.max(-1.0, Math.min(1.0, right[i] * scale));
+            pcm[i * 2] = (short) Math.round(sL * Short.MAX_VALUE);
+            pcm[i * 2 + 1] = (short) Math.round(sR * Short.MAX_VALUE);
         }
         return pcm;
     }
