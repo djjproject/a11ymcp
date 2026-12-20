@@ -1085,13 +1085,20 @@ public class McpAccessibilityService extends AccessibilityService {
         }
 
         if (include) {
+            String effectiveText = text;
+            if (interactiveOnly && !hasLabel && (node.isClickable() || node.isCheckable())) {
+                String agg = collectDescendantCardLabel(node, 5, 120);
+                if (!agg.isEmpty()) {
+                    effectiveText = agg;
+                }
+            }
             int idx = counter[0]++;
             int nodeId = gen * 1000 + idx + 1;
-            String baseSig = computeBaseSig(pkg, cls, resId, text, desc);
+            String baseSig = computeBaseSig(pkg, cls, resId, effectiveText, desc);
             int occ = sigCounts.getOrDefault(baseSig, 0);
             sigCounts.put(baseSig, occ + 1);
-            String stableKey = computeStableKey(pkg, cls, resId, text, desc, occ);
-            nodeRefs.put(nodeId, new NodeRef(nodeId, gen, pkg, cls, resId, text, desc, rect));
+            String stableKey = computeStableKey(pkg, cls, resId, effectiveText, desc, occ);
+            nodeRefs.put(nodeId, new NodeRef(nodeId, gen, pkg, cls, resId, effectiveText, desc, rect));
 
             if (out != null) {
                 JSONObject obj = new JSONObject();
@@ -1117,8 +1124,8 @@ public class McpAccessibilityService extends AccessibilityService {
 
             if (compactOut != null) {
                 compactOut.add(ultraSlim
-                        ? formatUltraSlimLine(nodeId, text, desc, resId, node)
-                        : formatCompactLine(nodeId, stableKey, cls, text, desc, resId, node, rect));
+                        ? formatUltraSlimLine(nodeId, effectiveText, desc, resId, node)
+                        : formatCompactLine(nodeId, stableKey, cls, effectiveText, desc, resId, node, rect));
             }
         }
 
@@ -1131,6 +1138,50 @@ public class McpAccessibilityService extends AccessibilityService {
                 } finally {
                     child.recycle();
                 }
+            }
+        }
+    }
+
+    private static String collectDescendantCardLabel(AccessibilityNodeInfo container, int maxDepth, int maxChars) {
+        if (container == null || maxDepth <= 0 || maxChars <= 0) return "";
+        java.util.List<String> parts = new ArrayList<>();
+        int[] totalLen = new int[]{0};
+        collectDescendantTextRec(container, 0, maxDepth, maxChars, parts, totalLen);
+        if (parts.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.size(); i++) {
+            if (i > 0) sb.append(" | ");
+            sb.append(parts.get(i));
+        }
+        String joined = sb.toString();
+        return joined.length() > maxChars ? joined.substring(0, maxChars - 1) + "…" : joined;
+    }
+
+    private static void collectDescendantTextRec(
+            AccessibilityNodeInfo node, int depth, int maxDepth, int maxChars,
+            java.util.List<String> parts, int[] totalLen) {
+        if (node == null || depth >= maxDepth || totalLen[0] >= maxChars || parts.size() >= 6) return;
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            if (totalLen[0] >= maxChars || parts.size() >= 6) break;
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child == null) continue;
+            try {
+                if (!child.isVisibleToUser()) continue;
+                // Stop at nested independent interactive controls so we don't duplicate child buttons
+                if (child.isClickable() || child.isEditable() || child.isCheckable()) continue;
+                CharSequence tCs = child.getText();
+                CharSequence dCs = child.getContentDescription();
+                String t = RiskGuard.stripInvisible(tCs != null ? tCs.toString() : "").replace("\n", " ").trim();
+                String d = RiskGuard.stripInvisible(dCs != null ? dCs.toString() : "").replace("\n", " ").trim();
+                String piece = !t.isEmpty() ? t : d;
+                if (!piece.isEmpty() && !parts.contains(piece)) {
+                    parts.add(piece);
+                    totalLen[0] += piece.length() + 3;
+                }
+                collectDescendantTextRec(child, depth + 1, maxDepth, maxChars, parts, totalLen);
+            } finally {
+                child.recycle();
             }
         }
     }
@@ -1150,7 +1201,7 @@ public class McpAccessibilityService extends AccessibilityService {
         }
         String label = !text.isEmpty() ? text : desc;
         if (!label.isEmpty()) {
-            String clipped = label.length() > 60 ? label.substring(0, 60) + "…" : label;
+            String clipped = label.length() > 120 ? label.substring(0, 120) + "…" : label;
             sb.append(" \"").append(clipped.replace("\n", " ")).append('"');
         } else if (!resId.isEmpty()) {
             int slash = resId.indexOf('/');
