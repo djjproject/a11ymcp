@@ -270,7 +270,11 @@ public final class ScreenshotHelper {
             }
         }
         if (raw == null) {
-            return CaptureResult.err("screenshot_failed", "Screenshot unavailable (requires Android 11+).");
+            String errCode = svc.getLastScreenshotErrorCode();
+            String errMsg = svc.getLastScreenshotErrorMessage();
+            if (errCode == null || errCode.isEmpty()) errCode = "screenshot_failed";
+            if (errMsg == null || errMsg.isEmpty()) errMsg = "Screenshot unavailable (requires Android 11+).";
+            return CaptureResult.err(errCode, errMsg);
         }
         boolean maskPasswords = args == null || args.optBoolean("mask_passwords", true);
         if (maskPasswords) {

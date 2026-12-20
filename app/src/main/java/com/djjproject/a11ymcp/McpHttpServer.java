@@ -1290,6 +1290,7 @@ public class McpHttpServer {
         clickProps.put("fallback_tap", propDef("boolean", "Fall back to coordinate tap on node center if ACTION_CLICK fails (default true)"));
         clickProps.put("match_index", propDef("integer", "0-based match index when multiple nodes match text/desc/resource_id (default 0)"));
         clickProps.put("return_clipboard", propDef("boolean", "When true, read and return the clipboard text right after clicking (e.g. 'Copy' buttons) to skip a separate a11y_clipboard_get round-trip (default false)"));
+        clickProps.put("wait_loading", propDef("boolean", "When true, wait up to 1.5s for any visible android.widget.ProgressBar to clear before returning ui_diff (default false)"));
         addIncludeDiffProp(clickProps);
         tools.put(toolDef("a11y_click_node", "Find and click matching UI node by node_id or text/desc/resource_id.", clickProps));
 
@@ -1362,6 +1363,8 @@ public class McpHttpServer {
         openUrlProps.put("wait_package", propDef("string", "Optional target package name to wait for after redirect"));
         openUrlProps.put("timeout_ms", propDef("integer", "Wait timeout in ms when wait_package is set (default 3000, max 10000)"));
         openUrlProps.put("async", propDef("boolean", "When true, return immediately after dispatching the URL/deep-link intent without blocking on wait_package or trailing ui_diff; follow up with a11y_wait_for_node (default false)."));
+        openUrlProps.put("wait_settled", propDef("boolean", "When true (default) and async=false, wait up to 1.5s for splash/gateway activities to settle before returning."));
+        openUrlProps.put("wait_loading", propDef("boolean", "When true and async=false, wait up to 1.5s for any visible ProgressBar to clear (default false)."));
         openUrlProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
         addIncludeDiffProp(openUrlProps);
         tools.put(toolDef("a11y_open_url", "Open a URL or deep link on the display mode configured in the app UI.", openUrlProps));
@@ -1377,6 +1380,8 @@ public class McpHttpServer {
         launchProps.put("activity", propDef("string", "Optional explicit activity class name"));
         launchProps.put("timeout_ms", propDef("integer", "Optional max wait ms for target package to appear (default 3000, max 10000)"));
         launchProps.put("async", propDef("boolean", "When true, return immediately after dispatching the launch intent without blocking on package arrival or trailing ui_diff; follow up with a11y_wait_for_node (default false)."));
+        launchProps.put("wait_settled", propDef("boolean", "When true (default) and async=false, wait up to 1.5s for splash/gateway activities to pass before returning."));
+        launchProps.put("wait_loading", propDef("boolean", "When true and async=false, wait up to 1.5s for any visible ProgressBar to clear (default false)."));
         launchProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
         addIncludeDiffProp(launchProps);
         launchProps.put("user_id", propDef("integer", "Optional Android user/profile ID for dual/work apps (e.g. 95 for Samsung Dual Messenger, 10 for Work Profile; requires Shizuku/WADB)"));
@@ -2381,6 +2386,12 @@ public class McpHttpServer {
                     diffMaxNodes = Math.max(0, args.optInt("max_nodes", 0));
                 }
             }
+            if (args != null && args.optBoolean("wait_loading", false)) {
+                String loadSt = svc.waitForProgressBarClear(1500);
+                if (!"none".equals(loadSt)) {
+                    out.put("loading_status", loadSt);
+                }
+            }
             ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(diffInteractive);
             String cid = authCtx != null ? authCtx.clientId : "default";
             JSONObject diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true, diffMaxNodes);
@@ -3352,6 +3363,19 @@ public class McpHttpServer {
                     out.put("launched", wRes.optBoolean("launched", false));
                     out.put("foreground_package", wRes.optString("foreground_package", ""));
                     out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
+                }
+                if (ok && a11y != null && args.optBoolean("wait_settled", true)) {
+                    String splashTarget = !waitPkg.isEmpty() ? waitPkg : resolvedPkg;
+                    String splashSt = a11y.waitForSplashPass(splashTarget, Math.min(1500, timeoutMs));
+                    if (!"not_splash".equals(splashSt)) {
+                        out.put("splash_status", splashSt);
+                    }
+                }
+                if (ok && a11y != null && args.optBoolean("wait_loading", false) && !shouldIncludeDiff(args, authCtx)) {
+                    String loadSt = a11y.waitForProgressBarClear(1500);
+                    if (!"none".equals(loadSt)) {
+                        out.put("loading_status", loadSt);
+                    }
                 }
                 if (ok && a11y != null) {
                     attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 300L, true);
@@ -4660,6 +4684,18 @@ public class McpHttpServer {
                     out.put("foreground_package", wRes.optString("foreground_package", ""));
                     out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
                 }
+                if (ok && a11y != null && args.optBoolean("wait_settled", true)) {
+                    String splashSt = a11y.waitForSplashPass(pkg.trim(), Math.min(1500, timeoutMs));
+                    if (!"not_splash".equals(splashSt)) {
+                        out.put("splash_status", splashSt);
+                    }
+                }
+                if (ok && a11y != null && args.optBoolean("wait_loading", false) && !shouldIncludeDiff(args, authCtx)) {
+                    String loadSt = a11y.waitForProgressBarClear(1500);
+                    if (!"none".equals(loadSt)) {
+                        out.put("loading_status", loadSt);
+                    }
+                }
                 if (ok && a11y != null) {
                     attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 300L, true);
                 }
@@ -4735,6 +4771,14 @@ public class McpHttpServer {
                     if (!pkgFilter.isEmpty()) {
                         diffRes.put("package_filter", pkgFilter);
                     }
+                    JSONObject diag = svc.captureLastDumpDiagnostics(diffRes.optBoolean("truncated", false));
+                    if (diag != null) {
+                        diffRes.put("diagnostics", diag);
+                    }
+                    JSONObject focus = svc.captureMinimalFocus();
+                    if (focus != null) {
+                        diffRes.put("focus", focus);
+                    }
                     content.put(textContent(diffRes.toString()));
                 } else {
                     JSONArray nodes = svc.dumpUiTree(pkgFilter, excludeSystemUi);
@@ -4749,6 +4793,10 @@ public class McpHttpServer {
                         wrapped.put("total_nodes", nodes.length());
                         wrapped.put("shown_nodes", maxNodes);
                         if (!pkgFilter.isEmpty()) wrapped.put("package_filter", pkgFilter);
+                        JSONObject diag = svc.captureLastDumpDiagnostics(true);
+                        if (diag != null) wrapped.put("diagnostics", diag);
+                        JSONObject focus = svc.captureMinimalFocus();
+                        if (focus != null) wrapped.put("focus", focus);
                         content.put(textContent(wrapped.toString()));
                     } else {
                         content.put(textContent(nodes.toString()));
