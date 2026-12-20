@@ -73,10 +73,12 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 2. WebView 로딩 조기 종료 & 1턴 대기: 로딩이 긴 화면은 고정 diff_wait_ms 대신 diff_wait_until(목표 텍스트) 또는 diff_wait_gone("로딩중..." 등)으로 조건 충족 즉시 ui_diff를 받으세요(최대 10000ms). 곧 뜰 버튼/입력창은 a11y_click_node(..., wait_ms=3000) / a11y_set_text(..., wait_ms=3000)로 1턴에 처리하세요.
 3. 안정 키(@xxxxxxxx)·1액션 폼·조건부 배치·단일 스크롤: 화면 갱신에도 유지되는 stable_key(@xxxxxxxx)나 resource_id/text를 우선 사용하고, 에러 응답에 자동 동봉되는 screen_summary로 별도 dump를 생략하세요. 입력+클릭은 a11y_set_text(then_click_*), 복사 버튼 값 수집은 a11y_click_node(return_clipboard=true), 다중 조작·연속 복사는 a11y_batch(최대 50스텝, if_text/if_not_text/optional/errors_only=true, a11y_clipboard_get 및 clipboards[] 지원), 바텀시트 1회 스크롤은 a11y_scroll(direction="down"|"up"), 영역 OCR은 a11y_screenshot(crop={...}, ocr=true, return_image=false) 1회 호출로 처리하세요.
 4. 단독 조회(패키지 필터·unchanged 요약) 및 1턴 종료·루틴 제안: 처음 화면 조회는 a11y_dump(format="compact", diff=true, package_name="foreground" 또는 대상 패키지명, 필요 시 max_nodes)로 systemui/Edge 패널을 빼고 받으세요(unchanged여도 summary 포함). 마지막 제어 호출에는 finish=true(VD도 닫을 때는 close_vd=true 추가)를 전달하고, 응답에 routine_suggestion이 오면 a11y_ai_traces(suggest_routines=true)로 반복 패턴을 루틴 저장하세요.
-5. 사용자 인터랙션 & 고속 모드 복귀 규칙:
-   - 사용자에게 선택지·확인·텍스트 입력을 받아야 하면 채팅으로 되묻지 말고 a11y_dialog_choice / a11y_dialog_confirm / a11y_dialog_input을 호출하세요(기본 bring_to_front=false 유지 → Shizuku 없이도 현재 앱 위에 오버레이 팝업으로 바로 뜨며 A11yMCP로 전환되지 않음).
-   - 사용자가 직접 앱 화면을 조작(지문·캡차·버튼 클릭)해야 하면 a11y_guide_user(watch_gone/watch_text, 긴 대기 시 async=true + action="status")로 안내하세요.
-   - 작업이 끝나면 마지막 제어 호출에 finish=true(VD 사용 시 close_vd=true)를 넘기고, 사용자에게 결과를 보여주며 원래 앱이나 A11yMCP로 돌아가야 하면 a11y_return_to() 또는 a11y_launch_app(package_name=원래앱, include_diff=false, finish=true)로 복귀하세요.
+5. 고속 모드 사용자 인터랙션 3종 구분, 모드 전환 및 복귀 규칙:
+   - 값·선택·승인 받기(메뉴 고르기·예/아니오·짧은 텍스트): 채팅으로 되묻지 말고 a11y_dialog_choice / a11y_dialog_confirm / a11y_dialog_input 호출 (bring_to_front 생략=false → 현재 앱 위에 오버레이 팝업으로 바로 뜨고 A11yMCP로 화면 전환 안 됨, Shizuku 불필요).
+   - 화면 조작 일시 위임(캡차·OTP·보안키패드·로그인): a11y_handover(reason="...", timeout_sec=120) 호출 (사용자가 [완료] 누르면 최신 ui_diff와 함께 즉시 제어권 복귀).
+   - 특정 위치 포인터 안내·자동 전환 감지·다단계 안내: a11y_guide_user(title, message, watch_gone/watch_text, 긴 대기 시 async=true + action="status") 사용.
+   - 전체 도구 필요 시 즉시 전환: 고속 모드(26종)에 없는 도구(루틴·예약·파일·셸·문자 등)가 필요하면 a11y_set_tool_mode(mode="default") 호출 후 tools/list를 다시 조회하고, 끝나면 mode="fast"로 복귀.
+   - 작업 종료 및 앱 복귀: 마지막 제어 호출에 finish=true(VD는 close_vd=true) 전달. 원래 앱으로 돌아가려면 a11y_launch_app(package_name=원래앱, include_diff=false, finish=true), A11yMCP로 돌아가려면 a11y_return_to() 호출.
 ```
 
 ---
@@ -100,11 +102,16 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 ### 고속 모드 (Fast Mode · 초경량 스키마) & 사용자 인터랙션/복귀 규칙 (`v2026.12.21-09`)
 - **모든 디스플레이 모드 지원**: 고속 모드(`tool_mode: "fast"`)는 메인 화면(`main`)뿐만 아니라 **가상 디스플레이(`virtual`)·데스크톱(`desktop`)**에서도 즉시 활성화됩니다.
 - **초경량 스키마 & 초압축 화면**: 고속 모드에서는 핵심 26개 도구만 필수 파라미터 위주로 축약해 노출하고, `a11y_dump` / `ui_diff`는 `1005:C "확인"` 형태의 숫자 인덱스 초압축 포맷(`exclude_systemui=true`, `max_nodes=60`)과 단축 대기(`settle_ms` 최대 120ms, 스플래시 최대 600ms)로 동작합니다. `a11y_click_node(node_id=1005)`처럼 숫자 `node_id`로 바로 조작하세요.
-- **사용자 선택·입력 받기 vs 화면 직접 조작 안내 구분**:
-  - **선택지·확인·텍스트 입력을 AI가 돌려받아야 할 때**: **`a11y_dialog_choice`** / **`a11y_dialog_confirm`** / **`a11y_dialog_input`** 을 사용하세요. **`bring_to_front`는 생략(기본 `false`)**해야 A11yMCP로 앱 전환 없이 현재 열려 있는 앱 화면 위에 시스템 오버레이 팝업으로 바로 뜹니다(Shizuku 불필요).
-  - **사용자가 앱 화면을 직접 조작(지문·캡차·옵션 클릭)해야 할 때**: **`a11y_guide_user`** 를 사용하세요(`watch_gone` / `watch_text`로 자동 완료, 멀티라인 지원).
-- **작업 완료 후 앱 복귀**: 사용자 선택과 후속 조작이 끝나면 마지막 제어 호출에 **`finish: true`**(VD 사용 시 `close_vd: true`)를 전달하고, A11yMCP로 돌아가야 하면 **`a11y_return_to()`**, 작업 전 앱으로 복귀해야 하면 **`a11y_launch_app(package_name=..., include_diff=false, finish=true)`**로 마무리하세요.
-- **모드 전환 (`a11y_set_tool_mode`)**: `/health`와 `a11y_device_status`에서 `tool_mode`(`full`/`lite`/`fast`/`gateway`)를 확인할 수 있으며, 고속 모드에서도 `a11y_set_tool_mode(mode="default" | "gateway")`로 언제든 전체 모드/게이트웨이로 전환할 수 있습니다.
+- **고속 모드 사용자 인터랙션 3종 선택 기준 (채팅 되묻기 대신 기기 화면에서 즉시 응답 주고받기)**:
+
+| 상황 | 권장 도구 | 동작 방식 및 장점 |
+| :--- | :--- | :--- |
+| **선택지·확인·텍스트 입력을 AI가 값으로 받을 때** (예: 메뉴 선택, 결제 승인, 수량 입력) | `a11y_dialog_choice`<br>`a11y_dialog_confirm`<br>`a11y_dialog_input` | `bring_to_front` 생략(기본 `false`) 시 **Shizuku 없이도 현재 앱 위 오버레이 팝업으로 즉시 표시**(A11yMCP로 앱 전환 없음)되고 선택값/입력값을 JSON으로 바로 반환 |
+| **화면 조작을 사용자에게 잠시 넘길 때** (예: 캡차, OTP, 보안키패드, 로그인) | `a11y_handover` | 상단 비블로킹 배너만 띄워 사용자가 자유롭게 조작 후 `[완료 (AI 이어하기)]`를 누르면 **최신 `ui_diff`와 함께 즉시 제어권 복귀** |
+| **특정 위치 포인터 안내·자동 전환 감지·다단계 안내** (예: 지문 인식, 특정 버튼 강조) | `a11y_guide_user` | 터치 통과 포인터 + 멀티라인 안내 배너. `watch_gone`/`watch_text`로 완료 버튼 없이 화면 전환 즉시 자동 종료(긴 대기는 `async: true` + `action: "status"`) |
+
+- **작업 완료 후 앱 복귀**: 사용자 응답과 후속 조작이 끝나면 마지막 제어 호출에 **`finish: true`**(VD 사용 시 `close_vd: true`)를 전달하고, 작업 전 앱으로 돌아가야 하면 **`a11y_launch_app(package_name=원래앱, include_diff=false, finish=true)`**, A11yMCP 화면으로 돌아가야 하면 **`a11y_return_to()`**로 마무리하세요.
+- **고속 ↔ 전체 모드 자율 전환 (`a11y_set_tool_mode`)**: 고속 모드(26종) 실행 중 루틴·예약·파일·셸·문자 등 전체 모드 도구가 필요해지면 AI가 직접 **`a11y_set_tool_mode(mode="default")`**를 호출하고 `tools/list`를 다시 조회해 전체 도구를 사용할 수 있습니다. 작업이 끝나면 **`a11y_set_tool_mode(mode="fast")`**로 다시 고속 모드로 복귀할 수 있습니다.
 
 ### 연결 트러블슈팅 (IPv6 타임아웃)
 - `*.ts.net` (Tailscale Funnel) 접속 시 `Connection timed out`이 발생하면 클라이언트 환경의 IPv6 라우팅 문제일 수 있으므로 **IPv4(`curl -4` 또는 Python `socket.AF_INET` 강제)**로 우선 연결하세요.
