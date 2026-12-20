@@ -1001,4 +1001,12 @@
     <string name="loc_picker_search_btn">검색</string>
     <string name="loc_picker_searching">장소 검색 중...</string>
     <string name="loc_picker_search_empty">검색 결과가 없습니다.</string>
+    <string name="card_fast_phone_use">고속 실행 · 도구 제한 (폰유즈)</string>
+    <string name="opt_tools_all">전체 도구</string>
+    <string name="opt_tools_phone_use_fast">폰유즈 필수만 (고속)</string>
+    <string name="toast_fast_phone_use_on">고속 실행 ON: 폰유즈 필수 도구 %1$d개만 노출합니다.</string>
+    <string name="toast_fast_phone_use_off">전체 도구 모드로 전환했습니다.</string>
+    <string name="hint_fast_phone_use_on">자체 디스플레이 + 고속 모드 적용 중: 폰유즈 필수 도구 %1$d개만 MCP에 노출됩니다. (전체 %2$d개 중, 로컬 루틴 영향 없음)</string>
+    <string name="hint_fast_phone_use_waiting_main">고속 모드 대기 중: 현재 가상 디스플레이 모드라 전체 도구가 노출됩니다. 자체 디스플레이 선택 시 %1$d개만 허용됩니다.</string>
+    <string name="hint_fast_phone_use_off">전체 도구 %2$d개를 노출 중입니다. 폰유즈만 빠르게 쓰려면 [폰유즈 필수만] (%1$d개)으로 전환하세요.</string>
 </resources>

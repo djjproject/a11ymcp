@@ -294,6 +294,61 @@ public class McpToolConfig {
     }
 
     public static final String KEY_GATEWAY_MODE = "mcp_gateway_mode";
+    public static final String KEY_PHONE_USE_FAST_MODE = "mcp_phone_use_fast_mode";
+
+    private static final Set<String> PHONE_USE_FAST_TOOLS = new HashSet<>(Arrays.asList(
+            "a11y_dump",
+            "a11y_screenshot",
+            "a11y_click_node",
+            "a11y_tap",
+            "a11y_long_press",
+            "a11y_swipe",
+            "a11y_scroll",
+            "a11y_scroll_to",
+            "a11y_set_text",
+            "a11y_wait_for_node",
+            "a11y_global_action",
+            "a11y_batch",
+            "a11y_launch_app",
+            "a11y_open_url",
+            "a11y_list_apps",
+            "a11y_get_notifications",
+            "a11y_clipboard_get",
+            "a11y_clipboard_set",
+            "a11y_webview"
+    ));
+
+    public static boolean isPhoneUseFastModeActive(Context ctx) {
+        if (ctx == null || !isPhoneUseFastModeEnabled(ctx)) return false;
+        if (isLiteFlavor(ctx)) return true;
+        return ShizukuBridge.MODE_MAIN.equals(ShizukuBridge.getEffectiveLaunchMode(ctx));
+    }
+
+    public static boolean isPhoneUseFastModeEnabled(Context ctx) {
+        if (ctx == null) return false;
+        return ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_PHONE_USE_FAST_MODE, false);
+    }
+
+    public static void setPhoneUseFastModeEnabled(Context ctx, boolean enabled) {
+        if (ctx == null) return;
+        ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_PHONE_USE_FAST_MODE, enabled).apply();
+    }
+
+    public static boolean isPhoneUseFastTool(String toolName) {
+        return toolName != null && PHONE_USE_FAST_TOOLS.contains(toolName);
+    }
+
+    public static int getPhoneUseFastToolCount(Context ctx) {
+        int count = 0;
+        for (ToolInfo t : getAllTools(ctx)) {
+            if (PHONE_USE_FAST_TOOLS.contains(t.name)) {
+                count++;
+            }
+        }
+        return count;
+    }
 
     public static boolean isGatewayModeEnabled(Context ctx) {
         if (ctx == null) return false;
@@ -314,6 +369,9 @@ public class McpToolConfig {
         if (ctx == null || toolName == null || toolName.isEmpty()) return true;
         if (!isToolSupported(ctx, toolName)) return false;
         SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (isPhoneUseFastModeActive(ctx) && !PHONE_USE_FAST_TOOLS.contains(toolName)) {
+            return false;
+        }
         return sp.getBoolean(KEY_PREFIX + toolName, true);
     }
 

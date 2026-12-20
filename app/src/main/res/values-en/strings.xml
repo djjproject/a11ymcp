@@ -1001,4 +1001,12 @@
     <string name="loc_picker_search_btn">Search</string>
     <string name="loc_picker_searching">Searching...</string>
     <string name="loc_picker_search_empty">No matching places found.</string>
+    <string name="card_fast_phone_use">Fast Mode · Tool Limit (Phone-Use)</string>
+    <string name="opt_tools_all">All tools</string>
+    <string name="opt_tools_phone_use_fast">Phone-Use only (Fast)</string>
+    <string name="toast_fast_phone_use_on">Fast Mode ON: exposing only %1$d core Phone-Use tools.</string>
+    <string name="toast_fast_phone_use_off">Switched back to all enabled tools.</string>
+    <string name="hint_fast_phone_use_on">Main Display + Fast Mode active: exposing only %1$d core Phone-Use tools to MCP (out of %2$d). Local routines unaffected.</string>
+    <string name="hint_fast_phone_use_waiting_main">Fast Mode standby: all tools remain exposed on Virtual Display. Switch to Main Display to restrict to %1$d Phone-Use tools.</string>
+    <string name="hint_fast_phone_use_off">Exposing all %2$d enabled tools. Switch to Phone-Use only (%1$d tools) for faster initial AI responses.</string>
 </resources>

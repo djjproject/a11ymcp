@@ -195,6 +195,8 @@ public class MainActivity extends Activity {
     private Button btnVdPip;
     private LinearLayout segVdVisibility;
     private LinearLayout segLaunchMode;
+    private LinearLayout segPhoneUseFastMode;
+    private TextView tvPhoneUseFastHint;
     private LinearLayout segFocusIsolate;
     private LinearLayout segScreenOffVd;
     private LinearLayout segVdBackend;
@@ -1514,6 +1516,31 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
+        segPhoneUseFastMode = makeSegmentedSection(
+                cardVd,
+                getString(R.string.card_fast_phone_use),
+                new String[]{
+                        getString(R.string.opt_tools_all),
+                        getString(R.string.opt_tools_phone_use_fast)
+                },
+                new String[]{"all", "fast"},
+                tag -> {
+                    boolean nextFast = "fast".equals(tag);
+                    McpToolConfig.setPhoneUseFastModeEnabled(this, nextFast);
+                    Toast.makeText(this,
+                            getString(nextFast ? R.string.toast_fast_phone_use_on : R.string.toast_fast_phone_use_off,
+                                    McpToolConfig.getPhoneUseFastToolCount(this)),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+        tvPhoneUseFastHint = new TextView(this);
+        tvPhoneUseFastHint.setTextSize(11.5f);
+        tvPhoneUseFastHint.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams fhLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fhLp.topMargin = dp(6);
+        cardVd.addView(tvPhoneUseFastHint, fhLp);
+
         btnVdPip = makeMaterialButton(cardVd, getString(R.string.btn_open_vd_pip), Style.TONAL);
         btnVdPip.setOnClickListener(v -> {
             if (!ShizukuBridge.hasPermission()) {
@@ -1524,7 +1551,8 @@ public class MainActivity extends Activity {
             refreshUi();
         });
         if (McpToolConfig.isLiteFlavor(this)) {
-            cardVd.setVisibility(View.GONE);
+            segLaunchMode.setVisibility(View.GONE);
+            btnVdPip.setVisibility(View.GONE);
         }
 
         return page;
@@ -4363,6 +4391,17 @@ public class MainActivity extends Activity {
         }
         setSelectedSegmentByTag(segVdVisibility, vdShow ? "on" : "off");
         setSelectedSegmentByTag(segLaunchMode, launchMode);
+        boolean fastPhoneUse = McpToolConfig.isPhoneUseFastModeEnabled(this);
+        setSelectedSegmentByTag(segPhoneUseFastMode, fastPhoneUse ? "fast" : "all");
+        if (tvPhoneUseFastHint != null) {
+            int fastCount = McpToolConfig.getPhoneUseFastToolCount(this);
+            int totalCount = McpToolConfig.getTotalCount(this);
+            boolean fastActive = McpToolConfig.isPhoneUseFastModeActive(this);
+            int hintRes = fastActive
+                    ? R.string.hint_fast_phone_use_on
+                    : (fastPhoneUse ? R.string.hint_fast_phone_use_waiting_main : R.string.hint_fast_phone_use_off);
+            tvPhoneUseFastHint.setText(getString(hintRes, fastCount, totalCount));
+        }
         boolean iso = ShizukuBridge.isVdIsolateFocus(this);
         setSelectedSegmentByTag(segFocusIsolate, iso ? "on" : "off");
         boolean screenOffRun = ShizukuBridge.isVdScreenOffRun(this);
@@ -9516,12 +9555,12 @@ public class MainActivity extends Activity {
 
     private String buildOAuthConnectionPrompt(String baseUrl, String otp) {
         return getString(R.string.prompt_oauth_body,
-                "https://github.com/djjproject/a11ymcp/blob/master/README.md", baseUrl, otp);
+                "https://raw.githubusercontent.com/djjproject/a11ymcp/refs/heads/master/docs/AI_GUIDE.md", baseUrl, otp);
     }
 
     private String buildMcpConnectionPrompt(String baseUrl, String otp) {
         return getString(R.string.prompt_mcp_body,
-                "https://github.com/djjproject/a11ymcp/blob/master/README.md", baseUrl, otp);
+                "https://raw.githubusercontent.com/djjproject/a11ymcp/refs/heads/master/docs/AI_GUIDE.md", baseUrl, otp);
     }
 
     private interface SegmentSelectListener {

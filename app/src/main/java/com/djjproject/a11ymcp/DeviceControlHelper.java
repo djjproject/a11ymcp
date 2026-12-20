@@ -140,43 +140,143 @@ public class DeviceControlHelper {
         return res;
     }
 
+    private static final class CachedAppEntry {
+        final String packageName;
+        final String label;
+        final String labelLower;
+        final String pkgLower;
+        final boolean system;
+        CachedAppEntry(String packageName, String label, boolean system) {
+            this.packageName = packageName;
+            this.label = label;
+            this.labelLower = label.toLowerCase(Locale.ROOT);
+            this.pkgLower = packageName.toLowerCase(Locale.ROOT);
+            this.system = system;
+        }
+    }
+
+    private static final Object APP_CACHE_LOCK = new Object();
+    private static final long APP_CACHE_TTL_MS = 5L * 60_000L;
+    private static volatile List<CachedAppEntry> cachedApps = null;
+    private static volatile String cachedAppsFingerprint = "";
+    private static volatile long cachedAppsAtMs = 0L;
+    private static volatile boolean packageReceiverRegistered = false;
+
+    public static void invalidateAppListCache() {
+        synchronized (APP_CACHE_LOCK) {
+            cachedApps = null;
+            cachedAppsAtMs = 0L;
+        }
+    }
+
+    private static void ensurePackageChangeReceiver(Context ctx) {
+        if (packageReceiverRegistered || ctx == null) return;
+        synchronized (APP_CACHE_LOCK) {
+            if (packageReceiverRegistered) return;
+            try {
+                Context appCtx = ctx.getApplicationContext();
+                android.content.IntentFilter f = new android.content.IntentFilter();
+                f.addAction(Intent.ACTION_PACKAGE_ADDED);
+                f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+                f.addAction(Intent.ACTION_PACKAGE_REPLACED);
+                f.addDataScheme("package");
+                android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context c, Intent intent) {
+                        invalidateAppListCache();
+                    }
+                };
+                if (Build.VERSION.SDK_INT >= 33) {
+                    appCtx.registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED);
+                } else {
+                    appCtx.registerReceiver(r, f);
+                }
+                packageReceiverRegistered = true;
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static List<CachedAppEntry> loadOrGetCachedApps(Context ctx, boolean[] fromCacheOut) {
+        ensurePackageChangeReceiver(ctx);
+        long now = android.os.SystemClock.uptimeMillis();
+        List<CachedAppEntry> snap = cachedApps;
+        if (snap != null && (now - cachedAppsAtMs) < APP_CACHE_TTL_MS) {
+            if (fromCacheOut != null && fromCacheOut.length > 0) fromCacheOut[0] = true;
+            return snap;
+        }
+        synchronized (APP_CACHE_LOCK) {
+            snap = cachedApps;
+            if (snap != null && (android.os.SystemClock.uptimeMillis() - cachedAppsAtMs) < APP_CACHE_TTL_MS) {
+                if (fromCacheOut != null && fromCacheOut.length > 0) fromCacheOut[0] = true;
+                return snap;
+            }
+            PackageManager pm = ctx.getPackageManager();
+            Intent launcher = new Intent(Intent.ACTION_MAIN, null);
+            launcher.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> infos = pm.queryIntentActivities(launcher, 0);
+            Set<String> seen = new HashSet<>();
+            List<CachedAppEntry> built = new ArrayList<>();
+            for (ResolveInfo ri : infos) {
+                if (ri.activityInfo == null || ri.activityInfo.packageName == null) continue;
+                String pkg = ri.activityInfo.packageName;
+                if (!seen.add(pkg)) continue;
+                boolean isSys = (ri.activityInfo.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
+                String label = ri.loadLabel(pm) != null ? ri.loadLabel(pm).toString() : pkg;
+                built.add(new CachedAppEntry(pkg, label, isSys));
+            }
+            Collections.sort(built, Comparator.comparing(e -> e.labelLower));
+            StringBuilder fpSb = new StringBuilder(built.size() * 24);
+            for (CachedAppEntry e : built) {
+                fpSb.append(e.packageName).append('|').append(e.label).append(';');
+            }
+            String fp;
+            try {
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                byte[] digest = md.digest(fpSb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                StringBuilder hex = new StringBuilder(16);
+                for (int i = 0; i < 8 && i < digest.length; i++) {
+                    hex.append(String.format(Locale.US, "%02x", digest[i] & 0xff));
+                }
+                fp = hex.toString();
+            } catch (Throwable t) {
+                fp = Integer.toHexString(fpSb.toString().hashCode());
+            }
+            cachedApps = Collections.unmodifiableList(built);
+            cachedAppsFingerprint = fp;
+            cachedAppsAtMs = android.os.SystemClock.uptimeMillis();
+            if (fromCacheOut != null && fromCacheOut.length > 0) fromCacheOut[0] = false;
+            return cachedApps;
+        }
+    }
+
     public static JSONObject listApps(Context ctx, String query, boolean includeSystem, int limit) throws Exception {
-        PackageManager pm = ctx.getPackageManager();
         String q = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
         int max = limit > 0 ? Math.min(limit, 500) : 100;
 
-        Intent launcher = new Intent(Intent.ACTION_MAIN, null);
-        launcher.addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> infos = pm.queryIntentActivities(launcher, 0);
-        Set<String> seen = new HashSet<>();
-        List<JSONObject> items = new ArrayList<>();
-        for (ResolveInfo ri : infos) {
-            if (ri.activityInfo == null || ri.activityInfo.packageName == null) continue;
-            String pkg = ri.activityInfo.packageName;
-            if (!seen.add(pkg)) continue;
-            boolean isSys = (ri.activityInfo.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
-            if (!includeSystem && isSys && q.isEmpty()) {
+        boolean[] fromCache = new boolean[]{false};
+        List<CachedAppEntry> all = loadOrGetCachedApps(ctx, fromCache);
+        JSONArray arr = new JSONArray();
+        for (CachedAppEntry e : all) {
+            if (!includeSystem && e.system && q.isEmpty()) {
                 continue;
             }
-            String label = ri.loadLabel(pm) != null ? ri.loadLabel(pm).toString() : pkg;
             if (!q.isEmpty()) {
-                if (!label.toLowerCase(Locale.ROOT).contains(q) && !pkg.toLowerCase(Locale.ROOT).contains(q)) {
+                if (!e.labelLower.contains(q) && !e.pkgLower.contains(q)) {
                     continue;
                 }
             }
             JSONObject obj = new JSONObject();
-            obj.put("package_name", pkg);
-            obj.put("label", label);
-            obj.put("system", isSys);
-            items.add(obj);
-        }
-        Collections.sort(items, Comparator.comparing(o -> o.optString("label", "").toLowerCase(Locale.ROOT)));
-        JSONArray arr = new JSONArray();
-        for (int i = 0; i < Math.min(items.size(), max); i++) {
-            arr.put(items.get(i));
+            obj.put("package_name", e.packageName);
+            obj.put("label", e.label);
+            obj.put("system", e.system);
+            arr.put(obj);
+            if (arr.length() >= max) break;
         }
         JSONObject res = new JSONObject();
         res.put("count", arr.length());
+        res.put("cached", fromCache[0]);
+        res.put("fingerprint", cachedAppsFingerprint);
         res.put("apps", arr);
         return res;
     }

@@ -251,23 +251,46 @@ public class McpAccessibilityService extends AccessibilityService {
             return;
         }
         int eventType = event.getEventType();
+        CharSequence evPkgCsTop = event.getPackageName();
+        String evPkgTop = evPkgCsTop != null ? evPkgCsTop.toString() : "";
+        String evClsTop = event.getClassName() != null ? event.getClassName().toString() : "";
+        boolean isOwnOverlayEvent = false;
+        if (getPackageName().equals(evPkgTop)) {
+            // Classify own overlay window events vs actual MainActivity/dialog windows
+            if (evClsTop.contains("EdgeLighting")
+                    || evClsTop.contains("VirtualDisplayOverlay")
+                    || evClsTop.contains("UserGuideOverlay")
+                    || evClsTop.contains("FrameLayout")
+                    || evClsTop.contains("LinearLayout")
+                    || evClsTop.contains("TextView")
+                    || evClsTop.contains("ImageView")
+                    || evClsTop.isEmpty()) {
+                isOwnOverlayEvent = true;
+            }
+        }
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                && !evPkgTop.isEmpty()
+                && !isSystemOverlayPackage(evPkgTop)
+                && !isOwnOverlayEvent) {
+            lastWindowStatePkg = evPkgTop;
+            lastWindowStateClass = evClsTop;
+            lastWindowStateUptimeMs = android.os.SystemClock.uptimeMillis();
+        }
         if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 || eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 || eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
                 || eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
             boolean shouldSignal = true;
-            if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            if (isOwnOverlayEvent || isSystemOverlayPackage(evPkgTop)) {
+                shouldSignal = false;
+            } else if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                     || eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
-                CharSequence evPkgCs = event.getPackageName();
-                String evPkgStr = evPkgCs != null ? evPkgCs.toString() : "";
-                if ("com.android.systemui".equals(evPkgStr)) {
-                    shouldSignal = false;
-                } else if (ShizukuBridge.isPreferVirtualDisplay(this)
+                if (ShizukuBridge.isPreferVirtualDisplay(this)
                         && ShizukuBridge.getVirtualDisplayId() > 0) {
                     String vdPkg = ShizukuBridge.getActiveVdPackage();
-                    if (vdPkg != null && !vdPkg.isEmpty() && !vdPkg.equals(evPkgStr)) {
+                    if (vdPkg != null && !vdPkg.isEmpty() && !vdPkg.equals(evPkgTop)) {
                         String ownPkg = getPackageName();
-                        if (ownPkg.equals(evPkgStr) || evPkgStr.contains("launcher")) {
+                        if (ownPkg.equals(evPkgTop) || evPkgTop.contains("launcher")) {
                             shouldSignal = false;
                         }
                     }
@@ -554,17 +577,244 @@ public class McpAccessibilityService extends AccessibilityService {
         final List<AccessibilityNodeInfo> roots;
         final String fgPkg;
         final String winSig;
-        DisplayWindowSnapshot(List<AccessibilityNodeInfo> roots, String fgPkg, String winSig) {
+        final boolean activeAppUnreadable;
+        final boolean rootsEmpty;
+        final boolean windowOffDisplay;
+        DisplayWindowSnapshot(List<AccessibilityNodeInfo> roots, String fgPkg, String winSig,
+                              boolean activeAppUnreadable, boolean rootsEmpty, boolean windowOffDisplay) {
             this.roots = roots;
             this.fgPkg = fgPkg != null ? fgPkg : "";
             this.winSig = winSig != null ? winSig : "";
+            this.activeAppUnreadable = activeAppUnreadable;
+            this.rootsEmpty = rootsEmpty;
+            this.windowOffDisplay = windowOffDisplay;
+        }
+    }
+
+    private volatile String lastWindowStatePkg = "";
+    private volatile String lastWindowStateClass = "";
+    private volatile long lastWindowStateUptimeMs = 0L;
+    private volatile boolean lastDiagUnreadable = false;
+    private volatile boolean lastDiagRootsEmpty = false;
+    private volatile boolean lastDiagWindowOffDisplay = false;
+    private volatile String lastScreenshotErrorCode = "";
+    private volatile String lastScreenshotErrorMessage = "";
+
+    public String getLastScreenshotErrorCode() {
+        return lastScreenshotErrorCode != null ? lastScreenshotErrorCode : "";
+    }
+
+    public String getLastScreenshotErrorMessage() {
+        return lastScreenshotErrorMessage != null ? lastScreenshotErrorMessage : "";
+    }
+
+    public JSONObject captureLastDumpDiagnostics(boolean truncated) {
+        if (!lastDiagUnreadable && !lastDiagRootsEmpty && !lastDiagWindowOffDisplay && !truncated) {
+            return null;
+        }
+        try {
+            JSONObject d = new JSONObject();
+            if (lastDiagUnreadable) d.put("active_application_unreadable", true);
+            if (lastDiagRootsEmpty) d.put("roots_empty", true);
+            if (lastDiagWindowOffDisplay) d.put("window_off_display", true);
+            if (truncated) d.put("hierarchy_truncated", true);
+            return d;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    public JSONObject captureMinimalFocus() {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return null;
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        AccessibilityNodeInfo focused = null;
+        for (AccessibilityNodeInfo r : roots) {
+            try {
+                if (focused == null && r != null) {
+                    focused = r.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (r != null) {
+                    try { r.recycle(); } catch (Throwable ignored) {}
+                }
+            }
+        }
+        if (focused == null) return null;
+        try {
+            JSONObject f = new JSONObject();
+            CharSequence pkg = focused.getPackageName();
+            CharSequence cls = focused.getClassName();
+            String resId = focused.getViewIdResourceName();
+            boolean isPwd = focused.isPassword();
+            boolean editable = focused.isEditable();
+            if (pkg != null) f.put("package_name", pkg.toString());
+            if (cls != null) f.put("class_name", cls.toString());
+            if (resId != null && !resId.isEmpty()) f.put("resource_id", resId);
+            f.put("editable", editable);
+            if (isPwd) {
+                f.put("password", true);
+                f.put("text", "[PASSWORD]");
+            } else {
+                CharSequence txt = focused.getText();
+                if (txt != null && txt.length() > 0) {
+                    String s = txt.toString();
+                    if (s.length() > 120) {
+                        f.put("text", s.substring(0, 120));
+                        f.put("text_clipped", true);
+                    } else {
+                        f.put("text", s);
+                    }
+                }
+            }
+            return f;
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            try { focused.recycle(); } catch (Throwable ignored) {}
+        }
+    }
+
+    public static boolean isSplashOrGatewayClass(String cls) {
+        if (cls == null || cls.isEmpty()) return false;
+        String low = cls.toLowerCase(java.util.Locale.US);
+        return low.contains("splash")
+                || low.contains("gateway")
+                || low.contains("launcher")
+                || low.contains("router")
+                || low.contains("intro");
+    }
+
+    public String waitForSplashPass(String targetPkg, int maxWaitMs) {
+        if (maxWaitMs <= 0) return "not_splash";
+        String pkg = targetPkg != null ? targetPkg.trim() : "";
+        String cls = lastWindowStateClass;
+        String curPkg = lastWindowStatePkg;
+        boolean matchesPkg = pkg.isEmpty() || pkg.equals(curPkg);
+        if (!matchesPkg || !isSplashOrGatewayClass(cls)) {
+            return "not_splash";
+        }
+        long deadline = android.os.SystemClock.uptimeMillis() + maxWaitMs;
+        while (android.os.SystemClock.uptimeMillis() < deadline) {
+            long seq = getUiEventSeq();
+            long rem = deadline - android.os.SystemClock.uptimeMillis();
+            if (rem <= 0L) break;
+            awaitUiEvent(seq, Math.min(200L, rem));
+            if (Thread.currentThread().isInterrupted()) break;
+            String nowCls = lastWindowStateClass;
+            if (!isSplashOrGatewayClass(nowCls)) {
+                return "settled";
+            }
+        }
+        return "splash_capped";
+    }
+
+    public boolean hasActiveProgressBar() {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) return false;
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        boolean found = false;
+        for (AccessibilityNodeInfo r : roots) {
+            try {
+                if (!found && r != null) {
+                    found = findVisibleProgressBar(r, 0);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (r != null) {
+                    try { r.recycle(); } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return found;
+    }
+
+    private boolean findVisibleProgressBar(AccessibilityNodeInfo node, int depth) {
+        if (node == null || depth > 20) return false;
+        CharSequence cls = node.getClassName();
+        if (cls != null && "android.widget.ProgressBar".contentEquals(cls) && node.isVisibleToUser()) {
+            Rect b = new Rect();
+            node.getBoundsInScreen(b);
+            if (!b.isEmpty() && b.width() >= 8 && b.height() >= 8) {
+                return true;
+            }
+        }
+        int cnt = node.getChildCount();
+        for (int i = 0; i < cnt; i++) {
+            AccessibilityNodeInfo ch = node.getChild(i);
+            if (ch != null) {
+                try {
+                    if (findVisibleProgressBar(ch, depth + 1)) return true;
+                } finally {
+                    try { ch.recycle(); } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return false;
+    }
+
+    public String waitForProgressBarClear(int maxWaitMs) {
+        if (maxWaitMs <= 0 || !hasActiveProgressBar()) return "none";
+        long deadline = android.os.SystemClock.uptimeMillis() + maxWaitMs;
+        while (android.os.SystemClock.uptimeMillis() < deadline) {
+            long seq = getUiEventSeq();
+            long rem = deadline - android.os.SystemClock.uptimeMillis();
+            if (rem <= 0L) break;
+            awaitUiEvent(seq, Math.min(200L, rem));
+            if (Thread.currentThread().isInterrupted()) break;
+            if (!hasActiveProgressBar()) {
+                return "cleared";
+            }
+        }
+        return "capped";
+    }
+
+    private Rect getMainAppWindowBounds(int displayId) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || displayId < 0) return null;
+        try {
+            SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
+            List<AccessibilityWindowInfo> wins = all != null ? all.get(displayId) : null;
+            if (wins == null) return null;
+            for (AccessibilityWindowInfo w : wins) {
+                if (w == null || w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                CharSequence title = w.getTitle();
+                if (title != null && EdgeLightingOverlay.WINDOW_TITLE.contentEquals(title)) continue;
+                Rect b = new Rect();
+                w.getBoundsInScreen(b);
+                if (!b.isEmpty()) return b;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    public void waitForWindowStill(int displayId, int maxWaitMs) {
+        if (displayId < 0 || maxWaitMs <= 0) return;
+        // Zero overhead on static screens: only sample if a UI event happened very recently
+        long sinceLast = android.os.SystemClock.uptimeMillis() - lastUiEventUptimeMs;
+        if (sinceLast > 120L) return;
+        Rect prev = getMainAppWindowBounds(displayId);
+        if (prev == null) return;
+        long deadline = android.os.SystemClock.uptimeMillis() + Math.min(300, maxWaitMs);
+        while (android.os.SystemClock.uptimeMillis() < deadline) {
+            try { Thread.sleep(55L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); return; }
+            Rect cur = getMainAppWindowBounds(displayId);
+            if (cur == null || cur.equals(prev)) {
+                return;
+            }
+            prev = cur;
         }
     }
 
     private DisplayWindowSnapshot captureDisplayWindowSnapshot(int displayId) {
+        waitForWindowStill(displayId, 300);
         List<AccessibilityNodeInfo> roots = new ArrayList<>();
         StringBuilder sigSb = new StringBuilder();
         String fgPkg = "";
+        boolean activeAppUnreadable = false;
+        boolean windowOffDisplay = false;
+        Rect screenRect = getTargetScreenRect(displayId);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
                 SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
@@ -581,6 +831,15 @@ public class McpAccessibilityService extends AccessibilityService {
                                 .append(b.left).append(',').append(b.top).append(',')
                                 .append(b.right).append(',').append(b.bottom).append(';');
                         AccessibilityNodeInfo root = w.getRoot();
+                        if (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                            if (root == null) {
+                                activeAppUnreadable = true;
+                            }
+                            if (screenRect != null && !screenRect.isEmpty() && !b.isEmpty()
+                                    && !Rect.intersects(screenRect, b)) {
+                                windowOffDisplay = true;
+                            }
+                        }
                         if (root != null) {
                             roots.add(root);
                             if (fgPkg.isEmpty() && root.getPackageName() != null) {
@@ -613,7 +872,11 @@ public class McpAccessibilityService extends AccessibilityService {
                 fgPkg = roots.get(0).getPackageName().toString();
             }
         }
-        return new DisplayWindowSnapshot(roots, fgPkg, sigSb.toString());
+        boolean rootsEmpty = roots.isEmpty();
+        lastDiagUnreadable = activeAppUnreadable;
+        lastDiagRootsEmpty = rootsEmpty;
+        lastDiagWindowOffDisplay = windowOffDisplay;
+        return new DisplayWindowSnapshot(roots, fgPkg, sigSb.toString(), activeAppUnreadable, rootsEmpty, windowOffDisplay);
     }
 
     private static boolean isSystemOverlayPackage(String pkg) {
@@ -2877,8 +3140,12 @@ public class McpAccessibilityService extends AccessibilityService {
     }
 
     public Bitmap takeScreenshotBitmap() {
+        lastScreenshotErrorCode = "";
+        lastScreenshotErrorMessage = "";
         int displayId = getTargetDisplayId();
         if (displayId < 0) {
+            lastScreenshotErrorCode = "invalid_display";
+            lastScreenshotErrorMessage = "Target display is not active.";
             return null;
         }
         if (displayId > 0) {
@@ -2893,6 +3160,8 @@ public class McpAccessibilityService extends AccessibilityService {
             }
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            lastScreenshotErrorCode = "unsupported_sdk";
+            lastScreenshotErrorMessage = "Screenshot requires Android 11+.";
             return null;
         }
         boolean hidEdge = (displayId == Display.DEFAULT_DISPLAY);
@@ -2926,11 +3195,40 @@ public class McpAccessibilityService extends AccessibilityService {
 
                 @Override
                 public void onFailure(int errorCode) {
+                    switch (errorCode) {
+                        case 3: // ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT
+                            lastScreenshotErrorCode = "rate_limited";
+                            lastScreenshotErrorMessage = "Screenshot rate-limited by Android OS; retry shortly.";
+                            break;
+                        case 4: // ERROR_TAKE_SCREENSHOT_INVALID_DISPLAY
+                            lastScreenshotErrorCode = "invalid_display";
+                            lastScreenshotErrorMessage = "Target display is invalid or unavailable for screenshot.";
+                            break;
+                        case 2: // ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS
+                            lastScreenshotErrorCode = "no_accessibility_access";
+                            lastScreenshotErrorMessage = "Accessibility service lacks screenshot permission.";
+                            break;
+                        case 5: // ERROR_TAKE_SCREENSHOT_INVALID_WINDOW
+                            lastScreenshotErrorCode = "invalid_window";
+                            lastScreenshotErrorMessage = "Active window cannot be captured.";
+                            break;
+                        case 6: // ERROR_TAKE_SCREENSHOT_SECURE_WINDOW (Android 14+)
+                            lastScreenshotErrorCode = "secure_window";
+                            lastScreenshotErrorMessage = "Blocked by FLAG_SECURE (protected banking/DRM screen).";
+                            break;
+                        default:
+                            lastScreenshotErrorCode = "screenshot_failed";
+                            lastScreenshotErrorMessage = "Screenshot failed (code=" + errorCode + ").";
+                            break;
+                    }
                     latch.countDown();
                 }
             });
             try {
-                latch.await(5, TimeUnit.SECONDS);
+                if (!latch.await(5, TimeUnit.SECONDS) && lastScreenshotErrorCode.isEmpty()) {
+                    lastScreenshotErrorCode = "timeout";
+                    lastScreenshotErrorMessage = "Screenshot callback timed out (5s).";
+                }
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
             }
