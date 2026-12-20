@@ -208,6 +208,7 @@ public class MainActivity extends Activity {
     private Button btnPauseToggle;
     private LinearLayout segVolumeKillswitch;
     private LinearLayout segRiskGuard;
+    private LinearLayout segSensitiveConfirm;
     private LinearLayout segSecureScreen;
     private LinearLayout segDisconnectAlert;
     private TextView tvWebhookStatus;
@@ -1783,6 +1784,20 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
+        segSensitiveConfirm = makeSegmentedSection(
+                cardSafety,
+                getString(R.string.label_sensitive_confirm),
+                new String[]{getString(R.string.opt_on), getString(R.string.opt_off)},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    SensitiveActionGuard.setEnabled(this, next);
+                    Toast.makeText(this,
+                            getString(next ? R.string.toast_sensitive_confirm_on : R.string.toast_sensitive_confirm_off),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
         segSecureScreen = makeSegmentedSection(
                 cardSafety,
                 getString(R.string.label_secure_screen),
@@ -2563,10 +2578,10 @@ public class MainActivity extends Activity {
         cardPerms.addView(permRow1, pr1Lp);
 
         Button btnA11y = makeGridButton(permRow1, getString(R.string.btn_a11y_settings), Style.OUTLINED, false);
-        btnA11y.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        btnA11y.setOnClickListener(v -> PermissionGuideActivity.launch(this, PermissionGuideActivity.KIND_ACCESSIBILITY));
 
         Button btnNoti = makeGridButton(permRow1, getString(R.string.btn_noti_access), Style.OUTLINED, true);
-        btnNoti.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        btnNoti.setOnClickListener(v -> PermissionGuideActivity.launch(this, PermissionGuideActivity.KIND_NOTIFICATION));
 
         LinearLayout permRow2 = new LinearLayout(this);
         permRow2.setOrientation(LinearLayout.HORIZONTAL);
@@ -2576,10 +2591,7 @@ public class MainActivity extends Activity {
         cardPerms.addView(permRow2, pr2Lp);
 
         Button btnOverlay = makeGridButton(permRow2, getString(R.string.btn_overlay_pip), Style.OUTLINED, false);
-        btnOverlay.setOnClickListener(v -> {
-            Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
-            startActivity(i);
-        });
+        btnOverlay.setOnClickListener(v -> PermissionGuideActivity.launch(this, PermissionGuideActivity.KIND_OVERLAY));
 
         Button btnShizuku = makeGridButton(permRow2, getString(R.string.btn_shizuku_perm), Style.TONAL, true);
         if (McpToolConfig.isLiteFlavor(this)) {
@@ -4461,6 +4473,10 @@ public class MainActivity extends Activity {
         if (segRiskGuard != null) {
             setSelectedSegmentByTag(segRiskGuard,
                     RiskGuard.isEnabled(this) ? "on" : "off");
+        }
+        if (segSensitiveConfirm != null) {
+            setSelectedSegmentByTag(segSensitiveConfirm,
+                    SensitiveActionGuard.isEnabled(this) ? "on" : "off");
         }
         if (segSecureScreen != null) {
             setSelectedSegmentByTag(segSecureScreen,

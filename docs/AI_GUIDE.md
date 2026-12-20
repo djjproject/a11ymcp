@@ -83,3 +83,9 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 - **[124개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)** — Full 124개 / Lite 85개 전체 도구 및 파라미터
 - **[REST API / 알림 Webhook (`docs/API.md`)](./API.md)** — `/api/*` HTTP 엔드포인트 및 HMAC 서명 Webhook 규격
 - **[자동화 루틴 제작·변환 가이드 (`docs/ROUTINES.md`)](./ROUTINES.md)** — `goja` JS 런타임 API, 번들 JSON 가져오기, `.flo` 변환 규칙
+
+## 고속 실행 · 안정화 옵션 & 내장 WebView (v2026.12.20-19 ~ 20)
+- **비로그인 웹 조회는 `a11y_webview` 우선**: 크롬 콜드스타트(3~5초) 대신 `a11y_webview(action="open", url="...")`로 1초 내외에 본문 텍스트(`text`)와 주요 링크(`links`)를 바로 추출하세요. `click` / `eval` / `show_popup` / `close`도 지원합니다. (로그인 세션이 필요한 사이트는 기존 `a11y_open_url` + 크롬 VD 사용)
+- **스플래시·로딩 대기**: `a11y_launch_app`·`a11y_open_url`은 기본으로 `wait_settled=true`(스플래시/게이트웨이 자동 통과)가 켜져 있습니다. 스피너가 끝날 때까지 기다려야 하면 `wait_loading=true`를 추가하세요(`a11y_click_node` 포함).
+- **진단 플래그 & 포커스 요약**: `a11y_dump(format="compact")` 응답에 이상이 있을 때만 `diagnostics`(`active_application_unreadable`, `roots_empty`, `window_off_display`, `hierarchy_truncated`)가, 입력창 포커스가 있을 때만 `focus`(`editable`, `password`, `resource_id`, `text`)가 포함됩니다. `a11y_screenshot` 실패 시 `secure_window` / `rate_limited` / `invalid_display` / `timeout` 코드를 보고 불필요한 재시도를 피하세요.
+- **민감 액션 승인**: 사용자가 민감 액션 사전 승인을 켠 경우 `a11y_click_node`가 `error_code: "user_declined"`를 반환할 수 있습니다.

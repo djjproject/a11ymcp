@@ -1009,4 +1009,24 @@
     <string name="hint_fast_phone_use_on">Main Display + Fast Mode active: exposing only %1$d core Phone-Use tools to MCP (out of %2$d). Local routines unaffected.</string>
     <string name="hint_fast_phone_use_waiting_main">Fast Mode standby: all tools remain exposed on Virtual Display. Switch to Main Display to restrict to %1$d Phone-Use tools.</string>
     <string name="hint_fast_phone_use_off">Exposing all %2$d enabled tools. Switch to Phone-Use only (%1$d tools) for faster initial AI responses.</string>
+    <string name="tool_a11y_webview_label">Built-in Background WebView</string>
+    <string name="tool_a11y_webview_desc">Fast offscreen WebView for non-login DOM text extraction, JS eval, and clicking without Chrome.</string>
+    <string name="pip_guide_a11y_title">Accessibility Setup Guide</string>
+    <string name="pip_guide_a11y_steps">Installed apps → A11yMCP → Turn ON</string>
+    <string name="pip_guide_overlay_title">Display Over Other Apps Guide</string>
+    <string name="pip_guide_overlay_steps">Toggle Allow permission for A11yMCP</string>
+    <string name="pip_guide_noti_title">Notification Access Guide</string>
+    <string name="pip_guide_noti_steps">Find A11yMCP in the list and turn ON</string>
+    <string name="pip_guide_granted_return">Permission granted — returning to A11yMCP.</string>
+    <string name="label_sensitive_confirm">Sensitive Action Confirmation Sheet (Pay/Transfer, MCP only)</string>
+    <string name="toast_sensitive_confirm_on">Sensitive Action Confirmation ON (scheduled routines exempt)</string>
+    <string name="toast_sensitive_confirm_off">Sensitive Action Confirmation OFF</string>
+    <string name="sensitive_confirm_title">Confirm Sensitive Action</string>
+    <string name="sensitive_confirm_body">%1$s wants to click "%2$s".
+Matched keyword: %3$s
+
+Proceed?</string>
+    <string name="sensitive_confirm_approve">Approve &amp; Click</string>
+    <string name="sensitive_confirm_decline">Decline</string>
+    <string name="webview_popup_title">A11yMCP Built-in Browser</string>
 </resources>

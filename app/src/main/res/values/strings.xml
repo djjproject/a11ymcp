@@ -1009,4 +1009,24 @@
     <string name="hint_fast_phone_use_on">자체 디스플레이 + 고속 모드 적용 중: 폰유즈 필수 도구 %1$d개만 MCP에 노출됩니다. (전체 %2$d개 중, 로컬 루틴 영향 없음)</string>
     <string name="hint_fast_phone_use_waiting_main">고속 모드 대기 중: 현재 가상 디스플레이 모드라 전체 도구가 노출됩니다. 자체 디스플레이 선택 시 %1$d개만 허용됩니다.</string>
     <string name="hint_fast_phone_use_off">전체 도구 %2$d개를 노출 중입니다. 폰유즈만 빠르게 쓰려면 [폰유즈 필수만] (%1$d개)으로 전환하세요.</string>
+    <string name="tool_a11y_webview_label">내장 백그라운드 WebView</string>
+    <string name="tool_a11y_webview_desc">크롬 없이 내장 WebView에서 빠르게 웹페이지 텍스트 추출·JS 평가·DOM 클릭을 수행합니다.</string>
+    <string name="pip_guide_a11y_title">접근성 권한 켜기 가이드</string>
+    <string name="pip_guide_a11y_steps">설치된 앱 → A11yMCP → 사용 중 켜기</string>
+    <string name="pip_guide_overlay_title">다른 앱 위에 표시 가이드</string>
+    <string name="pip_guide_overlay_steps">A11yMCP 항목의 허용 스위치를 켜세요</string>
+    <string name="pip_guide_noti_title">알림 접근 권한 가이드</string>
+    <string name="pip_guide_noti_steps">목록에서 A11yMCP를 찾아 허용을 켜세요</string>
+    <string name="pip_guide_granted_return">권한이 활성화되어 A11yMCP로 돌아갑니다.</string>
+    <string name="label_sensitive_confirm">민감 액션 사전 승인 시트 (송금·결제 등, MCP 제어 전용)</string>
+    <string name="toast_sensitive_confirm_on">민감 액션 사전 승인 ON (예약 루틴은 예외)</string>
+    <string name="toast_sensitive_confirm_off">민감 액션 사전 승인 OFF</string>
+    <string name="sensitive_confirm_title">민감 액션 실행 전 확인</string>
+    <string name="sensitive_confirm_body">%1$s이(가) "%2$s" 버튼 클릭을 요청했습니다.
+감지 키워드: %3$s
+
+진행할까요?</string>
+    <string name="sensitive_confirm_approve">승인하고 클릭</string>
+    <string name="sensitive_confirm_decline">거절</string>
+    <string name="webview_popup_title">A11yMCP 내장 브라우저</string>
 </resources>
