@@ -208,7 +208,7 @@ public final class CompletionCueHelper {
         addGlassTone(left, right, 0.145, 0.520, 1318.51, 0.24, 5.8, -0.12);
 
         applyAiryStereoReverb(left, right, 0.24);
-        return masterStereoPcm(left, right, 0.78);
+        return masterStereoPcm(left, right, 0.66);
     }
 
     /**
@@ -227,7 +227,7 @@ public final class CompletionCueHelper {
         addRhodesTone(left, right, 0.172, 0.640, 1174.66, 0.42, 4.5, 0.02); // D6
 
         applyAiryStereoReverb(left, right, 0.22);
-        return masterStereoPcm(left, right, 0.76);
+        return masterStereoPcm(left, right, 0.65);
     }
 
     /**
@@ -247,7 +247,7 @@ public final class CompletionCueHelper {
         addPluckTone(left, right, 0.082, 0.260, 659.25, 0.24, 11.0, 0.06);
 
         applyAiryStereoReverb(left, right, 0.15);
-        return masterStereoPcm(left, right, 0.78);
+        return masterStereoPcm(left, right, 0.66);
     }
 
     private static void addGlassTone(
