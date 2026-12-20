@@ -106,6 +106,18 @@ public final class ScriptRunner {
             JSONObject initialArgs,
             String source,
             String routineId) throws Exception {
+        return run(ctx, serverPort, code, timeoutSec, initialArgs, source, routineId, null);
+    }
+
+    public static JSONObject run(
+            Context ctx,
+            int serverPort,
+            String code,
+            int timeoutSec,
+            JSONObject initialArgs,
+            String source,
+            String routineId,
+            String callerClientId) throws Exception {
         JSONObject res = new JSONObject();
         if (code == null || code.trim().isEmpty()) {
             res.put("ok", false);
@@ -135,10 +147,47 @@ public final class ScriptRunner {
             }
             String token = tokSb.toString();
 
+            String srcLabel = source != null ? source : "ai";
+            String rId = routineId != null ? routineId : "";
+            String leaseLabel = "자동화 (" + srcLabel + ")";
+            if (!rId.isEmpty()) {
+                try {
+                    AutomationStore.Routine r = AutomationStore.getById(ctx, rId);
+                    if (r != null && r.name != null && !r.name.trim().isEmpty()) {
+                        leaseLabel = "자동화: " + r.name.trim();
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            ScreenLeaseManager leaseMgr = ScreenLeaseManager.getInstance();
+            ScreenLeaseManager.LeaseResult leaseRes = leaseMgr.acquireAutomation(runId, leaseLabel, callerClientId);
+            if (!leaseRes.granted && ("schedule".equals(srcLabel) || "trigger".equals(srcLabel))) {
+                long deadline = System.currentTimeMillis() + 35_000L;
+                while (!leaseRes.granted && System.currentTimeMillis() < deadline) {
+                    try {
+                        Thread.sleep(500L);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                    leaseRes = leaseMgr.acquireAutomation(runId, leaseLabel, callerClientId);
+                }
+            }
+            if (!leaseRes.granted) {
+                res.put("ok", false);
+                res.put("error_code", "busy");
+                res.put("reason", leaseRes.reason);
+                res.put("holder", leaseRes.holderClientName);
+                res.put("holder_tool", leaseRes.holderTool);
+                res.put("retry_after_ms", leaseRes.retryAfterMs);
+                res.put("error", "화면이 다른 클라이언트에 의해 사용 중입니다: " + leaseRes.holderClientName);
+                return res;
+            }
+
             activeRunId = runId;
             activeToken = token;
-            activeSource = source != null ? source : "ai";
-            activeRoutineId = routineId != null ? routineId : "";
+            activeSource = srcLabel;
+            activeRoutineId = rId;
             try {
                 JSONObject env = new JSONObject();
                 env.put("flavor", McpToolConfig.isLiteFlavor(ctx) ? "lite" : "full");
@@ -165,6 +214,7 @@ public final class ScriptRunner {
                 appendRecentLogs(out.optJSONArray("logs"));
                 return out;
             } finally {
+                leaseMgr.releaseAutomation(runId);
                 activeToken = null;
                 activeRunId = null;
                 activeSource = "";

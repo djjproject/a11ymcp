@@ -78,13 +78,17 @@ public final class ScreenLeaseManager {
             case "a11y_pinch_zoom":
             case "a11y_click_node":
             case "a11y_set_text":
+            case "a11y_scroll":
             case "a11y_scroll_to":
             case "a11y_global_action":
             case "a11y_launch_app":
             case "a11y_open_url":
             case "a11y_force_stop_app":
+            case "a11y_set_display_mode":
             case "a11y_virtual_display_visibility":
             case "a11y_virtual_display_close":
+            case "a11y_handover":
+            case "a11y_guide_user":
             case "a11y_batch":
             case "a11y_wake_screen":
             case "a11y_read_list":
@@ -130,6 +134,52 @@ public final class ScreenLeaseManager {
         expiresAt = newExp;
         inFlight = true;
         return LeaseResult.ok();
+    }
+
+    public synchronized LeaseResult acquireAutomation(String runId, String label, String bypassOwnerClientId) {
+        long now = System.currentTimeMillis();
+        pruneIfExpired(now);
+
+        String cid = "automation:" + (runId != null ? runId : "run");
+        String cname = (label != null && !label.isEmpty()) ? label : "automation";
+
+        if (holderClientId != null && !holderClientId.equals(cid)) {
+            boolean sameCaller = bypassOwnerClientId != null
+                    && !bypassOwnerClientId.isEmpty()
+                    && bypassOwnerClientId.equals(holderClientId);
+            if (!sameCaller) {
+                long rem = Math.max(500L, expiresAt - now);
+                return LeaseResult.busy(rem, holderClientName, holderTool, "held_by_other_client");
+            }
+        }
+
+        holderClientId = cid;
+        holderClientName = cname;
+        holderTool = "automation_script";
+        holderUse = ScreenUse.CONTROL;
+        expiresAt = now + CONTROL_TTL_MS;
+        inFlight = true;
+        return LeaseResult.ok();
+    }
+
+    public synchronized void touchAutomation(String runId, String currentTool) {
+        if (runId == null || runId.isEmpty()) return;
+        String cid = "automation:" + runId;
+        if (cid.equals(holderClientId)) {
+            if (currentTool != null && !currentTool.isEmpty()) {
+                holderTool = currentTool;
+            }
+            expiresAt = System.currentTimeMillis() + CONTROL_TTL_MS;
+            inFlight = true;
+        }
+    }
+
+    public synchronized void releaseAutomation(String runId) {
+        if (runId == null || runId.isEmpty()) return;
+        String cid = "automation:" + runId;
+        if (cid.equals(holderClientId)) {
+            clearInternal();
+        }
     }
 
     public synchronized void finishExecution(String clientId) {

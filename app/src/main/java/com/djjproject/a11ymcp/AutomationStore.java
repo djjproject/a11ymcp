@@ -467,6 +467,10 @@ public final class AutomationStore {
     }
 
     public static JSONObject runById(Context ctx, String id, JSONObject args, String source) throws Exception {
+        return runById(ctx, id, args, source, null);
+    }
+
+    public static JSONObject runById(Context ctx, String id, JSONObject args, String source, String callerClientId) throws Exception {
         JSONObject out = new JSONObject();
         Routine r = getById(ctx, id);
         if (r == null) {
@@ -492,7 +496,7 @@ public final class AutomationStore {
         JSONObject res;
         try {
             res = ScriptRunner.run(
-                    ctx, McpBridgeService.getServerPort(ctx), r.code, r.timeoutSec, args, source, r.id);
+                    ctx, McpBridgeService.getServerPort(ctx), r.code, r.timeoutSec, args, source, r.id, callerClientId);
         } finally {
             if (switched && prevMode != null) {
                 ShizukuBridge.setLaunchMode(ctx, prevMode);

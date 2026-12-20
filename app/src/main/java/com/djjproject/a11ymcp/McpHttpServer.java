@@ -2305,6 +2305,7 @@ public class McpHttpServer {
         AuthContext scriptAuth = new AuthContext("script", "goja-script", fullScopes, false);
         JSONObject toolArgs = args != null ? args : new JSONObject();
         resetScreenOffTimeout();
+        leaseManager.touchAutomation(ScriptRunner.getActiveRunId(), cleanTool);
         JSONObject toolRes = executeTool(cleanTool, toolArgs, scriptAuth);
         boolean isErr = toolRes != null && toolRes.optBoolean("isError", false);
         JSONArray cArr = toolRes != null ? toolRes.optJSONArray("content") : null;
@@ -4412,7 +4413,9 @@ public class McpHttpServer {
                     args.optString("code", ""),
                     args.optInt("timeout_sec", 0),
                     args.optJSONObject("vars"),
-                    "ai");
+                    "ai",
+                    "",
+                    authCtx != null ? authCtx.clientId : null);
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
@@ -4566,7 +4569,8 @@ public class McpHttpServer {
                     ctx,
                     args.optString("id", "").trim(),
                     args.optJSONObject("args"),
-                    "ai");
+                    "ai",
+                    authCtx != null ? authCtx.clientId : null);
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
