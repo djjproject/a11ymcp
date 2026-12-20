@@ -86,6 +86,10 @@ public class VirtualDisplayOverlay {
     private static long lastGoodFrameMs = 0L;
     private static long blackFrameStartMs = 0L;
     private static final long BLACK_FREEZE_MAX_MS = 400L;
+    private static final long BLACK_RECOVER_DELAY_MS = 2000L;
+    private static final long BLACK_RECOVER_COOLDOWN_MS = 5000L;
+    private static long lastBlackRecoverMs = 0L;
+    private static android.content.BroadcastReceiver screenWakeReceiver = null;
     private static volatile String currentIslandStep = "대기";
     private static volatile String currentIslandClient = "";
     private static volatile String currentIslandApp = "VD";
@@ -484,8 +488,99 @@ public class VirtualDisplayOverlay {
         mainHandler.post(() -> removeOverlayOnMain(appCtx, true));
     }
 
+    private static boolean isTextureCurrentlyBlack() {
+        TextureView tv = textureView;
+        if (tv == null || !tv.isAvailable()) return false;
+        try {
+            Bitmap sample = tv.getBitmap(64, 64);
+            if (sample == null) return false;
+            boolean nonBlack = isNonBlackBitmap(sample);
+            sample.recycle();
+            return !nonBlack;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void maybeRecoverBlackSurfaceOnMain(Context appCtx, boolean force) {
+        if (appCtx == null || rootView == null || textureView == null || isBubbleMode) return;
+        if (!textureView.isAvailable()) return;
+        long now = SystemClock.uptimeMillis();
+        if (!force && now - lastBlackRecoverMs < BLACK_RECOVER_COOLDOWN_MS) return;
+        if (!force && !isTextureCurrentlyBlack()) return;
+        SurfaceTexture st = textureView.getSurfaceTexture();
+        if (st == null) return;
+        lastBlackRecoverMs = now;
+        st.setDefaultBufferSize(vdWidth, vdHeight);
+        final Surface newSurface = new Surface(st);
+        final Surface oldSurface = vdSurface;
+        vdSurface = newSurface;
+        exec.execute(() -> {
+            try {
+                if (ShizukuBridge.getVirtualDisplayId() > 0) {
+                    ShizukuBridge.setSurface(appCtx, newSurface);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (oldSurface != null && oldSurface != newSurface) {
+                    try {
+                        oldSurface.release();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        });
+    }
+
+    private static void scheduleBlackCheckOnMain(Context appCtx, long delayMs) {
+        if (appCtx == null) return;
+        mainHandler.postDelayed(() -> {
+            if (rootView != null && !isBubbleMode && isTextureCurrentlyBlack()) {
+                maybeRecoverBlackSurfaceOnMain(appCtx, false);
+            }
+        }, delayMs);
+    }
+
+    private static void registerScreenWakeReceiver(Context appCtx) {
+        if (appCtx == null || screenWakeReceiver != null) return;
+        try {
+            android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context c, Intent intent) {
+                    if (intent == null) return;
+                    String act = intent.getAction();
+                    if (Intent.ACTION_SCREEN_ON.equals(act) || Intent.ACTION_USER_PRESENT.equals(act)) {
+                        scheduleBlackCheckOnMain(appCtx, 550L);
+                    }
+                }
+            };
+            android.content.IntentFilter filter = new android.content.IntentFilter();
+            filter.addAction(Intent.ACTION_SCREEN_ON);
+            filter.addAction(Intent.ACTION_USER_PRESENT);
+            if (Build.VERSION.SDK_INT >= 33) {
+                appCtx.registerReceiver(r, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                appCtx.registerReceiver(r, filter);
+            }
+            screenWakeReceiver = r;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void unregisterScreenWakeReceiver(Context appCtx) {
+        android.content.BroadcastReceiver r = screenWakeReceiver;
+        screenWakeReceiver = null;
+        if (r != null && appCtx != null) {
+            try {
+                appCtx.unregisterReceiver(r);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     private static void removeOverlayOnMain(Context appCtx, boolean destroyVd) {
         mainHandler.removeCallbacks(hideControlsRunnable);
+        unregisterScreenWakeReceiver(appCtx);
         if (destroyVd) {
             VdDriftWatchdog.getInstance().stop();
             if (appCtx != null) {
@@ -518,6 +613,7 @@ public class VirtualDisplayOverlay {
         isBubbleMode = false;
         isHiddenMode = false;
         blackFrameStartMs = 0L;
+        lastBlackRecoverMs = 0L;
         lastGoodFrameMs = 0L;
         currentIslandClient = "";
         if (lastGoodFrame != null && !lastGoodFrame.isRecycled()) {
@@ -821,6 +917,9 @@ public class VirtualDisplayOverlay {
                         boolean ok = obj.optBoolean("ok", false);
                         if (ok) {
                             ownerBinder = ShizukuBridge.getRemoteBinder();
+                            if (obj.optBoolean("reused", false)) {
+                                mainHandler.post(() -> scheduleBlackCheckOnMain(appCtx, 1200L));
+                            }
                             int createdId = obj.optInt("display_id", ShizukuBridge.getVirtualDisplayId());
                             if (launchPkg != null && !launchPkg.isEmpty()) {
                                 ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
@@ -906,6 +1005,10 @@ public class VirtualDisplayOverlay {
                         } else if (freezeCoverView != null && freezeCoverView.getVisibility() == View.VISIBLE) {
                             freezeCoverView.setVisibility(View.GONE);
                         }
+                        if (now - blackFrameStartMs >= BLACK_RECOVER_DELAY_MS
+                                && now - lastBlackRecoverMs >= BLACK_RECOVER_COOLDOWN_MS) {
+                            maybeRecoverBlackSurfaceOnMain(appCtx, false);
+                        }
                     }
                 } catch (Throwable ignored) {
                     if (!firstNonBlackRevealed) {
@@ -939,6 +1042,7 @@ public class VirtualDisplayOverlay {
                 }
             }
             wm.addView(rootView, lp);
+            registerScreenWakeReceiver(appCtx);
             if (!isBubbleMode) {
                 showControlsTemporarily();
             }
@@ -1109,7 +1213,7 @@ public class VirtualDisplayOverlay {
             freezeCoverView.setVisibility(View.GONE);
         }
         if (textureView != null) {
-            textureView.setAlpha(0f);
+            textureView.setAlpha(0.02f);
         }
         if (bubbleView != null) {
             bubbleView.setVisibility(View.VISIBLE);
@@ -1166,6 +1270,7 @@ public class VirtualDisplayOverlay {
         rootView.invalidateOutline();
         wm.updateViewLayout(rootView, lp);
         showControlsTemporarily();
+        scheduleBlackCheckOnMain(appCtx, 350L);
     }
 
     private static void toggleControls() {

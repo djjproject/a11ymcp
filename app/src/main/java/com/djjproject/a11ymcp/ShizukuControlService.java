@@ -318,7 +318,15 @@ public class ShizukuControlService extends Binder {
                     && vdWidth == reqW && vdHeight == reqH && vdDpi == reqDpi
                     && vdIsolateFocus == isolateFocus && vdScreenOffRun == screenOffRun
                     && vdBackendRequested.equals(reqBackend)) {
+                try {
+                    virtualDisplay.setSurface(null);
+                } catch (Throwable ignored) {
+                }
                 virtualDisplay.setSurface(surface);
+                try {
+                    virtualDisplay.resize(reqW, reqH, reqDpi);
+                } catch (Throwable ignored) {
+                }
                 obj.put("ok", true);
                 obj.put("reused", true);
                 obj.put("backend", vdBackendActive);
@@ -825,7 +833,19 @@ public class ShizukuControlService extends Binder {
 
     private synchronized boolean setSurface(Surface surface) {
         if (virtualDisplay == null) return false;
+        if (surface != null) {
+            try {
+                virtualDisplay.setSurface(null);
+            } catch (Throwable ignored) {
+            }
+        }
         virtualDisplay.setSurface(surface);
+        if (surface != null && vdWidth > 0 && vdHeight > 0 && vdDpi > 0) {
+            try {
+                virtualDisplay.resize(vdWidth, vdHeight, vdDpi);
+            } catch (Throwable ignored) {
+            }
+        }
         return true;
     }
 
