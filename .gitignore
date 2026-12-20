@@ -3,3 +3,6 @@ build/
 app/build/
 app/src/main/jniLibs/
 *.keystore
+a11ymcp.apk
+a11ymcp-full.apk
+a11ymcp-lite.apk

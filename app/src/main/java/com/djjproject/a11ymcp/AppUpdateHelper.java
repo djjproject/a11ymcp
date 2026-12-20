@@ -228,7 +228,7 @@ public class AppUpdateHelper {
                 } else if (code < 200 || code >= 300) {
                     next.error = "GitHub API HTTP " + code;
                 } else {
-                    JSONObject obj = pickHighestVersionRelease(new String(baos.toByteArray(), StandardCharsets.UTF_8));
+                    JSONObject obj = pickHighestVersionRelease(new String(baos.toByteArray(), StandardCharsets.UTF_8), targetAsset);
                     if (obj == null) {
                         next.error = "유효한 릴리즈 정보를 찾을 수 없습니다";
                     } else {
@@ -503,15 +503,31 @@ public class AppUpdateHelper {
         return apkFile;
     }
 
-    private static JSONObject pickHighestVersionRelease(String rawJson) throws Exception {
+    private static boolean releaseHasAsset(JSONObject item, String targetAsset) {
+        if (item == null || targetAsset == null || targetAsset.isEmpty()) return false;
+        JSONArray assets = item.optJSONArray("assets");
+        if (assets == null) return false;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject a = assets.optJSONObject(i);
+            if (a != null && targetAsset.equalsIgnoreCase(a.optString("name", ""))
+                    && !a.optString("browser_download_url", "").isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static JSONObject pickHighestVersionRelease(String rawJson, String targetAsset) throws Exception {
         if (rawJson == null) return null;
         String trimmed = rawJson.trim();
         if (trimmed.startsWith("{")) {
             return new JSONObject(trimmed);
         }
         JSONArray arr = new JSONArray(trimmed);
-        JSONObject best = null;
-        String bestVer = "";
+        JSONObject bestWithAsset = null;
+        String bestWithAssetVer = "";
+        JSONObject bestAny = null;
+        String bestAnyVer = "";
         for (int i = 0; i < arr.length(); i++) {
             JSONObject item = arr.optJSONObject(i);
             if (item == null || item.optBoolean("draft", false) || item.optBoolean("prerelease", false)) {
@@ -519,12 +535,18 @@ public class AppUpdateHelper {
             }
             String ver = normalizeVersion(item.optString("tag_name", ""));
             if (ver.isEmpty()) continue;
-            if (best == null || compareVersions(ver, bestVer) > 0) {
-                best = item;
-                bestVer = ver;
+            if (releaseHasAsset(item, targetAsset)) {
+                if (bestWithAsset == null || compareVersions(ver, bestWithAssetVer) > 0) {
+                    bestWithAsset = item;
+                    bestWithAssetVer = ver;
+                }
+            }
+            if (bestAny == null || compareVersions(ver, bestAnyVer) > 0) {
+                bestAny = item;
+                bestAnyVer = ver;
             }
         }
-        return best;
+        return bestWithAsset != null ? bestWithAsset : bestAny;
     }
 
     private static String extractVersionFromDownloadUrl(String downloadUrl) {

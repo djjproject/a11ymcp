@@ -882,7 +882,7 @@
             <p class="font-mono text-xs text-slate-400 mt-0.5">com.djjproject.a11ymcplite</p>
           </div>
           <div class="text-right">
-            <div class="text-2xl font-extrabold text-emerald-400">73개</div>
+            <div class="text-2xl font-extrabold text-emerald-400">88개</div>
             <div class="text-xs text-slate-400">제공 도구</div>
           </div>
         </div>
@@ -892,8 +892,8 @@
           <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span> <span><strong>Shizuku / 가상 디스플레이:</strong> 불필요 (자체 디스플레이 전용)</span></li>
           <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span> <span><strong>특징:</strong> 민감 권한 제거로 Play 프로텍트 오탐 최소화</span></li>
         </ul>
-        <a href="https://github.com/djjproject/a11ymcp/blob/master/a11ymcp-lite.apk" target="_blank" rel="noopener noreferrer" class="inline-flex w-full items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/40 px-4 py-2.5 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/25 transition">
-          a11ymcp-lite.apk 보기
+        <a href="https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk" target="_blank" rel="noopener noreferrer" class="inline-flex w-full items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/40 px-4 py-2.5 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/25 transition">
+          a11ymcp-lite.apk 다운로드 (GitHub Release)
         </a>
       </div>
 
@@ -905,7 +905,7 @@
             <p class="font-mono text-xs text-slate-400 mt-0.5">com.djjproject.a11ymcp</p>
           </div>
           <div class="text-right">
-            <div class="text-2xl font-extrabold text-cyan-400">121개</div>
+            <div class="text-2xl font-extrabold text-cyan-400">127개</div>
             <div class="text-xs text-slate-400">전체 도구</div>
           </div>
         </div>
@@ -915,8 +915,8 @@
           <li class="flex items-start gap-2"><span class="text-cyan-400 font-bold">✓</span> <span><strong>Shizuku / 가상 디스플레이:</strong> 지원 (PiP · 52dp 버블 · 포커스/키보드 격리)</span></li>
           <li class="flex items-start gap-2"><span class="text-cyan-400 font-bold">✓</span> <span><strong>특징:</strong> 전체 기기 제어 + 백그라운드/화면 꺼짐 가상 실행</span></li>
         </ul>
-        <a href="https://github.com/djjproject/a11ymcp/blob/master/a11ymcp-full.apk" target="_blank" rel="noopener noreferrer" class="inline-flex w-full items-center justify-center rounded-xl bg-cyan-500/15 border border-cyan-500/40 px-4 py-2.5 text-sm font-semibold text-cyan-300 hover:bg-cyan-500/25 transition">
-          a11ymcp-full.apk 보기
+        <a href="https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk" target="_blank" rel="noopener noreferrer" class="inline-flex w-full items-center justify-center rounded-xl bg-cyan-500/15 border border-cyan-500/40 px-4 py-2.5 text-sm font-semibold text-cyan-300 hover:bg-cyan-500/25 transition">
+          a11ymcp-full.apk 다운로드 (GitHub Release)
         </a>
       </div>
     </div>
@@ -1553,16 +1553,30 @@
         return { blob: state.localApkFile, name: state.localApkFile.name };
       }
 
-      const fallbackUrl = 'https://raw.githubusercontent.com/djjproject/a11ymcp/master/a11ymcp-full.apk';
-      let downloadUrl = fallbackUrl;
+      const releaseDownloadUrl = 'https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk';
+      let downloadUrl = releaseDownloadUrl;
       let assetApiUrl = null;
-      let label = 'master/a11ymcp-full.apk';
+      let label = 'GitHub Release (latest / a11ymcp-full.apk)';
 
       try {
         logUsb('GitHub 최신 릴리즈 정보 확인 중...');
-        const relRes = await fetch('https://api.github.com/repos/djjproject/a11ymcp/releases/latest');
-        if (relRes.ok) {
-          const rel = await relRes.json();
+        let rel = null;
+        const listRes = await fetch('https://api.github.com/repos/djjproject/a11ymcp/releases?per_page=10');
+        if (listRes.ok) {
+          const list = await listRes.json();
+          if (Array.isArray(list)) {
+            rel = list.find(r => r && !r.draft && !r.prerelease && (r.assets || []).some(a => /full.*\.apk$/i.test(a.name)))
+              || list.find(r => r && !r.draft && !r.prerelease)
+              || null;
+          }
+        }
+        if (!rel) {
+          const relRes = await fetch('https://api.github.com/repos/djjproject/a11ymcp/releases/latest');
+          if (relRes.ok) {
+            rel = await relRes.json();
+          }
+        }
+        if (rel) {
           const asset = (rel.assets || []).find(a => /full.*\.apk$/i.test(a.name));
           if (asset && asset.browser_download_url) {
             downloadUrl = asset.browser_download_url;
@@ -1571,7 +1585,7 @@
           }
         }
       } catch (e) {
-        // fallback to master raw
+        logUsb(`[진단] GitHub 릴리즈 목록 조회 실패: ${e && e.message ? e.message : e}`);
       }
 
       document.getElementById('release-source-label').textContent = label;
@@ -1588,11 +1602,15 @@
         }
       }
       if (!res) {
-        logUsb('대체 경로(master/a11ymcp-full.apk)로 다운로드합니다...');
-        res = await fetch(fallbackUrl);
+        try {
+          logUsb(`GitHub Release 직접 경로로 다운로드를 시도합니다: ${downloadUrl}`);
+          res = await fetch(downloadUrl);
+        } catch (e) {
+          throw new Error(`GitHub Release APK 자동 다운로드가 브라우저 CORS/네트워크에 의해 차단되었습니다. ${downloadUrl} 에서 APK를 직접 받은 뒤 아래 "로컬 APK 선택"으로 설치하세요.`);
+        }
       }
       if (!res.ok) {
-        throw new Error(`APK 다운로드 실패 (HTTP ${res.status})`);
+        throw new Error(`APK 다운로드 실패 (HTTP ${res.status}). ${downloadUrl} 에서 직접 받아 "로컬 APK 선택"으로 설치할 수 있습니다.`);
       }
 
       const total = Number(res.headers.get('content-length')) || 0;

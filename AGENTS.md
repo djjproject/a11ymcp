@@ -10,7 +10,7 @@
 
 ## 2. 빌드 · 설치 · 릴리즈 규칙
 - **온디바이스 빌드 및 스크립트 보존**: APK 빌드는 `bash build_apk.sh`(필요 시 `APP_VERSION_NAME`, `APP_VERSION_CODE` 환경변수 주입)로 서명된 Full(`a11ymcp-full.apk`, `a11ymcp.apk`)과 Lite(`a11ymcp-lite.apk`) arm64-v8a APK를 함께 생성합니다. Termux 호환성을 위해 `build_apk.sh`는 임의로 수정하지 않으며, 빌드 후 `apksigner verify`로 서명을 검증합니다.
-- **릴리즈 버전·태그**: `VERSION`은 KST 기준 `YYYY.MM.DD-NN` 형식을 사용하고, 릴리즈 시 반드시 annotated tag(`git tag -a vYYYY.MM.DD-NN -m "- 주요 변경사항..."`)로 **한글 주요 변경사항**을 작성해 푸시합니다(`.github/workflows/release.yml`이 태그 메시지를 릴리즈 노트의 `### 주요 변경사항`에 반영함).
+- **릴리즈 버전·태그 및 APK 분리**: `VERSION`은 KST 기준 `YYYY.MM.DD-NN` 형식을 사용합니다. **APK 파일(`a11ymcp.apk`, `a11ymcp-full.apk`, `a11ymcp-lite.apk`)은 `.gitignore` 처리되어 git 커밋에 포함하지 않고 GitHub Release 자산으로만 배포**합니다. 릴리즈 시 annotated tag(`git tag -a vYYYY.MM.DD-NN -m "- 주요 변경사항..."`)를 푸시하며, 로컬 서명 APK를 GitHub Release에 먼저 업로드하거나 `.github/workflows/release.yml`의 CI 자동 빌드로 릴리즈 자산을 발행합니다.
 - **요청 범위 준수**: 사용자가 "빌드만", "설치만", "어멘드", "새 커밋·릴리즈"를 구분해 요청하면 지시한 범위만 정확히 수행합니다.
 - **테스트 전 푸시 금지**: 사용자가 직접 기기에서 테스트하기 전에는 **커밋·빌드·설치까지만** 진행하고, `git push` 및 릴리즈 태그는 테스트 확인 후에만 실행합니다.
 - **로컬 기기 항상 설치**: 사용자가 `"빌드만"` 등으로 제외하지 않는 한, 빌드·커밋 후에는 항상 로컬 기기(`127.0.0.1:5555`)에 `adb -s 127.0.0.1:5555 install -r a11ymcp-full.apk`로 설치까지 완료합니다. (단, 실행 중인 가상 디스플레이(PiP) 작업이 있으면 앱 프로세스가 재시작됨을 유의)
