@@ -382,6 +382,14 @@ func tsnetStart(cStateDir, cHostname, cAuthKey, cTargetUrl *C.char, useFunnel C.
 		}
 
 		proxy := httputil.NewSingleHostReverseProxy(targetParsed)
+		proxy.FlushInterval = -1
+		proxy.Transport = &http.Transport{
+			MaxIdleConns:        64,
+			MaxIdleConnsPerHost: 32,
+			IdleConnTimeout:     90 * time.Second,
+			DisableCompression:  true,
+			ForceAttemptHTTP2:   false,
+		}
 		hs := &http.Server{Handler: proxy}
 		mu.Lock()
 		if curGen != myGen {

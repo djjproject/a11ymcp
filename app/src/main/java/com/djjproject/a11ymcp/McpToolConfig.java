@@ -320,14 +320,17 @@ public class McpToolConfig {
             "a11y_clipboard_get",
             "a11y_clipboard_set",
             "a11y_webview",
+            "a11y_guide_user",
+            "a11y_dialog_confirm",
+            "a11y_dialog_choice",
+            "a11y_dialog_input",
             "a11y_handover",
+            "a11y_return_to",
             "a11y_set_tool_mode"
     ));
 
     public static boolean isPhoneUseFastModeActive(Context ctx) {
-        if (ctx == null || !isPhoneUseFastModeEnabled(ctx)) return false;
-        if (isLiteFlavor(ctx)) return true;
-        return ShizukuBridge.MODE_MAIN.equals(ShizukuBridge.getEffectiveLaunchMode(ctx));
+        return ctx != null && isPhoneUseFastModeEnabled(ctx);
     }
 
     public static boolean isPhoneUseFastModeEnabled(Context ctx) {

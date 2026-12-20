@@ -521,6 +521,7 @@ public class McpAccessibilityService extends AccessibilityService {
     private volatile boolean lastCachedCompactInteractiveOnly = false;
     private volatile String lastCachedCompactPackageFilter = "";
     private volatile boolean lastCachedCompactExcludeSystemUi = false;
+    private volatile boolean lastCachedCompactUltraSlim = false;
     private volatile ScreenDiffCache.ScreenSnapshot lastCachedCompactSnapshot = null;
 
     public void markUiMutated() {
@@ -948,6 +949,11 @@ public class McpAccessibilityService extends AccessibilityService {
 
     public ScreenDiffCache.ScreenSnapshot dumpUiCompactSnapshot(
             boolean interactiveOnly, String packageFilter, boolean excludeSystemUi) {
+        return dumpUiCompactSnapshot(interactiveOnly, packageFilter, excludeSystemUi, false);
+    }
+
+    public ScreenDiffCache.ScreenSnapshot dumpUiCompactSnapshot(
+            boolean interactiveOnly, String packageFilter, boolean excludeSystemUi, boolean ultraSlim) {
         int displayId = getTargetDisplayId();
         List<String> lines = new ArrayList<>();
         if (displayId < 0) {
@@ -963,6 +969,7 @@ public class McpAccessibilityService extends AccessibilityService {
                 && lastCachedCompactInteractiveOnly == interactiveOnly
                 && normFilter.equals(lastCachedCompactPackageFilter)
                 && lastCachedCompactExcludeSystemUi == excludeSystemUi
+                && lastCachedCompactUltraSlim == ultraSlim
                 && !nodeRefs.isEmpty()) {
             return cached;
         }
@@ -976,7 +983,7 @@ public class McpAccessibilityService extends AccessibilityService {
                 if (!shouldIncludeRootPackage(root, normFilter, excludeSystemUi, dws.fgPkg)) {
                     continue;
                 }
-                collectNodes(root, null, lines, counter, 0, gen, screenRect, interactiveOnly, sigCounts);
+                collectNodes(root, null, lines, counter, 0, gen, screenRect, interactiveOnly, sigCounts, ultraSlim);
             } catch (Exception ignored) {
             } finally {
                 root.recycle();
@@ -989,6 +996,7 @@ public class McpAccessibilityService extends AccessibilityService {
             lastCachedCompactInteractiveOnly = interactiveOnly;
             lastCachedCompactPackageFilter = normFilter;
             lastCachedCompactExcludeSystemUi = excludeSystemUi;
+            lastCachedCompactUltraSlim = ultraSlim;
             lastCachedCompactSnapshot = snap;
         }
         return snap;
@@ -1041,6 +1049,13 @@ public class McpAccessibilityService extends AccessibilityService {
     private void collectNodes(AccessibilityNodeInfo node, JSONArray out, List<String> compactOut,
                               int[] counter, int depth, int gen, Rect screenRect,
                               boolean interactiveOnly, java.util.Map<String, Integer> sigCounts) throws Exception {
+        collectNodes(node, out, compactOut, counter, depth, gen, screenRect, interactiveOnly, sigCounts, false);
+    }
+
+    private void collectNodes(AccessibilityNodeInfo node, JSONArray out, List<String> compactOut,
+                              int[] counter, int depth, int gen, Rect screenRect,
+                              boolean interactiveOnly, java.util.Map<String, Integer> sigCounts,
+                              boolean ultraSlim) throws Exception {
         if (node == null) return;
         Rect rect = new Rect();
         node.getBoundsInScreen(rect);
@@ -1101,7 +1116,9 @@ public class McpAccessibilityService extends AccessibilityService {
             }
 
             if (compactOut != null) {
-                compactOut.add(formatCompactLine(nodeId, stableKey, cls, text, desc, resId, node, rect));
+                compactOut.add(ultraSlim
+                        ? formatUltraSlimLine(nodeId, text, desc, resId, node)
+                        : formatCompactLine(nodeId, stableKey, cls, text, desc, resId, node, rect));
             }
         }
 
@@ -1110,12 +1127,37 @@ public class McpAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 try {
-                    collectNodes(child, out, compactOut, counter, depth + 1, gen, screenRect, interactiveOnly, sigCounts);
+                    collectNodes(child, out, compactOut, counter, depth + 1, gen, screenRect, interactiveOnly, sigCounts, ultraSlim);
                 } finally {
                     child.recycle();
                 }
             }
         }
+    }
+
+    private static String formatUltraSlimLine(int nodeId, String text, String desc,
+                                              String resId, AccessibilityNodeInfo node) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(nodeId);
+        StringBuilder flags = new StringBuilder();
+        if (node.isClickable()) flags.append('C');
+        if (node.isEditable()) flags.append('E');
+        if (node.isScrollable()) flags.append('S');
+        if (node.isChecked()) flags.append('K');
+        if (node.isFocused()) flags.append('F');
+        if (flags.length() > 0) {
+            sb.append(':').append(flags);
+        }
+        String label = !text.isEmpty() ? text : desc;
+        if (!label.isEmpty()) {
+            String clipped = label.length() > 60 ? label.substring(0, 60) + "…" : label;
+            sb.append(" \"").append(clipped.replace("\n", " ")).append('"');
+        } else if (!resId.isEmpty()) {
+            int slash = resId.indexOf('/');
+            String shortId = (slash >= 0 && slash + 1 < resId.length()) ? resId.substring(slash + 1) : resId;
+            sb.append(" #").append(shortId);
+        }
+        return sb.toString();
     }
 
     private static String formatCompactLine(int nodeId, String stableKey, String cls, String text, String desc,

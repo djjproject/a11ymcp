@@ -2171,16 +2171,95 @@ public class McpHttpServer {
 
         tools.put(toolDef("a11y_automation_stop", "Immediately interrupt and stop the currently running script or automation routine.", new JSONObject()));
 
+        boolean fastSlim = McpToolConfig.isPhoneUseFastModeActive(ctx);
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
             JSONObject t = tools.getJSONObject(i);
             String tName = t.optString("name", "");
             if (McpToolConfig.isToolEnabled(ctx, tName)
                     && (authCtx == null || McpScopeConfig.hasScope(authCtx.scopes, tName))) {
-                enabled.put(t);
+                enabled.put(fastSlim ? slimToolForFastMode(t) : t);
             }
         }
         return enabled;
+    }
+
+    private static final java.util.Map<String, java.util.Set<String>> FAST_SLIM_PROPS = buildFastSlimProps();
+
+    private static java.util.Map<String, java.util.Set<String>> buildFastSlimProps() {
+        java.util.Map<String, java.util.Set<String>> m = new java.util.HashMap<>();
+        m.put("a11y_dump", new HashSet<>(Arrays.asList("format", "diff", "interactive_only", "max_nodes")));
+        m.put("a11y_screenshot", new HashSet<>(Arrays.asList("crop", "ocr", "return_image")));
+        m.put("a11y_click_node", new HashSet<>(Arrays.asList("node_id", "text", "desc", "match_index", "wait_ms", "finish", "close_vd")));
+        m.put("a11y_tap", new HashSet<>(Arrays.asList("x", "y", "finish", "close_vd")));
+        m.put("a11y_long_press", new HashSet<>(Arrays.asList("x", "y", "duration_ms", "finish", "close_vd")));
+        m.put("a11y_swipe", new HashSet<>(Arrays.asList("x1", "y1", "x2", "y2", "duration_ms", "finish", "close_vd")));
+        m.put("a11y_scroll", new HashSet<>(Arrays.asList("direction", "finish", "close_vd")));
+        m.put("a11y_scroll_to", new HashSet<>(Arrays.asList("text", "direction", "max_scrolls")));
+        m.put("a11y_set_text", new HashSet<>(Arrays.asList("node_id", "text", "submit", "then_click_text", "finish", "close_vd")));
+        m.put("a11y_wait_for_node", new HashSet<>(Arrays.asList("text", "timeout_ms")));
+        m.put("a11y_global_action", new HashSet<>(Arrays.asList("action", "finish", "close_vd")));
+        m.put("a11y_batch", new HashSet<>(Arrays.asList("steps", "stop_on_error", "finish", "close_vd")));
+        m.put("a11y_launch_app", new HashSet<>(Arrays.asList("package_name", "async", "finish")));
+        m.put("a11y_open_url", new HashSet<>(Arrays.asList("url", "package_name", "async", "finish")));
+        m.put("a11y_list_apps", new HashSet<>(Arrays.asList("query", "limit")));
+        m.put("a11y_get_notifications", new HashSet<>(Arrays.asList("package_name", "limit")));
+        m.put("a11y_clipboard_get", Collections.emptySet());
+        m.put("a11y_clipboard_set", new HashSet<>(Arrays.asList("text")));
+        m.put("a11y_webview", new HashSet<>(Arrays.asList("action", "url", "text", "selector")));
+        m.put("a11y_guide_user", new HashSet<>(Arrays.asList("title", "message", "action", "async", "watch_gone", "watch_text", "compact", "timeout_sec")));
+        m.put("a11y_dialog_confirm", new HashSet<>(Arrays.asList("title", "message", "positive_label", "negative_label", "timeout_ms")));
+        m.put("a11y_dialog_choice", new HashSet<>(Arrays.asList("title", "items", "timeout_ms")));
+        m.put("a11y_dialog_input", new HashSet<>(Arrays.asList("title", "message", "hint", "default_text", "timeout_ms")));
+        m.put("a11y_handover", new HashSet<>(Arrays.asList("reason", "timeout_sec")));
+        m.put("a11y_return_to", new HashSet<>(Arrays.asList("tab")));
+        m.put("a11y_set_tool_mode", new HashSet<>(Arrays.asList("mode")));
+        return m;
+    }
+
+    private static String shortenDesc(String s, int maxLen) {
+        if (s == null) return "";
+        String t = s.trim();
+        int dot = t.indexOf(". ");
+        if (dot > 10 && dot < maxLen) {
+            t = t.substring(0, dot + 1);
+        }
+        return t.length() > maxLen ? t.substring(0, maxLen - 1) + "…" : t;
+    }
+
+    private static JSONObject slimToolForFastMode(JSONObject orig) throws Exception {
+        String name = orig.optString("name", "");
+        JSONObject out = new JSONObject();
+        out.put("name", name);
+        out.put("description", shortenDesc(orig.optString("description", ""), 72));
+        JSONObject origSchema = orig.optJSONObject("inputSchema");
+        JSONObject newSchema = new JSONObject();
+        newSchema.put("type", "object");
+        JSONObject newProps = new JSONObject();
+        java.util.Set<String> keep = FAST_SLIM_PROPS.get(name);
+        if (origSchema != null) {
+            JSONObject origProps = origSchema.optJSONObject("properties");
+            if (origProps != null) {
+                java.util.Iterator<String> it = origProps.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    if (keep != null && !keep.contains(k)) continue;
+                    JSONObject pObj = origProps.optJSONObject(k);
+                    if (pObj != null) {
+                        JSONObject sp = new JSONObject();
+                        sp.put("type", pObj.optString("type", "string"));
+                        if (pObj.has("items")) sp.put("items", pObj.get("items"));
+                        if (pObj.has("properties")) sp.put("properties", pObj.get("properties"));
+                        String d = shortenDesc(pObj.optString("description", ""), 42);
+                        if (!d.isEmpty()) sp.put("description", d);
+                        newProps.put(k, sp);
+                    }
+                }
+            }
+        }
+        newSchema.put("properties", newProps);
+        out.put("inputSchema", newSchema);
+        return out;
     }
 
     private static JSONObject waitForPackageArrival(
@@ -2436,6 +2515,7 @@ public class McpHttpServer {
             String waitUntil = args != null ? args.optString("diff_wait_until", "").trim() : "";
             String waitGone = args != null ? args.optString("diff_wait_gone", "").trim() : "";
             boolean hasCondWait = !waitUntil.isEmpty() || !waitGone.isEmpty();
+            boolean fastActive = McpToolConfig.isPhoneUseFastModeActive(ctx);
             long maxWaitMs;
             long settleMs;
             String diffWaitMatched = null;
@@ -2447,14 +2527,17 @@ public class McpHttpServer {
                 settleMs = wr.elapsedMs;
                 diffWaitMatched = wr.matched;
             } else {
-                maxWaitMs = defaultMaxWaitMs;
+                long effDefaultWait = fastActive ? Math.min(defaultMaxWaitMs, 120L) : defaultMaxWaitMs;
+                maxWaitMs = effDefaultWait;
                 if (args != null && args.has("diff_wait_ms")) {
-                    maxWaitMs = Math.max(0L, Math.min(3000L, args.optLong("diff_wait_ms", defaultMaxWaitMs)));
+                    maxWaitMs = Math.max(0L, Math.min(3000L, args.optLong("diff_wait_ms", effDefaultWait)));
                 }
-                long initialWaitMs = maxWaitMs <= 100L
-                        ? maxWaitMs
-                        : Math.min(180L, Math.max(80L, maxWaitMs / 3L));
-                long quietMs = maxWaitMs <= 60L ? Math.max(20L, maxWaitMs) : 55L;
+                long initialWaitMs = fastActive
+                        ? Math.min(50L, maxWaitMs)
+                        : (maxWaitMs <= 100L ? maxWaitMs : Math.min(180L, Math.max(80L, maxWaitMs / 3L)));
+                long quietMs = fastActive
+                        ? Math.min(35L, Math.max(20L, maxWaitMs))
+                        : (maxWaitMs <= 60L ? Math.max(20L, maxWaitMs) : 55L);
                 settleMs = McpAccessibilityService.waitForUiSettle(
                         beforeSeq, initialWaitMs, quietMs, maxWaitMs);
             }
@@ -2466,12 +2549,12 @@ public class McpHttpServer {
                     diffInteractive = args.optBoolean("interactive_only", true);
                 }
             }
-            int diffMaxNodes = 0;
+            int diffMaxNodes = fastActive ? 60 : 0;
             if (args != null) {
                 if (args.has("diff_max_nodes")) {
-                    diffMaxNodes = Math.max(0, args.optInt("diff_max_nodes", 0));
+                    diffMaxNodes = Math.max(0, args.optInt("diff_max_nodes", diffMaxNodes));
                 } else if (args.has("max_nodes")) {
-                    diffMaxNodes = Math.max(0, args.optInt("max_nodes", 0));
+                    diffMaxNodes = Math.max(0, args.optInt("max_nodes", diffMaxNodes));
                 }
             }
             if (args != null && args.optBoolean("wait_loading", false)) {
@@ -2480,16 +2563,17 @@ public class McpHttpServer {
                     out.put("loading_status", loadSt);
                 }
             }
-            ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(diffInteractive);
+            ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(
+                    diffInteractive, null, fastActive, fastActive);
             String cid = authCtx != null ? authCtx.clientId : "default";
             JSONObject diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true, diffMaxNodes);
             if (!hasCondWait && retryOnUnchanged && maxWaitMs > 0L && diffObj.optBoolean("unchanged", false)) {
                 long seqAfterFirst = McpAccessibilityService.getUiEventSeq();
-                long extraWait = Math.min(250L, maxWaitMs);
+                long extraWait = Math.min(fastActive ? 120L : 250L, maxWaitMs);
                 long extraStart = android.os.SystemClock.uptimeMillis();
                 if (McpAccessibilityService.awaitUiEvent(seqAfterFirst, extraWait)) {
-                    McpAccessibilityService.waitForUiSettle(seqAfterFirst, 60L, 55L, 180L);
-                    snap = svc.dumpUiCompactSnapshot(diffInteractive);
+                    McpAccessibilityService.waitForUiSettle(seqAfterFirst, fastActive ? 40L : 60L, fastActive ? 35L : 55L, fastActive ? 110L : 180L);
+                    snap = svc.dumpUiCompactSnapshot(diffInteractive, null, fastActive, fastActive);
                     diffObj = ScreenDiffCache.getInstance().computeDiff(cid, snap, true, diffMaxNodes);
                 }
                 settleMs += (android.os.SystemClock.uptimeMillis() - extraStart);
@@ -3461,7 +3545,8 @@ public class McpHttpServer {
                 }
                 if (ok && a11y != null && args.optBoolean("wait_settled", true)) {
                     String splashTarget = !waitPkg.isEmpty() ? waitPkg : resolvedPkg;
-                    String splashSt = a11y.waitForSplashPass(splashTarget, Math.min(1500, timeoutMs));
+                    int splashCap = McpToolConfig.isPhoneUseFastModeActive(ctx) ? 600 : 1500;
+                    String splashSt = a11y.waitForSplashPass(splashTarget, Math.min(splashCap, timeoutMs));
                     if (!"not_splash".equals(splashSt)) {
                         out.put("splash_status", splashSt);
                     }
@@ -3599,9 +3684,7 @@ public class McpHttpServer {
                 out.put("previous_tool_mode", prevToolMode);
                 out.put("effective_display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
                 putToolModeFields(out);
-                if (!McpToolConfig.isPhoneUseFastModeActive(ctx)) {
-                    out.put("note", "Fast mode is enabled in settings, but only takes effect when effective_display_mode is 'main'. Call again with switch_to_main=true or call a11y_set_display_mode(mode='main').");
-                }
+                out.put("note", "Fast mode (ultra-slim schema & compact UI) is active on all display modes (main, virtual, desktop).");
                 out.put("hint", "Re-fetch tools/list to refresh available tools.");
             } else if ("gateway".equals(reqMode)) {
                 McpToolConfig.setGatewayModeEnabled(ctx, true);
@@ -4873,7 +4956,8 @@ public class McpHttpServer {
                     out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
                 }
                 if (ok && a11y != null && args.optBoolean("wait_settled", true)) {
-                    String splashSt = a11y.waitForSplashPass(pkg.trim(), Math.min(1500, timeoutMs));
+                    int splashCap = McpToolConfig.isPhoneUseFastModeActive(ctx) ? 600 : 1500;
+                    String splashSt = a11y.waitForSplashPass(pkg.trim(), Math.min(splashCap, timeoutMs));
                     if (!"not_splash".equals(splashSt)) {
                         out.put("splash_status", splashSt);
                     }
@@ -4945,15 +5029,23 @@ public class McpHttpServer {
         switch (name) {
             case "a11y_dump": {
                 ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
-                String format = args.optString("format", "json").toLowerCase(Locale.US);
+                boolean fastActive = McpToolConfig.isPhoneUseFastModeActive(ctx);
+                String format = args.has("format")
+                        ? args.optString("format", "json").toLowerCase(Locale.US)
+                        : (fastActive ? "compact" : "json");
                 boolean useDiff = args.optBoolean("diff", false) && !args.optBoolean("full", false);
-                boolean interactiveOnly = args.optBoolean("interactive_only", false);
+                boolean interactiveOnly = args.has("interactive_only")
+                        ? args.optBoolean("interactive_only", false)
+                        : fastActive;
                 String pkgFilter = args.optString("package_name", "").trim();
-                boolean excludeSystemUi = args.optBoolean("exclude_systemui", false);
-                int maxNodes = Math.max(0, args.optInt("max_nodes", args.optInt("diff_max_nodes", 0)));
+                boolean excludeSystemUi = args.has("exclude_systemui")
+                        ? args.optBoolean("exclude_systemui", false)
+                        : fastActive;
+                int defaultCap = fastActive ? 60 : 0;
+                int maxNodes = Math.max(0, args.optInt("max_nodes", args.optInt("diff_max_nodes", defaultCap)));
                 if ("compact".equals(format) || useDiff || interactiveOnly) {
                     ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(
-                            interactiveOnly, pkgFilter, excludeSystemUi);
+                            interactiveOnly, pkgFilter, excludeSystemUi, fastActive);
                     JSONObject diffRes = ScreenDiffCache.getInstance().computeDiff(
                             authCtx != null ? authCtx.clientId : "default", snap, useDiff, maxNodes);
                     if (!pkgFilter.isEmpty()) {

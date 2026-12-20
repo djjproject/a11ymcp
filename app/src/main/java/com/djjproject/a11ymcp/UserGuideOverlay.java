@@ -767,21 +767,18 @@ public final class UserGuideOverlay {
             tvTitle.setTextColor(0xFF38BDF8);
             tvTitle.setTextSize(opts.compact ? 14.5f : 15f);
             tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-            tvTitle.setMaxWidth(Math.round((opts.compact ? 210f : 230f) * d));
-            if (opts.compact) {
-                tvTitle.setSingleLine(true);
-                tvTitle.setEllipsize(TextUtils.TruncateAt.END);
-            }
+            tvTitle.setMaxWidth(Math.round((opts.compact ? 240f : 260f) * d));
+            tvTitle.setMaxLines(2);
+            tvTitle.setEllipsize(TextUtils.TruncateAt.END);
             textCol.addView(tvTitle);
 
             TextView tvMsg = new TextView(ctx);
             tvMsg.setTextColor(Color.WHITE);
-            tvMsg.setTextSize(14.5f);
-            tvMsg.setMaxWidth(Math.round((opts.compact ? 210f : 230f) * d));
-            if (opts.compact) {
-                tvMsg.setSingleLine(true);
-                tvMsg.setEllipsize(TextUtils.TruncateAt.END);
-            }
+            tvMsg.setTextSize(opts.compact ? 13.5f : 14.5f);
+            tvMsg.setMaxWidth(Math.round((opts.compact ? 240f : 260f) * d));
+            tvMsg.setMaxLines(opts.compact ? 4 : 6);
+            tvMsg.setEllipsize(TextUtils.TruncateAt.END);
+            tvMsg.setLineSpacing(Math.round(2f * d), 1.0f);
             textCol.addView(tvMsg);
 
             LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(
