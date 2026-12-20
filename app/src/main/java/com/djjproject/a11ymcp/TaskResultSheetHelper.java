@@ -1,7 +1,5 @@
 package com.djjproject.a11ymcp;
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
@@ -15,11 +13,9 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -86,7 +82,6 @@ public final class TaskResultSheetHelper {
                 ? title.trim() : ctx.getString(R.string.result_sheet_default_title);
         String safeBody = body != null ? body : "";
         String safeSub = subtitle != null ? subtitle.trim() : "";
-        String safeCopy = (copyText != null && !copyText.isEmpty()) ? copyText : safeBody;
 
         boolean canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
                 || Settings.canDrawOverlays(ctx.getApplicationContext());
@@ -130,7 +125,7 @@ public final class TaskResultSheetHelper {
                 int screenH = dm.heightPixels > 0 ? dm.heightPixels : Math.round(720 * density);
                 int maxBodyScrollH = Math.max(
                         Math.round(140 * density),
-                        Math.min(Math.round(300 * density), Math.round(screenH * 0.42f)));
+                        Math.min(Math.round(320 * density), Math.round(screenH * 0.45f)));
                 int dp10 = Math.round(10 * density);
                 int dp12 = Math.round(12 * density);
                 int dp16 = Math.round(16 * density);
@@ -150,7 +145,7 @@ public final class TaskResultSheetHelper {
                 bg.setStroke(Math.max(1, Math.round(density)), Color.parseColor("#3B82F6"));
                 card.setBackground(bg);
 
-                // Header row: title + always-visible top-right close button (✕)
+                // Header row: title + top-right close button (✕)
                 LinearLayout headerRow = new LinearLayout(uiCtx);
                 headerRow.setOrientation(LinearLayout.HORIZONTAL);
                 headerRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -216,34 +211,6 @@ public final class TaskResultSheetHelper {
                     card.addView(sv, blp);
                 }
 
-                LinearLayout btnRow = new LinearLayout(uiCtx);
-                btnRow.setOrientation(LinearLayout.HORIZONTAL);
-                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                rlp.topMargin = Math.round(14 * density);
-                card.addView(btnRow, rlp);
-
-                if (!safeCopy.isEmpty()) {
-                    Button btnCopy = makeBtn(uiCtx, uiCtx.getString(R.string.result_sheet_copy), "#2563EB", density);
-                    btnCopy.setOnClickListener(v -> {
-                        try {
-                            ClipboardManager cm = (ClipboardManager) appCtx.getSystemService(Context.CLIPBOARD_SERVICE);
-                            if (cm != null) {
-                                cm.setPrimaryClip(ClipData.newPlainText("a11ymcp_result", safeCopy));
-                                Toast.makeText(appCtx, R.string.result_sheet_copied, Toast.LENGTH_SHORT).show();
-                            }
-                        } catch (Throwable ignored) {
-                        }
-                    });
-                    LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, Math.round(40 * density), 1f);
-                    lp1.rightMargin = Math.round(8 * density);
-                    btnRow.addView(btnCopy, lp1);
-                }
-
-                Button btnClose = makeBtn(uiCtx, uiCtx.getString(R.string.btn_close), "#374151", density);
-                btnClose.setOnClickListener(v -> dismissOnMain());
-                btnRow.addView(btnClose, new LinearLayout.LayoutParams(0, Math.round(40 * density), 1f));
-
                 root.addView(card, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -294,18 +261,5 @@ public final class TaskResultSheetHelper {
             out.put("reason", errRef.get().isEmpty() ? "draw_failed" : errRef.get());
         }
         return out;
-    }
-
-    private static Button makeBtn(Context ctx, String text, String bgHex, float density) {
-        Button b = new Button(ctx);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(13f);
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor(bgHex));
-        gd.setCornerRadius(Math.round(10 * density));
-        b.setBackground(gd);
-        return b;
     }
 }
