@@ -570,6 +570,8 @@
     <string name="tool_a11y_virtual_display_close_desc">Closes the active virtual display and PiP/headless session.</string>
     <string name="tool_a11y_set_display_mode_label">Set launch display mode</string>
     <string name="tool_a11y_set_display_mode_desc">Switches the app launch display mode between virtual, desktop, and main (Display 0).</string>
+    <string name="tool_a11y_set_tool_mode_label">Get or switch MCP tool mode</string>
+    <string name="tool_a11y_set_tool_mode_desc">Queries or switches the active MCP tool mode (default full/lite, fast 21-tool subset, or 3-tool gateway).</string>
     <string name="tool_a11y_return_to_label">Return to A11yMCP app</string>
     <string name="tool_a11y_return_to_desc">Brings A11yMCP to the foreground and optionally switches to a target tab.</string>
     <string name="tool_a11y_force_stop_app_label">Force-stop app</string>

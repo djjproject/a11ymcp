@@ -135,6 +135,7 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_virtual_display_visibility", R.string.tool_a11y_virtual_display_visibility_label, catApp, R.string.tool_a11y_virtual_display_visibility_desc));
         list.add(new ToolInfo("a11y_virtual_display_close", R.string.tool_a11y_virtual_display_close_label, catApp, R.string.tool_a11y_virtual_display_close_desc));
         list.add(new ToolInfo("a11y_set_display_mode", R.string.tool_a11y_set_display_mode_label, catApp, R.string.tool_a11y_set_display_mode_desc));
+        list.add(new ToolInfo("a11y_set_tool_mode", R.string.tool_a11y_set_tool_mode_label, catApp, R.string.tool_a11y_set_tool_mode_desc));
         list.add(new ToolInfo("a11y_return_to", R.string.tool_a11y_return_to_label, catApp, R.string.tool_a11y_return_to_desc));
         list.add(new ToolInfo("a11y_force_stop_app", R.string.tool_a11y_force_stop_app_label, catApp, R.string.tool_a11y_force_stop_app_desc));
         list.add(new ToolInfo("a11y_app_usage", R.string.tool_a11y_app_usage_label, catApp, R.string.tool_a11y_app_usage_desc));
@@ -319,7 +320,8 @@ public class McpToolConfig {
             "a11y_clipboard_get",
             "a11y_clipboard_set",
             "a11y_webview",
-            "a11y_handover"
+            "a11y_handover",
+            "a11y_set_tool_mode"
     ));
 
     public static boolean isPhoneUseFastModeActive(Context ctx) {
@@ -364,6 +366,26 @@ public class McpToolConfig {
         if (ctx == null) return;
         ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_GATEWAY_MODE, enabled).apply();
+    }
+
+    public static String getEffectiveToolMode(Context ctx) {
+        if (ctx == null) return "full";
+        if (isGatewayModeEnabled(ctx)) return "gateway";
+        if (isPhoneUseFastModeActive(ctx)) return "fast";
+        if (isLiteFlavor(ctx) || !ShizukuBridge.hasPermission()) return "lite";
+        return "full";
+    }
+
+    public static int getExposedToolCount(Context ctx) {
+        if (ctx == null) return 0;
+        if (isGatewayModeEnabled(ctx)) return 3;
+        int count = 0;
+        for (ToolInfo t : getAllTools(ctx)) {
+            if (isToolEnabled(ctx, t.name)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public static boolean isToolEnabled(Context ctx, String toolName) {

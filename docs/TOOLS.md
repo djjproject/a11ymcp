@@ -4,7 +4,7 @@
 > MCP 엔드포인트: `POST /mcp` (`Authorization: Bearer <token>` 또는 `X-OTP: <8자리>`)  
 > **고속 제어 팁 (`include_diff` · `diff_wait_ms`)**: UI 조작 및 앱 실행 도구(`a11y_tap`·`a11y_click_node`·`a11y_set_text`·`a11y_swipe`·`a11y_global_action`·`a11y_scroll_to`·`a11y_launch_app`·`a11y_open_url` 등)는 외부 MCP 호출 시 기본 `include_diff: true`로 동작해 이벤트 기반 안정화 대기(`settle_ms`) 후 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리)를 함께 반환합니다. 액션·앱 실행 직후 별도 `a11y_dump`를 호출하지 말고 `ui_diff`로 바로 다음 단계를 이어가세요. 기본 `diff_interactive_only: true` 및 단축 안정화 대기(일반 `250ms`/앱 실행 `300ms`)로 경량·고속 반환하며, 느린 WebView/네트워크 로딩은 `diff_wait_until`(목표 텍스트 등장 즉시 반환) 또는 `diff_wait_gone`(로딩 문구 소멸 즉시 반환, `diff_wait_ms` 최대 10000ms)으로 조기 종료할 수 있습니다. 정적 텍스트가 필요하면 `diff_interactive_only: false`를 지정하고, 연타 등 생략이 필요하면 `include_diff: false`를 전달하세요(`goja` 루틴·`a11y_batch` 중간 스텝은 기본 `false`).  
 > 마지막 제어 도구 호출 시 **`finish: true`** 를 전달하면 화면 락 해제 · 엣지라이팅 종료 · 완료 햅틱/알림음이 한 번에 처리됩니다.  
-> **Full**: 127개 전체 · **Lite**: 88개 (Shizuku 불필요)
+> **Full**: 128개 전체 · **Lite**: 89개 (Shizuku 불필요)
 
 ## UI 조작 · 앱 실행 (26개)
 - **`a11y_dump`** (`Lite` · `Full`)  
@@ -64,7 +64,7 @@
 - **`a11y_release`** (`Lite` · `Full`)  
   현재 클라이언트의 화면 점유(Screen Lease) 즉시 반납
 - **`a11y_batch`** (`Lite` · `Full`)  
-  최대 50개 UI 제어·대기·조회 액션을 중간 대기 없이 1회 호출로 일괄 실행 (`steps[].tool` 20개 enum 스키마 노출·`a11y_clipboard_get`/`a11y_clipboard_set` 및 `clipboards[]` 수집 지원, 스텝별 `if_text`/`if_desc`/`if_resource_id`/`if_not_*`/`if_wait_ms` 조건 분기 · `optional: true` · `errors_only: true` 결과 압축 · `return_final_tree` + `diff_wait_until`/`diff_wait_gone`/`diff_max_nodes` 지원)
+  최대 50개 UI 제어·대기·조회 액션을 중간 대기 없이 1회 호출로 일괄 실행 (`steps[].tool` 21개 enum 스키마 노출·`a11y_clipboard_get`/`a11y_clipboard_set` 및 `clipboards[]` 수집 지원, 스텝별 `if_text`/`if_desc`/`if_resource_id`/`if_not_*`/`if_wait_ms` 조건 분기 · `optional: true` · `errors_only: true` 결과 압축 · `return_final_tree` + `diff_wait_until`/`diff_wait_gone`/`diff_max_nodes` 지원)
 - **`a11y_read_list`** (`Lite` · `Full`)  
   스크롤 가능한 목록을 자동 스크롤·위치 기반 중복 병합하여 수집
 

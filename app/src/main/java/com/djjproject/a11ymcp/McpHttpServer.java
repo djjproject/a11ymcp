@@ -729,6 +729,7 @@ public class McpHttpServer {
                 res.put("shizuku_permission", ShizukuBridge.hasPermission());
                 res.put("effective_display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
                 res.put("lite_fallback", !McpToolConfig.isLiteFlavor(ctx) && !ShizukuBridge.hasPermission());
+                putToolModeFields(res);
                 res.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
                 res.put("vd_show_window", ShizukuBridge.isVdShowWindow(ctx));
                 res.put("vd_backend", ShizukuBridge.getLastVdBackendActive());
@@ -1408,6 +1409,11 @@ public class McpHttpServer {
         setDispProps.put("mode", propDef("string", "Launch display mode: virtual, desktop, or main (omit to query current mode)"));
         setDispProps.put("close_vd", propDef("boolean", "When switching to main, close any active Virtual Display (default true)"));
         tools.put(toolDef("a11y_set_display_mode", "Get or switch the app launch display mode (virtual, desktop, or main / Display 0) (Full only).", setDispProps));
+
+        JSONObject setToolModeProps = new JSONObject();
+        setToolModeProps.put("mode", propDef("string", "Target MCP tool mode: default (or full), fast (phone-use 21 tools on Main Display), or gateway (3-tool gateway). Omit to query current tool mode."));
+        setToolModeProps.put("switch_to_main", propDef("boolean", "When mode=fast on Full build with virtual/desktop display active, also switch display mode to main (Display 0) so fast mode takes effect immediately (default false)."));
+        tools.put(toolDef("a11y_set_tool_mode", "Get or switch the active MCP tool exposure mode (full/lite default, fast phone-use subset, or 3-tool gateway). Available in Fast Mode and Gateway so clients can exit or switch modes.", setToolModeProps));
 
         JSONObject returnToProps = new JSONObject();
         returnToProps.put("tab", propDef("string", "Optional target tab: current (default) | home | connect | tailscale | sessions | automation | schedules | logs | settings | version"));
@@ -3504,6 +3510,59 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
+        if ("a11y_set_tool_mode".equals(name)) {
+            JSONObject out = new JSONObject();
+            String prevToolMode = McpToolConfig.getEffectiveToolMode(ctx);
+            String reqMode = args.has("mode") && !args.isNull("mode")
+                    ? args.optString("mode", "").trim().toLowerCase(Locale.US)
+                    : "";
+            if (reqMode.isEmpty()) {
+                out.put("ok", true);
+                out.put("effective_display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
+                putToolModeFields(out);
+            } else if ("default".equals(reqMode) || "full".equals(reqMode) || "normal".equals(reqMode) || "lite".equals(reqMode)) {
+                McpToolConfig.setGatewayModeEnabled(ctx, false);
+                McpToolConfig.setPhoneUseFastModeEnabled(ctx, false);
+                out.put("ok", true);
+                out.put("previous_tool_mode", prevToolMode);
+                out.put("effective_display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
+                putToolModeFields(out);
+                out.put("hint", "Re-fetch tools/list to refresh available tools.");
+            } else if ("fast".equals(reqMode) || "phone_use".equals(reqMode)) {
+                McpToolConfig.setGatewayModeEnabled(ctx, false);
+                McpToolConfig.setPhoneUseFastModeEnabled(ctx, true);
+                boolean switchToMain = args.optBoolean("switch_to_main", false);
+                if (!McpToolConfig.isLiteFlavor(ctx) && switchToMain
+                        && !ShizukuBridge.MODE_MAIN.equals(ShizukuBridge.getEffectiveLaunchMode(ctx))) {
+                    ShizukuBridge.setLaunchMode(ctx, ShizukuBridge.MODE_MAIN);
+                    if (VirtualDisplayOverlay.isOpen()) {
+                        VirtualDisplayOverlay.close(ctx);
+                    }
+                }
+                out.put("ok", true);
+                out.put("previous_tool_mode", prevToolMode);
+                out.put("effective_display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
+                putToolModeFields(out);
+                if (!McpToolConfig.isPhoneUseFastModeActive(ctx)) {
+                    out.put("note", "Fast mode is enabled in settings, but only takes effect when effective_display_mode is 'main'. Call again with switch_to_main=true or call a11y_set_display_mode(mode='main').");
+                }
+                out.put("hint", "Re-fetch tools/list to refresh available tools.");
+            } else if ("gateway".equals(reqMode)) {
+                McpToolConfig.setGatewayModeEnabled(ctx, true);
+                out.put("ok", true);
+                out.put("previous_tool_mode", prevToolMode);
+                out.put("effective_display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
+                putToolModeFields(out);
+                out.put("hint", "Re-fetch tools/list to refresh available tools (3-tool gateway). You can exit gateway anytime via a11y_action(tool='a11y_set_tool_mode', args={'mode':'default'}).");
+            } else {
+                out.put("ok", false);
+                out.put("error", "Invalid mode: " + reqMode + " (expected default, full, fast, or gateway)");
+            }
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
         if ("a11y_return_to".equals(name)) {
             JSONObject out = AutomateToolsHelper.bringAppToFront(ctx, args.optString("tab", "current"));
             content.put(textContent(out.toString()));
@@ -3775,6 +3834,7 @@ public class McpHttpServer {
             JSONObject out = DeviceControlHelper.getDeviceStatus(ctx);
             McpNotificationListenerService.ListenerState nState = McpNotificationListenerService.getListenerState(ctx);
             out.put("paused", serverPaused);
+            putToolModeFields(out);
             out.put("screen_lease", leaseManager.getSnapshot());
             out.put("notification_listener_state", nState.value);
             out.put("notification_listener_granted", McpNotificationListenerService.isGranted(ctx));
@@ -5944,5 +6004,18 @@ public class McpHttpServer {
         out.write(hdr.getBytes(StandardCharsets.US_ASCII));
         out.write(bytes);
         out.flush();
+    }
+
+    private void putToolModeFields(JSONObject target) {
+        if (target == null) return;
+        try {
+            target.put("build_flavor", McpToolConfig.isLiteFlavor(ctx) ? "lite" : "full");
+            target.put("tool_mode", McpToolConfig.getEffectiveToolMode(ctx));
+            target.put("gateway_mode_enabled", McpToolConfig.isGatewayModeEnabled(ctx));
+            target.put("phone_use_fast_mode_enabled", McpToolConfig.isPhoneUseFastModeEnabled(ctx));
+            target.put("phone_use_fast_mode_active", McpToolConfig.isPhoneUseFastModeActive(ctx));
+            target.put("exposed_tool_count", McpToolConfig.getExposedToolCount(ctx));
+        } catch (Throwable ignored) {
+        }
     }
 }
