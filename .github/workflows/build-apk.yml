@@ -75,7 +75,8 @@ jobs:
         env:
           APP_VERSION_NAME: ${{ inputs.version_name }}
         run: |
-          bash build_apk.sh
+          APP_VERSION_CODE=$(( $(git rev-list --count HEAD) + 100 ))
+          APP_VERSION_CODE="$APP_VERSION_CODE" bash build_apk.sh
           VERSION_OUT="${APP_VERSION_NAME:-$(tr -d '[:space:]' < VERSION)}"
           echo "VERSION_OUT=$VERSION_OUT" >> "$GITHUB_ENV"
           ls -lh build/a11y-mcp-full.apk build/a11y-mcp-lite.apk
