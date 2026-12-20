@@ -35,7 +35,7 @@ import org.json.JSONObject;
  */
 public class AppUpdateHelper {
     public static final String REPO = "djjproject/a11ymcp";
-    public static final String LATEST_API_URL = "https://api.github.com/repos/" + REPO + "/releases/latest";
+    public static final String LATEST_API_URL = "https://api.github.com/repos/" + REPO + "/releases?per_page=10";
     public static final String RELEASES_LIST_API_URL = "https://api.github.com/repos/" + REPO + "/releases?per_page=100";
     public static final String RELEASE_PAGE_URL = "https://github.com/" + REPO + "/releases/latest";
 
@@ -228,26 +228,30 @@ public class AppUpdateHelper {
                 } else if (code < 200 || code >= 300) {
                     next.error = "GitHub API HTTP " + code;
                 } else {
-                    JSONObject obj = new JSONObject(new String(baos.toByteArray(), StandardCharsets.UTF_8));
-                    String tag = obj.optString("tag_name", "").trim();
-                    next.latestTag = tag;
-                    next.latestVersion = normalizeVersion(tag);
-                    next.releaseNotes = obj.optString("body", "").trim();
-                    JSONArray assets = obj.optJSONArray("assets");
-                    if (assets != null) {
-                        for (int i = 0; i < assets.length(); i++) {
-                            JSONObject a = assets.optJSONObject(i);
-                            if (a != null && targetAsset.equalsIgnoreCase(a.optString("name", ""))) {
-                                String dl = a.optString("browser_download_url", "");
-                                if (!dl.isEmpty()) {
-                                    next.downloadUrl = dl;
+                    JSONObject obj = pickHighestVersionRelease(new String(baos.toByteArray(), StandardCharsets.UTF_8));
+                    if (obj == null) {
+                        next.error = "유효한 릴리즈 정보를 찾을 수 없습니다";
+                    } else {
+                        String tag = obj.optString("tag_name", "").trim();
+                        next.latestTag = tag;
+                        next.latestVersion = normalizeVersion(tag);
+                        next.releaseNotes = obj.optString("body", "").trim();
+                        JSONArray assets = obj.optJSONArray("assets");
+                        if (assets != null) {
+                            for (int i = 0; i < assets.length(); i++) {
+                                JSONObject a = assets.optJSONObject(i);
+                                if (a != null && targetAsset.equalsIgnoreCase(a.optString("name", ""))) {
+                                    String dl = a.optString("browser_download_url", "");
+                                    if (!dl.isEmpty()) {
+                                        next.downloadUrl = dl;
+                                    }
+                                    break;
                                 }
-                                break;
                             }
                         }
+                        next.updateAvailable = !next.latestVersion.isEmpty()
+                                && compareVersions(next.latestVersion, next.currentVersion) > 0;
                     }
-                    next.updateAvailable = !next.latestVersion.isEmpty()
-                            && compareVersions(next.latestVersion, next.currentVersion) > 0;
                 }
             } catch (Throwable t) {
                 next.error = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
@@ -495,7 +499,77 @@ public class AppUpdateHelper {
         if (size < 100_000L) {
             throw new IllegalStateException("다운로드된 APK 크기가 비정상입니다 (" + size + " bytes)");
         }
+        verifyDownloadedApk(appCtx, apkFile, downloadUrl);
         return apkFile;
+    }
+
+    private static JSONObject pickHighestVersionRelease(String rawJson) throws Exception {
+        if (rawJson == null) return null;
+        String trimmed = rawJson.trim();
+        if (trimmed.startsWith("{")) {
+            return new JSONObject(trimmed);
+        }
+        JSONArray arr = new JSONArray(trimmed);
+        JSONObject best = null;
+        String bestVer = "";
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject item = arr.optJSONObject(i);
+            if (item == null || item.optBoolean("draft", false) || item.optBoolean("prerelease", false)) {
+                continue;
+            }
+            String ver = normalizeVersion(item.optString("tag_name", ""));
+            if (ver.isEmpty()) continue;
+            if (best == null || compareVersions(ver, bestVer) > 0) {
+                best = item;
+                bestVer = ver;
+            }
+        }
+        return best;
+    }
+
+    private static String extractVersionFromDownloadUrl(String downloadUrl) {
+        if (downloadUrl == null) return "";
+        int idx = downloadUrl.indexOf("/releases/download/");
+        if (idx < 0) return "";
+        String rest = downloadUrl.substring(idx + "/releases/download/".length());
+        int slash = rest.indexOf('/');
+        if (slash <= 0) return "";
+        return normalizeVersion(rest.substring(0, slash));
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void verifyDownloadedApk(Context appCtx, File apkFile, String downloadUrl) {
+        try {
+            PackageManager pm = appCtx.getPackageManager();
+            PackageInfo archiveInfo = Build.VERSION.SDK_INT >= 33
+                    ? pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), PackageManager.PackageInfoFlags.of(0))
+                    : pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
+            if (archiveInfo == null) {
+                apkFile.delete();
+                throw new IllegalStateException("다운로드된 APK를 파싱할 수 없습니다 (손상된 파일)");
+            }
+            if (archiveInfo.packageName != null && !archiveInfo.packageName.equals(appCtx.getPackageName())) {
+                apkFile.delete();
+                throw new IllegalStateException("패키지 불일치: " + archiveInfo.packageName);
+            }
+            String apkVer = normalizeVersion(archiveInfo.versionName);
+            String expectedVer = extractVersionFromDownloadUrl(downloadUrl);
+            if (expectedVer.isEmpty()) {
+                UpdateInfo cur = cachedInfo;
+                if (cur != null && cur.updateAvailable && cur.latestVersion != null) {
+                    expectedVer = normalizeVersion(cur.latestVersion);
+                }
+            }
+            if (!apkVer.isEmpty() && !expectedVer.isEmpty() && compareVersions(apkVer, expectedVer) < 0) {
+                apkFile.delete();
+                throw new IllegalStateException(
+                        "릴리즈 APK가 구버전입니다 (다운로드: v" + apkVer + " / 대상: v" + expectedVer
+                                + "). 최신 APK 빌드가 포함된 릴리즈가 필요합니다.");
+            }
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Throwable ignored) {
+        }
     }
 
     public static void installViaShizukuAsync(Context rawCtx, String downloadUrl, InstallCallback cb) {
