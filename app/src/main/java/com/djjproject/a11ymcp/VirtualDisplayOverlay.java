@@ -67,6 +67,7 @@ public class VirtualDisplayOverlay {
     private static ImageView freezeCoverView;
     private static FrameLayout controlsOverlay;
     private static DynamicIslandPillView bubbleView;
+    private static CircularNeonBubbleView circleBubbleView;
     private static TextView islandStepTv;
     private static TextView islandAppTv;
     private static GradientDrawable rootBg;
@@ -98,6 +99,7 @@ public class VirtualDisplayOverlay {
     private static volatile boolean firstNonBlackRevealed = false;
 
     private static boolean isBubbleMode = false;
+    private static boolean isCircleBubbleStyle = false;
     private static volatile boolean isHiddenMode = false;
     private static int savedPipX = 0;
     private static int savedPipY = 0;
@@ -105,6 +107,8 @@ public class VirtualDisplayOverlay {
     private static int savedPipH = 0;
     private static int savedBubbleX = -1;
     private static int savedBubbleY = -1;
+    private static int savedCircleX = -1;
+    private static int savedCircleY = -1;
 
     private static int vdWidth = 1440;
     private static int vdHeight = 3120;
@@ -137,11 +141,11 @@ public class VirtualDisplayOverlay {
     }
 
     public static void setWindowVisible(Context rawCtx, boolean visible) {
-        setWindowMode(rawCtx, visible ? ShizukuBridge.VD_WIN_ON : ShizukuBridge.VD_WIN_BUBBLE, true);
+        setWindowMode(rawCtx, visible ? ShizukuBridge.VD_WIN_ON : ShizukuBridge.VD_WIN_PILL, true);
     }
 
     public static void setWindowVisible(Context rawCtx, boolean visible, boolean persistPref) {
-        setWindowMode(rawCtx, visible ? ShizukuBridge.VD_WIN_ON : ShizukuBridge.VD_WIN_BUBBLE, persistPref);
+        setWindowMode(rawCtx, visible ? ShizukuBridge.VD_WIN_ON : ShizukuBridge.VD_WIN_PILL, persistPref);
     }
 
     public static void setWindowMode(Context rawCtx, String mode) {
@@ -151,10 +155,11 @@ public class VirtualDisplayOverlay {
     public static void setWindowMode(Context rawCtx, String mode, boolean persistPref) {
         final Context appCtx = rawCtx != null ? rawCtx.getApplicationContext() : null;
         final String norm = (ShizukuBridge.VD_WIN_ON.equals(mode)
-                || ShizukuBridge.VD_WIN_OFF.equals(mode)
-                || ShizukuBridge.VD_WIN_BUBBLE.equals(mode))
+                || ShizukuBridge.VD_WIN_PILL.equals(mode)
+                || ShizukuBridge.VD_WIN_BUBBLE.equals(mode)
+                || ShizukuBridge.VD_WIN_OFF.equals(mode))
                 ? mode
-                : ShizukuBridge.VD_WIN_BUBBLE;
+                : ShizukuBridge.VD_WIN_PILL;
         if (persistPref && appCtx != null) {
             ShizukuBridge.setVdWindowMode(appCtx, norm);
         }
@@ -169,8 +174,15 @@ public class VirtualDisplayOverlay {
                 return;
             }
             boolean wantPiP = ShizukuBridge.VD_WIN_ON.equals(norm);
+            boolean wantCircle = ShizukuBridge.VD_WIN_BUBBLE.equals(norm);
             if (rootView != null && lp != null && wm != null) {
-                applyHiddenStateOnMain(appCtx, !wantPiP);
+                if (wantPiP) {
+                    isHiddenMode = false;
+                    exitBubbleMode(appCtx);
+                } else {
+                    isHiddenMode = true;
+                    enterMinimizedMode(appCtx, wantCircle);
+                }
             } else if (headlessActive && appCtx != null && !isScreenOffOrLocked(appCtx)) {
                 closeHeadlessReader();
                 open(appCtx, "", curDesktop, wantPiP ? Boolean.TRUE : Boolean.FALSE);
@@ -182,7 +194,8 @@ public class VirtualDisplayOverlay {
         if (rootView == null || lp == null || wm == null) return;
         isHiddenMode = hide;
         if (hide) {
-            enterBubbleMode(appCtx);
+            boolean wantCircle = appCtx != null && ShizukuBridge.VD_WIN_BUBBLE.equals(ShizukuBridge.getVdWindowMode(appCtx));
+            enterMinimizedMode(appCtx, wantCircle);
         } else {
             exitBubbleMode(appCtx);
         }
@@ -637,12 +650,17 @@ public class VirtualDisplayOverlay {
             bubbleView.stopGlow();
         }
         bubbleView = null;
+        if (circleBubbleView != null) {
+            circleBubbleView.stopGlow();
+        }
+        circleBubbleView = null;
         islandStepTv = null;
         islandAppTv = null;
         rootBg = null;
         resizeHandle = null;
         resizeCornerVisual = null;
         isBubbleMode = false;
+        isCircleBubbleStyle = false;
         isHiddenMode = false;
         blackFrameStartMs = 0L;
         lastBlackRecoverMs = 0L;
@@ -731,22 +749,36 @@ public class VirtualDisplayOverlay {
 
         final float cornerRadius = dp(16);
         isBubbleMode = !wantVisible;
+        isCircleBubbleStyle = isBubbleMode && ShizukuBridge.VD_WIN_BUBBLE.equals(ShizukuBridge.getVdWindowMode(appCtx));
         isHiddenMode = !wantVisible;
         savedPipW = initW;
         savedPipH = initH;
         savedPipX = initX;
         savedPipY = initY;
         if (isBubbleMode) {
-            int pillW = Math.min(dp(216), Math.max(dp(150), screenW - dp(24)));
-            int pillH = dp(36);
-            lp.width = pillW;
-            lp.height = pillH;
-            if (savedBubbleX >= 0 && savedBubbleY >= 0) {
-                lp.x = clampX(savedBubbleX, pillW);
-                lp.y = clampY(savedBubbleY, pillH);
+            if (isCircleBubbleStyle) {
+                int cSize = dp(52);
+                lp.width = cSize;
+                lp.height = cSize;
+                if (savedCircleX >= 0 && savedCircleY >= 0) {
+                    lp.x = clampX(savedCircleX, cSize);
+                    lp.y = clampY(savedCircleY, cSize);
+                } else {
+                    lp.x = Math.max(0, screenW - cSize - dp(10));
+                    lp.y = clampY(initY, cSize);
+                }
             } else {
-                lp.x = Math.max(0, (screenW - pillW) / 2);
-                lp.y = clampY(dp(30), pillH);
+                int pillW = Math.min(dp(216), Math.max(dp(150), screenW - dp(24)));
+                int pillH = dp(36);
+                lp.width = pillW;
+                lp.height = pillH;
+                if (savedBubbleX >= 0 && savedBubbleY >= 0) {
+                    lp.x = clampX(savedBubbleX, pillW);
+                    lp.y = clampY(savedBubbleY, pillH);
+                } else {
+                    lp.x = Math.max(0, (screenW - pillW) / 2);
+                    lp.y = clampY(dp(30), pillH);
+                }
             }
         }
         rootView = new FrameLayout(appCtx);
@@ -925,6 +957,13 @@ public class VirtualDisplayOverlay {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
+        // Circular Neon Ring floating bubble view (Design A)
+        circleBubbleView = new CircularNeonBubbleView(appCtx);
+        circleBubbleView.setVisibility(View.GONE);
+        rootView.addView(circleBubbleView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
         attachGestures(appCtx, prefPrefix);
 
         firstNonBlackRevealed = false;
@@ -1058,19 +1097,39 @@ public class VirtualDisplayOverlay {
 
         try {
             if (isBubbleMode) {
-                int pillH = dp(36);
                 if (textureView != null) textureView.setAlpha(0.02f);
                 if (freezeCoverView != null) freezeCoverView.setVisibility(View.GONE);
                 if (controlsOverlay != null) controlsOverlay.setVisibility(View.GONE);
                 if (resizeHandle != null) resizeHandle.setVisibility(View.GONE);
-                if (bubbleView != null) {
-                    bubbleView.setVisibility(View.VISIBLE);
-                    bubbleView.startGlow();
-                }
-                if (rootBg != null) {
-                    rootBg.setCornerRadius(pillH / 2f);
-                    rootBg.setColor(Color.TRANSPARENT);
-                    rootBg.setStroke(0, Color.TRANSPARENT);
+                if (isCircleBubbleStyle) {
+                    if (bubbleView != null) {
+                        bubbleView.stopGlow();
+                        bubbleView.setVisibility(View.GONE);
+                    }
+                    if (circleBubbleView != null) {
+                        circleBubbleView.setVisibility(View.VISIBLE);
+                        circleBubbleView.startGlow();
+                    }
+                    if (rootBg != null) {
+                        rootBg.setCornerRadius(dp(52) / 2f);
+                        rootBg.setColor(Color.TRANSPARENT);
+                        rootBg.setStroke(0, Color.TRANSPARENT);
+                    }
+                } else {
+                    int pillH = dp(36);
+                    if (circleBubbleView != null) {
+                        circleBubbleView.stopGlow();
+                        circleBubbleView.setVisibility(View.GONE);
+                    }
+                    if (bubbleView != null) {
+                        bubbleView.setVisibility(View.VISIBLE);
+                        bubbleView.startGlow();
+                    }
+                    if (rootBg != null) {
+                        rootBg.setCornerRadius(pillH / 2f);
+                        rootBg.setColor(Color.TRANSPARENT);
+                        rootBg.setStroke(0, Color.TRANSPARENT);
+                    }
                 }
             }
             wm.addView(rootView, lp);
@@ -1169,8 +1228,13 @@ public class VirtualDisplayOverlay {
                             }
                         } else {
                             if (isBubbleMode) {
-                                savedBubbleX = lp.x;
-                                savedBubbleY = lp.y;
+                                if (isCircleBubbleStyle) {
+                                    savedCircleX = lp.x;
+                                    savedCircleY = lp.y;
+                                } else {
+                                    savedBubbleX = lp.x;
+                                    savedBubbleY = lp.y;
+                                }
                             } else {
                                 saveBounds(appCtx, prefPrefix);
                             }
@@ -1224,14 +1288,31 @@ public class VirtualDisplayOverlay {
     }
 
     private static void enterBubbleMode(Context appCtx) {
-        if (isBubbleMode || lp == null || wm == null || rootView == null) return;
+        boolean wantCircle = appCtx != null && ShizukuBridge.VD_WIN_BUBBLE.equals(ShizukuBridge.getVdWindowMode(appCtx));
+        enterMinimizedMode(appCtx, wantCircle);
+    }
+
+    private static void enterMinimizedMode(Context appCtx, boolean circleStyle) {
+        if (lp == null || wm == null || rootView == null) return;
+        if (isBubbleMode && isCircleBubbleStyle == circleStyle) return;
         mainHandler.removeCallbacks(hideControlsRunnable);
         isHiddenMode = true;
-        savedPipX = lp.x;
-        savedPipY = lp.y;
-        savedPipW = lp.width;
-        savedPipH = lp.height;
+        if (!isBubbleMode) {
+            savedPipX = lp.x;
+            savedPipY = lp.y;
+            savedPipW = lp.width;
+            savedPipH = lp.height;
+        } else {
+            if (isCircleBubbleStyle) {
+                savedCircleX = lp.x;
+                savedCircleY = lp.y;
+            } else {
+                savedBubbleX = lp.x;
+                savedBubbleY = lp.y;
+            }
+        }
         isBubbleMode = true;
+        isCircleBubbleStyle = circleStyle;
 
         if (controlsOverlay != null) {
             controlsOverlay.animate().cancel();
@@ -1247,25 +1328,56 @@ public class VirtualDisplayOverlay {
         if (textureView != null) {
             textureView.setAlpha(0.02f);
         }
-        if (bubbleView != null) {
-            bubbleView.setVisibility(View.VISIBLE);
-            bubbleView.startGlow();
-        }
-        int pillW = Math.min(dp(216), Math.max(dp(150), screenW - dp(24)));
-        int pillH = dp(36);
-        if (rootBg != null) {
-            rootBg.setCornerRadius(pillH / 2f);
-            rootBg.setColor(Color.TRANSPARENT);
-            rootBg.setStroke(0, Color.TRANSPARENT);
-        }
-        lp.width = pillW;
-        lp.height = pillH;
-        if (savedBubbleX >= 0 && savedBubbleY >= 0) {
-            lp.x = clampX(savedBubbleX, pillW);
-            lp.y = clampY(savedBubbleY, pillH);
+        if (circleStyle) {
+            if (bubbleView != null) {
+                bubbleView.stopGlow();
+                bubbleView.setVisibility(View.GONE);
+            }
+            if (circleBubbleView != null) {
+                circleBubbleView.setVisibility(View.VISIBLE);
+                circleBubbleView.startGlow();
+            }
+            int size = dp(52);
+            if (rootBg != null) {
+                rootBg.setCornerRadius(size / 2f);
+                rootBg.setColor(Color.TRANSPARENT);
+                rootBg.setStroke(0, Color.TRANSPARENT);
+            }
+            lp.width = size;
+            lp.height = size;
+            if (savedCircleX >= 0 && savedCircleY >= 0) {
+                lp.x = clampX(savedCircleX, size);
+                lp.y = clampY(savedCircleY, size);
+            } else {
+                boolean snapLeft = (savedPipX + savedPipW / 2) < (screenW / 2);
+                lp.x = snapLeft ? dp(10) : Math.max(0, screenW - size - dp(10));
+                lp.y = clampY(savedPipY > 0 ? savedPipY : dp(88), size);
+            }
         } else {
-            lp.x = Math.max(0, (screenW - pillW) / 2);
-            lp.y = clampY(dp(30), pillH);
+            if (circleBubbleView != null) {
+                circleBubbleView.stopGlow();
+                circleBubbleView.setVisibility(View.GONE);
+            }
+            if (bubbleView != null) {
+                bubbleView.setVisibility(View.VISIBLE);
+                bubbleView.startGlow();
+            }
+            int pillW = Math.min(dp(216), Math.max(dp(150), screenW - dp(24)));
+            int pillH = dp(36);
+            if (rootBg != null) {
+                rootBg.setCornerRadius(pillH / 2f);
+                rootBg.setColor(Color.TRANSPARENT);
+                rootBg.setStroke(0, Color.TRANSPARENT);
+            }
+            lp.width = pillW;
+            lp.height = pillH;
+            if (savedBubbleX >= 0 && savedBubbleY >= 0) {
+                lp.x = clampX(savedBubbleX, pillW);
+                lp.y = clampY(savedBubbleY, pillH);
+            } else {
+                lp.x = Math.max(0, (screenW - pillW) / 2);
+                lp.y = clampY(dp(30), pillH);
+            }
         }
         rootView.invalidateOutline();
         wm.updateViewLayout(rootView, lp);
@@ -1273,14 +1385,24 @@ public class VirtualDisplayOverlay {
 
     private static void exitBubbleMode(Context appCtx) {
         if (!isBubbleMode || lp == null || wm == null || rootView == null) return;
-        savedBubbleX = lp.x;
-        savedBubbleY = lp.y;
+        if (isCircleBubbleStyle) {
+            savedCircleX = lp.x;
+            savedCircleY = lp.y;
+        } else {
+            savedBubbleX = lp.x;
+            savedBubbleY = lp.y;
+        }
         isBubbleMode = false;
+        isCircleBubbleStyle = false;
         isHiddenMode = false;
 
         if (bubbleView != null) {
             bubbleView.stopGlow();
             bubbleView.setVisibility(View.GONE);
+        }
+        if (circleBubbleView != null) {
+            circleBubbleView.stopGlow();
+            circleBubbleView.setVisibility(View.GONE);
         }
         if (textureView != null) {
             textureView.setAlpha(1f);
@@ -1471,6 +1593,9 @@ public class VirtualDisplayOverlay {
             if (bubbleView != null) {
                 bubbleView.triggerCompletionFlash();
             }
+            if (circleBubbleView != null) {
+                circleBubbleView.triggerCompletionFlash();
+            }
         });
     }
 
@@ -1584,6 +1709,149 @@ public class VirtualDisplayOverlay {
                 canvas.drawRoundRect(rect, radius, radius, flashPaint);
             }
             super.onDraw(canvas);
+        }
+    }
+
+
+    /** Design A: Glass Neon Ring circular floating bubble with rotating cyan-blue ring, active dot, and minimalist phone icon. */
+    private static final class CircularNeonBubbleView extends View {
+        private static final int[] NEON_COLORS = new int[] {
+                0xFF00F0FF, 0xFF38BDF8, 0xFF2563EB, 0xFF4F46E5, 0xFF06B6D4, 0xFF00F0FF
+        };
+        private static final float[] NEON_POS = new float[] {
+                0f, 0.2f, 0.45f, 0.68f, 0.85f, 1f
+        };
+
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint innerRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dotGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint flashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF phoneRect = new RectF();
+        private final Matrix shaderMatrix = new Matrix();
+        private SweepGradient sweepGradient;
+        private ValueAnimator glowAnimator;
+        private float angleDeg = -45f;
+        private float flashAlpha = 0f;
+
+        CircularNeonBubbleView(Context context) {
+            super(context);
+            fillPaint.setStyle(Paint.Style.FILL);
+            fillPaint.setColor(0xE80F172A);
+
+            innerRimPaint.setStyle(Paint.Style.STROKE);
+            innerRimPaint.setStrokeWidth(Math.max(1f, density * 0.8f));
+            innerRimPaint.setColor(0x28FFFFFF);
+
+            ringPaint.setStyle(Paint.Style.STROKE);
+            ringPaint.setStrokeWidth(density * 2.2f);
+            ringPaint.setStrokeCap(Paint.Cap.ROUND);
+
+            iconPaint.setStyle(Paint.Style.STROKE);
+            iconPaint.setStrokeWidth(density * 1.7f);
+            iconPaint.setStrokeCap(Paint.Cap.ROUND);
+            iconPaint.setStrokeJoin(Paint.Join.ROUND);
+            iconPaint.setColor(0xF5F8FAFC);
+
+            dotGlowPaint.setStyle(Paint.Style.FILL);
+            dotGlowPaint.setColor(0x5500F0FF);
+
+            dotPaint.setStyle(Paint.Style.FILL);
+            dotPaint.setColor(0xFF00F0FF);
+
+            flashPaint.setStyle(Paint.Style.STROKE);
+            flashPaint.setStrokeWidth(density * 3f);
+            flashPaint.setColor(Color.WHITE);
+        }
+
+        void startGlow() {
+            if (glowAnimator != null && glowAnimator.isRunning()) return;
+            glowAnimator = ValueAnimator.ofFloat(0f, 360f);
+            glowAnimator.setDuration(2400L);
+            glowAnimator.setRepeatCount(ValueAnimator.INFINITE);
+            glowAnimator.setInterpolator(new LinearInterpolator());
+            glowAnimator.addUpdateListener(anim -> {
+                angleDeg = (float) anim.getAnimatedValue();
+                invalidate();
+            });
+            glowAnimator.start();
+        }
+
+        void stopGlow() {
+            if (glowAnimator != null) {
+                glowAnimator.cancel();
+                glowAnimator = null;
+            }
+        }
+
+        void triggerCompletionFlash() {
+            ValueAnimator flashAnim = ValueAnimator.ofFloat(0f, 1f, 0f, 1f, 0f, 1f, 0f);
+            flashAnim.setDuration(750L);
+            flashAnim.addUpdateListener(anim -> {
+                flashAlpha = (float) anim.getAnimatedValue();
+                invalidate();
+            });
+            flashAnim.start();
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (w > 0 && h > 0) {
+                sweepGradient = new SweepGradient(w / 2f, h / 2f, NEON_COLORS, NEON_POS);
+                ringPaint.setShader(sweepGradient);
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float cx = w / 2f;
+            float cy = h / 2f;
+            float pad = density * 2.5f;
+            float radius = Math.min(cx, cy) - pad;
+
+            // 1. Translucent dark obsidian orb
+            canvas.drawCircle(cx, cy, radius, fillPaint);
+            canvas.drawCircle(cx, cy, radius - density * 1.6f, innerRimPaint);
+
+            // 2. Rotating cyan-to-blue neon gradient ring
+            if (sweepGradient != null) {
+                shaderMatrix.setRotate(angleDeg, cx, cy);
+                sweepGradient.setLocalMatrix(shaderMatrix);
+                canvas.drawCircle(cx, cy, radius, ringPaint);
+            }
+
+            // 3. Minimalist white smartphone icon in center
+            float pw = radius * 0.56f;
+            float ph = radius * 0.90f;
+            phoneRect.set(cx - pw / 2f, cy - ph / 2f, cx + pw / 2f, cy + ph / 2f);
+            float corner = density * 3.2f;
+            canvas.drawRoundRect(phoneRect, corner, corner, iconPaint);
+            // Top speaker notch
+            float notchW = pw * 0.34f;
+            float notchY = phoneRect.top + density * 2.4f;
+            canvas.drawLine(cx - notchW / 2f, notchY, cx + notchW / 2f, notchY, iconPaint);
+            // Bottom home indicator
+            float homeW = pw * 0.38f;
+            float homeY = phoneRect.bottom - density * 2.4f;
+            canvas.drawLine(cx - homeW / 2f, homeY, cx + homeW / 2f, homeY, iconPaint);
+
+            // 4. Glowing cyan active status dot at top-right on the ring (45 deg)
+            double rad = Math.toRadians(-45.0);
+            float dotX = cx + (float) (radius * Math.cos(rad));
+            float dotY = cy + (float) (radius * Math.sin(rad));
+            canvas.drawCircle(dotX, dotY, density * 4.8f, dotGlowPaint);
+            canvas.drawCircle(dotX, dotY, density * 2.6f, dotPaint);
+
+            if (flashAlpha > 0.01f) {
+                flashPaint.setAlpha(Math.round(flashAlpha * 230));
+                canvas.drawCircle(cx, cy, radius, flashPaint);
+            }
         }
     }
 

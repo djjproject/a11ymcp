@@ -26,8 +26,9 @@ public class ShizukuBridge {
     public static final String PREF_VD_SHOW_WINDOW = "vd_show_window";
     public static final String PREF_VD_WINDOW_MODE = "vd_window_mode";
     public static final String VD_WIN_ON = "on";
-    public static final String VD_WIN_OFF = "off";
+    public static final String VD_WIN_PILL = "pill";
     public static final String VD_WIN_BUBBLE = "bubble";
+    public static final String VD_WIN_OFF = "off";
     public static final String PREF_VD_BACKEND = "vd_backend_mode";
     public static final String PREF_VD_DRIFT_RECOVERY = "vd_drift_recovery_enabled";
     public static final String PREF_SHIZUKU_AUTH_TOKEN = "shizuku_auth_token";
@@ -187,20 +188,21 @@ public class ShizukuBridge {
     }
 
     public static String getVdWindowMode(Context ctx) {
-        if (ctx == null) return VD_WIN_BUBBLE;
+        if (ctx == null) return VD_WIN_PILL;
         android.content.SharedPreferences sp = ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE);
         String m = sp.getString(PREF_VD_WINDOW_MODE, null);
-        if (VD_WIN_ON.equals(m) || VD_WIN_OFF.equals(m) || VD_WIN_BUBBLE.equals(m)) {
+        if (VD_WIN_ON.equals(m) || VD_WIN_PILL.equals(m) || VD_WIN_BUBBLE.equals(m) || VD_WIN_OFF.equals(m)) {
             return m;
         }
-        return VD_WIN_BUBBLE;
+        return VD_WIN_PILL;
     }
 
     public static void setVdWindowMode(Context ctx, String mode) {
         if (ctx == null) return;
-        String norm = (VD_WIN_ON.equals(mode) || VD_WIN_OFF.equals(mode) || VD_WIN_BUBBLE.equals(mode))
+        String norm = (VD_WIN_ON.equals(mode) || VD_WIN_PILL.equals(mode)
+                || VD_WIN_BUBBLE.equals(mode) || VD_WIN_OFF.equals(mode))
                 ? mode
-                : VD_WIN_BUBBLE;
+                : VD_WIN_PILL;
         ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putString(PREF_VD_WINDOW_MODE, norm)
@@ -213,7 +215,7 @@ public class ShizukuBridge {
     }
 
     public static void setVdShowWindow(Context ctx, boolean show) {
-        setVdWindowMode(ctx, show ? VD_WIN_ON : VD_WIN_BUBBLE);
+        setVdWindowMode(ctx, show ? VD_WIN_ON : VD_WIN_PILL);
     }
 
     public static String getVdBackendMode(Context ctx) {

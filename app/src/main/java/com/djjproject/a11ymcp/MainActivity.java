@@ -1586,15 +1586,27 @@ public class MainActivity extends Activity {
         segVdVisibility = makeSegmentedSection(
                 cardVd,
                 getString(R.string.label_vd_window),
-                new String[]{getString(R.string.opt_vd_pip), getString(R.string.opt_vd_off), getString(R.string.opt_vd_bubble)},
-                new String[]{ShizukuBridge.VD_WIN_ON, ShizukuBridge.VD_WIN_OFF, ShizukuBridge.VD_WIN_BUBBLE},
+                new String[]{
+                        getString(R.string.opt_vd_pip),
+                        getString(R.string.opt_vd_pill),
+                        getString(R.string.opt_vd_bubble),
+                        getString(R.string.opt_vd_off)
+                },
+                new String[]{
+                        ShizukuBridge.VD_WIN_ON,
+                        ShizukuBridge.VD_WIN_PILL,
+                        ShizukuBridge.VD_WIN_BUBBLE,
+                        ShizukuBridge.VD_WIN_OFF
+                },
                 tag -> {
                     VirtualDisplayOverlay.setWindowMode(this, tag);
                     int toastRes = ShizukuBridge.VD_WIN_ON.equals(tag)
                             ? R.string.toast_vd_window_on
-                            : (ShizukuBridge.VD_WIN_OFF.equals(tag)
-                                    ? R.string.toast_vd_window_off
-                                    : R.string.toast_vd_window_bubble);
+                            : (ShizukuBridge.VD_WIN_PILL.equals(tag)
+                                    ? R.string.toast_vd_window_pill
+                                    : (ShizukuBridge.VD_WIN_BUBBLE.equals(tag)
+                                            ? R.string.toast_vd_window_bubble
+                                            : R.string.toast_vd_window_off));
                     Toast.makeText(this, getString(toastRes), Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });

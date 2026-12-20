@@ -152,10 +152,12 @@
     <string name="label_vd_window">Virtual display window</string>
     <string name="opt_vd_pip">ON</string>
     <string name="opt_vd_off">OFF</string>
-    <string name="opt_vd_bubble">Pill Bubble</string>
+    <string name="opt_vd_pill">Pill</string>
+    <string name="opt_vd_bubble">Bubble</string>
     <string name="toast_vd_window_on">Virtual display window: ON (PiP popup)</string>
     <string name="toast_vd_window_off">Virtual display window: OFF (Hidden)</string>
-    <string name="toast_vd_window_bubble">Virtual display window: Pill Bubble</string>
+    <string name="toast_vd_window_pill">Virtual display window: Pill</string>
+    <string name="toast_vd_window_bubble">Virtual display window: Bubble</string>
     <string name="label_vd_backend">Virtual display backend</string>
     <string name="opt_vd_auto">Auto</string>
     <string name="opt_vd_legacy">Legacy</string>

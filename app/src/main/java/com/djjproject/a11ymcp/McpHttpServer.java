@@ -5924,7 +5924,7 @@ public class McpHttpServer {
         }
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
         String wantMode = showWindowOverride != null
-                ? (showWindowOverride ? ShizukuBridge.VD_WIN_ON : ShizukuBridge.VD_WIN_BUBBLE)
+                ? (showWindowOverride ? ShizukuBridge.VD_WIN_ON : ShizukuBridge.VD_WIN_PILL)
                 : ShizukuBridge.getVdWindowMode(ctx);
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd > 0 && VirtualDisplayOverlay.isOpenForMode(desktopMode)) {
@@ -5953,7 +5953,7 @@ public class McpHttpServer {
         }
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
         String wantMode = showWindowOverride != null
-                ? (showWindowOverride ? ShizukuBridge.VD_WIN_ON : ShizukuBridge.VD_WIN_BUBBLE)
+                ? (showWindowOverride ? ShizukuBridge.VD_WIN_ON : ShizukuBridge.VD_WIN_PILL)
                 : ShizukuBridge.getVdWindowMode(ctx);
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd <= 0 || !VirtualDisplayOverlay.isOpenForMode(desktopMode)) {
