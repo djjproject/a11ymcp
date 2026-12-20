@@ -61,6 +61,16 @@ jobs:
             -o ../app/src/main/jniLibs/arm64-v8a/libtsnet.so .
           ls -lh ../app/src/main/jniLibs/arm64-v8a/libtsnet.so
 
+      - name: Restore signing keystore (optional secret)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            mkdir -p build
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > build/debug.keystore
+            echo "Restored persistent build/debug.keystore from secrets.KEYSTORE_BASE64"
+          fi
+
       - name: Build Full & Lite APKs
         env:
           APP_VERSION_NAME: ${{ inputs.version_name }}
