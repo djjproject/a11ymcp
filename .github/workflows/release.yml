@@ -201,3 +201,24 @@ jobs:
             done
             gh release edit "$TAG" --draft=false
           fi
+
+      - name: Sync single-commit latest-apk branch for WebUSB installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TMP_DIR="$(mktemp -d)"
+          if [ -f a11ymcp-full.apk ]; then
+            cp a11ymcp-full.apk "$TMP_DIR/a11ymcp-full.apk"
+          else
+            gh release download "$TAG" -p "a11ymcp-full.apk" -D "$TMP_DIR"
+          fi
+          SIZE="$(stat -c%s "$TMP_DIR/a11ymcp-full.apk")"
+          printf '{"tag":"%s","file":"a11ymcp-full.apk","size":%s}\n' "$TAG" "$SIZE" > "$TMP_DIR/version.json"
+          cd "$TMP_DIR"
+          git init -b latest-apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add a11ymcp-full.apk version.json
+          git commit -m "chore: update latest-apk to ${TAG} (single-commit orphan branch)"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin latest-apk
