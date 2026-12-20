@@ -35,10 +35,16 @@
 
 ### v2026.12.20-19 ~ 20 업데이트 요약
 - Full **128개** (+ 3-tool gateway) / Lite **89개** (`a11y_webview` 추가).
-- 자체 디스플레이 + 고속 모드(`McpToolConfig.isPhoneUseFastModeActive`) 시 폰유즈 필수 도구 21개만 MCP 노출.
+- 고속 모드(`McpToolConfig.isPhoneUseFastModeActive`, 메인·가상·데스크탑 전 디스플레이 지원) 시 핵심 26개 도구만 초경량 스키마로 MCP 노출.
 - 엔진 안정화: `wait_settled`(스플래시 통과), `wait_loading`(`ProgressBar` 소멸), 자체 오버레이/창이동(`windowMoving`) 필터, `diagnostics` + `focus` 요약, 스크린샷 표준 에러 코드, `DeviceControlHelper` 앱 목록 핑거프린트 캐시.
 - UX/안전성: `PermissionGuideActivity` (PiP 권한 가이드), `SensitiveActionGuard` + `SensitiveActionConfirmActivity` (기본 OFF, MCP 전용), `DomWebViewHelper` + `DomWebViewPopupActivity` (`a11y_webview`).
 
 - **v2026.12.20-22**: `accessibility_service_config.xml`에 `android:isAccessibilityTool="true"` 추가, 배터리 최적화 제외 3단계 폴백, PiP 접근성 설정 하이라이트(`:settings:fragment_args_key`), `TaskResultSheetHelper` (`a11y_result_sheet`, Full **128개** / Lite **89개**).
 
 - **v2026.12.20-23**: `HumanHandoverHelper` (`a11y_handover`, 폰유즈 고속 모드 21개 포함), `EdgeLightingOverlay` 1탭 `[■ 중지]` 긴급 정지 칩, Android 13+ 제한된 설정 허용(앱 정보) 버튼 (Full **128개** / Lite **89개**).
+
+### v2026.12.21-01 ~ 15 업데이트 요약
+- **커밋/태그 언어 규칙**: git 커밋 메시지는 **영어**, annotated tag / GitHub Release 노트는 **한국어**로 작성. `README.md`/`README.en.md`에는 별도 "최근 추가 기능" 변경 이력 섹션을 두지 않음.
+- **화면 리스 & 수동 루틴 안정화**: 비화면 루틴 리스 우회, 트리거 즉시 스킵, 예약 60초 대기, 수동(`user`) 실행 시 유휴 AI 리스 즉시 선점 + `inFlight` 3초 대기 + `TsnetBridge.ensureLoaded()` + `McpBridgeService` 서버 자동 기동/실패 토스트.
+- **고속 모드 26종 전면 개편**: 전 디스플레이 모드 지원, 초경량 스키마·초압축 덤프(클릭 카드 하위 텍스트 자동 병합), 멀티라인 `UserGuideOverlay`, `tsnet` 프록시 플러시 튜닝, `a11y_set_tool_mode` 자율 전환.
+- **UI/UX·완료음**: 가상 디스플레이 4단 창 표시(`ON/알약/버블/OFF`), `PiP로` 복귀 데드락 수정 및 `✕` 제거(길게 누르기 숨김), 스테레오 완료음 3종(`글래스`/`벨벳`/`펄스`/`OFF`, 출력 `0.30`) + 확장된 진동 패턴.

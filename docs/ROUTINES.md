@@ -82,7 +82,8 @@ A11yMCP는 외부 AI 에이전트와 로컬 루틴이 동시에 화면을 조작
 | :--- | :--- | :--- |
 | **트리거 (`trigger:*`)** | **대기 없이 즉시 건너뜀(skip)** (`ok: false, skipped: true, error_code: "busy"`) | 발동 전 사전 검사에서 건너뛰므로 **`one_shot`·`cooldown`·`once_per_day`·`trigger_count`가 소모되지 않음** |
 | **예약 작업 (`schedule`)** | **최대 60초(1분) 대기** (0.5초 간격 재시도) 후 리스 해제 시 실행 | 대기 중에는 `EXEC_LOCK`을 잡지 않아 다른 비화면 루틴을 막지 않음. 60초 초과 시 `busy` 실패 |
-| **AI / 수동 실행 (`ai`, `manual`)** | 동일 AI 클라이언트가 이미 리스를 쥔 상태면 데드락 없이 통과, 다른 주체가 점유 중이면 즉시 `busy` 반환 | `a11y_script_run` / `a11y_automation_run` 모두 동일 적용 |
+| **수동 실행 (`user`)** | AI가 유휴 리스(`inFlight=false`)만 쥐고 있으면 **즉시 선점**, 실제 도구 실행 중(`inFlight=true`)이면 **최대 3초 대기** 후 이어서 실행 | 실패 시 토스트로 원인 표시, 로컬 MCP 서버·`libtsnet.so` 자동 준비 보장 |
+| **AI 호출 (`ai`)** | 동일 AI 클라이언트가 이미 리스를 쥔 상태면 데드락 없이 통과, 다른 주체가 점유 중이면 즉시 `busy` 반환 | `a11y_script_run` / `a11y_automation_run` 모두 동일 적용 |
 
 #### AI 루틴 설계 권장사항
 - **비화면 루틴은 `display_mode: "default"` 유지**: 알림 파싱·웹훅 전송·변수 집계처럼 화면 조작이 없는 루틴에 `virtual`/`main`을 지정하면 불필요하게 화면 루틴으로 분류됩니다. 또한 주석에 화면 도구명 문자열(예: `// a11y_tap 대신 ...`)을 남기지 않는 것이 좋습니다.
@@ -383,5 +384,5 @@ function unwrapNodes(res) {
 ---
 
 ## 11. 관련 문서
-- [121개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)
+- [128개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)
 - [REST API / Webhook 가이드 (`docs/API.md`)](./API.md)

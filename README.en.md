@@ -27,16 +27,16 @@
 ## Core Features
 
 ### Control · Display · Safety
-- **3 Display Modes & PiP Round-Trip (`Full`)**  
-  `Main (Display 0)` · `Virtual (Device Resolution PiP)` · `Desktop (1920×1080 PiP)` automatically toggles focus isolation (ON for Virtual/Desktop, OFF for Main), with a floating **Return to PiP** pill after expanding a PiP app to fullscreen.
-- **Dynamic Island Pill & Screen-Off Execution**  
-  Collapse PiP into a top-center pill, and run background VD automation without unlocking Display 0.
-- **Dynamic Island Edge Lighting & AMOLED Black Overlay**  
-  Rotating Gemini 5-color border on Display 0; dismiss AMOLED black immediately by **double-tapping** or **tapping the `✕` pill**.
-- **Low-Latency AI Control (`ui_diff` Piggyback & Event-Driven Wait)**  
-  Action & app-launch responses (`launch_app`/`open_url` `async=true` and `click_node(return_clipboard=true)` supported, plus `tap`, `set_text`, `swipe`, etc.) include compact `ui_diff` (`diff_max_nodes` cap, `diff_wait_until`/`diff_wait_gone` early exit) after a `40ms` `AccessibilityEvent`-driven settle wait, alongside `a11y_dump` `package_name`/`exclude_systemui` filtering and automatic repeated-pattern routine suggestions in `a11y_ai_traces`.
-- **User Guide Overlay (`a11y_guide_user`)**  
-  Touch-passthrough pointer and draggable instruction banner for biometrics/CAPTCHA, supporting screen-change auto-completion (`watch_gone`/`watch_text`), slim single-line banner (`compact`), and flicker-free in-place updates (`keep_open`/`action`).
+- **3 Display Modes & 4-Way Window Display (`Full`)**  
+  `Main (Display 0)` · `Virtual (Device Resolution PiP)` · `Desktop (1920×1080 PiP)` automatically toggles focus isolation, with 4-way VD window modes (**`ON (PiP) / Pill / Neon Bubble / OFF (Headless)`**) and a clean floating **Return to PiP** pill (tap to return, drag to move, long-press to hide).
+- **Dynamic Island Pill · Glass Neon Bubble & Screen-Off Execution**  
+  Collapse PiP into a top-center pill or command-reactive circular neon bubble, and run background VD automation without unlocking Display 0.
+- **Dynamic Island Edge Lighting · AMOLED Black & 3 Stereo Chimes**  
+  Rotating Gemini 5-color border on Display 0 (with 1-tap `[■ Stop]`), AMOLED black overlay, and 3 synthesized stereo completion chimes (**Glass / Velvet / Pulse**) with matched haptics.
+- **Fast Mode & Ultra-Low-Latency AI Control**  
+  Works across Main, Virtual, and Desktop displays with a 26-tool ultra-slim schema, `1005:C "Store | Free delivery"` compact lines (auto-aggregating non-clickable card text), piggybacked `ui_diff`, and autonomous Fast↔Full mode switching via `a11y_set_tool_mode`.
+- **3-Way User Interaction (`a11y_dialog_*` · `a11y_handover` · `a11y_guide_user`)**  
+  In-place overlay choice/confirm/input dialogs without switching apps, non-blocking CAPTCHA/OTP handover banner, and touch-passthrough pointer with multiline guide banner (`watch_gone`/`watch_text` auto-finish).
 - **Safety Guards**  
   Volume-Down triple-press killswitch, transfer/withdrawal guard (`RiskGuard`), and 26 Korean finance/auth app block preset.
 

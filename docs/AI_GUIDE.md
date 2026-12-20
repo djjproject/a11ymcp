@@ -85,7 +85,7 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 
 ## 5. 세부 문서 바로가기
 
-- **[124개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)** — Full 124개 / Lite 85개 전체 도구 및 파라미터
+- **[128개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)** — Full 128개 / Lite 89개 전체 도구 및 파라미터
 - **[REST API / 알림 Webhook (`docs/API.md`)](./API.md)** — `/api/*` HTTP 엔드포인트 및 HMAC 서명 Webhook 규격
 - **[자동화 루틴 제작·변환 가이드 (`docs/ROUTINES.md`)](./ROUTINES.md)** — `goja` JS 런타임 API, 번들 JSON 가져오기, `.flo` 변환 규칙
 
@@ -95,11 +95,11 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 - **진단 플래그 & 포커스 요약**: `a11y_dump(format="compact")` 응답에 이상이 있을 때만 `diagnostics`(`active_application_unreadable`, `roots_empty`, `window_off_display`, `hierarchy_truncated`)가, 입력창 포커스가 있을 때만 `focus`(`editable`, `password`, `resource_id`, `text`)가 포함됩니다. `a11y_screenshot` 실패 시 `secure_window` / `rate_limited` / `invalid_display` / `timeout` 코드를 보고 불필요한 재시도를 피하세요.
 - **민감 액션 승인**: 사용자가 민감 액션 사전 승인을 켠 경우 `a11y_click_node`가 `error_code: "user_declined"`를 반환할 수 있습니다.
 
-- **작업 결과 요약 시트 (`a11y_result_sheet`)**: 긴 요약·쿠폰 코드 목록·루틴 완료 리포트를 사용자 화면 하단에 비블로킹 카드(복사/닫기 버튼 포함, 오버레이 불가 시 알림 폴백)로 띄울 때 사용하세요. (고속 모드 19개에는 미포함)
+- **작업 결과 요약 시트 (`a11y_result_sheet`)**: 긴 요약·쿠폰 코드 목록·루틴 완료 리포트를 사용자 화면 하단에 비블로킹 카드(우측 상단 `✕` 닫기 버튼, 오버레이 불가 시 알림 폴백)로 띄울 때 사용하세요. (고속 모드 26개에는 미포함)
 
-- **캡차·OTP·보안키패드 돌파 (`a11y_handover`)**: 자동화로 풀 수 없는 캡차·2단계 인증·생체 로그인 화면을 만나면 `a11y_handover(reason="보안문자(캡차)를 입력해 주세요", timeout_sec=120)`를 호출하세요. 사용자 화면 상단에 터치를 방해하지 않는 배너가 뜨고, 사용자가 직접 완료 후 `[완료 (AI 이어하기)]`를 누르면 즉시 제어권이 돌아옵니다(`include_diff=true` 지원, 폰유즈 고속 모드 21개 포함).
+- **캡차·OTP·보안키패드 돌파 (`a11y_handover`)**: 자동화로 풀 수 없는 캡차·2단계 인증·생체 로그인 화면을 만나면 `a11y_handover(reason="보안문자(캡차)를 입력해 주세요", timeout_sec=120)`를 호출하세요. 사용자 화면 상단에 터치를 방해하지 않는 배너가 뜨고, 사용자가 직접 완료 후 `[완료 (AI 이어하기)]`를 누르면 즉시 제어권이 돌아옵니다(`include_diff=true` 지원, 고속 모드 26개 포함).
 
-### 고속 모드 (Fast Mode · 초경량 스키마) & 사용자 인터랙션/복귀 규칙 (`v2026.12.21-09`)
+### 고속 모드 (Fast Mode · 초경량 스키마) & 사용자 인터랙션/복귀 규칙 (`v2026.12.21-09 ~ 15`)
 - **모든 디스플레이 모드 지원**: 고속 모드(`tool_mode: "fast"`)는 메인 화면(`main`)뿐만 아니라 **가상 디스플레이(`virtual`)·데스크톱(`desktop`)**에서도 즉시 활성화됩니다.
 - **초경량 스키마 & 초압축 화면**: 고속 모드에서는 핵심 26개 도구만 필수 파라미터 위주로 축약해 노출하고, `a11y_dump` / `ui_diff`는 `1005:C "피자덕 광교점 | 배달팁 0원 | 배달 가능"` 형태의 숫자 인덱스 초압축 포맷(`exclude_systemui=true`, `max_nodes=60`)과 단축 대기(`settle_ms` 최대 120ms, 스플래시 최대 600ms)로 동작합니다. 클릭 가능한 매장·상품 카드의 하위 텍스트가 자동 병합되므로 `a11y_click_node(node_id=1005)`로 바로 누르면 되고, 카드 밖 정적 안내 문구까지 읽어야 할 때만 고속 모드를 유지한 채 `a11y_dump(interactive_only=false)`를 호출하세요.
 - **고속 모드 사용자 인터랙션 3종 선택 기준 (채팅 되묻기 대신 기기 화면에서 즉시 응답 주고받기)**:

@@ -265,7 +265,7 @@
   자동 보관된 최근 100개 AI 실행 기록 조회·검색(스텝별 `duration_ms`·`ok` 및 `total_duration_ms`/`slowest_step` 통계 포함) 및 반복 패턴 루틴 자동 제안(`suggest_routines: true`, `min_repeats`, `finish: true` 시 `routine_suggestion` 자동 첨부)·자동 생성 `goja` JS 코드 반환 (`trace_id`, `query`, `package_name`, `limit`, `offset`, `include_steps`, `include_code`)
 
 
-### `a11y_webview` (Full & Lite · 폰유즈 고속 모드 포함)
+### `a11y_webview` (Full & Lite · 고속 모드 26종 포함)
 - 내장 백그라운드 WebView에서 비로그인 웹페이지 로드(`open`), 텍스트/링크 재조회(`text`), DOM 클릭(`click`: `selector` 또는 `text`), JS 실행(`eval`: `script`), 팝업 크게 보기(`show_popup`), 종료(`close`)를 수행합니다.
 
 ### 주요 도구 신규 옵션 (v2026.12.20-19 ~ 20)
@@ -276,7 +276,12 @@
 - `a11y_list_apps`: 핑거프린트 캐시 적용(`cached`, `fingerprint` 반환)
 
 ### `a11y_result_sheet` (Full & Lite)
-- 다른 앱 위에 제목·부제·스크롤 가능한 본문·복사/닫기 버튼이 포함된 비블로킹 하단 결과 시트를 띄웁니다 (`title`, `body`, `subtitle`, `copy_text`, `auto_dismiss_ms`, `dismiss`). 오버레이 권한이 없거나 그리기 실패 시 자동으로 알림(`fallback_notified: true`)으로 폴백합니다.
+- 다른 앱 위에 제목·부제·스크롤 가능한 본문(최대 높이 제한)·우측 상단 `✕` 닫기 버튼이 포함된 비블로킹 하단 결과 시트를 띄웁니다 (`title`, `body`, `subtitle`, `copy_text`, `auto_dismiss_ms`, `dismiss`). 오버레이 권한이 없거나 그리기 실패 시 자동으로 알림(`fallback_notified: true`)으로 폴백합니다.
 
-### `a11y_handover` (Full & Lite · 폰유즈 고속 모드 포함)
+### `a11y_handover` (Full & Lite · 고속 모드 26종 포함)
 - 캡차·인증번호·로그인 화면에서 비블로킹 상단 배너를 띄워 사용자에게 직접 조작을 맡기고, 사용자가 `[완료 (AI 이어하기)]`를 누르면 `{"ok":true,"status":"resumed"}`(및 선택적 `ui_diff`)를 반환합니다 (`reason`, `timeout_sec`, `include_diff`).
+
+### 고속 모드 (`v2026.12.21-09 ~ 10`)
+- 메인(`main`)·가상(`virtual`)·데스크탑(`desktop`) 모든 디스플레이 모드에서 활성화되며, 핵심 26개 도구만 필수 파라미터 위주의 초경량 스키마로 노출합니다(`a11y_dialog_*`, `a11y_handover`, `a11y_guide_user`, `a11y_return_to`, `a11y_set_tool_mode` 포함).
+- `a11y_dump` / `ui_diff`는 `1005:C "매장명 | 배달팁 0원"` 초압축 포맷(`exclude_systemui=true`, `max_nodes=60`)으로 반환하며, `interactive_only=true`에서도 클릭 가능한 카드 내부의 비클릭 하위 `TextView` 텍스트(최대 6개·120자)를 자동 병합합니다.
+- 전체 도구가 필요하면 AI가 `a11y_set_tool_mode(mode="default")` 호출 후 `tools/list`를 재조회하고, 끝나면 `mode="fast"`로 복귀할 수 있습니다.
