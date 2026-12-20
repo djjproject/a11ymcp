@@ -69,6 +69,15 @@
     <string name="opt_import_file">Open file (.a11ymcp / .zip)</string>
     <string name="opt_import_clipboard">Import from clipboard</string>
     <string name="dlg_share_single_title">Share / Export</string>
+    <string name="dlg_share_linked_title">Include linked items</string>
+    <string name="dlg_share_linked_hint">Selected items will be bundled into a single .a11ymcp file.</string>
+    <string name="btn_share_next">Next (Share)</string>
+    <string name="tag_linked_routine">Routine</string>
+    <string name="tag_linked_task">Schedule</string>
+    <string name="tag_linked_trigger">Trigger</string>
+    <string name="tag_state_on">ON</string>
+    <string name="tag_state_off">OFF</string>
+    <string name="warn_missing_target_routine_fmt">⚠ %1$d linked target routine(s) not yet on this device. Import the routine file next (without duplicate-on-conflict) to auto-link.</string>
     <string name="opt_share_a11ymcp_file">Share .a11ymcp file</string>
     <string name="opt_save_a11ymcp_file">Save .a11ymcp file</string>
     <string name="opt_copy_json_text">Copy text (JSON)</string>

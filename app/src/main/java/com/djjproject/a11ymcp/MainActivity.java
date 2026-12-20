@@ -9745,11 +9745,68 @@ public class MainActivity extends Activity {
                 .create());
     }
 
+    private String formatLinkedTaskLabel(ScheduledTaskStore.Task t) {
+        String state = getString(t.enabled ? R.string.tag_state_on : R.string.tag_state_off);
+        return "⏰ [" + getString(R.string.tag_linked_task) + "] " + t.name + " (" + state + ")";
+    }
+
+    private String formatLinkedTriggerLabel(NotificationTriggerStore.Trigger tr) {
+        String state = getString(tr.enabled ? R.string.tag_state_on : R.string.tag_state_off);
+        return "⚡ [" + getString(R.string.tag_linked_trigger) + "] " + tr.name + " (" + state + ")";
+    }
+
     private void showShareSingleRoutineDialog(AutomationStore.Routine r) {
         try {
-            String json = AutomationBackupHelper.exportSingleRoutine(this, r.id);
-            String fileName = AutomationBackupHelper.makeSingleRoutineFileName(r);
-            showShareSingleDialog(r.name, fileName, json);
+            java.util.List<ScheduledTaskStore.Task> linkedTasks = AutomationBackupHelper.findLinkedTasks(this, r.id);
+            java.util.List<NotificationTriggerStore.Trigger> linkedTriggers = AutomationBackupHelper.findLinkedTriggers(this, r.id);
+            if (linkedTasks.isEmpty() && linkedTriggers.isEmpty()) {
+                String json = AutomationBackupHelper.exportSingleRoutine(this, r.id);
+                String fileName = AutomationBackupHelper.makeSingleRoutineFileName(r);
+                showShareSingleDialog(r.name, fileName, json);
+                return;
+            }
+            int totalExtra = linkedTasks.size() + linkedTriggers.size();
+            String[] labels = new String[totalExtra];
+            boolean[] checked = new boolean[totalExtra];
+            int idx = 0;
+            for (ScheduledTaskStore.Task t : linkedTasks) {
+                labels[idx] = formatLinkedTaskLabel(t);
+                checked[idx] = true;
+                idx++;
+            }
+            for (NotificationTriggerStore.Trigger tr : linkedTriggers) {
+                labels[idx] = formatLinkedTriggerLabel(tr);
+                checked[idx] = true;
+                idx++;
+            }
+            showCentered(new AlertDialog.Builder(this,
+                    isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                            : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setTitle(r.name + " · " + getString(R.string.dlg_share_linked_title))
+                    .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
+                    .setPositiveButton(getString(R.string.btn_share_next), (d, w) -> {
+                        try {
+                            java.util.List<AutomationStore.Routine> selR = java.util.Collections.singletonList(r);
+                            java.util.List<ScheduledTaskStore.Task> selT = new java.util.ArrayList<>();
+                            java.util.List<NotificationTriggerStore.Trigger> selTr = new java.util.ArrayList<>();
+                            int ci = 0;
+                            for (ScheduledTaskStore.Task t : linkedTasks) {
+                                if (checked[ci++]) selT.add(t);
+                            }
+                            for (NotificationTriggerStore.Trigger tr : linkedTriggers) {
+                                if (checked[ci++]) selTr.add(tr);
+                            }
+                            int extra = selT.size() + selTr.size();
+                            String json = AutomationBackupHelper.exportBundle(this, selR, selT, selTr);
+                            String fileName = AutomationBackupHelper.makeBundleFileName("routine", r.name, r.id, extra);
+                            String title = extra > 0 ? (r.name + " (+" + extra + ")") : r.name;
+                            showShareSingleDialog(title, fileName, json);
+                        } catch (Throwable e) {
+                            Toast.makeText(this, getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())), Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNegativeButton(getString(R.string.btn_cancel), null)
+                    .create());
         } catch (Throwable e) {
             Toast.makeText(this, getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())), Toast.LENGTH_SHORT).show();
         }
@@ -9757,9 +9814,67 @@ public class MainActivity extends Activity {
 
     private void showShareSingleTaskDialog(ScheduledTaskStore.Task t) {
         try {
-            String json = AutomationBackupHelper.exportSingleTask(this, t.id);
-            String fileName = AutomationBackupHelper.makeSingleTaskFileName(t);
-            showShareSingleDialog(t.name, fileName, json);
+            AutomationStore.Routine linkedRoutine = (t.automationId != null && !t.automationId.isEmpty())
+                    ? AutomationStore.getById(this, t.automationId)
+                    : null;
+            if (linkedRoutine == null) {
+                String json = AutomationBackupHelper.exportSingleTask(this, t.id);
+                String fileName = AutomationBackupHelper.makeSingleTaskFileName(t);
+                showShareSingleDialog(t.name, fileName, json);
+                return;
+            }
+            java.util.List<ScheduledTaskStore.Task> otherTasks = new java.util.ArrayList<>();
+            for (ScheduledTaskStore.Task ot : AutomationBackupHelper.findLinkedTasks(this, linkedRoutine.id)) {
+                if (!t.id.equals(ot.id)) otherTasks.add(ot);
+            }
+            java.util.List<NotificationTriggerStore.Trigger> linkedTriggers =
+                    AutomationBackupHelper.findLinkedTriggers(this, linkedRoutine.id);
+            int totalExtra = 1 + otherTasks.size() + linkedTriggers.size();
+            String[] labels = new String[totalExtra];
+            boolean[] checked = new boolean[totalExtra];
+            labels[0] = "🤖 [" + getString(R.string.tag_linked_routine) + "] " + linkedRoutine.name;
+            checked[0] = true;
+            int idx = 1;
+            for (ScheduledTaskStore.Task ot : otherTasks) {
+                labels[idx] = formatLinkedTaskLabel(ot);
+                checked[idx] = false;
+                idx++;
+            }
+            for (NotificationTriggerStore.Trigger tr : linkedTriggers) {
+                labels[idx] = formatLinkedTriggerLabel(tr);
+                checked[idx] = false;
+                idx++;
+            }
+            showCentered(new AlertDialog.Builder(this,
+                    isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                            : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setTitle(t.name + " · " + getString(R.string.dlg_share_linked_title))
+                    .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
+                    .setPositiveButton(getString(R.string.btn_share_next), (d, w) -> {
+                        try {
+                            java.util.List<AutomationStore.Routine> selR = new java.util.ArrayList<>();
+                            if (checked[0]) selR.add(linkedRoutine);
+                            java.util.List<ScheduledTaskStore.Task> selT = new java.util.ArrayList<>();
+                            selT.add(t);
+                            java.util.List<NotificationTriggerStore.Trigger> selTr = new java.util.ArrayList<>();
+                            int ci = 1;
+                            for (ScheduledTaskStore.Task ot : otherTasks) {
+                                if (checked[ci++]) selT.add(ot);
+                            }
+                            for (NotificationTriggerStore.Trigger tr : linkedTriggers) {
+                                if (checked[ci++]) selTr.add(tr);
+                            }
+                            int extra = selR.size() + (selT.size() - 1) + selTr.size();
+                            String json = AutomationBackupHelper.exportBundle(this, selR, selT, selTr);
+                            String fileName = AutomationBackupHelper.makeBundleFileName("task", t.name, t.id, extra);
+                            String title = extra > 0 ? (t.name + " (+" + extra + ")") : t.name;
+                            showShareSingleDialog(title, fileName, json);
+                        } catch (Throwable e) {
+                            Toast.makeText(this, getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())), Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNegativeButton(getString(R.string.btn_cancel), null)
+                    .create());
         } catch (Throwable e) {
             Toast.makeText(this, getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())), Toast.LENGTH_SHORT).show();
         }
@@ -9767,9 +9882,67 @@ public class MainActivity extends Activity {
 
     private void showShareSingleTriggerDialog(NotificationTriggerStore.Trigger tr) {
         try {
-            String json = AutomationBackupHelper.exportSingleTrigger(this, tr.id);
-            String fileName = AutomationBackupHelper.makeSingleTriggerFileName(tr);
-            showShareSingleDialog(tr.name, fileName, json);
+            AutomationStore.Routine linkedRoutine = (tr.automationId != null && !tr.automationId.isEmpty())
+                    ? AutomationStore.getById(this, tr.automationId)
+                    : null;
+            if (linkedRoutine == null) {
+                String json = AutomationBackupHelper.exportSingleTrigger(this, tr.id);
+                String fileName = AutomationBackupHelper.makeSingleTriggerFileName(tr);
+                showShareSingleDialog(tr.name, fileName, json);
+                return;
+            }
+            java.util.List<ScheduledTaskStore.Task> linkedTasks =
+                    AutomationBackupHelper.findLinkedTasks(this, linkedRoutine.id);
+            java.util.List<NotificationTriggerStore.Trigger> otherTriggers = new java.util.ArrayList<>();
+            for (NotificationTriggerStore.Trigger otr : AutomationBackupHelper.findLinkedTriggers(this, linkedRoutine.id)) {
+                if (!tr.id.equals(otr.id)) otherTriggers.add(otr);
+            }
+            int totalExtra = 1 + linkedTasks.size() + otherTriggers.size();
+            String[] labels = new String[totalExtra];
+            boolean[] checked = new boolean[totalExtra];
+            labels[0] = "🤖 [" + getString(R.string.tag_linked_routine) + "] " + linkedRoutine.name;
+            checked[0] = true;
+            int idx = 1;
+            for (ScheduledTaskStore.Task t : linkedTasks) {
+                labels[idx] = formatLinkedTaskLabel(t);
+                checked[idx] = false;
+                idx++;
+            }
+            for (NotificationTriggerStore.Trigger otr : otherTriggers) {
+                labels[idx] = formatLinkedTriggerLabel(otr);
+                checked[idx] = false;
+                idx++;
+            }
+            showCentered(new AlertDialog.Builder(this,
+                    isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                            : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setTitle(tr.name + " · " + getString(R.string.dlg_share_linked_title))
+                    .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
+                    .setPositiveButton(getString(R.string.btn_share_next), (d, w) -> {
+                        try {
+                            java.util.List<AutomationStore.Routine> selR = new java.util.ArrayList<>();
+                            if (checked[0]) selR.add(linkedRoutine);
+                            java.util.List<ScheduledTaskStore.Task> selT = new java.util.ArrayList<>();
+                            java.util.List<NotificationTriggerStore.Trigger> selTr = new java.util.ArrayList<>();
+                            selTr.add(tr);
+                            int ci = 1;
+                            for (ScheduledTaskStore.Task t : linkedTasks) {
+                                if (checked[ci++]) selT.add(t);
+                            }
+                            for (NotificationTriggerStore.Trigger otr : otherTriggers) {
+                                if (checked[ci++]) selTr.add(otr);
+                            }
+                            int extra = selR.size() + selT.size() + (selTr.size() - 1);
+                            String json = AutomationBackupHelper.exportBundle(this, selR, selT, selTr);
+                            String fileName = AutomationBackupHelper.makeBundleFileName("trigger", tr.name, tr.id, extra);
+                            String title = extra > 0 ? (tr.name + " (+" + extra + ")") : tr.name;
+                            showShareSingleDialog(title, fileName, json);
+                        } catch (Throwable e) {
+                            Toast.makeText(this, getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())), Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNegativeButton(getString(R.string.btn_cancel), null)
+                    .create());
         } catch (Throwable e) {
             Toast.makeText(this, getString(R.string.toast_backup_failed_fmt, String.valueOf(e.getMessage())), Toast.LENGTH_SHORT).show();
         }
@@ -10318,6 +10491,36 @@ public class MainActivity extends Activity {
         tvMsg.setTextSize(13.5f);
         tvMsg.setTextColor(colTextPrimary);
         box.addView(tvMsg);
+
+        java.util.Set<String> bundleRoutineIds = new java.util.HashSet<>();
+        for (AutomationStore.Routine br : bundle.routines) {
+            if (br != null && br.id != null) bundleRoutineIds.add(br.id);
+        }
+        java.util.Set<String> missingTargetIds = new java.util.HashSet<>();
+        for (ScheduledTaskStore.Task bt : bundle.scheduledTasks) {
+            if (bt != null && bt.automationId != null && !bt.automationId.isEmpty()
+                    && !bundleRoutineIds.contains(bt.automationId)
+                    && AutomationStore.getById(this, bt.automationId) == null) {
+                missingTargetIds.add(bt.automationId);
+            }
+        }
+        for (NotificationTriggerStore.Trigger btr : bundle.notificationTriggers) {
+            if (btr != null && btr.automationId != null && !btr.automationId.isEmpty()
+                    && !bundleRoutineIds.contains(btr.automationId)
+                    && AutomationStore.getById(this, btr.automationId) == null) {
+                missingTargetIds.add(btr.automationId);
+            }
+        }
+        if (!missingTargetIds.isEmpty()) {
+            TextView tvWarn = new TextView(this);
+            tvWarn.setText(getString(R.string.warn_missing_target_routine_fmt, missingTargetIds.size()));
+            tvWarn.setTextSize(12.5f);
+            tvWarn.setTextColor(0xFFE65100);
+            LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            wLp.topMargin = dp(8);
+            box.addView(tvWarn, wLp);
+        }
 
         final android.widget.CheckBox cbDup = new android.widget.CheckBox(this);
         if (!replace) {

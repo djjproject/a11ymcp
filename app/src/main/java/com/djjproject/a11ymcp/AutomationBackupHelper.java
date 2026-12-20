@@ -82,6 +82,82 @@ public final class AutomationBackupHelper {
         return "trigger_" + sanitizeFileName(name, id) + ".a11ymcp";
     }
 
+    public static String makeBundleFileName(String prefix, String name, String fallbackId, int extraCount) {
+        String base = prefix + "_" + sanitizeFileName(name, fallbackId);
+        if (extraCount > 0) {
+            base = base + "_plus" + extraCount;
+        }
+        return base + ".a11ymcp";
+    }
+
+    public static List<ScheduledTaskStore.Task> findLinkedTasks(Context ctx, String routineId) {
+        List<ScheduledTaskStore.Task> out = new ArrayList<>();
+        if (ctx == null || routineId == null || routineId.trim().isEmpty()) return out;
+        for (ScheduledTaskStore.Task t : ScheduledTaskStore.list(ctx)) {
+            if (t != null && routineId.equals(t.automationId)) {
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    public static List<NotificationTriggerStore.Trigger> findLinkedTriggers(Context ctx, String routineId) {
+        List<NotificationTriggerStore.Trigger> out = new ArrayList<>();
+        if (ctx == null || routineId == null || routineId.trim().isEmpty()) return out;
+        for (NotificationTriggerStore.Trigger tr : NotificationTriggerStore.list(ctx)) {
+            if (tr != null && routineId.equals(tr.automationId)) {
+                out.add(tr);
+            }
+        }
+        return out;
+    }
+
+    public static String exportBundle(
+            Context ctx,
+            List<AutomationStore.Routine> routines,
+            List<ScheduledTaskStore.Task> tasks,
+            List<NotificationTriggerStore.Trigger> triggers) throws Exception {
+        long now = System.currentTimeMillis();
+        int rCnt = routines != null ? routines.size() : 0;
+        int tCnt = tasks != null ? tasks.size() : 0;
+        int trCnt = triggers != null ? triggers.size() : 0;
+        String type = "bundle";
+        if (rCnt == 1 && tCnt == 0 && trCnt == 0) type = "routine";
+        else if (rCnt == 0 && tCnt == 1 && trCnt == 0) type = "scheduled_task";
+        else if (rCnt == 0 && tCnt == 0 && trCnt == 1) type = "notification_trigger";
+
+        JSONObject root = new JSONObject();
+        root.put("format", FORMAT_BUNDLE);
+        root.put("version", 1);
+        root.put("type", type);
+        root.put("exported_at", formatExportedAt(now));
+        root.put("exported_at_ms", now);
+        root.put("app_version", getAppVersionName(ctx));
+
+        JSONArray rArr = new JSONArray();
+        if (routines != null) {
+            for (AutomationStore.Routine r : routines) {
+                if (r != null) rArr.put(cleanRoutineJson(r));
+            }
+        }
+        JSONArray tArr = new JSONArray();
+        if (tasks != null) {
+            for (ScheduledTaskStore.Task t : tasks) {
+                if (t != null) tArr.put(cleanTaskJson(t));
+            }
+        }
+        JSONArray trArr = new JSONArray();
+        if (triggers != null) {
+            for (NotificationTriggerStore.Trigger tr : triggers) {
+                if (tr != null) trArr.put(cleanTriggerJson(tr));
+            }
+        }
+        root.put("routines", rArr);
+        root.put("scheduled_tasks", tArr);
+        root.put("notification_triggers", trArr);
+        return root.toString(2);
+    }
+
     public static String makeBackupZipName() {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US);
         return "a11ymcp_backup_" + sdf.format(new Date()) + ".zip";

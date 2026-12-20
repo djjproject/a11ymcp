@@ -69,6 +69,15 @@
     <string name="opt_import_file">파일 열기 (.a11ymcp / .zip)</string>
     <string name="opt_import_clipboard">클립보드에서 가져오기</string>
     <string name="dlg_share_single_title">공유 / 내보내기</string>
+    <string name="dlg_share_linked_title">함께 공유할 연관 항목 선택</string>
+    <string name="dlg_share_linked_hint">선택한 항목이 하나의 .a11ymcp 파일로 함께 묶여 공유됩니다.</string>
+    <string name="btn_share_next">다음 (공유)</string>
+    <string name="tag_linked_routine">루틴</string>
+    <string name="tag_linked_task">예약</string>
+    <string name="tag_linked_trigger">트리거</string>
+    <string name="tag_state_on">켜짐</string>
+    <string name="tag_state_off">꺼짐</string>
+    <string name="warn_missing_target_routine_fmt">⚠ 연결된 대상 루틴 %1$d개가 아직 기기에 없습니다. 루틴 파일을 이어서 가져오면(충돌 복제 미체크) 자동으로 연결됩니다.</string>
     <string name="opt_share_a11ymcp_file">.a11ymcp 파일 공유</string>
     <string name="opt_save_a11ymcp_file">.a11ymcp 파일 저장</string>
     <string name="opt_copy_json_text">텍스트(JSON) 복사</string>
