@@ -10,6 +10,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -37,6 +38,21 @@ public final class TaskResultSheetHelper {
     private static Runnable activeDismissTask;
 
     private TaskResultSheetHelper() {
+    }
+
+    private static final class MaxHeightScrollView extends ScrollView {
+        private final int maxHeightPx;
+
+        MaxHeightScrollView(Context context, int maxHeightPx) {
+            super(context);
+            this.maxHeightPx = Math.max(1, maxHeightPx);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int cappedSpec = View.MeasureSpec.makeMeasureSpec(maxHeightPx, View.MeasureSpec.AT_MOST);
+            super.onMeasure(widthMeasureSpec, cappedSpec);
+        }
     }
 
     public static void dismiss() {
@@ -109,7 +125,12 @@ public final class TaskResultSheetHelper {
                     return;
                 }
 
-                float density = uiCtx.getResources().getDisplayMetrics().density;
+                DisplayMetrics dm = uiCtx.getResources().getDisplayMetrics();
+                float density = dm.density;
+                int screenH = dm.heightPixels > 0 ? dm.heightPixels : Math.round(720 * density);
+                int maxBodyScrollH = Math.max(
+                        Math.round(140 * density),
+                        Math.min(Math.round(300 * density), Math.round(screenH * 0.42f)));
                 int dp10 = Math.round(10 * density);
                 int dp12 = Math.round(12 * density);
                 int dp16 = Math.round(16 * density);
@@ -129,12 +150,40 @@ public final class TaskResultSheetHelper {
                 bg.setStroke(Math.max(1, Math.round(density)), Color.parseColor("#3B82F6"));
                 card.setBackground(bg);
 
+                // Header row: title + always-visible top-right close button (✕)
+                LinearLayout headerRow = new LinearLayout(uiCtx);
+                headerRow.setOrientation(LinearLayout.HORIZONTAL);
+                headerRow.setGravity(Gravity.CENTER_VERTICAL);
+
                 TextView tvTitle = new TextView(uiCtx);
                 tvTitle.setText(safeTitle);
                 tvTitle.setTextColor(Color.WHITE);
                 tvTitle.setTextSize(16f);
                 tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
-                card.addView(tvTitle);
+                LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                titleLp.rightMargin = Math.round(8 * density);
+                headerRow.addView(tvTitle, titleLp);
+
+                TextView btnTopClose = new TextView(uiCtx);
+                btnTopClose.setText("✕");
+                btnTopClose.setTextColor(Color.parseColor("#E5E7EB"));
+                btnTopClose.setTextSize(15f);
+                btnTopClose.setTypeface(null, android.graphics.Typeface.BOLD);
+                btnTopClose.setGravity(Gravity.CENTER);
+                btnTopClose.setContentDescription(uiCtx.getString(R.string.btn_close));
+                GradientDrawable closeBg = new GradientDrawable();
+                closeBg.setShape(GradientDrawable.OVAL);
+                closeBg.setColor(Color.parseColor("#33FFFFFF"));
+                btnTopClose.setBackground(closeBg);
+                btnTopClose.setClickable(true);
+                btnTopClose.setFocusable(true);
+                btnTopClose.setOnClickListener(v -> dismissOnMain());
+                int closeSize = Math.round(32 * density);
+                headerRow.addView(btnTopClose, new LinearLayout.LayoutParams(closeSize, closeSize));
+
+                card.addView(headerRow, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
                 if (!safeSub.isEmpty()) {
                     TextView tvSub = new TextView(uiCtx);
@@ -148,16 +197,21 @@ public final class TaskResultSheetHelper {
                 }
 
                 if (!safeBody.isEmpty()) {
-                    ScrollView sv = new ScrollView(uiCtx);
+                    MaxHeightScrollView sv = new MaxHeightScrollView(uiCtx, maxBodyScrollH);
+                    sv.setVerticalScrollBarEnabled(true);
+                    sv.setScrollbarFadingEnabled(false);
                     TextView tvBody = new TextView(uiCtx);
                     tvBody.setText(safeBody);
                     tvBody.setTextColor(Color.parseColor("#E5E7EB"));
                     tvBody.setTextSize(13.5f);
                     tvBody.setLineSpacing(Math.round(3 * density), 1f);
-                    sv.addView(tvBody);
+                    tvBody.setPadding(0, 0, Math.round(6 * density), 0);
+                    sv.addView(tvBody, new ScrollView.LayoutParams(
+                            ScrollView.LayoutParams.MATCH_PARENT,
+                            ScrollView.LayoutParams.WRAP_CONTENT));
                     LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
-                            Math.min(Math.round(240 * density), LinearLayout.LayoutParams.WRAP_CONTENT));
+                            LinearLayout.LayoutParams.WRAP_CONTENT);
                     blp.topMargin = dp10;
                     card.addView(sv, blp);
                 }
@@ -195,8 +249,9 @@ public final class TaskResultSheetHelper {
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     root.setOnApplyWindowInsetsListener((v, insets) -> {
+                        int statusTop = insets.getInsets(WindowInsets.Type.statusBars()).top;
                         int navBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
-                        v.setPadding(dp12, dp10, dp12, dp16 + navBottom);
+                        v.setPadding(dp12, dp10 + statusTop, dp12, dp16 + navBottom);
                         return insets;
                     });
                 }
