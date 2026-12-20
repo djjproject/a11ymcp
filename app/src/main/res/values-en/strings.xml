@@ -1054,7 +1054,7 @@ Proceed?</string>
     <string name="toast_restricted_settings_hint">Tap top-right menu (⋮) → Allow restricted settings.</string>
     <string name="sub_vars">Variables</string>
     <string name="card_script_vars">Saved Variables</string>
-    <string name="vars_summary_fmt">%1$d variables · %2$s / 256 KB</string>
+    <string name="vars_summary_fmt">%1$d variables · %2$s (SQLite)</string>
     <string name="vars_empty">No saved variables yet. Variables saved via setVar() or added below will appear here.</string>
     <string name="vars_no_match">No variables match your search.</string>
     <string name="hint_var_search">Search by variable name…</string>

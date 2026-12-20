@@ -67,10 +67,15 @@ func tsnetRunScript(
 	}
 
 	varsMap := make(map[string]any)
-	if initialVarsRaw != "" {
+	varsMissing := make(map[string]bool)
+	if initialVarsRaw != "" && initialVarsRaw != "{}" {
 		_ = json.Unmarshal([]byte(initialVarsRaw), &varsMap)
 	}
 	varsPatch := make(map[string]any)
+	varRpcUrl := ""
+	if strings.HasSuffix(rpcUrl, "/internal/script/call") {
+		varRpcUrl = strings.TrimSuffix(rpcUrl, "/internal/script/call") + "/internal/script/var"
+	}
 
 	envMap := make(map[string]any)
 	if envRaw != "" {
@@ -174,6 +179,36 @@ func tsnetRunScript(
 		}
 	})
 
+	callVarRpc := func(payloadObj map[string]any) (map[string]any, error) {
+		if varRpcUrl == "" {
+			return nil, fmt.Errorf("var_rpc_unavailable")
+		}
+		payload, err := json.Marshal(payloadObj)
+		if err != nil {
+			return nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, varRpcUrl, bytes.NewReader(payload))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Internal-Script-Token", internalToken)
+		resp, err := scriptClient.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		rawBody, err := io.ReadAll(io.LimitReader(resp.Body, 32*1024*1024))
+		if err != nil {
+			return nil, err
+		}
+		var outMap map[string]any
+		if err := json.Unmarshal(rawBody, &outMap); err != nil {
+			return nil, err
+		}
+		return outMap, nil
+	}
+
 	_ = vm.Set("getVar", func(call goja.FunctionCall) goja.Value {
 		if len(call.Arguments) == 0 {
 			return goja.Undefined()
@@ -181,6 +216,16 @@ func tsnetRunScript(
 		key := call.Arguments[0].String()
 		if val, ok := varsMap[key]; ok {
 			return vm.ToValue(val)
+		}
+		if !varsMissing[key] && varRpcUrl != "" {
+			if res, err := callVarRpc(map[string]any{"op": "get", "key": key}); err == nil {
+				if found, _ := res["found"].(bool); found {
+					val := res["value"]
+					varsMap[key] = val
+					return vm.ToValue(val)
+				}
+				varsMissing[key] = true
+			}
 		}
 		if len(call.Arguments) > 1 {
 			return call.Arguments[1]
@@ -195,6 +240,13 @@ func tsnetRunScript(
 		key := call.Arguments[0].String()
 		val := call.Arguments[1].Export()
 		varsMap[key] = val
+		delete(varsMissing, key)
+		if res, err := callVarRpc(map[string]any{"op": "set", "key": key, "value": val}); err == nil {
+			if ok, _ := res["ok"].(bool); ok {
+				delete(varsPatch, key)
+				return vm.ToValue(true)
+			}
+		}
 		varsPatch[key] = val
 		return vm.ToValue(true)
 	})
@@ -205,8 +257,32 @@ func tsnetRunScript(
 		}
 		key := call.Arguments[0].String()
 		delete(varsMap, key)
+		varsMissing[key] = true
+		if res, err := callVarRpc(map[string]any{"op": "del", "key": key}); err == nil {
+			if ok, _ := res["ok"].(bool); ok {
+				delete(varsPatch, key)
+				return vm.ToValue(true)
+			}
+		}
 		varsPatch[key] = nil
 		return vm.ToValue(true)
+	})
+
+	_ = vm.Set("listVars", func(call goja.FunctionCall) goja.Value {
+		query := ""
+		if len(call.Arguments) > 0 && !goja.IsUndefined(call.Arguments[0]) && !goja.IsNull(call.Arguments[0]) {
+			query = call.Arguments[0].String()
+		}
+		if res, err := callVarRpc(map[string]any{"op": "keys", "query": query}); err == nil {
+			if keys, ok := res["keys"].([]any); ok {
+				return vm.ToValue(keys)
+			}
+		}
+		keys := make([]string, 0, len(varsMap))
+		for k := range varsMap {
+			keys = append(keys, k)
+		}
+		return vm.ToValue(keys)
 	})
 
 	invokeTool := func(toolName string, argsObj map[string]any) map[string]any {

@@ -140,7 +140,6 @@ public final class ScriptRunner {
             activeSource = source != null ? source : "ai";
             activeRoutineId = routineId != null ? routineId : "";
             try {
-                JSONObject vars = ScriptVarStore.loadAll(ctx);
                 JSONObject env = new JSONObject();
                 env.put("flavor", McpToolConfig.isLiteFlavor(ctx) ? "lite" : "full");
                 env.put("run_id", runId);
@@ -151,7 +150,7 @@ public final class ScriptRunner {
                 String rpcUrl = "http://127.0.0.1:" + (serverPort > 0 ? serverPort : McpBridgeService.getServerPort(ctx))
                         + "/internal/script/call";
                 String raw = TsnetBridge.runScript(
-                        runId, code, timeoutMs, rpcUrl, token, vars.toString(), env.toString());
+                        runId, code, timeoutMs, rpcUrl, token, "{}", env.toString());
                 if (raw == null || raw.isEmpty()) {
                     res.put("ok", false);
                     res.put("error", "Script engine unavailable (libtsnet.so)");
@@ -184,9 +183,10 @@ public final class ScriptRunner {
         globals.put(fnDoc("runRoutine(idOrName, args?)", "저장된 다른 루틴을 동일 goja 컨텍스트에서 서브루틴으로 즉시 실행(데드락 없음, 최대 깊이 8)."));
         globals.put(fnDoc("sleep(ms)", "밀리초 대기 (중지/VolumePause 시 즉시 깨어남)."));
         globals.put(fnDoc("log(...items)", "실행 로그 기록 (최대 200줄, 앱 로그/루틴에서 확인)."));
-        globals.put(fnDoc("getVar(key, defaultVal?)", "영속 KV 저장소에서 값 읽기 (최대 200키/256KB)."));
+        globals.put(fnDoc("getVar(key, defaultVal?)", "SQLite 영속 KV 저장소에서 필요 시 1건씩 값 읽기 (용량·키 제한 없음)."));
         globals.put(fnDoc("setVar(key, value)", "영속 KV 저장소에 JSON 값 저장."));
         globals.put(fnDoc("delVar(key)", "영속 KV 저장소에서 키 삭제."));
+        globals.put(fnDoc("listVars(query?)", "SQLite 영속 KV 저장소에 저장된 변수 키 목록 반환."));
         globals.put(fnDoc("nowMs()", "현재 Unix Epoch 밀리초 반환."));
         globals.put(fnDoc("waitForText(text, timeoutMs?)", "a11y_wait_for_node 축약 헬퍼."));
         globals.put(fnDoc("env", "읽기 전용 메타 객체: { flavor, run_id, source, display_mode, args }."));

@@ -3203,7 +3203,7 @@ public class MainActivity extends Activity {
 
         Button btnClearVars = makeCompactPillButton(getString(R.string.btn_clear_all_vars), Style.OUTLINED);
         btnClearVars.setOnClickListener(v -> {
-            int cnt = ScriptVarStore.loadAll(this).length();
+            int cnt = ScriptVarStore.count(this);
             if (cnt == 0) {
                 Toast.makeText(this, getString(R.string.vars_empty), Toast.LENGTH_SHORT).show();
                 return;
@@ -3247,30 +3247,21 @@ public class MainActivity extends Activity {
 
     private void refreshScriptVarsCard() {
         if (scriptVarsContainer == null || tvScriptVarsSummary == null) return;
-        org.json.JSONObject vars = ScriptVarStore.loadAll(this);
-        String rawJson = vars.toString();
-        int bytes = rawJson.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
-        String kbText = String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0);
-        setTextIfChanged(tvScriptVarsSummary, getString(R.string.vars_summary_fmt, vars.length(), kbText));
+        int totalCount = ScriptVarStore.count(this);
+        long bytes = ScriptVarStore.totalBytes(this);
+        String sizeText = bytes >= 1024L * 1024L
+                ? String.format(java.util.Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
+                : String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0);
+        setTextIfChanged(tvScriptVarsSummary, getString(R.string.vars_summary_fmt, totalCount, sizeText));
 
         String query = etScriptVarSearch != null && etScriptVarSearch.getText() != null
-                ? etScriptVarSearch.getText().toString().trim().toLowerCase(java.util.Locale.ROOT)
+                ? etScriptVarSearch.getText().toString().trim()
                 : "";
 
-        java.util.List<String> keys = new java.util.ArrayList<>();
-        java.util.Iterator<String> it = vars.keys();
-        while (it.hasNext()) {
-            String k = it.next();
-            if (k != null && !k.isEmpty()) {
-                if (query.isEmpty() || k.toLowerCase(java.util.Locale.ROOT).contains(query)) {
-                    keys.add(k);
-                }
-            }
-        }
-        java.util.Collections.sort(keys, String.CASE_INSENSITIVE_ORDER);
+        java.util.List<String> keys = ScriptVarStore.listKeys(this, query);
 
         StringBuilder sig = new StringBuilder();
-        sig.append(rawJson).append('|').append(query).append('|');
+        sig.append(ScriptVarStore.getVersion()).append('|').append(totalCount).append('|').append(query).append('|');
         for (String k : keys) {
             if (expandedScriptVarKeys.contains(k)) sig.append(k).append(',');
         }
@@ -3281,7 +3272,7 @@ public class MainActivity extends Activity {
         scriptVarsContainer.removeAllViews();
         if (keys.isEmpty()) {
             TextView empty = makeBodyText(scriptVarsContainer, 12.5f, false);
-            empty.setText(getString(vars.length() == 0 ? R.string.vars_empty : R.string.vars_no_match));
+            empty.setText(getString(totalCount == 0 ? R.string.vars_empty : R.string.vars_no_match));
             empty.setTextColor(colTextSecondary);
             empty.setPadding(dp(4), dp(8), dp(4), dp(8));
             return;
@@ -3289,7 +3280,7 @@ public class MainActivity extends Activity {
 
         for (String key : keys) {
             final boolean isExpanded = expandedScriptVarKeys.contains(key);
-            final Object valObj = vars.opt(key);
+            final Object valObj = isExpanded ? ScriptVarStore.getVar(this, key) : null;
 
             LinearLayout itemCard = new LinearLayout(this);
             itemCard.setOrientation(LinearLayout.VERTICAL);
@@ -3358,8 +3349,11 @@ public class MainActivity extends Activity {
                     formattedVal = valObj == null ? "" : String.valueOf(valObj);
                 }
 
+                String displayVal = formattedVal.length() > 8000
+                        ? formattedVal.substring(0, 8000) + "\n\n... (총 " + formattedVal.length() + "자)"
+                        : formattedVal;
                 TextView tvVal = new TextView(this);
-                tvVal.setText(formattedVal);
+                tvVal.setText(displayVal);
                 tvVal.setTextSize(12f);
                 tvVal.setTypeface(Typeface.MONOSPACE);
                 tvVal.setTextColor(colTextPrimary);
@@ -3406,16 +3400,11 @@ public class MainActivity extends Activity {
                         .setTitle(getString(R.string.dlg_var_delete_title))
                         .setMessage(getString(R.string.dlg_var_delete_msg_fmt, key))
                         .setPositiveButton(getString(R.string.btn_delete), (d, w) -> {
-                            try {
-                                org.json.JSONObject patch = new org.json.JSONObject();
-                                patch.put(key, org.json.JSONObject.NULL);
-                                ScriptVarStore.applyPatch(this, patch);
-                                expandedScriptVarKeys.remove(key);
-                                lastScriptVarsSignature = null;
-                                refreshScriptVarsCard();
-                                Toast.makeText(this, getString(R.string.toast_var_deleted), Toast.LENGTH_SHORT).show();
-                            } catch (Exception ignored) {
-                            }
+                            ScriptVarStore.delVar(this, key);
+                            expandedScriptVarKeys.remove(key);
+                            lastScriptVarsSignature = null;
+                            refreshScriptVarsCard();
+                            Toast.makeText(this, getString(R.string.toast_var_deleted), Toast.LENGTH_SHORT).show();
                         })
                         .setNegativeButton(getString(R.string.btn_cancel), null)
                         .show());
@@ -3468,16 +3457,11 @@ public class MainActivity extends Activity {
                             parsed = raw;
                         }
                     }
-                    try {
-                        org.json.JSONObject patch = new org.json.JSONObject();
-                        patch.put(k, parsed);
-                        ScriptVarStore.applyPatch(this, patch);
-                        expandedScriptVarKeys.add(k);
-                        lastScriptVarsSignature = null;
-                        refreshScriptVarsCard();
-                        Toast.makeText(this, getString(R.string.toast_var_saved), Toast.LENGTH_SHORT).show();
-                    } catch (Exception ignored) {
-                    }
+                    ScriptVarStore.setVar(this, k, parsed);
+                    expandedScriptVarKeys.add(k);
+                    lastScriptVarsSignature = null;
+                    refreshScriptVarsCard();
+                    Toast.makeText(this, getString(R.string.toast_var_saved), Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton(getString(R.string.btn_cancel), null)
                 .show();
@@ -4985,7 +4969,7 @@ public class MainActivity extends Activity {
         if (tvBackupSummary != null) {
             int rCnt = AutomationStore.list(this).size();
             int tCnt = ScheduledTaskStore.list(this).size();
-            int vCnt = ScriptVarStore.loadAll(this).length();
+            int vCnt = ScriptVarStore.count(this);
             int trCnt = NotificationTriggerStore.list(this).size();
             setTextIfChanged(tvBackupSummary, getString(R.string.backup_summary_fmt, rCnt, tCnt, trCnt, vCnt));
         }
@@ -10434,7 +10418,7 @@ public class MainActivity extends Activity {
         int rCnt = AutomationStore.list(this).size();
         int tCnt = ScheduledTaskStore.list(this).size();
         int trCnt = NotificationTriggerStore.list(this).size();
-        int vCnt = ScriptVarStore.loadAll(this).length();
+        int vCnt = ScriptVarStore.count(this);
         showCentered(new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)

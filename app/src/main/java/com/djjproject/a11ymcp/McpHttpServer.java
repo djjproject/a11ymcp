@@ -759,6 +759,46 @@ public class McpHttpServer {
                 return wantKeepAlive;
             }
 
+            if ("POST".equals(method) && "/internal/script/var".equals(path)) {
+                String remoteHost = s.getInetAddress() != null ? s.getInetAddress().getHostAddress() : "";
+                boolean isLoopback = "127.0.0.1".equals(remoteHost) || "::1".equals(remoteHost) || "0:0:0:0:0:0:0:1".equals(remoteHost);
+                String tok = headers.get("x-internal-script-token");
+                if (!isLoopback || !ScriptRunner.verifyInternalToken(tok)) {
+                    sendError(out, 403, "Forbidden internal script RPC");
+                    return wantKeepAlive;
+                }
+                JSONObject req = bodyStr.isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
+                String op = req.optString("op", "").trim().toLowerCase(Locale.US);
+                String key = req.optString("key", "");
+                JSONObject varOut = new JSONObject();
+                if ("get".equals(op)) {
+                    ScriptVarStore.LookupResult lr = ScriptVarStore.lookupVar(ctx, key);
+                    varOut.put("ok", true);
+                    varOut.put("found", lr.found);
+                    if (lr.found) {
+                        varOut.put("value", lr.value == null ? JSONObject.NULL : lr.value);
+                    }
+                } else if ("set".equals(op)) {
+                    boolean saved = ScriptVarStore.setVar(ctx, key, req.isNull("value") ? null : req.opt("value"));
+                    varOut.put("ok", saved);
+                } else if ("del".equals(op)) {
+                    boolean deleted = ScriptVarStore.delVar(ctx, key);
+                    varOut.put("ok", deleted);
+                } else if ("keys".equals(op)) {
+                    JSONArray kArr = new JSONArray();
+                    for (String k : ScriptVarStore.listKeys(ctx, req.optString("query", ""))) {
+                        kArr.put(k);
+                    }
+                    varOut.put("ok", true);
+                    varOut.put("keys", kArr);
+                } else {
+                    varOut.put("ok", false);
+                    varOut.put("error", "unknown_op");
+                }
+                sendJson(out, 200, varOut.toString());
+                return wantKeepAlive;
+            }
+
             if ("POST".equals(method) && "/auth/pair".equals(path)) {
                 if (!auth.isAuthAcceptingRequests()) {
                     log("403 AUTH DISABLED /auth/pair | " + reqMeta);
