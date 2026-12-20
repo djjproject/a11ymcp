@@ -137,19 +137,43 @@ public class VirtualDisplayOverlay {
     }
 
     public static void setWindowVisible(Context rawCtx, boolean visible) {
-        setWindowVisible(rawCtx, visible, true);
+        setWindowMode(rawCtx, visible ? ShizukuBridge.VD_WIN_ON : ShizukuBridge.VD_WIN_BUBBLE, true);
     }
 
     public static void setWindowVisible(Context rawCtx, boolean visible, boolean persistPref) {
+        setWindowMode(rawCtx, visible ? ShizukuBridge.VD_WIN_ON : ShizukuBridge.VD_WIN_BUBBLE, persistPref);
+    }
+
+    public static void setWindowMode(Context rawCtx, String mode) {
+        setWindowMode(rawCtx, mode, true);
+    }
+
+    public static void setWindowMode(Context rawCtx, String mode, boolean persistPref) {
         final Context appCtx = rawCtx != null ? rawCtx.getApplicationContext() : null;
+        final String norm = (ShizukuBridge.VD_WIN_ON.equals(mode)
+                || ShizukuBridge.VD_WIN_OFF.equals(mode)
+                || ShizukuBridge.VD_WIN_BUBBLE.equals(mode))
+                ? mode
+                : ShizukuBridge.VD_WIN_BUBBLE;
         if (persistPref && appCtx != null) {
-            ShizukuBridge.setVdShowWindow(appCtx, visible);
+            ShizukuBridge.setVdWindowMode(appCtx, norm);
         }
         mainHandler.post(() -> {
+            if (ShizukuBridge.VD_WIN_OFF.equals(norm)) {
+                if (rootView != null) {
+                    if (appCtx != null && isVirtualDisplayAlive(appCtx)) {
+                        openHeadless(appCtx, "", curDesktop);
+                    }
+                    removeOverlayOnMain(appCtx, false);
+                }
+                return;
+            }
+            boolean wantPiP = ShizukuBridge.VD_WIN_ON.equals(norm);
             if (rootView != null && lp != null && wm != null) {
-                applyHiddenStateOnMain(appCtx, !visible);
-            } else if (visible && headlessActive && appCtx != null && !isScreenOffOrLocked(appCtx)) {
-                open(appCtx, "", curDesktop, Boolean.TRUE);
+                applyHiddenStateOnMain(appCtx, !wantPiP);
+            } else if (headlessActive && appCtx != null && !isScreenOffOrLocked(appCtx)) {
+                closeHeadlessReader();
+                open(appCtx, "", curDesktop, wantPiP ? Boolean.TRUE : Boolean.FALSE);
             }
         });
     }
@@ -453,9 +477,17 @@ public class VirtualDisplayOverlay {
 
     public static void open(Context rawCtx, String launchPkg, boolean desktopMode, Boolean showWindowOverride) {
         final Context appCtx = rawCtx.getApplicationContext();
-        if (ShizukuBridge.isVdScreenOffRun(appCtx) && isScreenOffOrLocked(appCtx)) {
+        boolean wantOffHeadless = (showWindowOverride == null)
+                && ShizukuBridge.VD_WIN_OFF.equals(ShizukuBridge.getVdWindowMode(appCtx));
+        if (wantOffHeadless || (ShizukuBridge.isVdScreenOffRun(appCtx) && isScreenOffOrLocked(appCtx))) {
+            if (rootView != null) {
+                mainHandler.post(() -> removeOverlayOnMain(appCtx, false));
+            }
             openHeadless(appCtx, launchPkg, desktopMode);
             return;
+        }
+        if (headlessActive) {
+            closeHeadlessReader();
         }
         exec.execute(() -> {
             if (!Settings.canDrawOverlays(appCtx) && ShizukuBridge.hasPermission()) {

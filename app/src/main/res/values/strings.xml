@@ -150,10 +150,12 @@
     <string name="btn_vd_desktop_hint">데스크탑 디스플레이 (1920x1080 PiP)\n(탭하여 자체 디스플레이로 변경)</string>
     <string name="toast_grant_shizuku_first">먼저 Shizuku 권한을 승인해주세요</string>
     <string name="label_vd_window">가상 디스플레이 창 표시</string>
-    <string name="opt_vd_pip">ON (PiP 팝업)</string>
-    <string name="opt_vd_bubble">OFF (버블만)</string>
+    <string name="opt_vd_pip">ON</string>
+    <string name="opt_vd_off">OFF</string>
+    <string name="opt_vd_bubble">알약 버블</string>
     <string name="toast_vd_window_on">가상 디스플레이 창: ON (PiP 팝업)</string>
-    <string name="toast_vd_window_off">가상 디스플레이 창: OFF (버블만 표시)</string>
+    <string name="toast_vd_window_off">가상 디스플레이 창: OFF (완전 숨김)</string>
+    <string name="toast_vd_window_bubble">가상 디스플레이 창: 알약 버블</string>
     <string name="label_vd_backend">가상 디스플레이 백엔드</string>
     <string name="opt_vd_auto">자동</string>
     <string name="opt_vd_legacy">Legacy</string>

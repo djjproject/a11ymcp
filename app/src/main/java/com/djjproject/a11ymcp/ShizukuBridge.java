@@ -24,6 +24,10 @@ public class ShizukuBridge {
     public static final String PREF_VD_ISOLATE_FOCUS = "vd_isolate_focus";
     public static final String PREF_VD_SCREEN_OFF_RUN = "vd_screen_off_run";
     public static final String PREF_VD_SHOW_WINDOW = "vd_show_window";
+    public static final String PREF_VD_WINDOW_MODE = "vd_window_mode";
+    public static final String VD_WIN_ON = "on";
+    public static final String VD_WIN_OFF = "off";
+    public static final String VD_WIN_BUBBLE = "bubble";
     public static final String PREF_VD_BACKEND = "vd_backend_mode";
     public static final String PREF_VD_DRIFT_RECOVERY = "vd_drift_recovery_enabled";
     public static final String PREF_SHIZUKU_AUTH_TOKEN = "shizuku_auth_token";
@@ -182,18 +186,34 @@ public class ShizukuBridge {
                 .apply();
     }
 
+    public static String getVdWindowMode(Context ctx) {
+        if (ctx == null) return VD_WIN_BUBBLE;
+        android.content.SharedPreferences sp = ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE);
+        String m = sp.getString(PREF_VD_WINDOW_MODE, null);
+        if (VD_WIN_ON.equals(m) || VD_WIN_OFF.equals(m) || VD_WIN_BUBBLE.equals(m)) {
+            return m;
+        }
+        return VD_WIN_BUBBLE;
+    }
+
+    public static void setVdWindowMode(Context ctx, String mode) {
+        if (ctx == null) return;
+        String norm = (VD_WIN_ON.equals(mode) || VD_WIN_OFF.equals(mode) || VD_WIN_BUBBLE.equals(mode))
+                ? mode
+                : VD_WIN_BUBBLE;
+        ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(PREF_VD_WINDOW_MODE, norm)
+                .putBoolean(PREF_VD_SHOW_WINDOW, VD_WIN_ON.equals(norm))
+                .apply();
+    }
+
     public static boolean isVdShowWindow(Context ctx) {
-        if (ctx == null) return true;
-        return ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
-                .getBoolean(PREF_VD_SHOW_WINDOW, true);
+        return VD_WIN_ON.equals(getVdWindowMode(ctx));
     }
 
     public static void setVdShowWindow(Context ctx, boolean show) {
-        if (ctx == null) return;
-        ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(PREF_VD_SHOW_WINDOW, show)
-                .apply();
+        setVdWindowMode(ctx, show ? VD_WIN_ON : VD_WIN_BUBBLE);
     }
 
     public static String getVdBackendMode(Context ctx) {

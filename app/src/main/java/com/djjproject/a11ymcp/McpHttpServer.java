@@ -732,6 +732,7 @@ public class McpHttpServer {
                 putToolModeFields(res);
                 res.put("virtual_display_id", ShizukuBridge.getVirtualDisplayId());
                 res.put("vd_show_window", ShizukuBridge.isVdShowWindow(ctx));
+                res.put("vd_window_mode", ShizukuBridge.getVdWindowMode(ctx));
                 res.put("vd_backend", ShizukuBridge.getLastVdBackendActive());
                 res.put("drift_recoveries", VdDriftWatchdog.getInstance().getRecoveryCount());
                 res.put("vd_window_visible", VirtualDisplayOverlay.isWindowVisible());
@@ -5922,10 +5923,12 @@ public class McpHttpServer {
             return false;
         }
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
-        boolean wantVisible = showWindowOverride != null ? showWindowOverride : ShizukuBridge.isVdShowWindow(ctx);
+        String wantMode = showWindowOverride != null
+                ? (showWindowOverride ? ShizukuBridge.VD_WIN_ON : ShizukuBridge.VD_WIN_BUBBLE)
+                : ShizukuBridge.getVdWindowMode(ctx);
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd > 0 && VirtualDisplayOverlay.isOpenForMode(desktopMode)) {
-            VirtualDisplayOverlay.setWindowVisible(ctx, wantVisible, false);
+            VirtualDisplayOverlay.setWindowMode(ctx, wantMode, false);
             return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity, userId);
         }
         VirtualDisplayOverlay.open(ctx, userId >= 0 ? "" : pkg.trim(), desktopMode, showWindowOverride);
@@ -5949,13 +5952,15 @@ public class McpHttpServer {
             return false;
         }
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
-        boolean wantVisible = showWindowOverride != null ? showWindowOverride : ShizukuBridge.isVdShowWindow(ctx);
+        String wantMode = showWindowOverride != null
+                ? (showWindowOverride ? ShizukuBridge.VD_WIN_ON : ShizukuBridge.VD_WIN_BUBBLE)
+                : ShizukuBridge.getVdWindowMode(ctx);
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd <= 0 || !VirtualDisplayOverlay.isOpenForMode(desktopMode)) {
             VirtualDisplayOverlay.open(ctx, "", desktopMode, showWindowOverride);
             vd = ShizukuBridge.awaitVirtualDisplayReady(3000L);
         } else {
-            VirtualDisplayOverlay.setWindowVisible(ctx, wantVisible, false);
+            VirtualDisplayOverlay.setWindowMode(ctx, wantMode, false);
         }
         if (vd <= 0) {
             return false;

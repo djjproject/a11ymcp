@@ -1586,14 +1586,16 @@ public class MainActivity extends Activity {
         segVdVisibility = makeSegmentedSection(
                 cardVd,
                 getString(R.string.label_vd_window),
-                new String[]{getString(R.string.opt_vd_pip), getString(R.string.opt_vd_bubble)},
-                new String[]{"on", "off"},
+                new String[]{getString(R.string.opt_vd_pip), getString(R.string.opt_vd_off), getString(R.string.opt_vd_bubble)},
+                new String[]{ShizukuBridge.VD_WIN_ON, ShizukuBridge.VD_WIN_OFF, ShizukuBridge.VD_WIN_BUBBLE},
                 tag -> {
-                    boolean next = "on".equals(tag);
-                    VirtualDisplayOverlay.setWindowVisible(this, next);
-                    Toast.makeText(this,
-                            getString(next ? R.string.toast_vd_window_on : R.string.toast_vd_window_off),
-                            Toast.LENGTH_SHORT).show();
+                    VirtualDisplayOverlay.setWindowMode(this, tag);
+                    int toastRes = ShizukuBridge.VD_WIN_ON.equals(tag)
+                            ? R.string.toast_vd_window_on
+                            : (ShizukuBridge.VD_WIN_OFF.equals(tag)
+                                    ? R.string.toast_vd_window_off
+                                    : R.string.toast_vd_window_bubble);
+                    Toast.makeText(this, getString(toastRes), Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
 
@@ -1679,8 +1681,8 @@ public class MainActivity extends Activity {
         segAutoMute = makeSegmentedSection(
                 cardVd,
                 getString(R.string.label_auto_mute),
-                new String[]{getString(R.string.opt_off), getString(R.string.opt_auto_mute_on)},
-                new String[]{"off", "on"},
+                new String[]{getString(R.string.opt_auto_mute_on), getString(R.string.opt_off)},
+                new String[]{"on", "off"},
                 tag -> {
                     boolean next = "on".equals(tag);
                     BackgroundMuteManager.setEnabled(this, next);
@@ -4725,7 +4727,7 @@ public class MainActivity extends Activity {
                     effectiveDispLine, isSrvRunningNow, srvLine, (authAlways || authWindow), authGateLine,
                     tsLabel, tsLine, tsUrlLine);
         }
-        setSelectedSegmentByTag(segVdVisibility, vdShow ? "on" : "off");
+        setSelectedSegmentByTag(segVdVisibility, ShizukuBridge.getVdWindowMode(this));
         setSelectedSegmentByTag(segLaunchMode, launchMode);
         boolean fastPhoneUse = McpToolConfig.isPhoneUseFastModeEnabled(this);
         setSelectedSegmentByTag(segPhoneUseFastMode, fastPhoneUse ? "fast" : "all");
