@@ -38,7 +38,10 @@ type bridgeStatus struct {
 }
 
 var (
+	lifecycleMu  sync.Mutex
 	mu           sync.Mutex
+	curGen       uint64
+	startDone    chan struct{}
 	srv          *tsnet.Server
 	httpSrv      *http.Server
 	cancelFn     context.CancelFunc
@@ -194,15 +197,19 @@ func tsnetSetSystemDns(cDnsCsv *C.char) {
 	alog("System DNS updated (%d servers)", len(clean))
 }
 
-func setErr(err error) {
-	if err != nil {
-		alog("TS_START_ERROR=%v", err)
+func setErrFor(gen uint64, err error) {
+	if err == nil {
+		return
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if err != nil {
-		curStatus.Error = err.Error()
+	if curGen != gen {
+		// Ignore errors/panics from an already-superseded tsnet instance.
+		alog("TS_STALE_ERROR(gen=%d, cur=%d)=%v", gen, curGen, err)
+		return
 	}
+	alog("TS_START_ERROR=%v", err)
+	curStatus.Error = err.Error()
 }
 
 //export tsnetStart
@@ -227,16 +234,21 @@ func tsnetStart(cStateDir, cHostname, cAuthKey, cTargetUrl *C.char, useFunnel C.
 		_ = os.Setenv("XDG_CACHE_HOME", stateDir)
 	}
 
-	tsnetStop()
-
 	targetParsed, err := url.Parse(targetUrl)
 	if err != nil {
 		return C.CString(err.Error())
 	}
 
+	lifecycleMu.Lock()
+	tsnetStopLocked()
+
 	mu.Lock()
+	curGen++
+	myGen := curGen
 	ctx, cancel := context.WithCancel(context.Background())
 	cancelFn = cancel
+	doneCh := make(chan struct{})
+	startDone = doneCh
 	srv = &tsnet.Server{
 		Hostname: hostname,
 		Dir:      stateDir,
@@ -248,23 +260,34 @@ func tsnetStart(cStateDir, cHostname, cAuthKey, cTargetUrl *C.char, useFunnel C.
 	curStatus = bridgeStatus{Running: true, State: "Starting"}
 	localSrv := srv
 	mu.Unlock()
+	lifecycleMu.Unlock()
 
 	go func() {
+		var doneOnce sync.Once
+		markStartDone := func() {
+			doneOnce.Do(func() { close(doneCh) })
+		}
 		defer func() {
+			markStartDone()
 			if r := recover(); r != nil {
 				err := fmt.Errorf("panic: %v\n%s", r, string(debug.Stack()))
-				setErr(err)
+				setErrFor(myGen, err)
 			}
 		}()
 
-		alog("Starting tsnet (host=%s, funnel=%v, dir=%s)", hostname, funnel, stateDir)
-		if err := localSrv.Start(); err != nil {
-			setErr(err)
+		alog("Starting tsnet (gen=%d, host=%s, funnel=%v, dir=%s)", myGen, hostname, funnel, stateDir)
+		startErr := localSrv.Start()
+		markStartDone()
+		if startErr != nil {
+			setErrFor(myGen, startErr)
+			return
+		}
+		if ctx.Err() != nil {
 			return
 		}
 		lc, err := localSrv.LocalClient()
 		if err != nil {
-			setErr(err)
+			setErrFor(myGen, err)
 			return
 		}
 
@@ -287,6 +310,10 @@ func tsnetStart(cStateDir, cHostname, cAuthKey, cTargetUrl *C.char, useFunnel C.
 						continue
 					}
 					mu.Lock()
+					if curGen != myGen {
+						mu.Unlock()
+						return
+					}
 					curStatus.State = st.BackendState
 					curStatus.AuthURL = st.AuthURL
 					var dns string
@@ -333,14 +360,14 @@ func tsnetStart(cStateDir, cHostname, cAuthKey, cTargetUrl *C.char, useFunnel C.
 									}
 									err = kerr
 								}
-								setErr(fmt.Errorf("GetCertPEM(%s): %w", chi.ServerName, err))
+								setErrFor(myGen, fmt.Errorf("GetCertPEM(%s): %w", chi.ServerName, err))
 								return nil, err
 							}
 						}
 					}
 					cert, err := lc.GetCertificate(chi)
 					if err != nil {
-						setErr(fmt.Errorf("GetCertificate(%s): %w", chi.ServerName, err))
+						setErrFor(myGen, fmt.Errorf("GetCertificate(%s): %w", chi.ServerName, err))
 					}
 					return cert, err
 				},
@@ -350,33 +377,40 @@ func tsnetStart(cStateDir, cHostname, cAuthKey, cTargetUrl *C.char, useFunnel C.
 			ln, err = localSrv.ListenTLS("tcp", ":443")
 		}
 		if err != nil {
-			setErr(err)
+			setErrFor(myGen, err)
 			return
 		}
 
 		proxy := httputil.NewSingleHostReverseProxy(targetParsed)
 		hs := &http.Server{Handler: proxy}
 		mu.Lock()
+		if curGen != myGen {
+			mu.Unlock()
+			_ = ln.Close()
+			return
+		}
 		httpSrv = hs
 		mu.Unlock()
 
 		if err := hs.Serve(ln); err != nil && err != http.ErrServerClosed {
-			setErr(err)
+			setErrFor(myGen, err)
 		}
 	}()
 
 	return C.CString("")
 }
 
-//export tsnetStop
-func tsnetStop() {
+func tsnetStopLocked() {
 	mu.Lock()
+	curGen++
 	c := cancelFn
 	hs := httpSrv
 	s := srv
+	done := startDone
 	cancelFn = nil
 	httpSrv = nil
 	srv = nil
+	startDone = nil
 	curStatus = bridgeStatus{Running: false, State: "Stopped"}
 	mu.Unlock()
 
@@ -386,9 +420,34 @@ func tsnetStop() {
 	if hs != nil {
 		_ = hs.Close()
 	}
-	if s != nil {
-		_ = s.Close()
+	if done != nil {
+		// Wait for in-flight tsnet.Server.Start() to finish before Close()
+		// to avoid racing with eventbus.Bus initialization (nil map panic).
+		timer := time.NewTimer(5 * time.Second)
+		select {
+		case <-done:
+		case <-timer.C:
+			alog("tsnetStop: timed out waiting for previous Start() to settle")
+		}
+		timer.Stop()
 	}
+	if s != nil {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					alog("tsnetStop Close panic recovered: %v", r)
+				}
+			}()
+			_ = s.Close()
+		}()
+	}
+}
+
+//export tsnetStop
+func tsnetStop() {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+	tsnetStopLocked()
 }
 
 //export tsnetGetStatus
