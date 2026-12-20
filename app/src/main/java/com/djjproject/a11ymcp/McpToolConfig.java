@@ -127,6 +127,7 @@ public class McpToolConfig {
         int catApp = R.string.cat_app_vd;
         list.add(new ToolInfo("a11y_launch_app", R.string.tool_a11y_launch_app_label, catApp, R.string.tool_a11y_launch_app_desc));
         list.add(new ToolInfo("a11y_open_url", R.string.tool_a11y_open_url_label, catApp, R.string.tool_a11y_open_url_desc));
+        list.add(new ToolInfo("a11y_webview", R.string.tool_a11y_webview_label, catApp, R.string.tool_a11y_webview_desc));
         list.add(new ToolInfo("a11y_list_apps", R.string.tool_a11y_list_apps_label, catApp, R.string.tool_a11y_list_apps_desc));
         list.add(new ToolInfo("a11y_app_info", R.string.tool_a11y_app_info_label, catApp, R.string.tool_a11y_app_info_desc));
         list.add(new ToolInfo("a11y_share_text", R.string.tool_a11y_share_text_label, catApp, R.string.tool_a11y_share_text_desc));

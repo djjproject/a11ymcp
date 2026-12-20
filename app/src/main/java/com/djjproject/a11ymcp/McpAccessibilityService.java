@@ -1187,6 +1187,18 @@ public class McpAccessibilityService extends AccessibilityService {
         return null;
     }
 
+    public String getNodeLabelForConfirm(int nodeId) {
+        NodeRef ref = nodeRefs.get(nodeId);
+        if (ref == null) return "";
+        StringBuilder sb = new StringBuilder();
+        if (ref.text != null && !ref.text.isEmpty()) sb.append(ref.text);
+        if (ref.desc != null && !ref.desc.isEmpty()) {
+            if (sb.length() > 0) sb.append(" ");
+            sb.append(ref.desc);
+        }
+        return sb.toString().trim();
+    }
+
     public String checkRiskForNodeId(int nodeId) {
         if (!RiskGuard.isEnabled(this)) return null;
         NodeRef ref = nodeRefs.get(nodeId);

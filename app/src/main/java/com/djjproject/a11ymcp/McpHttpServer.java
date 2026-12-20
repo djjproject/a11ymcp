@@ -1369,6 +1369,17 @@ public class McpHttpServer {
         addIncludeDiffProp(openUrlProps);
         tools.put(toolDef("a11y_open_url", "Open a URL or deep link on the display mode configured in the app UI.", openUrlProps));
 
+        JSONObject webviewProps = new JSONObject();
+        webviewProps.put("action", propDef("string", "Action: open (load URL & return DOM text/links), text (re-read current page), click (click by selector or text), eval (run JS), show_popup (open interactive popup browser), close (destroy WebView). Default: open."));
+        webviewProps.put("url", propDef("string", "Target http(s) URL (for action=open or show_popup)"));
+        webviewProps.put("selector", propDef("string", "CSS selector to click (for action=click)"));
+        webviewProps.put("text", propDef("string", "Visible button/link text substring to click (for action=click)"));
+        webviewProps.put("script", propDef("string", "JavaScript snippet to evaluate (for action=eval)"));
+        webviewProps.put("max_chars", propDef("integer", "Max extracted body text chars (default 8000, max 30000)"));
+        webviewProps.put("wait_ms", propDef("integer", "Optional settle delay ms after page finish or click (default 500)"));
+        webviewProps.put("timeout_ms", propDef("integer", "Max page load timeout ms (default 10000, max 20000)"));
+        tools.put(toolDef("a11y_webview", "Fast built-in background WebView DOM browser for non-login web reading, JS evaluation, and DOM clicking without Chrome cold-start overhead.", webviewProps));
+
         JSONObject inspectDlProps = new JSONObject();
         inspectDlProps.put("package_name", propDef("string", "Optional package name (defaults to current foreground app)"));
         inspectDlProps.put("include_schemes", propDef("boolean", "Include registered manifest deep-link schemes/authorities (default true)"));
@@ -3294,6 +3305,13 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
+        if ("a11y_webview".equals(name)) {
+            JSONObject wvOut = DomWebViewHelper.handle(ctx, args);
+            content.put(textContent(wvOut.toString()));
+            res.put("isError", !wvOut.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
         if ("a11y_open_url".equals(name)) {
             String url = args.optString("url", "");
             if (RiskGuard.isEnabled(ctx)) {
@@ -5066,6 +5084,28 @@ public class McpHttpServer {
                 break;
             }
             case "a11y_click_node": {
+                if (SensitiveActionGuard.isEnabled(ctx)) {
+                    String candidateLabel = args.optString("text", "");
+                    if (candidateLabel.isEmpty()) candidateLabel = args.optString("desc", "");
+                    if (candidateLabel.isEmpty() && args.has("node_id")) {
+                        candidateLabel = svc.getNodeLabelForConfirm(args.optInt("node_id", -1));
+                    }
+                    String sensKw = SensitiveActionGuard.matchSensitiveKeyword(candidateLabel);
+                    if (sensKw != null) {
+                        String cname = authCtx != null ? authCtx.clientName : "MCP AI";
+                        boolean approved = SensitiveActionGuard.requestUserApproval(ctx, candidateLabel, sensKw, cname);
+                        if (!approved) {
+                            JSONObject dec = new JSONObject();
+                            dec.put("ok", false);
+                            dec.put("error_code", "user_declined");
+                            dec.put("keyword", sensKw);
+                            dec.put("error", "User declined sensitive action confirmation.");
+                            content.put(textContent(dec.toString()));
+                            res.put("isError", true);
+                            break;
+                        }
+                    }
+                }
                 boolean fallbackTap = args.optBoolean("fallback_tap", true);
                 boolean returnClipboard = args.optBoolean("return_clipboard", false);
                 String prevClipboard = returnClipboard ? readClipboardTextSafe() : null;
