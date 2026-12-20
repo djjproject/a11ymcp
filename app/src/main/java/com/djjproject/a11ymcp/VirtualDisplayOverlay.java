@@ -1926,7 +1926,7 @@ public class VirtualDisplayOverlay {
         LinearLayout pill = new LinearLayout(appCtx);
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(11), dp(6), dp(6), dp(6));
+        pill.setPadding(dp(13), dp(7), dp(13), dp(7));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xE8141A24);
         bg.setCornerRadius(dp(22));
@@ -1939,17 +1939,8 @@ public class VirtualDisplayOverlay {
         tvReturn.setTextColor(Color.WHITE);
         tvReturn.setTextSize(12.5f);
         tvReturn.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-        tvReturn.setPadding(dp(2), dp(3), dp(6), dp(3));
+        tvReturn.setPadding(dp(2), dp(2), dp(2), dp(2));
         pill.addView(tvReturn);
-
-        TextView tvClose = new TextView(appCtx);
-        tvClose.setText("✕");
-        tvClose.setTextColor(0xBB94A3B8);
-        tvClose.setTextSize(12f);
-        tvClose.setGravity(Gravity.CENTER);
-        tvClose.setPadding(dp(6), dp(3), dp(6), dp(3));
-        tvClose.setOnClickListener(v -> dismissReturnPipPillOnMain());
-        pill.addView(tvClose);
 
         int overlayType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -1970,6 +1961,16 @@ public class VirtualDisplayOverlay {
             float downRawX, downRawY;
             int startX, startY;
             boolean moved;
+            boolean longPressed;
+            final Runnable longPressTask = () -> {
+                longPressed = true;
+                try {
+                    pill.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                } catch (Throwable ignored) {
+                }
+                dismissReturnPipPillOnMain();
+                Toast.makeText(appCtx, "PiP 버튼 숨김", Toast.LENGTH_SHORT).show();
+            };
 
             @Override
             public boolean onTouch(View v, MotionEvent ev) {
@@ -1980,12 +1981,17 @@ public class VirtualDisplayOverlay {
                         startX = plp.x;
                         startY = plp.y;
                         moved = false;
+                        longPressed = false;
+                        mainHandler.removeCallbacks(longPressTask);
+                        mainHandler.postDelayed(longPressTask, 550L);
                         return true;
                     case MotionEvent.ACTION_MOVE:
+                        if (longPressed) return true;
                         float dx = ev.getRawX() - downRawX;
                         float dy = ev.getRawY() - downRawY;
                         if (!moved && (Math.abs(dx) > slop || Math.abs(dy) > slop)) {
                             moved = true;
+                            mainHandler.removeCallbacks(longPressTask);
                         }
                         if (moved && returnPipPillView != null && wm != null) {
                             plp.x = Math.max(0, startX - Math.round(dx));
@@ -1997,9 +2003,13 @@ public class VirtualDisplayOverlay {
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
-                        if (!moved) {
+                        mainHandler.removeCallbacks(longPressTask);
+                        if (!moved && !longPressed) {
                             returnCurrentAppToPip(appCtx);
                         }
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        mainHandler.removeCallbacks(longPressTask);
                         return true;
                 }
                 return false;
@@ -2020,7 +2030,9 @@ public class VirtualDisplayOverlay {
         dismissReturnPipPillOnMain();
         final String fallbackPkg = lastMovedToMainPkg;
         final boolean desktop = lastMovedWasDesktop;
-        exec.execute(() -> {
+        // Must NOT run on single-threaded `exec`: `open()` posts `createVirtualDisplay` onto `exec`,
+        // so calling `awaitVirtualDisplayReady()` on `exec` deadlocked until timeout.
+        new Thread(() -> {
             String targetPkg = "";
             try {
                 McpAccessibilityService a11y = McpAccessibilityService.getInstance();
@@ -2036,7 +2048,7 @@ public class VirtualDisplayOverlay {
                 targetPkg = fallbackPkg;
             }
             open(appCtx, "", desktop, Boolean.TRUE);
-            int vdId = ShizukuBridge.awaitVirtualDisplayReady(3500L);
+            int vdId = ShizukuBridge.awaitVirtualDisplayReady(4000L);
             if (vdId <= 0) {
                 mainHandler.post(() -> Toast.makeText(appCtx, "가상 디스플레이 준비 실패", Toast.LENGTH_SHORT).show());
                 return;
@@ -2044,7 +2056,7 @@ public class VirtualDisplayOverlay {
             boolean moved = false;
             if (targetPkg != null && !targetPkg.isEmpty()) {
                 try {
-                    String mvRes = ShizukuBridge.moveTaskToVirtualDisplay(appCtx, targetPkg, vdId);
+                    String mvRes = ShellBackendRegistry.get().moveTaskToVirtualDisplay(appCtx, targetPkg, vdId);
                     moved = new JSONObject(mvRes).optBoolean("ok", false);
                 } catch (Throwable ignored) {
                 }
@@ -2056,12 +2068,12 @@ public class VirtualDisplayOverlay {
                 }
             } else {
                 try {
-                    String mvRes = ShizukuBridge.moveTaskToVirtualDisplay(appCtx, "", vdId);
+                    String mvRes = ShellBackendRegistry.get().moveTaskToVirtualDisplay(appCtx, "", vdId);
                     moved = new JSONObject(mvRes).optBoolean("ok", false);
                 } catch (Throwable ignored) {
                 }
             }
             mainHandler.post(() -> Toast.makeText(appCtx, "PiP로 이동", Toast.LENGTH_SHORT).show());
-        });
+        }, "vd-return-pip").start();
     }
 }
