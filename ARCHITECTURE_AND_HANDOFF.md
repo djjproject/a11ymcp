@@ -53,7 +53,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 | `EdgeLightingOverlay.java` & `WakeActivity.java` | 풀화면(`Display 0`) 회전 `SweepGradient` 엣지라이팅 (`A11yMCP 제어 중 · <클라이언트명>` 하단 알약) + 옵트인 AMOLED 올블랙 오버레이(`0.01f` 밝기), `WakeActivity` 투명 화면 깨우기 및 `requestDismissKeyguard` (`credential_required` 가드 포함) |
 | `UserGuideOverlay.java` | `a11y_guide_user` 터치 통과 포인터(`pointer_label`) + 드래그 가능한 안내 배너(`title`, `banner_x`/`banner_y`/`banner_position`, `WINDOW_TITLE="A11yMCP_UserGuide"`). `compact: true` 한 줄 슬림 배너, `watch_gone`/`watch_text` 250ms 화면 변화 자동 완료(`McpAccessibilityService.hasTextOnTargetDisplay`, VD 실행 중 Display 0 시스템 지문 다이얼로그 감지 + 자체 오버레이 제외, `completed_by` 반환), `keep_open: true` + `action: show|update|close` 깜빡임 없는 인플레이스 갱신 지원 |
 | `RiskGuard.java` & `VolumePause.java` | 보이지 않는 유니코드(`Cf`, Hangul Filler, Tags 등) 제거 + NFKC·동형문자 정규화 송금/이체/출금 차단, 1.2초 내 볼륨 다운 3연타 일시정지 상태 머신 |
-| `AppUpdateHelper.java` · `ApkFileProvider.java` · `AppAccessConfig.java` | GitHub Releases 자동 업데이트(Shizuku 무인 설치 시 `/data/local/tmp/a11ymcp_update.sh` `setsid` + `trap '' HUP TERM` + `pidof` 재시도 루프 + `MY_PACKAGE_REPLACED` 이중 재실행 안전망), 시작 시 잔여 `a11ymcp-update.apk` 자동 정리(`cleanupStaleUpdateApk`), 읽기 전용 `content://` 제공, 앱별 A11y 허용/차단 정책 |
+| `AppUpdateHelper.java` · `ApkFileProvider.java` · `AppAccessConfig.java` | GitHub Releases 자동 업데이트(`/releases?per_page=10` 최고 버전 선택·다운로드 APK `PackageArchiveInfo` 패키지/버전 사전 검증, Shizuku 무인 설치 시 `/data/local/tmp/a11ymcp_update.sh` `setsid` + `trap '' HUP TERM` + `pidof` 재시도 루프 + `MY_PACKAGE_REPLACED` 이중 재실행 안전망), 시작 시 잔여 `a11ymcp-update.apk` 자동 정리(`cleanupStaleUpdateApk`), 읽기 전용 `content://` 제공, 앱별 A11y 허용/차단 정책 |
 
 ---
 
