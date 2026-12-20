@@ -118,6 +118,19 @@ public final class ScriptRunner {
             String source,
             String routineId,
             String callerClientId) throws Exception {
+        return run(ctx, serverPort, code, timeoutSec, initialArgs, source, routineId, callerClientId, "default");
+    }
+
+    public static JSONObject run(
+            Context ctx,
+            int serverPort,
+            String code,
+            int timeoutSec,
+            JSONObject initialArgs,
+            String source,
+            String routineId,
+            String callerClientId,
+            String displayMode) throws Exception {
         JSONObject res = new JSONObject();
         if (code == null || code.trim().isEmpty()) {
             res.put("ok", false);
@@ -161,7 +174,7 @@ public final class ScriptRunner {
             }
             ScreenLeaseManager leaseMgr = ScreenLeaseManager.getInstance();
             ScreenLeaseManager.LeaseResult leaseRes = leaseMgr.acquireAutomation(runId, leaseLabel, callerClientId);
-            if (!leaseRes.granted && ("schedule".equals(srcLabel) || "trigger".equals(srcLabel))) {
+            if (!leaseRes.granted && (srcLabel.startsWith("schedule") || srcLabel.startsWith("trigger"))) {
                 long deadline = System.currentTimeMillis() + 35_000L;
                 while (!leaseRes.granted && System.currentTimeMillis() < deadline) {
                     try {
@@ -182,6 +195,22 @@ public final class ScriptRunner {
                 res.put("retry_after_ms", leaseRes.retryAfterMs);
                 res.put("error", "화면이 다른 클라이언트에 의해 사용 중입니다: " + leaseRes.holderClientName);
                 return res;
+            }
+
+            String mode = AutomationStore.normalizeDisplayMode(displayMode);
+            String prevMode = null;
+            boolean prevIsolateFocus = true;
+            boolean switchedMode = false;
+            if (!McpToolConfig.isLiteFlavor(ctx) && !"default".equals(mode)) {
+                prevMode = ShizukuBridge.getLaunchMode(ctx);
+                prevIsolateFocus = ShizukuBridge.isVdIsolateFocus(ctx);
+                if (!mode.equals(prevMode)) {
+                    ShizukuBridge.setLaunchMode(ctx, mode);
+                    if (ShizukuBridge.MODE_MAIN.equals(mode) && VirtualDisplayOverlay.isOpen()) {
+                        VirtualDisplayOverlay.close(ctx);
+                    }
+                    switchedMode = true;
+                }
             }
 
             activeRunId = runId;
@@ -214,6 +243,15 @@ public final class ScriptRunner {
                 appendRecentLogs(out.optJSONArray("logs"));
                 return out;
             } finally {
+                if (switchedMode && prevMode != null) {
+                    ShizukuBridge.setLaunchMode(ctx, prevMode);
+                    if (!ShizukuBridge.MODE_MAIN.equals(prevMode)) {
+                        ShizukuBridge.setVdIsolateFocus(ctx, prevIsolateFocus);
+                    }
+                    if (ShizukuBridge.MODE_MAIN.equals(prevMode) && VirtualDisplayOverlay.isOpen()) {
+                        VirtualDisplayOverlay.close(ctx);
+                    }
+                }
                 leaseMgr.releaseAutomation(runId);
                 activeToken = null;
                 activeRunId = null;

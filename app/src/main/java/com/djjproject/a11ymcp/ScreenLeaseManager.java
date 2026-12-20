@@ -67,6 +67,7 @@ public final class ScreenLeaseManager {
             case "a11y_dump":
             case "a11y_screenshot":
             case "a11y_wait_for_node":
+            case "a11y_ocr":
                 return ScreenUse.READ;
 
             case "a11y_tap":
@@ -92,6 +93,8 @@ public final class ScreenLeaseManager {
             case "a11y_batch":
             case "a11y_wake_screen":
             case "a11y_read_list":
+            case "a11y_return_to":
+            case "a11y_notification_click":
                 return ScreenUse.CONTROL;
 
             default:

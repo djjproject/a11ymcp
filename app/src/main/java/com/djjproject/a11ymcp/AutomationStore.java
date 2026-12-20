@@ -479,35 +479,8 @@ public final class AutomationStore {
             return out;
         }
         String mode = normalizeDisplayMode(r.displayMode);
-        String prevMode = null;
-        boolean prevIsolateFocus = true;
-        boolean switched = false;
-        if (!McpToolConfig.isLiteFlavor(ctx) && !"default".equals(mode)) {
-            prevMode = ShizukuBridge.getLaunchMode(ctx);
-            prevIsolateFocus = ShizukuBridge.isVdIsolateFocus(ctx);
-            if (!mode.equals(prevMode)) {
-                ShizukuBridge.setLaunchMode(ctx, mode);
-                if (ShizukuBridge.MODE_MAIN.equals(mode) && VirtualDisplayOverlay.isOpen()) {
-                    VirtualDisplayOverlay.close(ctx);
-                }
-                switched = true;
-            }
-        }
-        JSONObject res;
-        try {
-            res = ScriptRunner.run(
-                    ctx, McpBridgeService.getServerPort(ctx), r.code, r.timeoutSec, args, source, r.id, callerClientId);
-        } finally {
-            if (switched && prevMode != null) {
-                ShizukuBridge.setLaunchMode(ctx, prevMode);
-                if (!ShizukuBridge.MODE_MAIN.equals(prevMode)) {
-                    ShizukuBridge.setVdIsolateFocus(ctx, prevIsolateFocus);
-                }
-                if (ShizukuBridge.MODE_MAIN.equals(prevMode) && VirtualDisplayOverlay.isOpen()) {
-                    VirtualDisplayOverlay.close(ctx);
-                }
-            }
-        }
+        JSONObject res = ScriptRunner.run(
+                ctx, McpBridgeService.getServerPort(ctx), r.code, r.timeoutSec, args, source, r.id, callerClientId, mode);
         boolean ok = res.optBoolean("ok", false);
         long dur = res.optLong("duration_ms", 0L);
         String err = res.optString("error", "");
