@@ -2306,7 +2306,21 @@ public class McpHttpServer {
         AuthContext scriptAuth = new AuthContext("script", "goja-script", fullScopes, false);
         JSONObject toolArgs = args != null ? args : new JSONObject();
         resetScreenOffTimeout();
-        leaseManager.touchAutomation(ScriptRunner.getActiveRunId(), cleanTool);
+        String activeRunId = ScriptRunner.getActiveRunId();
+        if (ScreenLeaseManager.isScreenTool(cleanTool) && !ScriptRunner.hasActiveScreenLease()) {
+            ScreenLeaseManager.LeaseResult dynLease = leaseManager.acquireAutomation(
+                    activeRunId, ScriptRunner.getActiveLeaseLabel(), ScriptRunner.getActiveCallerClientId());
+            if (!dynLease.granted) {
+                err.put("ok", false);
+                err.put("isError", true);
+                err.put("error_code", "busy");
+                err.put("holder", dynLease.holderClientName);
+                err.put("error", "화면이 다른 클라이언트에 의해 사용 중입니다: " + dynLease.holderClientName);
+                return err;
+            }
+            ScriptRunner.markActiveScreenLeaseHeld();
+        }
+        leaseManager.touchAutomation(activeRunId, cleanTool);
         JSONObject toolRes = executeTool(cleanTool, toolArgs, scriptAuth);
         boolean isErr = toolRes != null && toolRes.optBoolean("isError", false);
         JSONArray cArr = toolRes != null ? toolRes.optJSONArray("content") : null;

@@ -61,6 +61,52 @@ public final class ScreenLeaseManager {
         return INSTANCE;
     }
 
+    public static final String[] SCREEN_TOOL_NAMES = new String[]{
+            "a11y_dump",
+            "a11y_screenshot",
+            "a11y_wait_for_node",
+            "a11y_ocr",
+            "a11y_tap",
+            "a11y_double_tap",
+            "a11y_multi_tap",
+            "a11y_tap_sequence",
+            "a11y_long_press",
+            "a11y_swipe",
+            "a11y_pinch_zoom",
+            "a11y_click_node",
+            "a11y_set_text",
+            "a11y_scroll",
+            "a11y_scroll_to",
+            "a11y_global_action",
+            "a11y_launch_app",
+            "a11y_open_url",
+            "a11y_force_stop_app",
+            "a11y_set_display_mode",
+            "a11y_virtual_display_visibility",
+            "a11y_virtual_display_close",
+            "a11y_handover",
+            "a11y_guide_user",
+            "a11y_batch",
+            "a11y_wake_screen",
+            "a11y_read_list",
+            "a11y_return_to",
+            "a11y_notification_click"
+    };
+
+    public static boolean isScreenTool(String toolName) {
+        return classifyTool(toolName) != ScreenUse.NONE;
+    }
+
+    public synchronized boolean isHeld() {
+        pruneIfExpired(System.currentTimeMillis());
+        return holderClientId != null;
+    }
+
+    public synchronized String getHolderName() {
+        pruneIfExpired(System.currentTimeMillis());
+        return holderClientName != null ? holderClientName : "";
+    }
+
     public static ScreenUse classifyTool(String toolName) {
         if (toolName == null) return ScreenUse.NONE;
         switch (toolName) {

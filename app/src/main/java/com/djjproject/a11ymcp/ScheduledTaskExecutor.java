@@ -39,7 +39,7 @@ public final class ScheduledTaskExecutor {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
                 wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "a11ymcp:sched_task");
-                wl.acquire(90_000L);
+                wl.acquire(180_000L);
             }
 
             long now = System.currentTimeMillis();

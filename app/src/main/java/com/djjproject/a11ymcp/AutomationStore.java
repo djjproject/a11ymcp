@@ -482,9 +482,14 @@ public final class AutomationStore {
         JSONObject res = ScriptRunner.run(
                 ctx, McpBridgeService.getServerPort(ctx), r.code, r.timeoutSec, args, source, r.id, callerClientId, mode);
         boolean ok = res.optBoolean("ok", false);
+        boolean skipped = res.optBoolean("skipped", false);
         long dur = res.optLong("duration_ms", 0L);
         String err = res.optString("error", "");
-        recordRun(ctx, r.id, ok, dur, err, res.optJSONArray("logs"));
+        if (skipped && !ok) {
+            recordRun(ctx, r.id, false, dur, "건너뜀: " + (!err.isEmpty() ? err : "화면 사용 중"), res.optJSONArray("logs"));
+        } else {
+            recordRun(ctx, r.id, ok, dur, err, res.optJSONArray("logs"));
+        }
         res.put("automation_id", r.id);
         res.put("automation_name", r.name);
         res.put("display_mode", mode);

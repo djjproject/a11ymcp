@@ -20,6 +20,7 @@ import org.json.JSONObject;
  */
 public final class ScriptRunner {
     private static final int MAX_RECENT_LOGS = 50;
+    private static final long SCHEDULE_LEASE_WAIT_MS = 60_000L;
     private static final Object EXEC_LOCK = new Object();
     private static final SecureRandom RNG = new SecureRandom();
 
@@ -27,6 +28,9 @@ public final class ScriptRunner {
     private static volatile String activeToken = null;
     private static volatile String activeSource = "";
     private static volatile String activeRoutineId = "";
+    private static volatile String activeLeaseLabel = "";
+    private static volatile String activeCallerClientId = null;
+    private static volatile boolean activeScreenLeaseHeld = false;
     private static final Deque<String> recentLogs = new ArrayDeque<>();
 
     private ScriptRunner() {
@@ -46,6 +50,45 @@ public final class ScriptRunner {
 
     public static String getActiveRoutineId() {
         return activeRoutineId != null ? activeRoutineId : "";
+    }
+
+    public static boolean hasActiveScreenLease() {
+        return activeScreenLeaseHeld;
+    }
+
+    public static String getActiveLeaseLabel() {
+        return activeLeaseLabel != null ? activeLeaseLabel : "자동화";
+    }
+
+    public static String getActiveCallerClientId() {
+        return activeCallerClientId;
+    }
+
+    public static void markActiveScreenLeaseHeld() {
+        activeScreenLeaseHeld = true;
+    }
+
+    /**
+     * Returns true if the routine/script uses any screen read/control tool,
+     * invokes a subroutine (which may touch the screen), or overrides display_mode.
+     */
+    public static boolean requiresScreenLease(String code, String displayMode) {
+        String mode = AutomationStore.normalizeDisplayMode(displayMode);
+        if (!"default".equals(mode)) {
+            return true;
+        }
+        if (code == null || code.isEmpty()) {
+            return false;
+        }
+        if (code.contains("waitForText(") || code.contains("runRoutine(")) {
+            return true;
+        }
+        for (String tool : ScreenLeaseManager.SCREEN_TOOL_NAMES) {
+            if (code.contains(tool)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static boolean verifyInternalToken(String token) {
@@ -150,33 +193,42 @@ public final class ScriptRunner {
 
         long timeoutMs = timeoutSec <= 0 ? 0L : Math.max(5, timeoutSec) * 1000L;
 
-        synchronized (EXEC_LOCK) {
-            String runId = "run_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-            byte[] tokBytes = new byte[32];
-            RNG.nextBytes(tokBytes);
-            StringBuilder tokSb = new StringBuilder(64);
-            for (byte b : tokBytes) {
-                tokSb.append(String.format(Locale.US, "%02x", b & 0xff));
-            }
-            String token = tokSb.toString();
+        String runId = "run_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        byte[] tokBytes = new byte[32];
+        RNG.nextBytes(tokBytes);
+        StringBuilder tokSb = new StringBuilder(64);
+        for (byte b : tokBytes) {
+            tokSb.append(String.format(Locale.US, "%02x", b & 0xff));
+        }
+        String token = tokSb.toString();
 
-            String srcLabel = source != null ? source : "ai";
-            String rId = routineId != null ? routineId : "";
-            String leaseLabel = "자동화 (" + srcLabel + ")";
-            if (!rId.isEmpty()) {
-                try {
-                    AutomationStore.Routine r = AutomationStore.getById(ctx, rId);
-                    if (r != null && r.name != null && !r.name.trim().isEmpty()) {
-                        leaseLabel = "자동화: " + r.name.trim();
-                    }
-                } catch (Throwable ignored) {
+        String srcLabel = source != null ? source : "ai";
+        String rId = routineId != null ? routineId : "";
+        String mode = AutomationStore.normalizeDisplayMode(displayMode);
+        String leaseLabel = "자동화 (" + srcLabel + ")";
+        if (!rId.isEmpty()) {
+            try {
+                AutomationStore.Routine r = AutomationStore.getById(ctx, rId);
+                if (r != null && r.name != null && !r.name.trim().isEmpty()) {
+                    leaseLabel = "자동화: " + r.name.trim();
                 }
+            } catch (Throwable ignored) {
             }
-            ScreenLeaseManager leaseMgr = ScreenLeaseManager.getInstance();
+        }
+
+        boolean needsScreenLease = requiresScreenLease(code, mode);
+        ScreenLeaseManager leaseMgr = ScreenLeaseManager.getInstance();
+        boolean preAcquiredLease = false;
+        if (needsScreenLease) {
             ScreenLeaseManager.LeaseResult leaseRes = leaseMgr.acquireAutomation(runId, leaseLabel, callerClientId);
-            if (!leaseRes.granted && (srcLabel.startsWith("schedule") || srcLabel.startsWith("trigger"))) {
-                long deadline = System.currentTimeMillis() + 35_000L;
+            if (!leaseRes.granted && srcLabel.startsWith("schedule")) {
+                long deadline = System.currentTimeMillis() + SCHEDULE_LEASE_WAIT_MS;
                 while (!leaseRes.granted && System.currentTimeMillis() < deadline) {
+                    if (McpHttpServer.isPaused()) {
+                        res.put("ok", false);
+                        res.put("error", "paused");
+                        return res;
+                    }
                     try {
                         Thread.sleep(500L);
                     } catch (InterruptedException ie) {
@@ -187,77 +239,97 @@ public final class ScriptRunner {
                 }
             }
             if (!leaseRes.granted) {
+                boolean isTrigger = srcLabel.startsWith("trigger");
                 res.put("ok", false);
+                if (isTrigger) {
+                    res.put("skipped", true);
+                }
                 res.put("error_code", "busy");
                 res.put("reason", leaseRes.reason);
                 res.put("holder", leaseRes.holderClientName);
                 res.put("holder_tool", leaseRes.holderTool);
                 res.put("retry_after_ms", leaseRes.retryAfterMs);
-                res.put("error", "화면이 다른 클라이언트에 의해 사용 중입니다: " + leaseRes.holderClientName);
+                res.put("error", isTrigger
+                        ? ("화면 사용 중으로 트리거 건너뜀: " + leaseRes.holderClientName)
+                        : ("화면이 다른 클라이언트에 의해 사용 중입니다: " + leaseRes.holderClientName));
                 return res;
             }
+            preAcquiredLease = true;
+        }
 
-            String mode = AutomationStore.normalizeDisplayMode(displayMode);
-            String prevMode = null;
-            boolean prevIsolateFocus = true;
-            boolean switchedMode = false;
-            if (!McpToolConfig.isLiteFlavor(ctx) && !"default".equals(mode)) {
-                prevMode = ShizukuBridge.getLaunchMode(ctx);
-                prevIsolateFocus = ShizukuBridge.isVdIsolateFocus(ctx);
-                if (!mode.equals(prevMode)) {
-                    ShizukuBridge.setLaunchMode(ctx, mode);
-                    if (ShizukuBridge.MODE_MAIN.equals(mode) && VirtualDisplayOverlay.isOpen()) {
-                        VirtualDisplayOverlay.close(ctx);
+        try {
+            synchronized (EXEC_LOCK) {
+                if (preAcquiredLease) {
+                    leaseMgr.touchAutomation(runId, "automation_script");
+                }
+                String prevMode = null;
+                boolean prevIsolateFocus = true;
+                boolean switchedMode = false;
+                if (!McpToolConfig.isLiteFlavor(ctx) && !"default".equals(mode)) {
+                    prevMode = ShizukuBridge.getLaunchMode(ctx);
+                    prevIsolateFocus = ShizukuBridge.isVdIsolateFocus(ctx);
+                    if (!mode.equals(prevMode)) {
+                        ShizukuBridge.setLaunchMode(ctx, mode);
+                        if (ShizukuBridge.MODE_MAIN.equals(mode) && VirtualDisplayOverlay.isOpen()) {
+                            VirtualDisplayOverlay.close(ctx);
+                        }
+                        switchedMode = true;
                     }
-                    switchedMode = true;
+                }
+
+                activeRunId = runId;
+                activeToken = token;
+                activeSource = srcLabel;
+                activeRoutineId = rId;
+                activeLeaseLabel = leaseLabel;
+                activeCallerClientId = callerClientId;
+                activeScreenLeaseHeld = preAcquiredLease;
+                try {
+                    JSONObject env = new JSONObject();
+                    env.put("flavor", McpToolConfig.isLiteFlavor(ctx) ? "lite" : "full");
+                    env.put("run_id", runId);
+                    env.put("source", activeSource);
+                    env.put("display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
+                    env.put("args", initialArgs != null ? initialArgs : new JSONObject());
+
+                    String rpcUrl = "http://127.0.0.1:" + (serverPort > 0 ? serverPort : McpBridgeService.getServerPort(ctx))
+                            + "/internal/script/call";
+                    String raw = TsnetBridge.runScript(
+                            runId, code, timeoutMs, rpcUrl, token, "{}", env.toString());
+                    if (raw == null || raw.isEmpty()) {
+                        res.put("ok", false);
+                        res.put("error", "Script engine unavailable (libtsnet.so)");
+                        return res;
+                    }
+                    JSONObject out = new JSONObject(raw);
+                    JSONObject patch = out.optJSONObject("vars_patch");
+                    if (patch != null) {
+                        ScriptVarStore.applyPatch(ctx, patch);
+                        out.remove("vars_patch");
+                    }
+                    appendRecentLogs(out.optJSONArray("logs"));
+                    return out;
+                } finally {
+                    if (switchedMode && prevMode != null) {
+                        ShizukuBridge.setLaunchMode(ctx, prevMode);
+                        if (!ShizukuBridge.MODE_MAIN.equals(prevMode)) {
+                            ShizukuBridge.setVdIsolateFocus(ctx, prevIsolateFocus);
+                        }
+                        if (ShizukuBridge.MODE_MAIN.equals(prevMode) && VirtualDisplayOverlay.isOpen()) {
+                            VirtualDisplayOverlay.close(ctx);
+                        }
+                    }
+                    activeToken = null;
+                    activeRunId = null;
+                    activeSource = "";
+                    activeRoutineId = "";
+                    activeLeaseLabel = "";
+                    activeCallerClientId = null;
+                    activeScreenLeaseHeld = false;
                 }
             }
-
-            activeRunId = runId;
-            activeToken = token;
-            activeSource = srcLabel;
-            activeRoutineId = rId;
-            try {
-                JSONObject env = new JSONObject();
-                env.put("flavor", McpToolConfig.isLiteFlavor(ctx) ? "lite" : "full");
-                env.put("run_id", runId);
-                env.put("source", activeSource);
-                env.put("display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
-                env.put("args", initialArgs != null ? initialArgs : new JSONObject());
-
-                String rpcUrl = "http://127.0.0.1:" + (serverPort > 0 ? serverPort : McpBridgeService.getServerPort(ctx))
-                        + "/internal/script/call";
-                String raw = TsnetBridge.runScript(
-                        runId, code, timeoutMs, rpcUrl, token, "{}", env.toString());
-                if (raw == null || raw.isEmpty()) {
-                    res.put("ok", false);
-                    res.put("error", "Script engine unavailable (libtsnet.so)");
-                    return res;
-                }
-                JSONObject out = new JSONObject(raw);
-                JSONObject patch = out.optJSONObject("vars_patch");
-                if (patch != null) {
-                    ScriptVarStore.applyPatch(ctx, patch);
-                    out.remove("vars_patch");
-                }
-                appendRecentLogs(out.optJSONArray("logs"));
-                return out;
-            } finally {
-                if (switchedMode && prevMode != null) {
-                    ShizukuBridge.setLaunchMode(ctx, prevMode);
-                    if (!ShizukuBridge.MODE_MAIN.equals(prevMode)) {
-                        ShizukuBridge.setVdIsolateFocus(ctx, prevIsolateFocus);
-                    }
-                    if (ShizukuBridge.MODE_MAIN.equals(prevMode) && VirtualDisplayOverlay.isOpen()) {
-                        VirtualDisplayOverlay.close(ctx);
-                    }
-                }
-                leaseMgr.releaseAutomation(runId);
-                activeToken = null;
-                activeRunId = null;
-                activeSource = "";
-                activeRoutineId = "";
-            }
+        } finally {
+            leaseMgr.releaseAutomation(runId);
         }
     }
 
@@ -285,6 +357,13 @@ public final class ScriptRunner {
                 "a11y_automation_delete", "a11y_schedule_run_now", "a11y_schedule_create",
                 "a11y_schedule_update", "a11y_schedule_delete")));
         api.put("blocked_recursive_tools", blocked);
+
+        JSONObject leasePolicy = new JSONObject();
+        leasePolicy.put("non_screen_routines", "비화면 루틴(화면 도구/runRoutine 미사용 및 display_mode=default)은 화면 리스 없이 즉시 실행");
+        leasePolicy.put("trigger_screen_routines", "트리거(trigger:*) 화면 루틴은 화면 사용 중이면 대기 없이 즉시 건너뜀(one_shot/cooldown 미소모)");
+        leasePolicy.put("schedule_screen_routines", "예약 작업(schedule) 화면 루틴은 화면 사용 중이면 최대 60초 대기 후 리스 해제 시 실행");
+        leasePolicy.put("ai_or_manual", "동일 AI 클라이언트 호출은 통과, 다른 주체 점유 중이면 즉시 busy 반환");
+        api.put("screen_lease_policy", leasePolicy);
 
         JSONObject examples = new JSONObject();
         examples.put("daily_attendance",

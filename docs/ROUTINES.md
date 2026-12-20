@@ -16,10 +16,11 @@ A11yMCP는 내장 **`goja` (ES5.1 / ES6+ JavaScript)** 엔진으로 AI 없이 �
 | 코드 크기 제한 | 최대 **64KB** (UTF-8) | 초과 시 `code exceeds 64KB limit` 반환 |
 | 타임아웃 (`timeout_sec`) | 기본 `0` (무제한) 또는 `>= 5` | 초 단위 지정 |
 | 로그 버퍼 (`log(...)`) | 최대 **200줄** (앱 최근 로그 50줄 캐시) | 루틴 실행 결과 및 앱 로그 탭에서 확인 |
-| 영속 KV 저장소 (`getVar`/`setVar`) | 최대 **200개 키 / 256KB** | JSON 값 저장, 실행 간 상태 유지 |
+| 영속 KV 저장소 (`getVar`/`setVar`/`listVars`) | **SQLite (키·용량 제한 없음)** | 필요 시 1건씩 온디맨드 RPC 조회·저장, 실행 간 상태 유지 |
 | 서브루틴 중첩 (`runRoutine`) | 최대 깊이 **8** | 동일 `goja` 컨텍스트에서 실행(데드락 없음) |
 | 동시 실행 | **직렬 실행** (`EXEC_LOCK`) | 한 번에 1개 스크립트/루틴만 실행 |
 | 일시정지 상태 | `McpHttpServer.isPaused()` 시 차단 | `paused` 에러 반환, Volume Down 등으로 즉시 중단 가능 |
+| 화면 리스 (`ScreenLeaseManager`) | **화면 루틴 자동 감지** | 비화면 루틴은 리스 미점유 즉시 실행 · 트리거 화면 루틴은 충돌 시 즉시 스킵 · 예약 화면 루틴은 최대 60초 대기 |
 
 ---
 
@@ -34,6 +35,7 @@ A11yMCP는 내장 **`goja` (ES5.1 / ES6+ JavaScript)** 엔진으로 AI 없이 �
 | `getVar(key, defaultVal?)` | 영속 KV 저장소에서 값을 읽습니다. 키가 없으면 `defaultVal`을 반환합니다. |
 | `setVar(key, value)` | 영속 KV 저장소에 JSON 직렬화 가능한 값을 저장합니다. |
 | `delVar(key)` | 영속 KV 저장소에서 해당 키를 삭제합니다. |
+| `listVars(query?)` | SQLite 영속 KV 저장소에 저장된 변수 키 목록(`string[]`)을 반환합니다. |
 | `nowMs()` | 현재 Unix Epoch 밀리초(`number`)를 반환합니다. |
 | `waitForText(text, timeoutMs?)` | `a11y_wait_for_node` 호출을 짧게 줄인 헬퍼입니다. |
 | `env` | 읽기 전용 메타 객체: `{ flavor, run_id, source, display_mode, args }` |
@@ -59,6 +61,32 @@ A11yMCP는 내장 **`goja` (ES5.1 / ES6+ JavaScript)** 엔진으로 AI 없이 �
 - `a11y_schedule_create`
 - `a11y_schedule_update`
 - `a11y_schedule_delete`
+
+---
+
+### 3.1 화면 리스(Screen Lease) 및 실행 출처별 충돌 정책
+
+A11yMCP는 외부 AI 에이전트와 로컬 루틴이 동시에 화면을 조작해 입력이 꼬이는 것을 막기 위해 **`ScreenLeaseManager`** 를 사용합니다. 루틴을 작성·배치할 때 아래 정책을 기준으로 설계하세요.
+
+#### 화면 사용 루틴 자동 판별 기준
+아래 조건 중 하나라도 해당하면 **화면 사용 루틴**으로 분류되어 실행 시 화면 리스를 점유합니다.
+1. 코드에 화면 읽기·제어 MCP 도구명이 포함된 경우 (`a11y_dump`, `a11y_screenshot`, `a11y_wait_for_node`, `a11y_ocr`, `a11y_tap`, `a11y_double_tap`, `a11y_multi_tap`, `a11y_tap_sequence`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_scroll`, `a11y_scroll_to`, `a11y_global_action`, `a11y_launch_app`, `a11y_open_url`, `a11y_force_stop_app`, `a11y_set_display_mode`, `a11y_virtual_display_visibility`, `a11y_virtual_display_close`, `a11y_handover`, `a11y_guide_user`, `a11y_batch`, `a11y_wake_screen`, `a11y_read_list`, `a11y_return_to`, `a11y_notification_click`)
+2. `waitForText(...)` 또는 `runRoutine(...)` 호출이 포함된 경우 *(서브루틴이 화면을 사용할 수 있으므로 보수적으로 화면 루틴으로 취급)*
+3. 루틴의 `display_mode`가 `"default"`가 아닌 값(`"virtual"`, `"desktop"`, `"main"`)으로 명시된 경우
+
+> **비화면 루틴**: 위 조건에 해당하지 않는 백그라운드 루틴(HTTP 요청, `getVar`/`setVar`, 알림 조회·발송, 배터리/기기 상태 조회, 클립보드·파일 처리 등)은 **화면 리스를 점유하지 않으며**, 다른 AI나 루틴이 화면을 사용 중이어도 대기 없이 즉시 실행됩니다. *(단, 동적 문자열 조합 등으로 런타임에 화면 도구를 호출하면 그 시점에 리스를 검사하여 충돌 시 `busy` 에러를 반환합니다.)*
+
+#### 실행 출처(`env.source`)별 화면 충돌 시 동작
+
+| 실행 출처 (`source`) | 화면이 이미 사용 중일 때의 동작 | 비고 |
+| :--- | :--- | :--- |
+| **트리거 (`trigger:*`)** | **대기 없이 즉시 건너뜀(skip)** (`ok: false, skipped: true, error_code: "busy"`) | 발동 전 사전 검사에서 건너뛰므로 **`one_shot`·`cooldown`·`once_per_day`·`trigger_count`가 소모되지 않음** |
+| **예약 작업 (`schedule`)** | **최대 60초(1분) 대기** (0.5초 간격 재시도) 후 리스 해제 시 실행 | 대기 중에는 `EXEC_LOCK`을 잡지 않아 다른 비화면 루틴을 막지 않음. 60초 초과 시 `busy` 실패 |
+| **AI / 수동 실행 (`ai`, `manual`)** | 동일 AI 클라이언트가 이미 리스를 쥔 상태면 데드락 없이 통과, 다른 주체가 점유 중이면 즉시 `busy` 반환 | `a11y_script_run` / `a11y_automation_run` 모두 동일 적용 |
+
+#### AI 루틴 설계 권장사항
+- **비화면 루틴은 `display_mode: "default"` 유지**: 알림 파싱·웹훅 전송·변수 집계처럼 화면 조작이 없는 루틴에 `virtual`/`main`을 지정하면 불필요하게 화면 루틴으로 분류됩니다. 또한 주석에 화면 도구명 문자열(예: `// a11y_tap 대신 ...`)을 남기지 않는 것이 좋습니다.
+- **트리거 루틴 분리**: 화면을 건드리지 않는 빠른 기록/필터링 트리거 루틴은 화면 조작 서브루틴을 `runRoutine(...)`으로 묶지 말고 별도 루틴으로 분리해 두면 화면 작업 중에도 끊기지 않고 실행됩니다.
 
 ---
 
@@ -198,6 +226,7 @@ for idx, blk in enumerate(blocks):
    - 모든 조건 분기(`if`/`else`/`catch`)에 `log(...)` 기록
    - 결제·주문·송금·삭제·문자/전화 발신 등 되돌릴 수 없는 단계 직전에는 `a11y_dialog_confirm`으로 승인받기
    - 재귀 차단 도구(`a11y_script_run`, `a11y_automation_run` 등)는 호출하지 말 것
+   - 화면 조작이 없는 백그라운드 루틴은 `display_mode: "default"`로 유지하고 불필요한 화면 도구명/`runRoutine` 호출을 피할 것 (트리거 화면 루틴은 화면 점유 중 즉시 스킵, 예약 화면 루틴은 최대 60초 대기)
 4. `a11y_script_run`으로 먼저 테스트 실행하고, 결과와 로그를 검증해.
 5. 검증이 끝나면 `a11y_automation_save`로 저장하고(기존 루틴 수정 시 `description` 유지), 저장된 루틴 이름·ID·`display_mode`를 요약해 줘.
 

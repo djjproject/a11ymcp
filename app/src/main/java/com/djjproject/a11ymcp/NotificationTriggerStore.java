@@ -912,6 +912,17 @@ public final class NotificationTriggerStore {
                         "가드 차단: " + tLabel + " (" + normType + ") — " + blockReason);
                 continue;
             }
+            AutomationStore.Routine targetRoutine = AutomationStore.getById(ctx, t.automationId);
+            if (targetRoutine != null
+                    && ScriptRunner.requiresScreenLease(targetRoutine.code, targetRoutine.displayMode)
+                    && ScreenLeaseManager.getInstance().isHeld()) {
+                String tLabel = (t.name != null && !t.name.isEmpty()) ? t.name : t.id;
+                String holder = ScreenLeaseManager.getInstance().getHolderName();
+                McpBridgeService.appendLog(ctx, "TRIGGER",
+                        "건너뜀: " + tLabel + " (" + normType + ") — 화면 사용 중"
+                                + (!holder.isEmpty() ? (" (" + holder + ")") : ""));
+                continue;
+            }
             t.lastTriggeredMs = now;
             t.lastTriggeredDate = today;
             t.triggerCount++;
@@ -972,6 +983,17 @@ public final class NotificationTriggerStore {
                     String tLabel = (t.name != null && !t.name.isEmpty()) ? t.name : t.id;
                     McpBridgeService.appendLog(ctx, "TRIGGER",
                             "가드 차단: " + tLabel + " (" + t.getEffectiveType() + ") — " + blockReason);
+                    return false;
+                }
+                AutomationStore.Routine targetRoutine = AutomationStore.getById(ctx, t.automationId);
+                if (targetRoutine != null
+                        && ScriptRunner.requiresScreenLease(targetRoutine.code, targetRoutine.displayMode)
+                        && ScreenLeaseManager.getInstance().isHeld()) {
+                    String tLabel = (t.name != null && !t.name.isEmpty()) ? t.name : t.id;
+                    String holder = ScreenLeaseManager.getInstance().getHolderName();
+                    McpBridgeService.appendLog(ctx, "TRIGGER",
+                            "건너뜀: " + tLabel + " (" + t.getEffectiveType() + ") — 화면 사용 중"
+                                    + (!holder.isEmpty() ? (" (" + holder + ")") : ""));
                     return false;
                 }
             }

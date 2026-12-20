@@ -56,7 +56,7 @@
   - **슬림 배너 · 인플레이스 갱신 · 비동기 실행**: 간단한 안내는 `compact: true`, 다단계(`1/3 → 2/3`) 흐름은 `keep_open: true` + `action: "update"`/`"close"`로 깜빡임 없이 갱신합니다. HTTP/루틴 타임아웃을 피하려면 **`async: true`** (또는 `action: "start"`)로 배너만 즉시 띄워 반환받고 **`action: "status"`** 로 완료 여부(`showing` / `completed` / `cancelled` / `timeout`)를 비동기 조회하세요.
   - `a11y_screenshot`은 기본 `mask_passwords: true`로 비밀번호 필드를 검정 마스킹합니다. 영역 캡처 + OCR을 1회 호출로 처리하려면 `a11y_screenshot(crop={...}, ocr=true, return_image=false)` 또는 `a11y_ocr(from_screen=true, crop={...})`를 사용하세요. 원본 해상도 크롭 저장 시에는 `save_path`와 `return_image: false`를 함께 전달하세요.
 - **안전 가드 준수**: `RiskGuard`(송금·이체·민감 금융 작업 차단)나 앱 차단 정책에 걸린 작업은 우회하지 말고 사용자에게 안내합니다. 사용자가 볼륨 다운 3연타 킬스위치로 일시정지하면 즉시 중단합니다.
-- **단독 실행 루틴 (`goja` JS)**: 반복 작업을 루틴으로 저장할 때는 로컬 스크립트에서 `include_diff`가 기본 `false`로 동작합니다. 상세 스키마와 변환 규칙은 [`docs/ROUTINES.md`](./ROUTINES.md)를 따릅니다.
+- **단독 실행 루틴 (`goja` JS) & 화면 리스 정책**: 반복 작업을 루틴으로 저장할 때는 로컬 스크립트에서 `include_diff`가 기본 `false`로 동작합니다. 화면을 쓰지 않는 루틴(`display_mode: "default"`)은 화면 리스 없이 즉시 실행되며, 화면 루틴은 **트리거(`trigger:*`) 충돌 시 즉시 건너뜀(`one_shot`/쿨다운 미소모)**, **예약 작업(`schedule`) 충돌 시 최대 60초 대기**합니다. 상세 스키마·리스 규칙·변환 가이드는 [`docs/ROUTINES.md`](./ROUTINES.md)를 따릅니다.
 
 ---
 
