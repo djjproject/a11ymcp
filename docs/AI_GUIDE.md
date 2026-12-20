@@ -97,3 +97,6 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 ### MCP 도구 모드 조회·전환 (`a11y_set_tool_mode`)
 - `/health`와 `a11y_device_status`에서 `tool_mode`(`full`/`lite`/`fast`/`gateway`), `build_flavor`, `exposed_tool_count` 등을 바로 조회할 수 있습니다.
 - `a11y_set_tool_mode`는 **고속 모드(21종)**에도 포함되어 있어, AI가 고속 모드에서 전체 모드(`mode: "default"`)나 게이트웨이(`mode: "gateway"`)로 스스로 전환하고 `tools/list`를 다시 조회할 수 있습니다. (`mode: "fast"` 호출 시 Full 빌드 가상 디스플레이 상태라면 `switch_to_main: true`로 메인 전환까지 한 번에 처리 가능)
+
+### 연결 트러블슈팅 (IPv6 타임아웃)
+- `*.ts.net` (Tailscale Funnel) 접속 시 `Connection timed out`이 발생하면 클라이언트 환경의 IPv6 라우팅 문제일 수 있으므로 **IPv4(`curl -4` 또는 Python `socket.AF_INET` 강제)**로 우선 연결하세요.
