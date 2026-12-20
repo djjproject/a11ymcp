@@ -18,6 +18,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-apks
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -77,6 +81,18 @@ jobs:
           ### 커밋 내역${PREV_TAG:+ (${PREV_TAG}..${TAG})}
           ${COMMITS:-"- (변경 커밋 없음)"}"
           NOTES="$(echo "$NOTES" | sed 's/^          //')"
+
+          EXPECTED_VER="${TAG#v}"
+          AAPT2="$(ls -1 "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$AAPT2" ]; then
+            FULL_VER="$("$AAPT2" dump badging a11ymcp-full.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)"
+            LITE_VER="$("$AAPT2" dump badging a11ymcp-lite.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)"
+            echo "APK versionName check: tag=${TAG}, full=${FULL_VER}, lite=${LITE_VER}"
+            if [ "$FULL_VER" != "$EXPECTED_VER" ] || [ "$LITE_VER" != "${EXPECTED_VER}-lite" ]; then
+              echo "::error::Stale APK detected! Expected full=${EXPECTED_VER} and lite=${EXPECTED_VER}-lite, but got full=${FULL_VER}, lite=${LITE_VER}. Run bash build_apk.sh before tagging!"
+              exit 1
+            fi
+          fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" a11ymcp-lite.apk a11ymcp-full.apk --clobber
