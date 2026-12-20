@@ -2614,6 +2614,17 @@ public class MainActivity extends Activity {
         btnBatteryOpt = makeMaterialButton(cardPerms, getString(R.string.btn_battery_opt_check), Style.OUTLINED);
         btnBatteryOpt.setOnClickListener(v -> requestBatteryOptimizationExemption());
 
+        Button btnRestricted = makeMaterialButton(cardPerms, getString(R.string.btn_restricted_settings_guide), Style.OUTLINED);
+        btnRestricted.setOnClickListener(v -> {
+            Toast.makeText(this, R.string.toast_restricted_settings_hint, Toast.LENGTH_LONG).show();
+            try {
+                Intent appInfo = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(appInfo);
+            } catch (Throwable ignored) {
+            }
+        });
+
         Button btnGrantExt = makeMaterialButton(cardPerms, getString(R.string.btn_grant_ext_perms), Style.TONAL);
         if (McpToolConfig.isLiteFlavor(this)) {
             btnGrantExt.setVisibility(View.GONE);

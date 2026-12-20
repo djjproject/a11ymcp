@@ -1506,6 +1506,12 @@ public class McpHttpServer {
         rsProps.put("dismiss", propDef("boolean", "When true, dismiss any currently visible result sheet"));
         tools.put(toolDef("a11y_result_sheet", "Show a non-blocking bottom result summary sheet over any app with Copy/Close buttons and automatic notification fallback.", rsProps));
 
+        JSONObject hoProps = new JSONObject();
+        hoProps.put("reason", propDef("string", "Instruction shown to the user (e.g. '보안문자(캡차)를 입력해 주세요' or 'SMS 인증번호를 입력해 주세요')"));
+        hoProps.put("timeout_sec", propDef("integer", "Max seconds to wait for user completion (default 120, max 300)"));
+        addIncludeDiffProp(hoProps);
+        tools.put(toolDef("a11y_handover", "Hand over control temporarily to the user for CAPTCHA, OTP, biometric, or login screens via a non-blocking top banner; resumes automatically when the user taps Done.", hoProps));
+
         JSONObject localNotiProps = new JSONObject();
         localNotiProps.put("title", propDef("string", "Notification title"));
         localNotiProps.put("text", propDef("string", "Notification body text"));
@@ -3718,6 +3724,21 @@ public class McpHttpServer {
         if ("a11y_toast".equals(name)) {
             JSONObject out = DeviceControlHelper.showToast(ctx, args.optString("text", ""), args.optBoolean("long_duration", false));
             content.put(textContent(out.toString()));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_handover".equals(name)) {
+            long beforeSeq = McpAccessibilityService.getUiEventSeq();
+            JSONObject out = HumanHandoverHelper.requestHandover(
+                    ctx,
+                    args.optString("reason", ""),
+                    args.optInt("timeout_sec", 120));
+            McpAccessibilityService a11y = McpAccessibilityService.getInstance();
+            if (out.optBoolean("ok", false) && a11y != null) {
+                attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 200L, false);
+            }
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
             return res;
         }

@@ -1012,7 +1012,8 @@
     <string name="tool_a11y_webview_label">내장 백그라운드 WebView</string>
     <string name="tool_a11y_webview_desc">크롬 없이 내장 WebView에서 빠르게 웹페이지 텍스트 추출·JS 평가·DOM 클릭을 수행합니다.</string>
     <string name="pip_guide_a11y_title">접근성 권한 켜기 가이드</string>
-    <string name="pip_guide_a11y_steps">설치된 앱 → A11yMCP → 사용 중 켜기</string>
+    <string name="pip_guide_a11y_steps">설치된 앱 → A11yMCP → 사용 중 켜기
+(막히면: 앱 정보 → ⋮ → 제한된 설정 허용)</string>
     <string name="pip_guide_overlay_title">다른 앱 위에 표시 가이드</string>
     <string name="pip_guide_overlay_steps">A11yMCP 항목의 허용 스위치를 켜세요</string>
     <string name="pip_guide_noti_title">알림 접근 권한 가이드</string>
@@ -1039,4 +1040,14 @@
     <string name="btn_battery_opt_need">배터리 최적화 제외 요청 (권장)</string>
     <string name="toast_battery_opt_already_ignored">이미 배터리 최적화에서 제외되어 있습니다.</string>
     <string name="toast_battery_opt_open_failed">배터리 최적화 설정을 열 수 없습니다.</string>
+    <string name="tool_a11y_handover_label">캡차·인증 사용자 인계 (이어하기)</string>
+    <string name="tool_a11y_handover_desc">캡차·OTP·로그인 화면에서 사용자에게 직접 조작을 맡기고 [완료] 탭 시 AI가 이어받습니다.</string>
+    <string name="handover_title">회원님이 직접 조작해 주세요</string>
+    <string name="handover_default_reason">로그인·인증번호·보안문자를 직접 입력한 뒤 [완료]를 눌러주세요.</string>
+    <string name="handover_btn_resume">완료 (AI 이어하기)</string>
+    <string name="handover_btn_cancel">중단</string>
+    <string name="overlay_emergency_stop">■ 중지</string>
+    <string name="toast_overlay_emergency_stopped">원격 제어가 일시정지되었습니다 (A11yMCP 앱에서 재개 가능)</string>
+    <string name="btn_restricted_settings_guide">제한된 설정 허용 안내 (Android 13+ 앱 정보)</string>
+    <string name="toast_restricted_settings_hint">오른쪽 위 더보기(⋮) → [제한된 설정 허용]을 눌러주세요.</string>
 </resources>

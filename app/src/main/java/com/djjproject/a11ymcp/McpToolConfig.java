@@ -122,6 +122,7 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_batch", R.string.tool_a11y_batch_label, catUi, R.string.tool_a11y_batch_desc));
         list.add(new ToolInfo("a11y_release", R.string.tool_a11y_release_label, catUi, R.string.tool_a11y_release_desc));
         list.add(new ToolInfo("a11y_guide_user", R.string.tool_a11y_guide_user_label, catUi, R.string.tool_a11y_guide_user_desc));
+        list.add(new ToolInfo("a11y_handover", R.string.tool_a11y_handover_label, catUi, R.string.tool_a11y_handover_desc));
 
         // 2. 앱 · 가상 디스플레이 (10개)
         int catApp = R.string.cat_app_vd;
@@ -317,7 +318,8 @@ public class McpToolConfig {
             "a11y_get_notifications",
             "a11y_clipboard_get",
             "a11y_clipboard_set",
-            "a11y_webview"
+            "a11y_webview",
+            "a11y_handover"
     ));
 
     public static boolean isPhoneUseFastModeActive(Context ctx) {

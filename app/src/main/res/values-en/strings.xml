@@ -1012,7 +1012,8 @@
     <string name="tool_a11y_webview_label">Built-in Background WebView</string>
     <string name="tool_a11y_webview_desc">Fast offscreen WebView for non-login DOM text extraction, JS eval, and clicking without Chrome.</string>
     <string name="pip_guide_a11y_title">Accessibility Setup Guide</string>
-    <string name="pip_guide_a11y_steps">Installed apps → A11yMCP → Turn ON</string>
+    <string name="pip_guide_a11y_steps">Installed apps → A11yMCP → Turn ON
+(If blocked: App Info → ⋮ → Allow restricted settings)</string>
     <string name="pip_guide_overlay_title">Display Over Other Apps Guide</string>
     <string name="pip_guide_overlay_steps">Toggle Allow permission for A11yMCP</string>
     <string name="pip_guide_noti_title">Notification Access Guide</string>
@@ -1039,4 +1040,14 @@ Proceed?</string>
     <string name="btn_battery_opt_need">Disable Battery Optimization (Recommended)</string>
     <string name="toast_battery_opt_already_ignored">Already exempt from battery optimization.</string>
     <string name="toast_battery_opt_open_failed">Unable to open battery optimization settings.</string>
+    <string name="tool_a11y_handover_label">Human Handover (CAPTCHA / OTP)</string>
+    <string name="tool_a11y_handover_desc">Temporarily hands over touch control to the user for CAPTCHA/OTP/login via a non-blocking banner and resumes on Done.</string>
+    <string name="handover_title">Your turn to interact</string>
+    <string name="handover_default_reason">Complete login, OTP, or CAPTCHA directly, then tap Done to resume AI.</string>
+    <string name="handover_btn_resume">Done (Resume AI)</string>
+    <string name="handover_btn_cancel">Cancel</string>
+    <string name="overlay_emergency_stop">■ Stop</string>
+    <string name="toast_overlay_emergency_stopped">Remote control paused (resume in A11yMCP app)</string>
+    <string name="btn_restricted_settings_guide">Allow Restricted Settings (Android 13+ App Info)</string>
+    <string name="toast_restricted_settings_hint">Tap top-right menu (⋮) → Allow restricted settings.</string>
 </resources>

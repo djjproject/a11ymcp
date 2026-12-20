@@ -68,6 +68,7 @@ public final class EdgeLightingOverlay {
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static EdgeView activeView;
     private static WindowManager.LayoutParams activeLp;
+    private static View stopPillView;
     private static volatile boolean activeBlackMode = false;
     private static volatile boolean activeEdgeMode = true;
     private static ValueAnimator glowAnimator;
@@ -182,6 +183,9 @@ public final class EdgeLightingOverlay {
                 if (activeView != null) {
                     activeView.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
                     syncWindowParamsOnMain();
+                }
+                if (stopPillView != null) {
+                    stopPillView.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
                 }
             });
         }
@@ -299,9 +303,74 @@ public final class EdgeLightingOverlay {
             windowManager.addView(view, lp);
             activeLp = lp;
             activeView = view;
+            attachStopPillOnMain(svc, windowManager);
             startAnimator(view);
         } catch (Throwable ignored) {
             activeView = null;
+        }
+    }
+
+    private static void attachStopPillOnMain(Context ctx, WindowManager windowManager) {
+        removeStopPillOnMain();
+        if (ctx == null || windowManager == null) return;
+        try {
+            float d = ctx.getResources().getDisplayMetrics().density;
+            android.widget.TextView chip = new android.widget.TextView(ctx);
+            chip.setText(R.string.overlay_emergency_stop);
+            chip.setTextColor(Color.WHITE);
+            chip.setTextSize(11.5f);
+            chip.setTypeface(null, android.graphics.Typeface.BOLD);
+            int px = Math.round(10 * d);
+            int py = Math.round(6 * d);
+            chip.setPadding(px, py, px, py);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(Color.parseColor("#E6DC2626"));
+            bg.setCornerRadius(Math.round(16 * d));
+            bg.setStroke(Math.max(1, Math.round(d)), Color.parseColor("#FCA5A5"));
+            chip.setBackground(bg);
+            chip.setOnClickListener(v -> {
+                McpBridgeService.setPaused(ctx, true);
+                hide();
+                try {
+                    DeviceControlHelper.vibrate(ctx, 180L);
+                } catch (Throwable ignored) {
+                }
+                android.widget.Toast.makeText(
+                        ctx.getApplicationContext(),
+                        R.string.toast_overlay_emergency_stopped,
+                        android.widget.Toast.LENGTH_SHORT).show();
+            });
+            WindowManager.LayoutParams slp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            slp.gravity = Gravity.TOP | Gravity.END;
+            slp.x = Math.round(10 * d);
+            slp.y = Math.round(38 * d);
+            slp.setTitle(WINDOW_TITLE);
+            windowManager.addView(chip, slp);
+            stopPillView = chip;
+        } catch (Throwable ignored) {
+            stopPillView = null;
+        }
+    }
+
+    private static void removeStopPillOnMain() {
+        View sp = stopPillView;
+        stopPillView = null;
+        if (sp != null && wm != null) {
+            try {
+                wm.removeViewImmediate(sp);
+            } catch (Throwable ignored) {
+                try {
+                    wm.removeView(sp);
+                } catch (Throwable ignored2) {
+                }
+            }
         }
     }
 
@@ -336,6 +405,7 @@ public final class EdgeLightingOverlay {
         mainHandler.removeCallbacks(hardRemoveRunnable);
         stopAnimator();
         fadingOut = false;
+        removeStopPillOnMain();
         EdgeView v = activeView;
         WindowManager.LayoutParams lp = activeLp;
         activeView = null;

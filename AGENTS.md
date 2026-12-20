@@ -6,7 +6,7 @@
 - **기능 단위 커밋**: 하나의 기능이나 수정을 구현·검증할 때마다 기능 단위로 바로 커밋합니다(여러 기능을 한꺼번에 몰아서 커밋하지 않음).
 - **Lite 동시 반영**: Full 버전에 기능을 추가하거나 수정할 때 Lite 버전(`AndroidManifest.lite.xml`, `McpToolConfig.isLiteFlavor()`)에도 반영 가능한 내용은 누락 없이 함께 반영합니다.
 - **문서 동시 업데이트**: 기능·UI·권한·도구가 변경되면 `README.md`, `README.en.md`, `ARCHITECTURE_AND_HANDOFF.md`, `docs/index.html`을 함께 최신화합니다.
-- **MCP 도구 수 일치**: 문서 내 MCP 도구 수 표기는 실제 코드(`McpHttpServer.java` / `McpToolConfig.java`)와 반드시 일치시킵니다 (현재 Full **126개** + 게이트웨이 3도구 / Lite **87개**).
+- **MCP 도구 수 일치**: 문서 내 MCP 도구 수 표기는 실제 코드(`McpHttpServer.java` / `McpToolConfig.java`)와 반드시 일치시킵니다 (현재 Full **127개** + 게이트웨이 3도구 / Lite **88개**).
 
 ## 2. 빌드 · 설치 · 릴리즈 규칙
 - **온디바이스 빌드 및 스크립트 보존**: APK 빌드는 `bash build_apk.sh`(필요 시 `APP_VERSION_NAME`, `APP_VERSION_CODE` 환경변수 주입)로 서명된 Full(`a11ymcp-full.apk`, `a11ymcp.apk`)과 Lite(`a11ymcp-lite.apk`) arm64-v8a APK를 함께 생성합니다. Termux 호환성을 위해 `build_apk.sh`는 임의로 수정하지 않으며, 빌드 후 `apksigner verify`로 서명을 검증합니다.
@@ -34,9 +34,11 @@
 - **부분 읽기**: 코드베이스 탐색 시 전체 파일을 무작정 읽지 말고 `grep -rn` 등으로 위치를 먼저 찾은 뒤 필요한 줄 범위만 읽습니다.
 
 ### v2026.12.20-19 ~ 20 업데이트 요약
-- Full **126개** (+ 3-tool gateway) / Lite **87개** (`a11y_webview` 추가).
-- 자체 디스플레이 + 고속 모드(`McpToolConfig.isPhoneUseFastModeActive`) 시 폰유즈 필수 도구 19개만 MCP 노출.
+- Full **127개** (+ 3-tool gateway) / Lite **88개** (`a11y_webview` 추가).
+- 자체 디스플레이 + 고속 모드(`McpToolConfig.isPhoneUseFastModeActive`) 시 폰유즈 필수 도구 20개만 MCP 노출.
 - 엔진 안정화: `wait_settled`(스플래시 통과), `wait_loading`(`ProgressBar` 소멸), 자체 오버레이/창이동(`windowMoving`) 필터, `diagnostics` + `focus` 요약, 스크린샷 표준 에러 코드, `DeviceControlHelper` 앱 목록 핑거프린트 캐시.
 - UX/안전성: `PermissionGuideActivity` (PiP 권한 가이드), `SensitiveActionGuard` + `SensitiveActionConfirmActivity` (기본 OFF, MCP 전용), `DomWebViewHelper` + `DomWebViewPopupActivity` (`a11y_webview`).
 
-- **v2026.12.20-22**: `accessibility_service_config.xml`에 `android:isAccessibilityTool="true"` 추가, 배터리 최적화 제외 3단계 폴백, PiP 접근성 설정 하이라이트(`:settings:fragment_args_key`), `TaskResultSheetHelper` (`a11y_result_sheet`, Full **126개** / Lite **87개**).
+- **v2026.12.20-22**: `accessibility_service_config.xml`에 `android:isAccessibilityTool="true"` 추가, 배터리 최적화 제외 3단계 폴백, PiP 접근성 설정 하이라이트(`:settings:fragment_args_key`), `TaskResultSheetHelper` (`a11y_result_sheet`, Full **127개** / Lite **88개**).
+
+- **v2026.12.20-23**: `HumanHandoverHelper` (`a11y_handover`, 폰유즈 고속 모드 20개 포함), `EdgeLightingOverlay` 1탭 `[■ 중지]` 긴급 정지 칩, Android 13+ 제한된 설정 허용(앱 정보) 버튼 (Full **127개** / Lite **88개**).
