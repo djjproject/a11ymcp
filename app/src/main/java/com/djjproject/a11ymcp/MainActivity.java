@@ -117,8 +117,8 @@ public class MainActivity extends Activity {
     private final List<TextView> navLabels = new ArrayList<>();
     private final List<LinearLayout> tabScrollRoots = new ArrayList<>();
     private final List<Integer> tabScrollTopPads = new ArrayList<>();
-    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 4, 4, 4 };
-    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 1, 2, 0, 1, 2, 0, 1, 2, 3, 4, 5, 0, 0, 1, 2 };
+    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 4, 4, 4 };
+    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 1, 2, 0, 1, 2, 0, 1, 2, 3, 4, 5, 6, 0, 0, 1, 2 };
     private LinearLayout aiTracesListContainer;
     private TextView tvAiTracesSummary;
     private int activeControlSubTab = 0;
@@ -237,6 +237,11 @@ public class MainActivity extends Activity {
     private LinearLayout notificationTriggersContainer;
     private String lastNotificationTriggersSignature = null;
     private final java.util.Set<String> expandedTriggerIds = new java.util.HashSet<>();
+    private TextView tvScriptVarsSummary;
+    private EditText etScriptVarSearch;
+    private LinearLayout scriptVarsContainer;
+    private String lastScriptVarsSignature = null;
+    private final java.util.Set<String> expandedScriptVarKeys = new java.util.HashSet<>();
     private final java.util.Set<String> expandedTraceIds = new java.util.HashSet<>();
     private TextView tvWadbStatus;
     private Button btnToolSettings;
@@ -603,8 +608,8 @@ public class MainActivity extends Activity {
         btnHeaderUpdate.setLayoutParams(updLp);
         btnHeaderUpdate.setVisibility(View.GONE);
         btnHeaderUpdate.setOnClickListener(v -> {
-            pager.goToPage(14, true);
-            updatePageSelection(14);
+            pager.goToPage(15, true);
+            updatePageSelection(15);
         });
         headerTopRow.addView(btnHeaderUpdate);
 
@@ -673,12 +678,13 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabAutomations());            // 7: 자동화 · 루틴
         pager.addPage(buildTabScheduledTasks());         // 8: 자동화 · 예약작업
         pager.addPage(buildTabNotificationTriggers());   // 9: 자동화 · 트리거
-        pager.addPage(buildTabAutomationBackup());       // 10: 자동화 · 백업·복구
-        pager.addPage(buildTabAiTraces());               // 11: 자동화 · AI 기록
-        pager.addPage(buildTabLogs());                   // 12: 로그
-        pager.addPage(buildTabPermissions());            // 13: 설정 · 권한·정책
-        pager.addPage(buildTabVersion());                // 14: 설정 · 버전
-        pager.addPage(buildTabLicenses());               // 15: 설정 · 오픈소스 라이선스
+        pager.addPage(buildTabScriptVars());             // 10: 자동화 · 변수
+        pager.addPage(buildTabAutomationBackup());       // 11: 자동화 · 백업·복구
+        pager.addPage(buildTabAiTraces());               // 12: 자동화 · AI 기록
+        pager.addPage(buildTabLogs());                   // 13: 로그
+        pager.addPage(buildTabPermissions());            // 14: 설정 · 권한·정책
+        pager.addPage(buildTabVersion());                // 15: 설정 · 버전
+        pager.addPage(buildTabLicenses());               // 16: 설정 · 오픈소스 라이선스
 
         // Root FrameLayout: full-bleed pager underneath translucent top chrome + floating bottom pill
         android.widget.FrameLayout rootContainer = new android.widget.FrameLayout(this);
@@ -733,7 +739,7 @@ public class MainActivity extends Activity {
         if (uiPrefs != null) {
             activeControlSubTab = Math.max(0, Math.min(2, uiPrefs.getInt(PREF_LAST_SUB_0, 0)));
             activeConnectSubTab = Math.max(0, Math.min(2, uiPrefs.getInt(PREF_LAST_SUB_1, 0)));
-            activeAutomationSubTab = Math.max(0, Math.min(5, uiPrefs.getInt(PREF_LAST_SUB_2, 0)));
+            activeAutomationSubTab = Math.max(0, Math.min(6, uiPrefs.getInt(PREF_LAST_SUB_2, 0)));
             activeSettingsSubTab = Math.max(0, Math.min(2, uiPrefs.getInt(PREF_LAST_SUB_4, 0)));
             initialPage = Math.max(0, Math.min(PAGE_TO_NAV_TAB.length - 1, uiPrefs.getInt(PREF_LAST_PAGE, 0)));
         }
@@ -949,35 +955,42 @@ public class MainActivity extends Activity {
             case "sessions":
                 page = 5;
                 break;
-            case "automation":
-            case "routines":
+            case "favorites":
                 page = 6;
                 break;
-            case "schedules":
+            case "automation":
+            case "routines":
                 page = 7;
                 break;
-            case "triggers":
+            case "schedules":
                 page = 8;
                 break;
-            case "backup":
+            case "triggers":
                 page = 9;
+                break;
+            case "vars":
+            case "variables":
+                page = 10;
+                break;
+            case "backup":
+                page = 11;
                 break;
             case "traces":
             case "ai_traces":
-                page = 10;
+                page = 12;
                 break;
             case "logs":
-                page = 11;
+                page = 13;
                 break;
             case "settings":
             case "permissions":
-                page = 12;
+                page = 14;
                 break;
             case "version":
-                page = 13;
+                page = 15;
                 break;
             case "licenses":
-                page = 14;
+                page = 16;
                 break;
         }
         if (page >= 0) {
@@ -1046,9 +1059,9 @@ public class MainActivity extends Activity {
                 new String[]{getString(R.string.sub_auth), getString(R.string.sub_tailscale), getString(R.string.sub_sessions)},
                 new int[]{R.drawable.ic_sub_auth, R.drawable.ic_sub_tailscale, R.drawable.ic_sub_sessions});
         registerSubTabGroup(barWrap, 2, 6,
-                new String[]{getString(R.string.sub_favorites), getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_trigger), getString(R.string.sub_backup), getString(R.string.sub_ai_traces)},
-                new int[]{R.drawable.ic_star_filled, R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_trigger, R.drawable.ic_sub_backup, R.drawable.ic_nav_logs});
-        registerSubTabGroup(barWrap, 4, 13,
+                new String[]{getString(R.string.sub_favorites), getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_trigger), getString(R.string.sub_vars), getString(R.string.sub_backup), getString(R.string.sub_ai_traces)},
+                new int[]{R.drawable.ic_star_filled, R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_trigger, R.drawable.ic_sub_vars, R.drawable.ic_sub_backup, R.drawable.ic_nav_logs});
+        registerSubTabGroup(barWrap, 4, 14,
                 new String[]{getString(R.string.sub_policy), getString(R.string.sub_version), getString(R.string.sub_licenses)},
                 new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_version, R.drawable.ic_sub_licenses});
         return barWrap;
@@ -1120,9 +1133,9 @@ public class MainActivity extends Activity {
     private int getTargetPageForNavTab(int navIdx) {
         if (navIdx == 0) return Math.max(0, Math.min(2, activeControlSubTab));
         if (navIdx == 1) return 3 + Math.max(0, Math.min(2, activeConnectSubTab));
-        if (navIdx == 2) return 6 + Math.max(0, Math.min(5, activeAutomationSubTab));
-        if (navIdx == 3) return 12;
-        if (navIdx == 4) return 13 + Math.max(0, Math.min(2, activeSettingsSubTab));
+        if (navIdx == 2) return 6 + Math.max(0, Math.min(6, activeAutomationSubTab));
+        if (navIdx == 3) return 13;
+        if (navIdx == 4) return 14 + Math.max(0, Math.min(2, activeSettingsSubTab));
         return 0;
     }
 
@@ -1161,10 +1174,13 @@ public class MainActivity extends Activity {
                 if (hl != null) hl.run();
             }
         }
-        if (clamped == 11) {
+        if (clamped == 10) {
+            refreshScriptVarsCard();
+        }
+        if (clamped == 12) {
             refreshAiTracesUi();
         }
-        if (clamped == 11 && svLogs != null) {
+        if (clamped == 13 && svLogs != null) {
             scrollLogsToBottom();
         }
     }
@@ -3158,6 +3174,315 @@ public class MainActivity extends Activity {
         return page;
     }
 
+    // Tab 10: 자동화 · 저장된 변수
+    private View buildTabScriptVars() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder, true);
+        LinearLayout root = holder[0];
+
+        LinearLayout cardVars = makeCard(root, getString(R.string.card_script_vars));
+        tvScriptVarsSummary = makeBodyText(cardVars, 12.5f, false);
+        tvScriptVarsSummary.setTextIsSelectable(false);
+        tvScriptVarsSummary.setFocusable(false);
+        tvScriptVarsSummary.setTextColor(colTextSecondary);
+        tvScriptVarsSummary.setSingleLine(true);
+
+        LinearLayout varBtnRow = new LinearLayout(this);
+        varBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        varBtnRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams vbrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vbrLp.topMargin = dp(8);
+        varBtnRow.setLayoutParams(vbrLp);
+
+        Button btnAddVar = makeCompactPillButton(getString(R.string.btn_add_var), Style.FILLED);
+        btnAddVar.setOnClickListener(v -> showEditScriptVarDialog(null, null));
+        LinearLayout.LayoutParams addVarLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        addVarLp.rightMargin = dp(6);
+        varBtnRow.addView(btnAddVar, addVarLp);
+
+        Button btnClearVars = makeCompactPillButton(getString(R.string.btn_clear_all_vars), Style.OUTLINED);
+        btnClearVars.setOnClickListener(v -> {
+            int cnt = ScriptVarStore.loadAll(this).length();
+            if (cnt == 0) {
+                Toast.makeText(this, getString(R.string.vars_empty), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.dlg_vars_clear_title))
+                    .setMessage(getString(R.string.dlg_vars_clear_msg_fmt, cnt))
+                    .setPositiveButton(getString(R.string.btn_delete), (d, w) -> {
+                        ScriptVarStore.clearAll(this);
+                        expandedScriptVarKeys.clear();
+                        lastScriptVarsSignature = null;
+                        refreshScriptVarsCard();
+                        Toast.makeText(this, getString(R.string.toast_var_deleted), Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton(getString(R.string.btn_cancel), null)
+                    .show();
+        });
+        LinearLayout.LayoutParams clrVarLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        varBtnRow.addView(btnClearVars, clrVarLp);
+        cardVars.addView(varBtnRow);
+
+        etScriptVarSearch = makeOutlinedInput(cardVars, getString(R.string.hint_var_search), false);
+        etScriptVarSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence cs, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence cs, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable ed) {
+                lastScriptVarsSignature = null;
+                refreshScriptVarsCard();
+            }
+        });
+
+        scriptVarsContainer = new LinearLayout(this);
+        scriptVarsContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        svLp.topMargin = dp(8);
+        cardVars.addView(scriptVarsContainer, svLp);
+
+        return page;
+    }
+
+    private void refreshScriptVarsCard() {
+        if (scriptVarsContainer == null || tvScriptVarsSummary == null) return;
+        org.json.JSONObject vars = ScriptVarStore.loadAll(this);
+        String rawJson = vars.toString();
+        int bytes = rawJson.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        String kbText = String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0);
+        setTextIfChanged(tvScriptVarsSummary, getString(R.string.vars_summary_fmt, vars.length(), kbText));
+
+        String query = etScriptVarSearch != null && etScriptVarSearch.getText() != null
+                ? etScriptVarSearch.getText().toString().trim().toLowerCase(java.util.Locale.ROOT)
+                : "";
+
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        java.util.Iterator<String> it = vars.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            if (k != null && !k.isEmpty()) {
+                if (query.isEmpty() || k.toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                    keys.add(k);
+                }
+            }
+        }
+        java.util.Collections.sort(keys, String.CASE_INSENSITIVE_ORDER);
+
+        StringBuilder sig = new StringBuilder();
+        sig.append(rawJson).append('|').append(query).append('|');
+        for (String k : keys) {
+            if (expandedScriptVarKeys.contains(k)) sig.append(k).append(',');
+        }
+        String newSig = sig.toString();
+        if (newSig.equals(lastScriptVarsSignature)) return;
+        lastScriptVarsSignature = newSig;
+
+        scriptVarsContainer.removeAllViews();
+        if (keys.isEmpty()) {
+            TextView empty = makeBodyText(scriptVarsContainer, 12.5f, false);
+            empty.setText(getString(vars.length() == 0 ? R.string.vars_empty : R.string.vars_no_match));
+            empty.setTextColor(colTextSecondary);
+            empty.setPadding(dp(4), dp(8), dp(4), dp(8));
+            return;
+        }
+
+        for (String key : keys) {
+            final boolean isExpanded = expandedScriptVarKeys.contains(key);
+            final Object valObj = vars.opt(key);
+
+            LinearLayout itemCard = new LinearLayout(this);
+            itemCard.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(12));
+            bg.setColor(isDark ? 0x16FFFFFF : 0x0A0F172A);
+            bg.setStroke(dp(1), isDark ? 0x22FFFFFF : 0x180F172A);
+            itemCard.setBackground(bg);
+            itemCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            cardLp.bottomMargin = dp(8);
+            itemCard.setLayoutParams(cardLp);
+
+            // Header row: variable name ONLY + expand chevron
+            LinearLayout headerRow = new LinearLayout(this);
+            headerRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerRow.setGravity(Gravity.CENTER_VERTICAL);
+            headerRow.setClickable(true);
+            headerRow.setFocusable(true);
+
+            TextView tvKey = new TextView(this);
+            tvKey.setText(key);
+            tvKey.setTextSize(13.5f);
+            tvKey.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            tvKey.setTextColor(colTextPrimary);
+            tvKey.setSingleLine(true);
+            tvKey.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams keyLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            headerRow.addView(tvKey, keyLp);
+
+            android.widget.ImageView ivArrow = new android.widget.ImageView(this);
+            ivArrow.setImageResource(R.drawable.ic_expand_more);
+            ivArrow.setColorFilter(colTextSecondary);
+            ivArrow.setRotation(isExpanded ? 180f : 0f);
+            LinearLayout.LayoutParams arrowLp = new LinearLayout.LayoutParams(dp(20), dp(20));
+            arrowLp.leftMargin = dp(8);
+            headerRow.addView(ivArrow, arrowLp);
+
+            headerRow.setOnClickListener(v -> {
+                if (expandedScriptVarKeys.contains(key)) {
+                    expandedScriptVarKeys.remove(key);
+                } else {
+                    expandedScriptVarKeys.add(key);
+                }
+                lastScriptVarsSignature = null;
+                refreshScriptVarsCard();
+            });
+            itemCard.addView(headerRow);
+
+            if (isExpanded) {
+                String formattedVal;
+                if (valObj instanceof org.json.JSONObject) {
+                    try {
+                        formattedVal = ((org.json.JSONObject) valObj).toString(2);
+                    } catch (Exception e) {
+                        formattedVal = String.valueOf(valObj);
+                    }
+                } else if (valObj instanceof org.json.JSONArray) {
+                    try {
+                        formattedVal = ((org.json.JSONArray) valObj).toString(2);
+                    } catch (Exception e) {
+                        formattedVal = String.valueOf(valObj);
+                    }
+                } else {
+                    formattedVal = valObj == null ? "" : String.valueOf(valObj);
+                }
+
+                TextView tvVal = new TextView(this);
+                tvVal.setText(formattedVal);
+                tvVal.setTextSize(12f);
+                tvVal.setTypeface(Typeface.MONOSPACE);
+                tvVal.setTextColor(colTextPrimary);
+                tvVal.setTextIsSelectable(true);
+                GradientDrawable valBg = new GradientDrawable();
+                valBg.setCornerRadius(dp(8));
+                valBg.setColor(isDark ? 0x26000000 : 0x10000000);
+                tvVal.setBackground(valBg);
+                tvVal.setPadding(dp(10), dp(8), dp(10), dp(8));
+                LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                valLp.topMargin = dp(8);
+                itemCard.addView(tvVal, valLp);
+
+                LinearLayout actRow = new LinearLayout(this);
+                actRow.setOrientation(LinearLayout.HORIZONTAL);
+                actRow.setGravity(Gravity.END);
+                LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                actLp.topMargin = dp(8);
+                actRow.setLayoutParams(actLp);
+
+                final String copyVal = formattedVal;
+                Button btnCopy = makeCompactPillButton(getString(R.string.btn_copy), Style.TONAL);
+                btnCopy.setOnClickListener(v -> {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText(key, copyVal));
+                    }
+                    Toast.makeText(this, getString(R.string.toast_var_copied), Toast.LENGTH_SHORT).show();
+                });
+                LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                b1Lp.rightMargin = dp(6);
+                actRow.addView(btnCopy, b1Lp);
+
+                Button btnEdit = makeCompactPillButton(getString(R.string.btn_edit), Style.OUTLINED);
+                btnEdit.setOnClickListener(v -> showEditScriptVarDialog(key, copyVal));
+                LinearLayout.LayoutParams b2Lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                b2Lp.rightMargin = dp(6);
+                actRow.addView(btnEdit, b2Lp);
+
+                Button btnDel = makeCompactPillButton(getString(R.string.btn_delete), Style.OUTLINED);
+                btnDel.setOnClickListener(v -> new AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.dlg_var_delete_title))
+                        .setMessage(getString(R.string.dlg_var_delete_msg_fmt, key))
+                        .setPositiveButton(getString(R.string.btn_delete), (d, w) -> {
+                            try {
+                                org.json.JSONObject patch = new org.json.JSONObject();
+                                patch.put(key, org.json.JSONObject.NULL);
+                                ScriptVarStore.applyPatch(this, patch);
+                                expandedScriptVarKeys.remove(key);
+                                lastScriptVarsSignature = null;
+                                refreshScriptVarsCard();
+                                Toast.makeText(this, getString(R.string.toast_var_deleted), Toast.LENGTH_SHORT).show();
+                            } catch (Exception ignored) {
+                            }
+                        })
+                        .setNegativeButton(getString(R.string.btn_cancel), null)
+                        .show());
+                actRow.addView(btnDel);
+
+                itemCard.addView(actRow);
+            }
+
+            scriptVarsContainer.addView(itemCard);
+        }
+    }
+
+    private void showEditScriptVarDialog(String existingKey, String existingVal) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(10), dp(18), dp(4));
+
+        EditText etKey = makeOutlinedInput(form, getString(R.string.hint_var_key), false);
+        if (existingKey != null) {
+            etKey.setText(existingKey);
+            etKey.setEnabled(false);
+        }
+        EditText etVal = makeOutlinedInput(form, getString(R.string.hint_var_value), false);
+        etVal.setSingleLine(false);
+        etVal.setMinLines(3);
+        etVal.setMaxLines(8);
+        etVal.setGravity(Gravity.TOP | Gravity.START);
+        etVal.setTypeface(Typeface.MONOSPACE);
+        if (existingVal != null) {
+            etVal.setText(existingVal);
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle(getString(existingKey == null ? R.string.dlg_var_add_title : R.string.dlg_var_edit_title))
+                .setView(form)
+                .setPositiveButton(getString(R.string.btn_save), (d, w) -> {
+                    String k = etKey.getText() != null ? etKey.getText().toString().trim() : "";
+                    if (k.isEmpty()) {
+                        Toast.makeText(this, getString(R.string.toast_var_key_empty), Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String raw = etVal.getText() != null ? etVal.getText().toString() : "";
+                    Object parsed = raw;
+                    String trimmed = raw.trim();
+                    if ((trimmed.startsWith("{") && trimmed.endsWith("}"))
+                            || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+                        try {
+                            parsed = new org.json.JSONTokener(trimmed).nextValue();
+                        } catch (Exception ignored) {
+                            parsed = raw;
+                        }
+                    }
+                    try {
+                        org.json.JSONObject patch = new org.json.JSONObject();
+                        patch.put(k, parsed);
+                        ScriptVarStore.applyPatch(this, patch);
+                        expandedScriptVarKeys.add(k);
+                        lastScriptVarsSignature = null;
+                        refreshScriptVarsCard();
+                        Toast.makeText(this, getString(R.string.toast_var_saved), Toast.LENGTH_SHORT).show();
+                    } catch (Exception ignored) {
+                    }
+                })
+                .setNegativeButton(getString(R.string.btn_cancel), null)
+                .show();
+    }
+
     // Tab: 자동화 · AI 기록 (AI 실행 트레이스 → goja 루틴 원클릭 변환)
     private View buildTabAiTraces() {
         LinearLayout[] holder = new LinearLayout[1];
@@ -3419,7 +3744,7 @@ public class MainActivity extends Activity {
                             refreshUi();
                             if (pager != null) {
                                 pager.goToPage(7, true);
-                                updatePageSelection(6);
+                                updatePageSelection(7);
                             }
                         } else {
                             Toast.makeText(this, "저장 실패: " + res.optString("error", ""), Toast.LENGTH_SHORT).show();
@@ -3750,7 +4075,7 @@ public class MainActivity extends Activity {
         updateLogFilterChips();
         refreshUi();
         if (pager != null) {
-            pager.goToPage(12, true);
+            pager.goToPage(13, true);
         }
         if (svLogs != null) {
             scrollLogsToBottom();
@@ -4655,6 +4980,7 @@ public class MainActivity extends Activity {
             refreshAutomationsCard();
             refreshScheduledTasksCard();
             refreshNotificationTriggersCard();
+            refreshScriptVarsCard();
         }
         if (tvBackupSummary != null) {
             int rCnt = AutomationStore.list(this).size();

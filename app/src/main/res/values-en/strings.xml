@@ -1052,4 +1052,24 @@ Proceed?</string>
     <string name="toast_overlay_emergency_stopped">Remote control paused (resume in A11yMCP app)</string>
     <string name="btn_restricted_settings_guide">Allow Restricted Settings (Android 13+ App Info)</string>
     <string name="toast_restricted_settings_hint">Tap top-right menu (⋮) → Allow restricted settings.</string>
+    <string name="sub_vars">Variables</string>
+    <string name="card_script_vars">Saved Variables</string>
+    <string name="vars_summary_fmt">%1$d variables · %2$s / 256 KB</string>
+    <string name="vars_empty">No saved variables yet. Variables saved via setVar() or added below will appear here.</string>
+    <string name="vars_no_match">No variables match your search.</string>
+    <string name="hint_var_search">Search by variable name…</string>
+    <string name="btn_add_var">+ Add Variable</string>
+    <string name="btn_clear_all_vars">Clear All</string>
+    <string name="dlg_var_add_title">Add Variable</string>
+    <string name="dlg_var_edit_title">Edit Variable</string>
+    <string name="hint_var_key">Variable name (e.g. last_price)</string>
+    <string name="hint_var_value">Value (plain text or JSON)</string>
+    <string name="toast_var_saved">Variable saved.</string>
+    <string name="toast_var_deleted">Variable deleted.</string>
+    <string name="toast_var_copied">Variable value copied.</string>
+    <string name="toast_var_key_empty">Please enter a variable name.</string>
+    <string name="dlg_var_delete_title">Delete Variable</string>
+    <string name="dlg_var_delete_msg_fmt">Delete variable \'%1$s\'?</string>
+    <string name="dlg_vars_clear_title">Clear All Variables</string>
+    <string name="dlg_vars_clear_msg_fmt">Delete all %1$d saved variables?</string>
 </resources>

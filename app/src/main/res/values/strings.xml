@@ -1052,4 +1052,24 @@
     <string name="toast_overlay_emergency_stopped">원격 제어가 일시정지되었습니다 (A11yMCP 앱에서 재개 가능)</string>
     <string name="btn_restricted_settings_guide">제한된 설정 허용 안내 (Android 13+ 앱 정보)</string>
     <string name="toast_restricted_settings_hint">오른쪽 위 더보기(⋮) → [제한된 설정 허용]을 눌러주세요.</string>
+    <string name="sub_vars">변수</string>
+    <string name="card_script_vars">저장된 변수</string>
+    <string name="vars_summary_fmt">총 %1$d개 변수 · %2$s / 256 KB</string>
+    <string name="vars_empty">저장된 변수가 없습니다. 루틴/스크립트의 setVar()로 저장되거나 아래 버튼으로 추가할 수 있습니다.</string>
+    <string name="vars_no_match">검색어와 일치하는 변수가 없습니다.</string>
+    <string name="hint_var_search">변수 이름으로 검색…</string>
+    <string name="btn_add_var">+ 변수 추가</string>
+    <string name="btn_clear_all_vars">전체 삭제</string>
+    <string name="dlg_var_add_title">변수 추가</string>
+    <string name="dlg_var_edit_title">변수 수정</string>
+    <string name="hint_var_key">변수 이름 (예: last_price)</string>
+    <string name="hint_var_value">값 (문자열 또는 JSON)</string>
+    <string name="toast_var_saved">변수를 저장했습니다.</string>
+    <string name="toast_var_deleted">변수를 삭제했습니다.</string>
+    <string name="toast_var_copied">변수 값을 복사했습니다.</string>
+    <string name="toast_var_key_empty">변수 이름을 입력하세요.</string>
+    <string name="dlg_var_delete_title">변수 삭제</string>
+    <string name="dlg_var_delete_msg_fmt">변수 \'%1$s\'를 삭제할까요?</string>
+    <string name="dlg_vars_clear_title">저장된 변수 전체 삭제</string>
+    <string name="dlg_vars_clear_msg_fmt">저장된 변수 %1$d개를 모두 삭제할까요?</string>
 </resources>
