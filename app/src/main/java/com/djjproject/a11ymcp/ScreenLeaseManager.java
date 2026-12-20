@@ -186,6 +186,10 @@ public final class ScreenLeaseManager {
     }
 
     public synchronized LeaseResult acquireAutomation(String runId, String label, String bypassOwnerClientId) {
+        return acquireAutomation(runId, label, bypassOwnerClientId, false);
+    }
+
+    public synchronized LeaseResult acquireAutomation(String runId, String label, String bypassOwnerClientId, boolean allowPreemptIdle) {
         long now = System.currentTimeMillis();
         pruneIfExpired(now);
 
@@ -196,7 +200,8 @@ public final class ScreenLeaseManager {
             boolean sameCaller = bypassOwnerClientId != null
                     && !bypassOwnerClientId.isEmpty()
                     && bypassOwnerClientId.equals(holderClientId);
-            if (!sameCaller) {
+            boolean canPreemptIdle = allowPreemptIdle && !inFlight;
+            if (!sameCaller && !canPreemptIdle) {
                 long rem = Math.max(500L, expiresAt - now);
                 return LeaseResult.busy(rem, holderClientName, holderTool, "held_by_other_client");
             }

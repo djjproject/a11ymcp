@@ -21,6 +21,7 @@ import org.json.JSONObject;
 public final class ScriptRunner {
     private static final int MAX_RECENT_LOGS = 50;
     private static final long SCHEDULE_LEASE_WAIT_MS = 60_000L;
+    private static final long USER_LEASE_WAIT_MS = 3_000L;
     private static final Object EXEC_LOCK = new Object();
     private static final SecureRandom RNG = new SecureRandom();
 
@@ -62,6 +63,10 @@ public final class ScriptRunner {
 
     public static String getActiveCallerClientId() {
         return activeCallerClientId;
+    }
+
+    public static String getActiveSource() {
+        return activeSource != null ? activeSource : "";
     }
 
     public static void markActiveScreenLeaseHeld() {
@@ -220,9 +225,12 @@ public final class ScriptRunner {
         ScreenLeaseManager leaseMgr = ScreenLeaseManager.getInstance();
         boolean preAcquiredLease = false;
         if (needsScreenLease) {
-            ScreenLeaseManager.LeaseResult leaseRes = leaseMgr.acquireAutomation(runId, leaseLabel, callerClientId);
-            if (!leaseRes.granted && srcLabel.startsWith("schedule")) {
-                long deadline = System.currentTimeMillis() + SCHEDULE_LEASE_WAIT_MS;
+            boolean isManualUser = "user".equals(srcLabel);
+            ScreenLeaseManager.LeaseResult leaseRes = leaseMgr.acquireAutomation(runId, leaseLabel, callerClientId, isManualUser);
+            if (!leaseRes.granted && (srcLabel.startsWith("schedule") || isManualUser)) {
+                long waitMs = isManualUser ? USER_LEASE_WAIT_MS : SCHEDULE_LEASE_WAIT_MS;
+                long pollMs = isManualUser ? 250L : 500L;
+                long deadline = System.currentTimeMillis() + waitMs;
                 while (!leaseRes.granted && System.currentTimeMillis() < deadline) {
                     if (McpHttpServer.isPaused()) {
                         res.put("ok", false);
@@ -230,12 +238,12 @@ public final class ScriptRunner {
                         return res;
                     }
                     try {
-                        Thread.sleep(500L);
+                        Thread.sleep(pollMs);
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         break;
                     }
-                    leaseRes = leaseMgr.acquireAutomation(runId, leaseLabel, callerClientId);
+                    leaseRes = leaseMgr.acquireAutomation(runId, leaseLabel, callerClientId, isManualUser);
                 }
             }
             if (!leaseRes.granted) {

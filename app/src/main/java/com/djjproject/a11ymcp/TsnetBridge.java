@@ -70,7 +70,7 @@ public class TsnetBridge {
     public static String runScript(
             String runId, String code, long timeoutMs,
             String rpcUrl, String internalToken, String initialVarsJson, String envJson) {
-        if (!loaded) {
+        if (!ensureLoaded()) {
             return null;
         }
         try {
@@ -96,7 +96,7 @@ public class TsnetBridge {
     }
 
     public static String sendWebhook(String url, String body, String headersJson) {
-        if (!loaded) {
+        if (!ensureLoaded()) {
             return null;
         }
         try {

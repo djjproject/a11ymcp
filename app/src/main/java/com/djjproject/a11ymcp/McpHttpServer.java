@@ -2388,7 +2388,8 @@ public class McpHttpServer {
         String activeRunId = ScriptRunner.getActiveRunId();
         if (ScreenLeaseManager.isScreenTool(cleanTool) && !ScriptRunner.hasActiveScreenLease()) {
             ScreenLeaseManager.LeaseResult dynLease = leaseManager.acquireAutomation(
-                    activeRunId, ScriptRunner.getActiveLeaseLabel(), ScriptRunner.getActiveCallerClientId());
+                    activeRunId, ScriptRunner.getActiveLeaseLabel(), ScriptRunner.getActiveCallerClientId(),
+                    "user".equals(ScriptRunner.getActiveSource()));
             if (!dynLease.granted) {
                 err.put("ok", false);
                 err.put("isError", true);

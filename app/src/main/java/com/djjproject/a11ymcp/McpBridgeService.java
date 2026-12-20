@@ -326,9 +326,18 @@ public class McpBridgeService extends Service {
         }
         String action = intent != null ? intent.getAction() : ACTION_START;
         if (ACTION_RUN_AUTOMATION.equals(action) && intent != null) {
+            activeService = this;
+            ensureForeground();
             final String autoId = intent.getStringExtra(EXTRA_AUTOMATION_ID);
             final String rawArgs = intent.getStringExtra(EXTRA_AUTOMATION_ARGS);
             final String rawSource = intent.getStringExtra(EXTRA_AUTOMATION_SOURCE);
+            final String srcInitial = (rawSource != null && !rawSource.isEmpty()) ? rawSource : "user";
+            if (!ensureHttpServer(getServerPort(this))) {
+                if ("user".equals(srcInitial)) {
+                    showErrorToast("루틴 실행 실패: 로컬 MCP 서버를 시작할 수 없습니다");
+                }
+                return START_STICKY;
+            }
             if (autoId != null && !autoId.trim().isEmpty()) {
                 new Thread(() -> {
                     PowerManager.WakeLock wl = null;
@@ -342,21 +351,30 @@ public class McpBridgeService extends Service {
                         if (rawArgs != null && !rawArgs.isEmpty()) {
                             try { parsedArgs = new org.json.JSONObject(rawArgs); } catch (Throwable ignored) {}
                         }
-                        String src = (rawSource != null && !rawSource.isEmpty()) ? rawSource : "user";
+                        String src = srcInitial;
                         org.json.JSONObject out = AutomationStore.runById(getApplicationContext(), autoId.trim(), parsedArgs, src);
+                        boolean ok = out != null && out.optBoolean("ok", false);
+                        long dur = out != null ? out.optLong("duration_ms", 0L) : 0L;
+                        String err = out != null ? out.optString("error", "") : "";
                         if (src.startsWith("trigger:")) {
-                            boolean ok = out != null && out.optBoolean("ok", false);
-                            long dur = out != null ? out.optLong("duration_ms", 0L) : 0L;
-                            String err = out != null ? out.optString("error", "") : "";
                             AutomationStore.Routine r = AutomationStore.getById(getApplicationContext(), autoId.trim());
                             String rName = (r != null && r.name != null && !r.name.isEmpty()) ? r.name : autoId.trim();
                             appendLog(getApplicationContext(), "TRIGGER",
                                     (ok ? "완료: " : "실패: ") + rName + " (" + src + ", " + String.format(java.util.Locale.US, "%.1fs", dur / 1000.0) + ")"
                                             + (!ok && !err.isEmpty() ? (" — " + err) : ""));
+                        } else if ("user".equals(src) && !ok) {
+                            AutomationStore.Routine r = AutomationStore.getById(getApplicationContext(), autoId.trim());
+                            String rName = (r != null && r.name != null && !r.name.isEmpty()) ? r.name : autoId.trim();
+                            String reason = "paused".equals(err)
+                                    ? "일시정지 상태입니다 (앱에서 재개 후 실행)"
+                                    : (!err.isEmpty() ? err : "알 수 없는 오류");
+                            showErrorToast("루틴 실행 실패 (" + rName + "): " + reason);
                         }
                     } catch (Throwable t) {
-                        if (rawSource != null && rawSource.startsWith("trigger:")) {
+                        if (srcInitial.startsWith("trigger:")) {
                             appendLog(getApplicationContext(), "TRIGGER", "오류: " + autoId + " — " + t.getMessage());
+                        } else if ("user".equals(srcInitial)) {
+                            showErrorToast("루틴 실행 오류: " + (t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()));
                         }
                         Log.w(TAG, "Automation run error: " + t.getMessage());
                     } finally {
