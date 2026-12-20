@@ -1762,16 +1762,30 @@ public class MainActivity extends Activity {
         segCompletionCue = makeSegmentedSection(
                 cardOverlay,
                 getString(R.string.label_completion_cue),
-                new String[]{getString(R.string.opt_default_on), getString(R.string.opt_off)},
-                new String[]{"on", "off"},
+                new String[]{
+                        getString(R.string.opt_cue_glass),
+                        getString(R.string.opt_cue_velvet),
+                        getString(R.string.opt_cue_pulse),
+                        getString(R.string.opt_off)
+                },
+                new String[]{
+                        CompletionCueHelper.STYLE_GLASS,
+                        CompletionCueHelper.STYLE_VELVET,
+                        CompletionCueHelper.STYLE_PULSE,
+                        CompletionCueHelper.STYLE_OFF
+                },
                 tag -> {
-                    boolean next = "on".equals(tag);
-                    CompletionCueHelper.setEnabled(this, next);
-                    if (next) {
-                        CompletionCueHelper.play(this);
+                    String norm = CompletionCueHelper.normalizeStyle(tag);
+                    CompletionCueHelper.setSoundStyle(this, norm);
+                    if (!CompletionCueHelper.STYLE_OFF.equals(norm)) {
+                        CompletionCueHelper.playPreview(this, norm);
                     }
+                    String label = CompletionCueHelper.STYLE_GLASS.equals(norm) ? getString(R.string.opt_cue_glass)
+                            : (CompletionCueHelper.STYLE_VELVET.equals(norm) ? getString(R.string.opt_cue_velvet)
+                            : (CompletionCueHelper.STYLE_PULSE.equals(norm) ? getString(R.string.opt_cue_pulse)
+                            : getString(R.string.opt_off)));
                     Toast.makeText(this,
-                            getString(R.string.toast_completion_cue, getString(next ? R.string.opt_on : R.string.opt_off)),
+                            getString(R.string.toast_completion_cue, label),
                             Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
@@ -4795,7 +4809,7 @@ public class MainActivity extends Activity {
         }
         if (segCompletionCue != null) {
             setSelectedSegmentByTag(segCompletionCue,
-                    CompletionCueHelper.isEnabled(this) ? "on" : "off");
+                    CompletionCueHelper.getSoundStyle(this));
         }
         if (btnPauseToggle != null) {
             boolean paused = McpBridgeService.isPaused(this);

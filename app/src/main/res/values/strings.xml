@@ -190,6 +190,9 @@
     <string name="label_completion_cue">작업 완료 알림음 · 햅틱</string>
     <string name="opt_default_on">ON (기본)</string>
     <string name="toast_completion_cue">작업 완료 알림음 · 햅틱: %1$s</string>
+    <string name="opt_cue_glass">글래스</string>
+    <string name="opt_cue_velvet">벨벳</string>
+    <string name="opt_cue_pulse">펄스</string>
     <string name="card_safety">안전 가드 · 보안 · 알림</string>
     <string name="label_risk_guard">위험 액션 가드 (송금·이체·출금 자동 차단)</string>
     <string name="opt_guard_on">ON (보호)</string>

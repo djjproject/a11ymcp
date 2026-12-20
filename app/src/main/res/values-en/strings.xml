@@ -190,6 +190,9 @@
     <string name="label_completion_cue">Completion sound &amp; haptic</string>
     <string name="opt_default_on">ON (Default)</string>
     <string name="toast_completion_cue">Completion sound &amp; haptic: %1$s</string>
+    <string name="opt_cue_glass">Glass</string>
+    <string name="opt_cue_velvet">Velvet</string>
+    <string name="opt_cue_pulse">Pulse</string>
     <string name="card_safety">Safety · Security · Alerts</string>
     <string name="label_risk_guard">Risk action guard (auto-block transfers/payments)</string>
     <string name="opt_guard_on">ON (Protected)</string>
