@@ -1567,6 +1567,9 @@ public class VirtualDisplayOverlay {
             if (islandAppTv != null) {
                 islandAppTv.setText(currentIslandApp);
             }
+            if (circleBubbleView != null && circleBubbleView.getVisibility() == View.VISIBLE) {
+                circleBubbleView.triggerCommandPulse();
+            }
         });
     }
 
@@ -1726,15 +1729,19 @@ public class VirtualDisplayOverlay {
         private final Paint innerRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint screenPulsePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dotGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint flashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF phoneRect = new RectF();
+        private final RectF screenInnerRect = new RectF();
         private final Matrix shaderMatrix = new Matrix();
         private SweepGradient sweepGradient;
         private ValueAnimator glowAnimator;
+        private ValueAnimator pulseAnimator;
         private float angleDeg = -45f;
         private float flashAlpha = 0f;
+        private float screenPulseAlpha = 0f;
 
         CircularNeonBubbleView(Context context) {
             super(context);
@@ -1754,6 +1761,9 @@ public class VirtualDisplayOverlay {
             iconPaint.setStrokeCap(Paint.Cap.ROUND);
             iconPaint.setStrokeJoin(Paint.Join.ROUND);
             iconPaint.setColor(0xF5F8FAFC);
+
+            screenPulsePaint.setStyle(Paint.Style.FILL);
+            screenPulsePaint.setColor(0xFF7DD3FC);
 
             dotGlowPaint.setStyle(Paint.Style.FILL);
             dotGlowPaint.setColor(0x5500F0FF);
@@ -1784,6 +1794,24 @@ public class VirtualDisplayOverlay {
                 glowAnimator.cancel();
                 glowAnimator = null;
             }
+            if (pulseAnimator != null) {
+                pulseAnimator.cancel();
+                pulseAnimator = null;
+                screenPulseAlpha = 0f;
+            }
+        }
+
+        void triggerCommandPulse() {
+            if (pulseAnimator != null) {
+                pulseAnimator.cancel();
+            }
+            pulseAnimator = ValueAnimator.ofFloat(0f, 1f, 0.2f, 0.85f, 0f);
+            pulseAnimator.setDuration(340L);
+            pulseAnimator.addUpdateListener(anim -> {
+                screenPulseAlpha = (float) anim.getAnimatedValue();
+                invalidate();
+            });
+            pulseAnimator.start();
         }
 
         void triggerCompletionFlash() {
@@ -1826,11 +1854,18 @@ public class VirtualDisplayOverlay {
                 canvas.drawCircle(cx, cy, radius, ringPaint);
             }
 
-            // 3. Minimalist white smartphone icon in center
+            // 3. Minimalist white smartphone icon in center (+ subtle screen pulse on command)
             float pw = radius * 0.56f;
             float ph = radius * 0.90f;
             phoneRect.set(cx - pw / 2f, cy - ph / 2f, cx + pw / 2f, cy + ph / 2f);
             float corner = density * 3.2f;
+            if (screenPulseAlpha > 0.01f) {
+                float inset = density * 1.1f;
+                screenInnerRect.set(phoneRect.left + inset, phoneRect.top + inset,
+                        phoneRect.right - inset, phoneRect.bottom - inset);
+                screenPulsePaint.setAlpha(Math.round(screenPulseAlpha * 165));
+                canvas.drawRoundRect(screenInnerRect, Math.max(1f, corner - inset), Math.max(1f, corner - inset), screenPulsePaint);
+            }
             canvas.drawRoundRect(phoneRect, corner, corner, iconPaint);
             // Top speaker notch
             float notchW = pw * 0.34f;
