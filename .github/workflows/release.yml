@@ -31,7 +31,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Create GitHub Release with Full and Lite APKs
+      - name: Resolve release tag, notes & existing assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ inputs.tag }}
@@ -73,34 +73,123 @@ jobs:
             COMMITS="$(git log -n 10 --pretty=format:'- %s (`%h`)' --no-merges)"
           fi
 
-          NOTES="## A11yMCP ${TAG}
+          cat <<EOF > /tmp/release_notes.md
+          ## A11yMCP ${TAG}
 
           ### 주요 변경사항
           ${TAG_MSG:-"- 최신 빌드 반영"}
 
           ### 커밋 내역${PREV_TAG:+ (${PREV_TAG}..${TAG})}
-          ${COMMITS:-"- (변경 커밋 없음)"}"
-          NOTES="$(echo "$NOTES" | sed 's/^          //')"
+          ${COMMITS:-"- (변경 커밋 없음)"}
+          EOF
+          sed -i 's/^          //' /tmp/release_notes.md
 
           EXPECTED_VER="${TAG#v}"
+          HAS_ASSETS="false"
+          if gh release view "$TAG" --json assets --jq '[.assets[].name] | (index("a11ymcp-full.apk") != null) and (index("a11ymcp-lite.apk") != null)' 2>/dev/null | grep -q '^true$'; then
+            HAS_ASSETS="true"
+          fi
+
+          NEED_BUILD="false"
+          if [ "$HAS_ASSETS" != "true" ]; then
+            if [ ! -f a11ymcp-full.apk ] || [ ! -f a11ymcp-lite.apk ]; then
+              NEED_BUILD="true"
+            fi
+          fi
+
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "EXPECTED_VER=$EXPECTED_VER" >> "$GITHUB_ENV"
+          echo "HAS_ASSETS=$HAS_ASSETS" >> "$GITHUB_ENV"
+          echo "NEED_BUILD=$NEED_BUILD" >> "$GITHUB_ENV"
+          echo "Resolved TAG=${TAG}, HAS_ASSETS=${HAS_ASSETS}, NEED_BUILD=${NEED_BUILD}"
+
+      - name: Set up JDK 17
+        if: env.NEED_BUILD == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Go
+        if: env.NEED_BUILD == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: tsnet_jni/go.mod
+
+      - name: Install Android 34 platform, build-tools & NDK
+        if: env.NEED_BUILD == 'true'
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;27.2.12479018"
+          echo "$SDK_ROOT/build-tools/34.0.0" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_JAR=$SDK_ROOT/platforms/android-34/android.jar" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build libtsnet.so (arm64-v8a)
+        if: env.NEED_BUILD == 'true'
+        working-directory: tsnet_jni
+        run: |
+          mkdir -p ../app/src/main/jniLibs/arm64-v8a
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CGO_ENABLED=1 \
+          GOOS=android \
+          GOARCH=arm64 \
+          CC="$NDK_BIN/aarch64-linux-android26-clang" \
+          CGO_LDFLAGS="-llog" \
+          go build -buildmode=c-shared -trimpath -ldflags="-s -w" \
+            -o ../app/src/main/jniLibs/arm64-v8a/libtsnet.so .
+          ls -lh ../app/src/main/jniLibs/arm64-v8a/libtsnet.so
+
+      - name: Restore signing keystore (optional secret)
+        if: env.NEED_BUILD == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            mkdir -p build
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > build/debug.keystore
+            echo "Restored persistent build/debug.keystore from secrets.KEYSTORE_BASE64"
+          fi
+
+      - name: Build Full & Lite APKs
+        if: env.NEED_BUILD == 'true'
+        env:
+          APP_VERSION_NAME: ${{ env.EXPECTED_VER }}
+        run: |
+          bash build_apk.sh
+          ls -lh a11ymcp-full.apk a11ymcp-lite.apk
+
+      - name: Verify & Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$HAS_ASSETS" = "true" ]; then
+            echo "Release ${TAG} already has Full & Lite APKs attached; updating notes and publishing."
+            gh release edit "$TAG" --draft=false --title "A11yMCP ${TAG}" --notes-file /tmp/release_notes.md
+            exit 0
+          fi
+
           AAPT2="$(ls -1 "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n 1 || true)"
           if [ -n "$AAPT2" ]; then
             FULL_VER="$("$AAPT2" dump badging a11ymcp-full.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)"
             LITE_VER="$("$AAPT2" dump badging a11ymcp-lite.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)"
             echo "APK versionName check: tag=${TAG}, full=${FULL_VER}, lite=${LITE_VER}"
             if [ "$FULL_VER" != "$EXPECTED_VER" ] || [ "$LITE_VER" != "${EXPECTED_VER}-lite" ]; then
-              echo "::error::Stale APK detected! Expected full=${EXPECTED_VER} and lite=${EXPECTED_VER}-lite, but got full=${FULL_VER}, lite=${LITE_VER}. Run bash build_apk.sh before tagging!"
+              echo "::error::Stale APK detected! Expected full=${EXPECTED_VER} and lite=${EXPECTED_VER}-lite, but got full=${FULL_VER}, lite=${LITE_VER}."
               exit 1
             fi
           fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" a11ymcp-lite.apk a11ymcp-full.apk --clobber
-            gh release edit "$TAG" --draft=false --title "A11yMCP ${TAG}" --notes "$NOTES"
+            gh release edit "$TAG" --draft=false --title "A11yMCP ${TAG}" --notes-file /tmp/release_notes.md
           else
             gh release create "$TAG" \
               --title "A11yMCP ${TAG}" \
-              --notes "$NOTES" \
+              --notes-file /tmp/release_notes.md \
               --draft
             for attempt in 1 2 3; do
               if gh release upload "$TAG" a11ymcp-lite.apk a11ymcp-full.apk --clobber; then
