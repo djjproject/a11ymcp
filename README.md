@@ -10,7 +10,7 @@
 [![Tools](https://img.shields.io/badge/MCP%20Tools-124%20Full%20%2F%2085%20Lite-34d399)](./docs/TOOLS.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-**[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI 에이전트 통합 가이드](./docs/AI_GUIDE.md)** · **[125개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[루틴 제작 가이드](./docs/ROUTINES.md)** · **[English](./README.en.md)**
+**[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI 에이전트 통합 가이드](./docs/AI_GUIDE.md)** · **[126개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[루틴 제작 가이드](./docs/ROUTINES.md)** · **[English](./README.en.md)**
 
 </div>
 
@@ -20,7 +20,7 @@
 
 
 > **AI 에이전트 안내**  
-> AI에게 전달할 단일 통합 가이드(연결·고속 제어 규칙·프롬프트)는 **[docs/AI_GUIDE.md](./docs/AI_GUIDE.md)** 를 참고하세요. 세부 문서는 **[docs/TOOLS.md](./docs/TOOLS.md)**(125개 도구), **[docs/API.md](./docs/API.md)**(HTTP/Webhook), **[docs/ROUTINES.md](./docs/ROUTINES.md)**(`goja` JS 루틴 제작·변환)로 분리되어 있습니다.
+> AI에게 전달할 단일 통합 가이드(연결·고속 제어 규칙·프롬프트)는 **[docs/AI_GUIDE.md](./docs/AI_GUIDE.md)** 를 참고하세요. 세부 문서는 **[docs/TOOLS.md](./docs/TOOLS.md)**(126개 도구), **[docs/API.md](./docs/API.md)**(HTTP/Webhook), **[docs/ROUTINES.md](./docs/ROUTINES.md)**(`goja` JS 루틴 제작·변환)로 분리되어 있습니다.
 
 ---
 
@@ -122,8 +122,8 @@
 
 - **[AI 에이전트 통합 가이드 (`docs/AI_GUIDE.md`)](./docs/AI_GUIDE.md)**  
   AI에 링크 1개로 전달하는 연결·고속 제어(`ui_diff`·`diff_wait_ms`·`a11y_batch`)·안전 규칙 및 복사용 프롬프트
-- **[125개 MCP 도구 목록 (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
-  AI가 바로 읽고 호출할 수 있는 전체 도구 카탈로그 (Full 125개 / Lite 86개)
+- **[126개 MCP 도구 목록 (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
+  AI가 바로 읽고 호출할 수 있는 전체 도구 카탈로그 (Full 126개 / Lite 87개)
 - **[REST API & 알림 Webhook (`docs/API.md`)](./docs/API.md)**  
   `/api/*` 엔드포인트 JSON 예시 및 HMAC 서명 Webhook 페이로드
 
@@ -153,3 +153,5 @@
 - **관측·대기 안정화 엔진**: 스플래시 자동 통과(`wait_settled=true`), `ProgressBar` 소멸 대기(`wait_loading=true`), 자체 오버레이/창 이동(`windowMoving`) 노이즈 필터, 덤프 `diagnostics`·`focus` 요약(`password` 마스킹), 스크린샷 표준 에러 코드(`secure_window`, `rate_limited` 등), 설치 앱 목록 핑거프린트 캐시.
 - **PiP 권한 온보딩 가이드 & 민감 액션 사전 승인 시트**: 접근성/오버레이/알림 권한 설정 시 PiP 안내 창 표시 및 자동 복귀, 송금·결제 등 민감 버튼 클릭 전 선택형 승인 바텀시트(기본 OFF, MCP 제어 전용).
 - **내장 백그라운드 WebView (`a11y_webview`)**: 크롬 콜드스타트 없이 비로그인 웹페이지 텍스트 추출·JS 평가·DOM 클릭·팝업 보기 지원.
+
+- **v2026.12.20-22**: `android:isAccessibilityTool="true"` (Android 14+ 민감 노드 가시성 확보), 배터리 최적화 제외 3단계 폴백 + 상태 버튼, 접근성 설정 직행 하이라이트(`:settings:fragment_args_key`), 비블로킹 작업 결과 바텀시트(`a11y_result_sheet`, `createWindowContext` + 알림 자동 폴백).

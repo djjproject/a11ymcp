@@ -1029,4 +1029,14 @@
     <string name="sensitive_confirm_approve">승인하고 클릭</string>
     <string name="sensitive_confirm_decline">거절</string>
     <string name="webview_popup_title">A11yMCP 내장 브라우저</string>
+    <string name="tool_a11y_result_sheet_label">작업 결과 요약 바텀시트</string>
+    <string name="tool_a11y_result_sheet_desc">다른 앱 위에 복사·닫기 버튼이 포함된 비블로킹 결과 요약 시트를 띄웁니다 (실패 시 알림 폴백).</string>
+    <string name="result_sheet_default_title">A11yMCP 작업 결과</string>
+    <string name="result_sheet_copy">복사</string>
+    <string name="result_sheet_copied">결과를 클립보드에 복사했습니다.</string>
+    <string name="btn_battery_opt_check">배터리 최적화 제외 설정</string>
+    <string name="btn_battery_opt_ok">배터리 최적화 제외됨 ✓ (백그라운드 유지)</string>
+    <string name="btn_battery_opt_need">배터리 최적화 제외 요청 (권장)</string>
+    <string name="toast_battery_opt_already_ignored">이미 배터리 최적화에서 제외되어 있습니다.</string>
+    <string name="toast_battery_opt_open_failed">배터리 최적화 설정을 열 수 없습니다.</string>
 </resources>

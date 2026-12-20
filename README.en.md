@@ -10,7 +10,7 @@
 [![Tools](https://img.shields.io/badge/MCP%20Tools-124%20Full%20%2F%2085%20Lite-34d399)](./docs/TOOLS.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-**[Web Setup Wizard](https://djjproject.github.io/a11ymcp/)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI Agent Guide](./docs/AI_GUIDE.md)** · **[125 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[Routines Guide](./docs/ROUTINES.md)** · **[한국어](./README.md)**
+**[Web Setup Wizard](https://djjproject.github.io/a11ymcp/)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI Agent Guide](./docs/AI_GUIDE.md)** · **[126 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[Routines Guide](./docs/ROUTINES.md)** · **[한국어](./README.md)**
 
 </div>
 
@@ -120,8 +120,8 @@
 
 ## Detailed Documentation
 
-- **[125 MCP Tools Reference (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
-  AI-ready stacked catalog of all 125 Full / 86 Lite MCP tools
+- **[126 MCP Tools Reference (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
+  AI-ready stacked catalog of all 126 Full / 87 Lite MCP tools
 - **[REST API & Notification Webhook (`docs/API.md`)](./docs/API.md)**  
   Endpoint examples and HMAC-signed webhook payload specification
 
@@ -151,3 +151,5 @@ This project bundles or depends on the following open-source components:
 - **Observation & Wait Stabilization**: Splash/gateway auto-pass (`wait_settled=true`), opt-in `ProgressBar` clear wait (`wait_loading=true`), own-overlay/background event & `windowMoving` filter, `diagnostics` + `focus` (`MinimalFocus`, password-masked) on `a11y_dump`, standardized screenshot error codes (`secure_window`, `rate_limited`, etc.), and fingerprint-cached `a11y_list_apps`.
 - **PiP Permission Guide & Sensitive Action Confirmation**: Picture-in-Picture setup guide with auto-return, plus opt-in bottom-sheet confirmation before sensitive MCP clicks (default OFF, scheduled routines exempt).
 - **Built-in Background WebView (`a11y_webview`)**: Fast offscreen DOM reading, JS eval, DOM clicking, and optional popup view without Chrome cold start.
+
+- **v2026.12.20-22**: `android:isAccessibilityTool="true"` (Android 14+ sensitive node visibility), 3-step battery optimization exemption fallback button, Accessibility Settings deep highlight (`:settings:fragment_args_key`), and non-blocking `a11y_result_sheet` overlay (`createWindowContext` + notification fallback).

@@ -154,6 +154,7 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_cancel_notification", R.string.tool_a11y_cancel_notification_label, catNoti, R.string.tool_a11y_cancel_notification_desc));
         list.add(new ToolInfo("a11y_notify", R.string.tool_a11y_notify_label, catNoti, R.string.tool_a11y_notify_desc));
         list.add(new ToolInfo("a11y_toast", R.string.tool_a11y_toast_label, catNoti, R.string.tool_a11y_toast_desc));
+        list.add(new ToolInfo("a11y_result_sheet", R.string.tool_a11y_result_sheet_label, catNoti, R.string.tool_a11y_result_sheet_desc));
         list.add(new ToolInfo("a11y_dialog_confirm", R.string.tool_a11y_dialog_confirm_label, catNoti, R.string.tool_a11y_dialog_confirm_desc));
         list.add(new ToolInfo("a11y_dialog_input", R.string.tool_a11y_dialog_input_label, catNoti, R.string.tool_a11y_dialog_input_desc));
         list.add(new ToolInfo("a11y_dialog_choice", R.string.tool_a11y_dialog_choice_label, catNoti, R.string.tool_a11y_dialog_choice_desc));

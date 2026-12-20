@@ -1029,4 +1029,14 @@ Proceed?</string>
     <string name="sensitive_confirm_approve">Approve &amp; Click</string>
     <string name="sensitive_confirm_decline">Decline</string>
     <string name="webview_popup_title">A11yMCP Built-in Browser</string>
+    <string name="tool_a11y_result_sheet_label">Task Result Summary Sheet</string>
+    <string name="tool_a11y_result_sheet_desc">Shows a non-blocking bottom result sheet with Copy/Close buttons over any app (notification fallback).</string>
+    <string name="result_sheet_default_title">A11yMCP Task Result</string>
+    <string name="result_sheet_copy">Copy</string>
+    <string name="result_sheet_copied">Copied result to clipboard.</string>
+    <string name="btn_battery_opt_check">Battery Optimization Exemption</string>
+    <string name="btn_battery_opt_ok">Battery Optimization Exempt ✓</string>
+    <string name="btn_battery_opt_need">Disable Battery Optimization (Recommended)</string>
+    <string name="toast_battery_opt_already_ignored">Already exempt from battery optimization.</string>
+    <string name="toast_battery_opt_open_failed">Unable to open battery optimization settings.</string>
 </resources>

@@ -89,3 +89,5 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 - **스플래시·로딩 대기**: `a11y_launch_app`·`a11y_open_url`은 기본으로 `wait_settled=true`(스플래시/게이트웨이 자동 통과)가 켜져 있습니다. 스피너가 끝날 때까지 기다려야 하면 `wait_loading=true`를 추가하세요(`a11y_click_node` 포함).
 - **진단 플래그 & 포커스 요약**: `a11y_dump(format="compact")` 응답에 이상이 있을 때만 `diagnostics`(`active_application_unreadable`, `roots_empty`, `window_off_display`, `hierarchy_truncated`)가, 입력창 포커스가 있을 때만 `focus`(`editable`, `password`, `resource_id`, `text`)가 포함됩니다. `a11y_screenshot` 실패 시 `secure_window` / `rate_limited` / `invalid_display` / `timeout` 코드를 보고 불필요한 재시도를 피하세요.
 - **민감 액션 승인**: 사용자가 민감 액션 사전 승인을 켠 경우 `a11y_click_node`가 `error_code: "user_declined"`를 반환할 수 있습니다.
+
+- **작업 결과 요약 시트 (`a11y_result_sheet`)**: 긴 요약·쿠폰 코드 목록·루틴 완료 리포트를 사용자 화면 하단에 비블로킹 카드(복사/닫기 버튼 포함, 오버레이 불가 시 알림 폴백)로 띄울 때 사용하세요. (고속 모드 19개에는 미포함)

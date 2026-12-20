@@ -1497,6 +1497,15 @@ public class McpHttpServer {
         toastProps.put("long_duration", propDef("boolean", "Use LENGTH_LONG (default false)"));
         tools.put(toolDef("a11y_toast", "Show a short toast message on the device screen.", toastProps));
 
+        JSONObject rsProps = new JSONObject();
+        rsProps.put("title", propDef("string", "Result sheet title"));
+        rsProps.put("body", propDef("string", "Scrollable result summary body text"));
+        rsProps.put("subtitle", propDef("string", "Optional short subtitle below the title"));
+        rsProps.put("copy_text", propDef("string", "Optional text copied when user taps Copy (defaults to body)"));
+        rsProps.put("auto_dismiss_ms", propDef("integer", "Optional auto-dismiss duration in ms (0=stay until closed, max 60000)"));
+        rsProps.put("dismiss", propDef("boolean", "When true, dismiss any currently visible result sheet"));
+        tools.put(toolDef("a11y_result_sheet", "Show a non-blocking bottom result summary sheet over any app with Copy/Close buttons and automatic notification fallback.", rsProps));
+
         JSONObject localNotiProps = new JSONObject();
         localNotiProps.put("title", propDef("string", "Notification title"));
         localNotiProps.put("text", propDef("string", "Notification body text"));
@@ -3708,6 +3717,27 @@ public class McpHttpServer {
         }
         if ("a11y_toast".equals(name)) {
             JSONObject out = DeviceControlHelper.showToast(ctx, args.optString("text", ""), args.optBoolean("long_duration", false));
+            content.put(textContent(out.toString()));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_result_sheet".equals(name)) {
+            if (args.optBoolean("dismiss", false)) {
+                TaskResultSheetHelper.dismiss();
+                JSONObject out = new JSONObject();
+                out.put("ok", true);
+                out.put("dismissed", true);
+                content.put(textContent(out.toString()));
+                res.put("content", content);
+                return res;
+            }
+            JSONObject out = TaskResultSheetHelper.show(
+                    ctx,
+                    args.optString("title", ""),
+                    args.optString("body", ""),
+                    args.optString("subtitle", ""),
+                    args.optString("copy_text", ""),
+                    args.optLong("auto_dismiss_ms", 0L));
             content.put(textContent(out.toString()));
             res.put("content", content);
             return res;

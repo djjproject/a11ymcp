@@ -68,7 +68,18 @@ public class PermissionGuideActivity extends Activity {
         if (KIND_NOTIFICATION.equals(kind)) {
             return new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
         }
-        return new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        try {
+            android.content.ComponentName cn = new android.content.ComponentName(
+                    ctx.getPackageName(), McpAccessibilityService.class.getName());
+            String flat = cn.flattenToString();
+            Bundle args = new Bundle();
+            args.putString(":settings:fragment_args_key", flat);
+            intent.putExtra(":settings:fragment_args_key", flat);
+            intent.putExtra(":settings:show_fragment_args", args);
+        } catch (Throwable ignored) {
+        }
+        return intent;
     }
 
     private final Runnable pollTask = new Runnable() {

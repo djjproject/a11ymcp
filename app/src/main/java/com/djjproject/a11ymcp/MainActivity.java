@@ -209,6 +209,7 @@ public class MainActivity extends Activity {
     private LinearLayout segVolumeKillswitch;
     private LinearLayout segRiskGuard;
     private LinearLayout segSensitiveConfirm;
+    private Button btnBatteryOpt;
     private LinearLayout segSecureScreen;
     private LinearLayout segDisconnectAlert;
     private TextView tvWebhookStatus;
@@ -2610,6 +2611,9 @@ public class MainActivity extends Activity {
             handler.postDelayed(this::refreshUi, 400L);
         });
 
+        btnBatteryOpt = makeMaterialButton(cardPerms, getString(R.string.btn_battery_opt_check), Style.OUTLINED);
+        btnBatteryOpt.setOnClickListener(v -> requestBatteryOptimizationExemption());
+
         Button btnGrantExt = makeMaterialButton(cardPerms, getString(R.string.btn_grant_ext_perms), Style.TONAL);
         if (McpToolConfig.isLiteFlavor(this)) {
             btnGrantExt.setVisibility(View.GONE);
@@ -4477,6 +4481,10 @@ public class MainActivity extends Activity {
         if (segSensitiveConfirm != null) {
             setSelectedSegmentByTag(segSensitiveConfirm,
                     SensitiveActionGuard.isEnabled(this) ? "on" : "off");
+        }
+        if (btnBatteryOpt != null) {
+            boolean ignored = isIgnoringBatteryOptimizationsSafe();
+            btnBatteryOpt.setText(getString(ignored ? R.string.btn_battery_opt_ok : R.string.btn_battery_opt_need));
         }
         if (segSecureScreen != null) {
             setSelectedSegmentByTag(segSecureScreen,
@@ -9566,6 +9574,42 @@ public class MainActivity extends Activity {
         if (cm != null) {
             cm.setPrimaryClip(ClipData.newPlainText(label, value));
             Toast.makeText(this, getString(R.string.toast_copied, label), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean isIgnoringBatteryOptimizationsSafe() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void requestBatteryOptimizationExemption() {
+        if (isIgnoringBatteryOptimizationsSafe()) {
+            Toast.makeText(this, R.string.toast_battery_opt_already_ignored, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // 3-step fallback chain: 1) one-tap system dialog, 2) app battery detail, 3) full list
+        try {
+            Intent i1 = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(i1);
+            return;
+        } catch (Throwable ignored) {
+        }
+        try {
+            Intent i2 = new Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL",
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(i2);
+            return;
+        } catch (Throwable ignored) {
+        }
+        try {
+            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+        } catch (Throwable t) {
+            Toast.makeText(this, R.string.toast_battery_opt_open_failed, Toast.LENGTH_SHORT).show();
         }
     }
 

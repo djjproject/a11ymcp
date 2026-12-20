@@ -4,7 +4,7 @@
 > MCP 엔드포인트: `POST /mcp` (`Authorization: Bearer <token>` 또는 `X-OTP: <8자리>`)  
 > **고속 제어 팁 (`include_diff` · `diff_wait_ms`)**: UI 조작 및 앱 실행 도구(`a11y_tap`·`a11y_click_node`·`a11y_set_text`·`a11y_swipe`·`a11y_global_action`·`a11y_scroll_to`·`a11y_launch_app`·`a11y_open_url` 등)는 외부 MCP 호출 시 기본 `include_diff: true`로 동작해 이벤트 기반 안정화 대기(`settle_ms`) 후 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리)를 함께 반환합니다. 액션·앱 실행 직후 별도 `a11y_dump`를 호출하지 말고 `ui_diff`로 바로 다음 단계를 이어가세요. 기본 `diff_interactive_only: true` 및 단축 안정화 대기(일반 `250ms`/앱 실행 `300ms`)로 경량·고속 반환하며, 느린 WebView/네트워크 로딩은 `diff_wait_until`(목표 텍스트 등장 즉시 반환) 또는 `diff_wait_gone`(로딩 문구 소멸 즉시 반환, `diff_wait_ms` 최대 10000ms)으로 조기 종료할 수 있습니다. 정적 텍스트가 필요하면 `diff_interactive_only: false`를 지정하고, 연타 등 생략이 필요하면 `include_diff: false`를 전달하세요(`goja` 루틴·`a11y_batch` 중간 스텝은 기본 `false`).  
 > 마지막 제어 도구 호출 시 **`finish: true`** 를 전달하면 화면 락 해제 · 엣지라이팅 종료 · 완료 햅틱/알림음이 한 번에 처리됩니다.  
-> **Full**: 125개 전체 · **Lite**: 86개 (Shizuku 불필요)
+> **Full**: 126개 전체 · **Lite**: 87개 (Shizuku 불필요)
 
 ## UI 조작 · 앱 실행 (26개)
 - **`a11y_dump`** (`Lite` · `Full`)  
@@ -274,3 +274,6 @@
 - `a11y_dump`: 이상 시 `diagnostics`, 포커스 입력창 존재 시 `focus` (`password` 마스킹) 자동 포함
 - `a11y_screenshot`: 실패 시 `secure_window` / `rate_limited` / `invalid_display` / `no_accessibility_access` / `invalid_window` / `timeout` 표준 코드 반환
 - `a11y_list_apps`: 핑거프린트 캐시 적용(`cached`, `fingerprint` 반환)
+
+### `a11y_result_sheet` (Full & Lite)
+- 다른 앱 위에 제목·부제·스크롤 가능한 본문·복사/닫기 버튼이 포함된 비블로킹 하단 결과 시트를 띄웁니다 (`title`, `body`, `subtitle`, `copy_text`, `auto_dismiss_ms`, `dismiss`). 오버레이 권한이 없거나 그리기 실패 시 자동으로 알림(`fallback_notified: true`)으로 폴백합니다.
