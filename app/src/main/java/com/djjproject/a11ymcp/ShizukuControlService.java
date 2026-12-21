@@ -234,11 +234,13 @@ public class ShizukuControlService extends Binder {
             String stdout = readAll(p.getInputStream());
             String stderr = readAll(p.getErrorStream());
             int exit = p.waitFor();
+            obj.put("ok", exit == 0);
             obj.put("exit", exit);
             obj.put("stdout", stdout);
             obj.put("stderr", stderr);
         } catch (Exception e) {
             try {
+                obj.put("ok", false);
                 obj.put("exit", -1);
                 obj.put("stderr", e.toString());
             } catch (Exception ignored) {
@@ -397,11 +399,13 @@ public class ShizukuControlService extends Binder {
             }
             int baseFlags = desktopMode ? (1 | 8 | 64 | 128 | 512) : (1 | 8 | 64 | 128);
             int fallbackBase = 1 | 8 | 64 | 128;
-            int flagTrusted = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_TRUSTED", 0);
-            int flagStealDisabled = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED", 0);
-            int flagOwnFocus = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_OWN_FOCUS", 0);
-            int flagAlwaysUnlocked = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED", 4096);
+            // AOSP DisplayManager hidden flag fallbacks (reflection may be blocked on Android 15/16):
+            // TRUSTED (1<<10=1024) is required by DisplayManagerService for ALWAYS_UNLOCKED & OWN_DISPLAY_GROUP.
+            int flagTrusted = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_TRUSTED", 1024);
             int flagOwnDisplayGroup = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP", 2048);
+            int flagAlwaysUnlocked = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED", 4096);
+            int flagOwnFocus = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_OWN_FOCUS", 16384);
+            int flagStealDisabled = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED", 65536);
 
             java.util.List<Integer> baseCandidates = new java.util.ArrayList<>();
             if (isolateFocus) {
@@ -412,8 +416,17 @@ public class ShizukuControlService extends Binder {
                             baseCandidates.add(fallbackBase | flagTrusted | flagStealDisabled | flagOwnFocus);
                         }
                     }
+                    if (flagTrusted > 0 && flagOwnFocus > 0) {
+                        baseCandidates.add(baseFlags | flagTrusted | flagOwnFocus);
+                    }
+                    if (flagTrusted > 0) {
+                        baseCandidates.add(baseFlags | flagTrusted);
+                        if (desktopMode) {
+                            baseCandidates.add(fallbackBase | flagTrusted);
+                        }
+                    }
                 }
-                // Android 13 and below lack OWN_FOCUS/STEAL_TOP_FOCUS_DISABLED: omit TRUSTED to avoid IME/focus interference
+                // Android 13 and below lack OWN_FOCUS/STEAL_TOP_FOCUS_DISABLED: omit TRUSTED unless screenOffRun needs it
             } else {
                 if (flagTrusted > 0) {
                     if (flagOwnFocus > 0) {
@@ -885,26 +898,50 @@ public class ShizukuControlService extends Binder {
             activeVirtualDevice = vdev;
 
             Class<?> cfgBuilderCls = Class.forName("android.hardware.display.VirtualDisplayConfig$Builder");
-            Object cb = cfgBuilderCls.getDeclaredConstructor(String.class, int.class, int.class, int.class)
-                    .newInstance("a11ymcp_vd", reqW, reqH, reqDpi);
-            if (surface != null) {
-                cfgBuilderCls.getMethod("setSurface", Surface.class).invoke(cb, surface);
-            }
-            int flags = 1 | 8 | 64 | 128;
-            if (desktopMode) flags |= 512;
-            try {
-                cfgBuilderCls.getMethod("setFlags", int.class).invoke(cb, flags);
-            } catch (Throwable ignored) {
-            }
-            Object cfg = cfgBuilderCls.getMethod("build").invoke(cb);
+            int flagTrusted = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_TRUSTED", 1024);
+            int flagOwnGroup = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP", 2048);
+            int flagAlwaysUnlocked = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED", 4096);
+            int baseVdmFlags = 1 | 8 | 64 | 128;
+            if (desktopMode) baseVdmFlags |= 512;
+            int[] vdmFlagAttempts = screenOffRun
+                    ? new int[]{baseVdmFlags | flagTrusted | flagAlwaysUnlocked | flagOwnGroup, baseVdmFlags | flagTrusted | flagAlwaysUnlocked, baseVdmFlags}
+                    : new int[]{baseVdmFlags | flagTrusted, baseVdmFlags};
             Class<?> cfgCls = Class.forName("android.hardware.display.VirtualDisplayConfig");
             java.util.concurrent.Executor directExec = Runnable::run;
-            Object vdObj = vdev.getClass().getMethod(
-                    "createVirtualDisplay",
-                    cfgCls,
-                    java.util.concurrent.Executor.class,
-                    VirtualDisplay.Callback.class)
-                    .invoke(vdev, cfg, directExec, null);
+            Object vdObj = null;
+            int usedVdmFlags = baseVdmFlags;
+            Throwable lastVdmErr = null;
+            for (int fAttempt : vdmFlagAttempts) {
+                try {
+                    Object cbAttempt = cfgBuilderCls.getDeclaredConstructor(String.class, int.class, int.class, int.class)
+                            .newInstance("a11ymcp_vd", reqW, reqH, reqDpi);
+                    if (surface != null) {
+                        cfgBuilderCls.getMethod("setSurface", Surface.class).invoke(cbAttempt, surface);
+                    }
+                    try {
+                        cfgBuilderCls.getMethod("setFlags", int.class).invoke(cbAttempt, fAttempt);
+                    } catch (Throwable ignored) {
+                    }
+                    Object cfgAttempt = cfgBuilderCls.getMethod("build").invoke(cbAttempt);
+                    vdObj = vdev.getClass().getMethod(
+                            "createVirtualDisplay",
+                            cfgCls,
+                            java.util.concurrent.Executor.class,
+                            VirtualDisplay.Callback.class)
+                            .invoke(vdev, cfgAttempt, directExec, null);
+                    if (vdObj instanceof VirtualDisplay) {
+                        usedVdmFlags = fAttempt;
+                        break;
+                    }
+                } catch (Throwable tAttempt) {
+                    lastVdmErr = tAttempt;
+                }
+            }
+            if (!(vdObj instanceof VirtualDisplay) && lastVdmErr != null) {
+                throw lastVdmErr;
+            }
+            obj.put("used_flags", usedVdmFlags);
+            obj.put("always_unlocked_granted", (usedVdmFlags & flagAlwaysUnlocked) != 0);
             if (!(vdObj instanceof VirtualDisplay)) {
                 return "VirtualDevice.createVirtualDisplay returned null";
             }

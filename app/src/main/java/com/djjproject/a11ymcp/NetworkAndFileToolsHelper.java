@@ -581,9 +581,15 @@ public final class NetworkAndFileToolsHelper {
         String cmd = "logcat -d -t " + nLines + " -v time " + filterSpec;
         String raw = ShellBackendRegistry.get().execShell(ctx, cmd);
         JSONObject sh = new JSONObject(raw);
-        if (!sh.optBoolean("ok", false)) {
+        int exitCode = sh.optInt("exit", sh.optInt("exit_code", -1));
+        boolean shOk = sh.has("ok") ? sh.optBoolean("ok", false) : (exitCode == 0);
+        if (!shOk) {
+            String errMsg = sh.optString("error", "").trim();
+            if (errMsg.isEmpty()) errMsg = sh.optString("stderr", "").trim();
+            if (errMsg.isEmpty()) errMsg = "logcat failed (exit=" + exitCode + ")";
             out.put("ok", false);
-            out.put("error", sh.optString("error", sh.optString("stderr", "logcat failed")));
+            out.put("exit", exitCode);
+            out.put("error", errMsg);
             return out;
         }
         String stdout = sh.optString("stdout", "");
