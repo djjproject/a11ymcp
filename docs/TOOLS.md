@@ -228,7 +228,7 @@
 - **`a11y_generate_qr`** (`Lite` · `Full`)  
   순수 Java 기반 QR 코드 PNG 이미지 생성 (파일 저장 및 Base64 반환)
 - **`a11y_local_llm`** (`Lite` · `Full`)  
-  온디바이스 로컬 GGUF LLM 추론 및 자율 MCP 제어 에이전트 (`llama.cpp`, Vulkan → OpenCL → CPU 단계적 폴백, `action: "generate" | "agent" | "status" | "unload"`, 추천 모델 9종 및 실제 PSS/RSS 메모리 대시보드 지원)
+  온디바이스 로컬 GGUF LLM 추론 및 전체 `a11y_*` 자율 MCP 제어 에이전트 (`llama.cpp`, Vulkan → OpenCL → CPU 단계적 폴백, `action: "generate" | "agent" | "status" | "unload"`, 목표별 동적 스키마 주입 + `a11y_find_tools` · `max_steps` 1~30, 추천 모델 9종 및 네이티브 GPU/PSS/RSS 메모리 대시보드 지원)
 - **`a11y_ocr`** (`Lite` · `Full`)  
   Google Play 서비스 ML Kit v2 온디바이스 OCR (한국어·라틴·일본어·중국어·데바나가리 5개 문자권 지원, 이미지 전송 없이 텍스트와 실제 화면 탭 좌표 `lines[].bounds`/`cx`/`cy` 반환; Play 서비스 불가 시 외부 `tesseract` 폴백)
 - **`a11y_media_tags`** (`Lite` · `Full`)  
