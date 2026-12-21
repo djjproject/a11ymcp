@@ -228,7 +228,7 @@
 - **`a11y_generate_qr`** (`Lite` · `Full`)  
   순수 Java 기반 QR 코드 PNG 이미지 생성 (파일 저장 및 Base64 반환)
 - **`a11y_ocr`** (`Lite` · `Full`)  
-  조건부 온디바이스 OCR 텍스트 추출 (모델 미설치 시 `ocr_model_not_installed` 반환)
+  Google Play 서비스 ML Kit v2 온디바이스 OCR (한국어·라틴·일본어·중국어·데바나가리 5개 문자권 지원, 이미지 전송 없이 텍스트와 실제 화면 탭 좌표 `lines[].bounds`/`cx`/`cy` 반환; Play 서비스 불가 시 외부 `tesseract` 폴백)
 - **`a11y_media_tags`** (`Lite` · `Full`)  
   사진 EXIF 및 오디오·비디오 ID3/코덱/길이 메타데이터 조회
 - **`a11y_record_video`** (`Full`)  

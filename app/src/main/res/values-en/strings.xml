@@ -710,7 +710,7 @@
     <string name="tool_a11y_generate_qr_label">Generate QR PNG</string>
     <string name="tool_a11y_generate_qr_desc">Generates a QR code PNG image from text or URL in pure Java.</string>
     <string name="tool_a11y_ocr_label">On-device OCR</string>
-    <string name="tool_a11y_ocr_desc">Extracts text from images/screens when an OCR model is available.</string>
+    <string name="tool_a11y_ocr_desc">Extracts text and screen tap coordinates (Korean/Latin/Japanese/Chinese/Devanagari) via Google Play Services ML Kit.</string>
     <string name="tool_a11y_media_tags_label">Media &amp; EXIF tags</string>
     <string name="tool_a11y_media_tags_desc">Reads photo EXIF tags and audio/video metadata.</string>
     <string name="tool_a11y_take_photo_label">Take photo</string>

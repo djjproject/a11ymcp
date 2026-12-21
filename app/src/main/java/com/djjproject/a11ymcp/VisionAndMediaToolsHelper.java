@@ -4,7 +4,9 @@ import android.Manifest;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
@@ -33,6 +35,21 @@ import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import com.google.android.gms.common.moduleinstall.ModuleInstall;
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest;
+import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.common.sdkinternal.MlKitContext;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.TextRecognizerOptionsInterface;
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions;
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions;
+import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -121,18 +138,34 @@ public final class VisionAndMediaToolsHelper {
     }
 
     public static JSONObject runOcrOnBytes(Context ctx, byte[] imageBytes, String lang) throws Exception {
+        return runOcrOnBytes(ctx, imageBytes, lang, null);
+    }
+
+    public static JSONObject runOcrOnBytes(Context ctx, byte[] imageBytes, String lang, ScreenshotHelper.ScreenContext screenCtx) throws Exception {
         JSONObject out = new JSONObject();
         if (imageBytes == null || imageBytes.length == 0) {
             out.put("ok", false);
             out.put("error", "Empty image bytes for OCR");
             return out;
         }
+        String ocrLang = normalizeOcrLang(lang);
+        Bitmap bmp = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
+        if (bmp != null) {
+            try {
+                JSONObject mlRes = tryMlKitOcr(ctx, bmp, ocrLang, screenCtx);
+                if (mlRes != null) {
+                    return mlRes;
+                }
+            } finally {
+                bmp.recycle();
+            }
+        }
         File tempShot = new File(ctx.getCacheDir(), "ocr_bytes_" + System.currentTimeMillis() + ".png");
         try (FileOutputStream fos = new FileOutputStream(tempShot)) {
             fos.write(imageBytes);
         }
         try {
-            return runOcrIfAvailable(ctx, tempShot.getAbsolutePath(), false, lang, null);
+            return runOcrIfAvailable(ctx, tempShot.getAbsolutePath(), false, ocrLang, null, screenCtx);
         } finally {
             if (tempShot.exists()) {
                 tempShot.delete();
@@ -141,19 +174,23 @@ public final class VisionAndMediaToolsHelper {
     }
 
     public static JSONObject runOcrIfAvailable(Context ctx, String path, boolean fromScreen, String lang) throws Exception {
-        return runOcrIfAvailable(ctx, path, fromScreen, lang, null);
+        return runOcrIfAvailable(ctx, path, fromScreen, lang, null, null);
     }
 
     public static JSONObject runOcrIfAvailable(Context ctx, String path, boolean fromScreen, String lang, JSONObject cropObj) throws Exception {
-        JSONObject out = new JSONObject();
-        String ocrLang = (lang != null && !lang.trim().isEmpty()) ? lang.trim() : "kor+eng";
-        if (!ocrLang.matches("^[A-Za-z0-9_+\\-]+$")) {
-            ocrLang = "kor+eng";
-        }
+        return runOcrIfAvailable(ctx, path, fromScreen, lang, cropObj, null);
+    }
 
-        // 1. Resolve image path (capture temporary screen file if fromScreen)
+    public static JSONObject runOcrIfAvailable(Context ctx, String path, boolean fromScreen, String lang, JSONObject cropObj, ScreenshotHelper.ScreenContext externalScreenCtx) throws Exception {
+        JSONObject out = new JSONObject();
+        String ocrLang = normalizeOcrLang(lang);
+
+        // 1. Resolve image bytes/path (capture screen if fromScreen)
         File tempShot = null;
         String targetPath = path != null ? path.trim() : "";
+        byte[] capturedBytes = null;
+        ScreenshotHelper.ScreenContext screenCtx = externalScreenCtx;
+
         if (fromScreen) {
             McpAccessibilityService svc = McpAccessibilityService.getInstance();
             if (svc == null) {
@@ -163,6 +200,7 @@ public final class VisionAndMediaToolsHelper {
             }
             JSONObject capArgs = new JSONObject();
             capArgs.put("format", "png");
+            capArgs.put("max_width", 1080);
             if (cropObj != null) {
                 capArgs.put("crop", cropObj);
             }
@@ -172,24 +210,45 @@ public final class VisionAndMediaToolsHelper {
                 out.put("error", cap.errorMessage != null ? cap.errorMessage : "Screen capture failed");
                 return out;
             }
-            tempShot = new File(ctx.getCacheDir(), "ocr_screen_" + System.currentTimeMillis() + ".png");
-            try (FileOutputStream fos = new FileOutputStream(tempShot)) {
-                fos.write(Base64.decode(cap.base64, Base64.DEFAULT));
-            }
-            targetPath = tempShot.getAbsolutePath();
+            capturedBytes = Base64.decode(cap.base64, Base64.DEFAULT);
+            screenCtx = cap.context;
         }
 
         try {
-            if (targetPath.isEmpty() || !new File(targetPath).isFile()) {
+            // 2. Primary engine: Google Play Services ML Kit Text Recognition v2 (on-device, 5 scripts, with tap coordinates)
+            Bitmap bmp = null;
+            if (capturedBytes != null) {
+                bmp = BitmapFactory.decodeByteArray(capturedBytes, 0, capturedBytes.length);
+            } else if (!targetPath.isEmpty() && new File(targetPath).isFile()) {
+                bmp = BitmapFactory.decodeFile(targetPath);
+            } else {
                 out.put("ok", false);
                 out.put("error", "Image file not found");
                 return out;
             }
 
-            // 2. Check external tesseract binary + traineddata (zero bundling)
+            if (bmp != null) {
+                try {
+                    JSONObject mlRes = tryMlKitOcr(ctx, bmp, ocrLang, screenCtx);
+                    if (mlRes != null) {
+                        return mlRes;
+                    }
+                } finally {
+                    bmp.recycle();
+                }
+            }
+
+            // 3. Fallback: external tesseract binary + traineddata (for devices without Google Play Services)
+            if (capturedBytes != null) {
+                tempShot = new File(ctx.getCacheDir(), "ocr_screen_" + System.currentTimeMillis() + ".png");
+                try (FileOutputStream fos = new FileOutputStream(tempShot)) {
+                    fos.write(capturedBytes);
+                }
+                targetPath = tempShot.getAbsolutePath();
+            }
             String tessBin = findTesseractBinary();
             File tessDataDir = findTessDataDir(ctx, ocrLang);
-            if (tessBin != null && tessDataDir != null) {
+            if (tessBin != null && tessDataDir != null && !targetPath.isEmpty() && new File(targetPath).isFile()) {
                 ProcessBuilder pb = new ProcessBuilder(
                         tessBin, targetPath, "stdout",
                         "--tessdata-dir", tessDataDir.getAbsolutePath(),
@@ -213,23 +272,180 @@ public final class VisionAndMediaToolsHelper {
                 }
             }
 
-            // 3. Check GMS/MLKit text recognizer availability via reflection (no compile dependency)
-            boolean hasPlayText = hasClass("com.google.android.gms.vision.text.TextRecognizer")
-                    || hasClass("com.google.mlkit.vision.text.TextRecognition");
-            if (hasPlayText) {
-                out.put("ok", false);
-                out.put("error", "ocr_model_not_installed");
-                out.put("hint", "온디바이스 OCR 모델이 기기에 설치되어 있지 않습니다. OCR이 필요하면 a11y_screenshot으로 이미지를 직접 확인하거나 tessdata 모델을 배치하세요.");
-                return out;
-            }
-
             out.put("ok", false);
-            out.put("error", "ocr_model_not_installed");
-            out.put("hint", "온디바이스 OCR 모델이 기기에 설치되어 있지 않습니다. OCR이 필요하면 a11y_screenshot으로 이미지를 직접 확인하거나 tessdata 모델을 배치하세요.");
+            out.put("error", "ocr_unavailable");
+            out.put("hint", "Google Play 서비스 ML Kit OCR을 사용할 수 없습니다. Play 서비스 상태와 네트워크를 확인하거나 a11y_screenshot으로 이미지를 직접 확인하세요.");
             return out;
         } finally {
             if (tempShot != null && tempShot.exists()) {
                 tempShot.delete();
+            }
+        }
+    }
+
+    private static String normalizeOcrLang(String lang) {
+        String ocrLang = (lang != null && !lang.trim().isEmpty()) ? lang.trim() : "kor+eng";
+        if (!ocrLang.matches("^[A-Za-z0-9_+\\-]+$")) {
+            ocrLang = "kor+eng";
+        }
+        return ocrLang;
+    }
+
+    private static String resolveMlKitScript(String ocrLang) {
+        String low = ocrLang.toLowerCase(Locale.US);
+        if (low.contains("jpn") || low.equals("ja") || low.contains("japanese")) {
+            return "japanese";
+        }
+        if (low.contains("chi") || low.equals("zh") || low.contains("chinese")) {
+            return "chinese";
+        }
+        if (low.contains("hin") || low.equals("hi") || low.contains("dev") || low.contains("devanagari")) {
+            return "devanagari";
+        }
+        if (!low.contains("kor") && !low.equals("ko") && !low.contains("korean")
+                && (low.contains("eng") || low.equals("en") || low.contains("lat")
+                || low.contains("spa") || low.contains("fra") || low.contains("deu")
+                || low.contains("vie") || low.contains("por") || low.contains("ita"))) {
+            return "latin";
+        }
+        return "korean";
+    }
+
+    private static TextRecognizerOptionsInterface buildMlKitOptions(String script) {
+        switch (script) {
+            case "latin":
+                return TextRecognizerOptions.DEFAULT_OPTIONS;
+            case "japanese":
+                return new JapaneseTextRecognizerOptions.Builder().build();
+            case "chinese":
+                return new ChineseTextRecognizerOptions.Builder().build();
+            case "devanagari":
+                return new DevanagariTextRecognizerOptions.Builder().build();
+            case "korean":
+            default:
+                return new KoreanTextRecognizerOptions.Builder().build();
+        }
+    }
+
+    private static JSONObject tryMlKitOcr(Context ctx, Bitmap bmp, String ocrLang, ScreenshotHelper.ScreenContext screenCtx) {
+        TextRecognizer recognizer = null;
+        String script = resolveMlKitScript(ocrLang);
+        try {
+            Context appCtx = ctx.getApplicationContext();
+            try {
+                MlKitContext.initializeIfNeeded(appCtx);
+            } catch (Throwable ignored) {
+            }
+            TextRecognizerOptionsInterface opts = buildMlKitOptions(script);
+            recognizer = TextRecognition.getClient(opts);
+            InputImage image = InputImage.fromBitmap(bmp, 0);
+
+            Text result;
+            try {
+                result = Tasks.await(recognizer.process(image), 20, TimeUnit.SECONDS);
+            } catch (Exception firstErr) {
+                String msg = String.valueOf(firstErr.getMessage()).toLowerCase(Locale.US);
+                Throwable cause = firstErr.getCause();
+                String causeMsg = cause != null ? String.valueOf(cause.getMessage()).toLowerCase(Locale.US) : "";
+                boolean moduleDownloading = msg.contains("waiting for") || msg.contains("optional module")
+                        || causeMsg.contains("waiting for") || causeMsg.contains("optional module")
+                        || causeMsg.contains("unavailable");
+                if (moduleDownloading) {
+                    // Explicitly request Play Services dynamic module install and retry once
+                    try {
+                        ModuleInstallRequest req = ModuleInstallRequest.newBuilder()
+                                .addApi(recognizer)
+                                .build();
+                        Tasks.await(ModuleInstall.getClient(appCtx).installModules(req), 15, TimeUnit.SECONDS);
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        Thread.sleep(1500L);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                    }
+                    try {
+                        result = Tasks.await(recognizer.process(image), 20, TimeUnit.SECONDS);
+                    } catch (Exception retryErr) {
+                        JSONObject dlOut = new JSONObject();
+                        dlOut.put("ok", false);
+                        dlOut.put("engine", "mlkit");
+                        dlOut.put("script", script);
+                        dlOut.put("error", "ocr_module_downloading");
+                        dlOut.put("hint", "Google Play 서비스에서 OCR(" + script + ") 언어 모델을 다운로드 중입니다. 5~10초 후 다시 호출해 주세요.");
+                        return dlOut;
+                    }
+                } else {
+                    // Play Services unavailable or non-download error: allow fallback to tesseract
+                    return null;
+                }
+            }
+
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("engine", "mlkit");
+            out.put("script", script);
+            out.put("lang", ocrLang);
+
+            boolean hasScreenSpace = screenCtx != null && screenCtx.imageWidth > 0 && screenCtx.imageHeight > 0;
+            double scaleX = hasScreenSpace ? ((double) screenCtx.cropWidth / (double) screenCtx.imageWidth) : 1.0;
+            double scaleY = hasScreenSpace ? ((double) screenCtx.cropHeight / (double) screenCtx.imageHeight) : 1.0;
+            int offsetX = hasScreenSpace ? screenCtx.cropLeft : 0;
+            int offsetY = hasScreenSpace ? screenCtx.cropTop : 0;
+
+            out.put("coord_space", hasScreenSpace ? "screen" : "image");
+            if (hasScreenSpace) {
+                out.put("screen_width", screenCtx.screenWidth);
+                out.put("screen_height", screenCtx.screenHeight);
+                out.put("display_id", screenCtx.displayId);
+                if (screenCtx.fgPackage != null && !screenCtx.fgPackage.isEmpty()) {
+                    out.put("fg_package", screenCtx.fgPackage);
+                }
+            } else {
+                out.put("image_width", bmp.getWidth());
+                out.put("image_height", bmp.getHeight());
+            }
+
+            JSONArray linesArr = new JSONArray();
+            for (Text.TextBlock block : result.getTextBlocks()) {
+                for (Text.Line line : block.getLines()) {
+                    String lineText = line.getText();
+                    if (lineText == null || lineText.trim().isEmpty()) {
+                        continue;
+                    }
+                    JSONObject item = new JSONObject();
+                    item.put("text", lineText.trim());
+                    Rect r = line.getBoundingBox();
+                    if (r != null) {
+                        int l = offsetX + (int) Math.round(r.left * scaleX);
+                        int t = offsetY + (int) Math.round(r.top * scaleY);
+                        int ri = offsetX + (int) Math.round(r.right * scaleX);
+                        int b = offsetY + (int) Math.round(r.bottom * scaleY);
+                        JSONArray bounds = new JSONArray();
+                        bounds.put(l);
+                        bounds.put(t);
+                        bounds.put(ri);
+                        bounds.put(b);
+                        item.put("bounds", bounds);
+                        item.put("cx", (l + ri) / 2);
+                        item.put("cy", (t + b) / 2);
+                    }
+                    linesArr.put(item);
+                }
+            }
+            out.put("text", result.getText() != null ? result.getText().trim() : "");
+            out.put("line_count", linesArr.length());
+            out.put("lines", linesArr);
+            return out;
+        } catch (Throwable t) {
+            android.util.Log.w("A11yMcpOcr", "ML Kit OCR failed: " + t);
+            return null;
+        } finally {
+            if (recognizer != null) {
+                try {
+                    recognizer.close();
+                } catch (Throwable ignored) {
+                }
             }
         }
     }

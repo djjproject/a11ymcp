@@ -2062,9 +2062,9 @@ public class McpHttpServer {
         JSONObject ocrProps = new JSONObject();
         ocrProps.put("path", propDef("string", "Image file path (optional if from_screen=true)"));
         ocrProps.put("from_screen", propDef("boolean", "Capture current screen and run OCR (default false)"));
-        ocrProps.put("lang", propDef("string", "OCR language (default kor+eng)"));
+        ocrProps.put("lang", propDef("string", "OCR language/script: kor (default, Korean+English), eng/latin, jpn, chi, hin/devanagari"));
         ocrProps.put("crop", propDef("object", "Optional {x, y, width, height, coord_space?, screenshot_id?} crop region when from_screen=true"));
-        tools.put(toolDef("a11y_ocr", "Run on-device OCR if an external OCR model is installed; returns ocr_model_not_installed otherwise.", ocrProps));
+        tools.put(toolDef("a11y_ocr", "Run on-device Google ML Kit OCR (5 scripts: Korean/Latin/Japanese/Chinese/Devanagari) and return text with exact screen tap coordinates (lines[].cx, cy) without sending screenshot image tokens.", ocrProps));
 
         JSONObject mediaTagsProps = new JSONObject();
         mediaTagsProps.put("path", propDef("string", "Image, audio, or video file path"));
@@ -5687,10 +5687,10 @@ public class McpHttpServer {
                         String ocrLang = args.optString("ocr_lang", "kor+eng");
                         JSONObject ocrRes;
                         if (cap.savedPath != null && !cap.savedPath.isEmpty()) {
-                            ocrRes = VisionAndMediaToolsHelper.runOcrIfAvailable(ctx, cap.savedPath, false, ocrLang);
+                            ocrRes = VisionAndMediaToolsHelper.runOcrIfAvailable(ctx, cap.savedPath, false, ocrLang, null, cap.context);
                         } else if (cap.base64 != null && !cap.base64.isEmpty()) {
                             byte[] rawBytes = android.util.Base64.decode(cap.base64, android.util.Base64.DEFAULT);
-                            ocrRes = VisionAndMediaToolsHelper.runOcrOnBytes(ctx, rawBytes, ocrLang);
+                            ocrRes = VisionAndMediaToolsHelper.runOcrOnBytes(ctx, rawBytes, ocrLang, cap.context);
                         } else {
                             ocrRes = new JSONObject();
                             ocrRes.put("ok", false);

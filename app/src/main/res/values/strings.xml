@@ -709,8 +709,8 @@
     <string name="tool_a11y_speak_desc">지정한 문장을 기기 스피커로 음성 합성(TTS) 출력합니다.</string>
     <string name="tool_a11y_generate_qr_label">QR 코드 PNG 생성</string>
     <string name="tool_a11y_generate_qr_desc">텍스트·URL을 순수 Java로 QR 코드 PNG로 생성합니다.</string>
-    <string name="tool_a11y_ocr_label">조건부 온디바이스 OCR 텍스트 추출</string>
-    <string name="tool_a11y_ocr_desc">기기에 OCR 모델이 있을 때만 이미지/화면 텍스트를 추출합니다.</string>
+    <string name="tool_a11y_ocr_label">온디바이스 OCR 텍스트·좌표 추출</string>
+    <string name="tool_a11y_ocr_desc">Google Play 서비스 ML Kit으로 5개 문자권(한·영·일·중·힌디) 텍스트와 화면 탭 좌표를 추출합니다.</string>
     <string name="tool_a11y_media_tags_label">사진 EXIF · 미디어 태그 조회</string>
     <string name="tool_a11y_media_tags_desc">사진 EXIF 정보와 오디오·비디오 메타데이터를 읽어옵니다.</string>
     <string name="tool_a11y_take_photo_label">카메라 사진 촬영</string>
