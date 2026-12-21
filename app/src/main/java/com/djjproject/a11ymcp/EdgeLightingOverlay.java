@@ -69,6 +69,8 @@ public final class EdgeLightingOverlay {
     private static EdgeView activeView;
     private static WindowManager.LayoutParams activeLp;
     private static View stopPillView;
+    private static WindowManager.LayoutParams stopPillLp;
+    private static volatile long ignoreStopClickUntilMs = 0L;
     private static volatile boolean activeBlackMode = false;
     private static volatile boolean activeEdgeMode = true;
     private static ValueAnimator glowAnimator;
@@ -193,21 +195,31 @@ public final class EdgeLightingOverlay {
 
     public static void setTouchPassthrough(boolean passthrough) {
         touchPassthrough = passthrough;
-        if (activeView == null || !activeBlackMode) return;
+        if (passthrough) {
+            ignoreStopClickUntilMs = Long.MAX_VALUE;
+        } else {
+            ignoreStopClickUntilMs = SystemClock.uptimeMillis() + 200L;
+        }
+        if (activeView == null && stopPillView == null) return;
         if (Looper.myLooper() == Looper.getMainLooper()) {
             syncWindowParamsOnMain();
             return;
         }
+        final boolean[] changedStopPill = new boolean[]{false};
         CountDownLatch latch = new CountDownLatch(1);
         mainHandler.post(() -> {
             try {
-                syncWindowParamsOnMain();
+                changedStopPill[0] = syncWindowParamsOnMain();
             } finally {
                 latch.countDown();
             }
         });
         try {
-            latch.await(120L, TimeUnit.MILLISECONDS);
+            latch.await(150L, TimeUnit.MILLISECONDS);
+            // Allow 1 frame for InputDispatcher to apply FLAG_NOT_TOUCHABLE before synthetic tap fires
+            if (passthrough && changedStopPill[0]) {
+                Thread.sleep(24L);
+            }
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
         }
@@ -236,30 +248,50 @@ public final class EdgeLightingOverlay {
         });
     }
 
-    private static void syncWindowParamsOnMain() {
+    private static boolean syncWindowParamsOnMain() {
+        boolean anyChanged = false;
         EdgeView v = activeView;
         WindowManager.LayoutParams lp = activeLp;
-        if (v == null || lp == null || wm == null) return;
-        boolean changed = false;
-        float desiredBright = activeBlackMode ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
-        if (lp.screenBrightness != desiredBright) {
-            lp.screenBrightness = desiredBright;
-            changed = true;
-        }
-        boolean shouldIntercept = activeBlackMode && !touchPassthrough && !tempHidden;
-        int desiredFlags = shouldIntercept
-                ? (lp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-                : (lp.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
-        if (lp.flags != desiredFlags) {
-            lp.flags = desiredFlags;
-            changed = true;
-        }
-        if (changed) {
-            try {
-                wm.updateViewLayout(v, lp);
-            } catch (Throwable ignored) {
+        if (v != null && lp != null && wm != null) {
+            boolean changed = false;
+            float desiredBright = activeBlackMode ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+            if (lp.screenBrightness != desiredBright) {
+                lp.screenBrightness = desiredBright;
+                changed = true;
+            }
+            boolean shouldIntercept = activeBlackMode && !touchPassthrough && !tempHidden;
+            int desiredFlags = shouldIntercept
+                    ? (lp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+                    : (lp.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+            if (lp.flags != desiredFlags) {
+                lp.flags = desiredFlags;
+                changed = true;
+            }
+            if (changed) {
+                anyChanged = true;
+                try {
+                    wm.updateViewLayout(v, lp);
+                } catch (Throwable ignored) {
+                }
             }
         }
+        View sp = stopPillView;
+        WindowManager.LayoutParams slp = stopPillLp;
+        if (sp != null && slp != null && wm != null) {
+            boolean stopTouchable = !touchPassthrough && !tempHidden;
+            int desiredStopFlags = stopTouchable
+                    ? (slp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+                    : (slp.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+            if (slp.flags != desiredStopFlags) {
+                slp.flags = desiredStopFlags;
+                anyChanged = true;
+                try {
+                    wm.updateViewLayout(sp, slp);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return anyChanged;
     }
 
     private static void beginFadeOut() {
@@ -329,6 +361,9 @@ public final class EdgeLightingOverlay {
             bg.setStroke(Math.max(1, Math.round(d)), Color.parseColor("#FCA5A5"));
             chip.setBackground(bg);
             chip.setOnClickListener(v -> {
+                if (touchPassthrough || SystemClock.uptimeMillis() < ignoreStopClickUntilMs) {
+                    return;
+                }
                 McpBridgeService.setPaused(ctx, true);
                 hide();
                 try {
@@ -340,21 +375,27 @@ public final class EdgeLightingOverlay {
                         R.string.toast_overlay_emergency_stopped,
                         android.widget.Toast.LENGTH_SHORT).show();
             });
+            int stopFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+            if (touchPassthrough || tempHidden) {
+                stopFlags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            }
             WindowManager.LayoutParams slp = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    stopFlags,
                     PixelFormat.TRANSLUCENT);
             slp.gravity = Gravity.TOP | Gravity.END;
             slp.x = Math.round(10 * d);
             slp.y = Math.round(38 * d);
             slp.setTitle(WINDOW_TITLE);
             windowManager.addView(chip, slp);
+            stopPillLp = slp;
             stopPillView = chip;
         } catch (Throwable ignored) {
+            stopPillLp = null;
             stopPillView = null;
         }
     }
@@ -362,6 +403,7 @@ public final class EdgeLightingOverlay {
     private static void removeStopPillOnMain() {
         View sp = stopPillView;
         stopPillView = null;
+        stopPillLp = null;
         if (sp != null && wm != null) {
             try {
                 wm.removeViewImmediate(sp);
