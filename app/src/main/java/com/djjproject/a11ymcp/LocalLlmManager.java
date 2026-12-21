@@ -125,6 +125,8 @@ public final class LocalLlmManager {
     private static volatile long loadedModelBytes = 0L;
     private static volatile long unloadAtEpochMs = 0L;
     private static volatile long rssBeforeLoadMb = 0L;
+    private static volatile long pssBeforeLoadMb = 0L;
+    private static volatile long modelActualRamMb = 0L;
     private static volatile boolean gpuAvailCached = false;
     private static volatile String gpuNameCached = "";
     private static volatile boolean openclAvailCached = false;
@@ -140,10 +142,13 @@ public final class LocalLlmManager {
             });
     private static ScheduledFuture<?> pendingUnload = null;
 
+    private static final Object DOWNLOAD_LOCK = new Object();
     private static final AtomicBoolean downloading = new AtomicBoolean(false);
     private static final AtomicBoolean downloadCancelRequested = new AtomicBoolean(false);
     private static volatile String activeDownloadFile = "";
     private static volatile int activeDownloadPercent = 0;
+    private static volatile HttpURLConnection activeDownloadConn = null;
+    private static volatile Thread activeDownloadThread = null;
 
     private LocalLlmManager() {
     }
@@ -322,6 +327,26 @@ public final class LocalLlmManager {
 
     public static void cancelDownload() {
         downloadCancelRequested.set(true);
+        final HttpURLConnection conn;
+        final Thread th;
+        synchronized (DOWNLOAD_LOCK) {
+            conn = activeDownloadConn;
+            th = activeDownloadThread;
+        }
+        if (th != null) {
+            try {
+                th.interrupt();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (conn != null) {
+            new Thread(() -> {
+                try {
+                    conn.disconnect();
+                } catch (Throwable ignored) {
+                }
+            }, "local-llm-dl-cancel").start();
+        }
     }
 
     public static void downloadModelAsync(Context ctx, String urlStr, String fileName, DownloadListener listener) {
@@ -338,25 +363,45 @@ public final class LocalLlmManager {
 
         Context appCtx = ctx.getApplicationContext();
         Thread t = new Thread(() -> {
+            synchronized (DOWNLOAD_LOCK) {
+                activeDownloadThread = Thread.currentThread();
+            }
             File target = new File(getModelsDir(appCtx), safeName);
             File part = new File(getModelsDir(appCtx), safeName + ".part");
             if (part.exists()) {
                 part.delete();
             }
             HttpURLConnection conn = null;
+            File completedFile = null;
+            String errorMsg = null;
             try {
                 URL currentUrl = new URL(urlStr);
                 int redirects = 0;
                 while (redirects < 6) {
+                    if (downloadCancelRequested.get()) {
+                        throw new InterruptedException("cancelled");
+                    }
                     conn = (HttpURLConnection) currentUrl.openConnection();
+                    synchronized (DOWNLOAD_LOCK) {
+                        activeDownloadConn = conn;
+                    }
+                    if (downloadCancelRequested.get()) {
+                        throw new InterruptedException("cancelled");
+                    }
                     conn.setInstanceFollowRedirects(false);
-                    conn.setConnectTimeout(20000);
-                    conn.setReadTimeout(30000);
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(15000);
                     conn.setRequestProperty("User-Agent", "A11yMCP-LocalLLM/1.0");
                     int code = conn.getResponseCode();
+                    if (downloadCancelRequested.get()) {
+                        throw new InterruptedException("cancelled");
+                    }
                     if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                         String loc = conn.getHeaderField("Location");
                         conn.disconnect();
+                        synchronized (DOWNLOAD_LOCK) {
+                            if (activeDownloadConn == conn) activeDownloadConn = null;
+                        }
                         if (loc == null || loc.isEmpty()) {
                             throw new RuntimeException("Redirect without Location header");
                         }
@@ -391,10 +436,13 @@ public final class LocalLlmManager {
                             lastEmitMs = now;
                             int pct = totalBytes > 0 ? (int) Math.min(100L, (downloaded * 100L) / totalBytes) : -1;
                             activeDownloadPercent = Math.max(0, pct);
-                            if (listener != null) {
+                            if (listener != null && !downloadCancelRequested.get()) {
                                 listener.onProgress(safeName, downloaded, totalBytes, pct);
                             }
                         }
+                    }
+                    if (downloadCancelRequested.get()) {
+                        throw new InterruptedException("cancelled");
                     }
                     fos.flush();
                 }
@@ -409,20 +457,22 @@ public final class LocalLlmManager {
                     setActiveModelName(appCtx, target.getName());
                 }
                 activeDownloadPercent = 100;
-                if (listener != null) {
-                    listener.onComplete(safeName, target);
-                }
+                completedFile = target;
             } catch (InterruptedException ie) {
                 if (part.exists()) part.delete();
-                if (listener != null) {
-                    listener.onError(safeName, "다운로드가 취소되었습니다.");
-                }
+                errorMsg = "다운로드가 취소되었습니다.";
             } catch (Throwable err) {
                 if (part.exists()) part.delete();
-                if (listener != null) {
-                    listener.onError(safeName, err.getMessage() != null ? err.getMessage() : err.toString());
+                if (downloadCancelRequested.get()) {
+                    errorMsg = "다운로드가 취소되었습니다.";
+                } else {
+                    errorMsg = err.getMessage() != null ? err.getMessage() : err.toString();
                 }
             } finally {
+                synchronized (DOWNLOAD_LOCK) {
+                    activeDownloadConn = null;
+                    activeDownloadThread = null;
+                }
                 if (conn != null) {
                     try {
                         conn.disconnect();
@@ -432,6 +482,13 @@ public final class LocalLlmManager {
                 activeDownloadFile = "";
                 activeDownloadPercent = 0;
                 downloading.set(false);
+            }
+            if (listener != null) {
+                if (completedFile != null) {
+                    listener.onComplete(safeName, completedFile);
+                } else {
+                    listener.onError(safeName, errorMsg != null ? errorMsg : "다운로드에 실패했습니다.");
+                }
             }
         }, "local-llm-download");
         t.start();
@@ -447,6 +504,9 @@ public final class LocalLlmManager {
         downloadCancelRequested.set(false);
         Context appCtx = ctx.getApplicationContext();
         Thread t = new Thread(() -> {
+            synchronized (DOWNLOAD_LOCK) {
+                activeDownloadThread = Thread.currentThread();
+            }
             String displayName = queryUriFileName(appCtx, uri);
             if (displayName == null || displayName.trim().isEmpty()) {
                 displayName = "custom_" + System.currentTimeMillis() + ".gguf";
@@ -459,6 +519,8 @@ public final class LocalLlmManager {
             activeDownloadPercent = 0;
             File target = new File(getModelsDir(appCtx), safeName);
             File part = new File(getModelsDir(appCtx), safeName + ".part");
+            File completedFile = null;
+            String errorMsg = null;
             try (InputStream is = appCtx.getContentResolver().openInputStream(uri)) {
                 if (is == null) {
                     throw new RuntimeException("선택한 파일을 열 수 없습니다.");
@@ -480,10 +542,13 @@ public final class LocalLlmManager {
                             lastEmit = now;
                             int pct = total > 0 ? (int) Math.min(100L, (copied * 100L) / total) : -1;
                             activeDownloadPercent = Math.max(0, pct);
-                            if (listener != null) {
+                            if (listener != null && !downloadCancelRequested.get()) {
                                 listener.onProgress(safeName, copied, total, pct);
                             }
                         }
+                    }
+                    if (downloadCancelRequested.get()) {
+                        throw new InterruptedException("cancelled");
                     }
                     fos.flush();
                 }
@@ -492,23 +557,31 @@ public final class LocalLlmManager {
                     throw new RuntimeException("파일 저장에 실패했습니다.");
                 }
                 setActiveModelName(appCtx, target.getName());
-                if (listener != null) {
-                    listener.onComplete(safeName, target);
-                }
+                completedFile = target;
             } catch (InterruptedException ie) {
                 if (part.exists()) part.delete();
-                if (listener != null) {
-                    listener.onError(safeName, "가져오기가 취소되었습니다.");
-                }
+                errorMsg = "가져오기가 취소되었습니다.";
             } catch (Throwable err) {
                 if (part.exists()) part.delete();
-                if (listener != null) {
-                    listener.onError(safeName, err.getMessage() != null ? err.getMessage() : err.toString());
+                if (downloadCancelRequested.get()) {
+                    errorMsg = "가져오기가 취소되었습니다.";
+                } else {
+                    errorMsg = err.getMessage() != null ? err.getMessage() : err.toString();
                 }
             } finally {
+                synchronized (DOWNLOAD_LOCK) {
+                    activeDownloadThread = null;
+                }
                 activeDownloadFile = "";
                 activeDownloadPercent = 0;
                 downloading.set(false);
+            }
+            if (listener != null) {
+                if (completedFile != null) {
+                    listener.onComplete(safeName, completedFile);
+                } else {
+                    listener.onError(safeName, errorMsg != null ? errorMsg : "가져오기에 실패했습니다.");
+                }
             }
         }, "local-llm-import");
         t.start();
@@ -530,6 +603,8 @@ public final class LocalLlmManager {
             loadedModelBytes = 0L;
             unloadAtEpochMs = 0L;
             rssBeforeLoadMb = 0L;
+            pssBeforeLoadMb = 0L;
+            modelActualRamMb = 0L;
             runtimeState = "unloaded";
         }
     }
@@ -548,6 +623,22 @@ public final class LocalLlmManager {
         if (sec <= 0) return;
         unloadAtEpochMs = System.currentTimeMillis() + (sec * 1000L);
         pendingUnload = UNLOAD_SCHEDULER.schedule(LocalLlmManager::unloadNow, sec, TimeUnit.SECONDS);
+    }
+
+    public static long getProcessPssMb(Context ctx) {
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager)
+                    ctx.getApplicationContext().getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                android.os.Debug.MemoryInfo[] infos = am.getProcessMemoryInfo(
+                        new int[]{android.os.Process.myPid()});
+                if (infos != null && infos.length > 0 && infos[0] != null) {
+                    return infos[0].getTotalPss() / 1024L;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1L;
     }
 
     public static long getProcessRssMb() {
@@ -607,9 +698,12 @@ public final class LocalLlmManager {
             out.put("loaded_model_mb", loadedModelBytes > 0 ? Math.round(loadedModelBytes / (1024.0 * 1024.0)) : 0);
             long rssMb = getProcessRssMb();
             long availMb = getDeviceAvailRamMb(ctx);
+            long rssDeltaMb = (modelCurrentlyLoaded && rssBeforeLoadMb > 0 && rssMb > rssBeforeLoadMb)
+                    ? (rssMb - rssBeforeLoadMb) : 0L;
+            long actualModelRamMb = modelCurrentlyLoaded ? Math.max(modelActualRamMb, rssDeltaMb) : 0L;
             out.put("app_rss_mb", rssMb);
-            out.put("app_rss_delta_mb", (modelCurrentlyLoaded && rssBeforeLoadMb > 0 && rssMb > rssBeforeLoadMb)
-                    ? (rssMb - rssBeforeLoadMb) : 0);
+            out.put("app_rss_delta_mb", rssDeltaMb);
+            out.put("model_ram_mb", actualModelRamMb);
             out.put("device_avail_mb", availMb);
             long remainSec = 0L;
             if (modelCurrentlyLoaded && unloadAtEpochMs > 0L) {
@@ -667,9 +761,12 @@ public final class LocalLlmManager {
                 out.put("loaded_model_mb", loadedModelBytes > 0 ? Math.round(loadedModelBytes / (1024.0 * 1024.0)) : 0);
                 long rssMb = getProcessRssMb();
                 long availMb = getDeviceAvailRamMb(ctx);
+                long rssDeltaMb = (modelCurrentlyLoaded && rssBeforeLoadMb > 0 && rssMb > rssBeforeLoadMb)
+                        ? (rssMb - rssBeforeLoadMb) : 0L;
+                long actualModelRamMb = modelCurrentlyLoaded ? Math.max(modelActualRamMb, rssDeltaMb) : 0L;
                 out.put("app_rss_mb", rssMb);
-                out.put("app_rss_delta_mb", (modelCurrentlyLoaded && rssBeforeLoadMb > 0 && rssMb > rssBeforeLoadMb)
-                        ? (rssMb - rssBeforeLoadMb) : 0);
+                out.put("app_rss_delta_mb", rssDeltaMb);
+                out.put("model_ram_mb", actualModelRamMb);
                 out.put("device_avail_mb", availMb);
                 long remainSec = 0L;
                 if (modelCurrentlyLoaded && unloadAtEpochMs > 0L) {
@@ -768,6 +865,8 @@ public final class LocalLlmManager {
                 if (!absPath.equals(loadedModelPath) || loadedCtxSize != nCtx || !effectiveMode.equals(loadedGpuMode)) {
                     runtimeState = "loading";
                     rssBeforeLoadMb = getProcessRssMb();
+                    pssBeforeLoadMb = getProcessPssMb(ctx);
+                    modelActualRamMb = 0L;
                     boolean trackGpu = !GPU_MODE_CPU.equals(effectiveMode);
                     if (trackGpu) {
                         sp.edit().putString(PREF_GPU_IN_FLIGHT, effectiveMode).commit();
@@ -791,6 +890,11 @@ public final class LocalLlmManager {
                     loadedGpuMode = effectiveMode;
                     modelCurrentlyLoaded = true;
                     loadedModelBytes = modelFile.length();
+                    long rssAfter = getProcessRssMb();
+                    long pssAfter = getProcessPssMb(ctx);
+                    long rssDelta = (rssBeforeLoadMb > 0 && rssAfter > rssBeforeLoadMb) ? (rssAfter - rssBeforeLoadMb) : 0L;
+                    long pssDelta = (pssBeforeLoadMb > 0 && pssAfter > pssBeforeLoadMb) ? (pssAfter - pssBeforeLoadMb) : 0L;
+                    modelActualRamMb = Math.max(rssDelta, pssDelta);
                     lastBackend = loadRes.optString("backend", effectiveMode);
                     lastFallbackTrace = loadRes.optString("fallback_trace", "");
                 }
@@ -807,6 +911,16 @@ public final class LocalLlmManager {
                     sp.edit().putString(PREF_GPU_IN_FLIGHT, "").commit();
                 }
                 runtimeState = modelCurrentlyLoaded ? "loaded" : "unloaded";
+                if (modelCurrentlyLoaded) {
+                    long rssNow = getProcessRssMb();
+                    long pssNow = getProcessPssMb(ctx);
+                    long rssDelta = (rssBeforeLoadMb > 0 && rssNow > rssBeforeLoadMb) ? (rssNow - rssBeforeLoadMb) : 0L;
+                    long pssDelta = (pssBeforeLoadMb > 0 && pssNow > pssBeforeLoadMb) ? (pssNow - pssBeforeLoadMb) : 0L;
+                    long measured = Math.max(rssDelta, pssDelta);
+                    if (measured > 0L) {
+                        modelActualRamMb = measured;
+                    }
+                }
                 JSONObject genRes = new JSONObject(genRaw);
                 if (genRes.optBoolean("ok", false)) {
                     lastBackend = genRes.optString("backend", lastBackend);

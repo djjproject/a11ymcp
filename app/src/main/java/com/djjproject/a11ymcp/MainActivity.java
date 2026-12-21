@@ -4269,7 +4269,14 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         cdLp.topMargin = dp(6);
         btnLocalLlmCancelDownload.setLayoutParams(cdLp);
-        btnLocalLlmCancelDownload.setOnClickListener(v -> LocalLlmManager.cancelDownload());
+        btnLocalLlmCancelDownload.setOnClickListener(v -> {
+            btnLocalLlmCancelDownload.setEnabled(false);
+            btnLocalLlmCancelDownload.setText("취소 중...");
+            if (tvLocalLlmDownloadStatus != null) {
+                tvLocalLlmDownloadStatus.setText("다운로드 취소 중...");
+            }
+            LocalLlmManager.cancelDownload();
+        });
 
         localLlmPresetContainer = new LinearLayout(this);
         localLlmPresetContainer.setOrientation(LinearLayout.VERTICAL);
@@ -4354,6 +4361,10 @@ public class MainActivity extends Activity {
     }
 
     private void startLocalLlmDownload(String url, String fileName) {
+        if (LocalLlmManager.isDownloading()) {
+            Toast.makeText(this, "이미 다른 모델을 다운로드 중입니다. 먼저 취소하거나 완료될 때까지 기다려 주세요.", Toast.LENGTH_SHORT).show();
+            return;
+        }
         boolean isPreset = isLocalLlmPresetFile(fileName);
         if (isPreset) {
             hideLocalLlmDownloadBar();
@@ -4371,6 +4382,8 @@ public class MainActivity extends Activity {
                 pbLocalLlmDownload.setProgress(0);
             }
             if (btnLocalLlmCancelDownload != null) {
+                btnLocalLlmCancelDownload.setEnabled(true);
+                btnLocalLlmCancelDownload.setText("다운로드 취소");
                 btnLocalLlmCancelDownload.setVisibility(View.VISIBLE);
             }
         }
@@ -4417,11 +4430,14 @@ public class MainActivity extends Activity {
             @Override
             public void onError(String fn, String errorMessage) {
                 runOnUiThread(() -> {
-                    inlineDlFile = "";
-                    inlineDlText = "";
-                    inlineDlPercent = 0;
-                    hideLocalLlmDownloadBar();
-                    Toast.makeText(MainActivity.this, "다운로드 실패: " + errorMessage, Toast.LENGTH_LONG).show();
+                    if (!LocalLlmManager.isDownloading()) {
+                        inlineDlFile = "";
+                        inlineDlText = "";
+                        inlineDlPercent = 0;
+                        hideLocalLlmDownloadBar();
+                    }
+                    String prefix = (errorMessage != null && errorMessage.contains("취소")) ? "" : "다운로드 실패: ";
+                    Toast.makeText(MainActivity.this, prefix + errorMessage, Toast.LENGTH_SHORT).show();
                     refreshLocalLlmUi();
                 });
             }
@@ -4535,14 +4551,17 @@ public class MainActivity extends Activity {
         tvVal.setTypeface(null, android.graphics.Typeface.BOLD);
         tvVal.setTextColor(colTextPrimary);
         tvVal.setSingleLine(true);
-        col.addView(tvVal);
+        tvVal.setGravity(android.view.Gravity.CENTER);
+        col.addView(tvVal, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         TextView tvLbl = new TextView(this);
         tvLbl.setText(label);
         tvLbl.setTextSize(10.5f);
         tvLbl.setTextColor(colTextSecondary);
+        tvLbl.setGravity(android.view.Gravity.CENTER);
         LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lblLp.topMargin = dp(2);
         col.addView(tvLbl, lblLp);
 
@@ -4686,6 +4705,7 @@ public class MainActivity extends Activity {
         String loadedBk = st.optString("loaded_backend", "none");
         String activeModel = st.optString("active_model", "");
         long modelMb = st.optLong("loaded_model_mb", 0L);
+        long modelRamMb = st.optLong("model_ram_mb", 0L);
         long rssMb = st.optLong("app_rss_mb", -1L);
         long availMb = st.optLong("device_avail_mb", -1L);
         long remainSec = st.optLong("unload_remain_sec", 0L);
@@ -4794,7 +4814,13 @@ public class MainActivity extends Activity {
             tvLocalLlmStatAppRam.setText(rssMb > 0 ? formatMbOrGb(rssMb) : "-");
         }
         if (tvLocalLlmStatModelRam != null) {
-            tvLocalLlmStatModelRam.setText(modelMb > 0 ? formatMbOrGb(modelMb) : (loaded ? "로드됨" : "-"));
+            if (modelRamMb > 0) {
+                tvLocalLlmStatModelRam.setText(formatMbOrGb(modelRamMb));
+            } else if (loaded && modelMb > 0) {
+                tvLocalLlmStatModelRam.setText("~" + formatMbOrGb(modelMb));
+            } else {
+                tvLocalLlmStatModelRam.setText(loaded ? "로드됨" : "-");
+            }
         }
         if (tvLocalLlmStatFreeRam != null) {
             tvLocalLlmStatFreeRam.setText(availMb > 0 ? formatMbOrGb(availMb) : "-");
@@ -4836,6 +4862,7 @@ public class MainActivity extends Activity {
             tvInlineDlStatus = null;
             pbInlineDl = null;
             String curDlFile = LocalLlmManager.isDownloading() ? LocalLlmManager.getActiveDownloadFile() : "";
+            boolean anyDownloading = !curDlFile.isEmpty();
             java.util.Set<String> presetFiles = new java.util.HashSet<>();
             for (LocalLlmManager.ModelPreset preset : LocalLlmManager.PRESETS) {
                 presetFiles.add(preset.fileName);
@@ -4893,10 +4920,22 @@ public class MainActivity extends Activity {
                     btnCancel.setTextSize(12f);
                     btnCancel.setLayoutParams(new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-                    btnCancel.setOnClickListener(v -> LocalLlmManager.cancelDownload());
+                    btnCancel.setOnClickListener(v -> {
+                        btnCancel.setEnabled(false);
+                        btnCancel.setText("취소 중...");
+                        inlineDlText = "다운로드 취소 중...";
+                        if (tvInlineDlStatus != null) {
+                            tvInlineDlStatus.setText(inlineDlText);
+                        }
+                        LocalLlmManager.cancelDownload();
+                    });
                 } else if (!installed) {
-                    Button btnDl = makeMaterialButton(btns, "다운로드 (" + preset.sizeLabel + ")", Style.FILLED);
+                    Button btnDl = makeMaterialButton(btns,
+                            anyDownloading ? "다른 모델 다운로드 중..." : ("다운로드 (" + preset.sizeLabel + ")"),
+                            Style.FILLED);
                     btnDl.setTextSize(12f);
+                    btnDl.setEnabled(!anyDownloading);
+                    btnDl.setAlpha(anyDownloading ? 0.45f : 1.0f);
                     btnDl.setLayoutParams(new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
                     btnDl.setOnClickListener(v -> startLocalLlmDownload(preset.url, preset.fileName));
