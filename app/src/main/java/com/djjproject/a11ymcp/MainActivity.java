@@ -633,8 +633,8 @@ public class MainActivity extends Activity {
         btnHeaderUpdate.setLayoutParams(updLp);
         btnHeaderUpdate.setVisibility(View.GONE);
         btnHeaderUpdate.setOnClickListener(v -> {
-            pager.goToPage(15, true);
-            updatePageSelection(15);
+            pager.goToPage(16, true);
+            updatePageSelection(16);
         });
         headerTopRow.addView(btnHeaderUpdate);
 
