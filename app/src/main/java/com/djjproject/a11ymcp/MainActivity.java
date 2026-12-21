@@ -117,8 +117,8 @@ public class MainActivity extends Activity {
     private final List<TextView> navLabels = new ArrayList<>();
     private final List<LinearLayout> tabScrollRoots = new ArrayList<>();
     private final List<Integer> tabScrollTopPads = new ArrayList<>();
-    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 4, 4, 4 };
-    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 1, 2, 0, 1, 2, 0, 1, 2, 3, 4, 5, 6, 0, 0, 1, 2 };
+    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4 };
+    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 1, 2, 0, 1, 2, 0, 1, 2, 3, 4, 5, 6, 0, 0, 1, 2, 3 };
     private LinearLayout aiTracesListContainer;
     private TextView tvAiTracesSummary;
     private int activeControlSubTab = 0;
@@ -126,6 +126,14 @@ public class MainActivity extends Activity {
     private static final int REQ_CREATE_BACKUP_ZIP = 9101;
     private static final int REQ_CREATE_SINGLE_EXPORT = 9102;
     private static final int REQ_OPEN_IMPORT_FILE = 9103;
+    private static final int REQ_PICK_LLM_GGUF = 9104;
+    private TextView tvLocalLlmStatus;
+    private TextView tvLocalLlmDownloadStatus;
+    private android.widget.ProgressBar pbLocalLlmDownload;
+    private Button btnLocalLlmCancelDownload;
+    private LinearLayout localLlmPresetContainer;
+    private LinearLayout localLlmCustomListContainer;
+    private TextView tvLocalLlmTestOutput;
     private ScrollView svAutomations;
     private final java.util.Map<String, View> routineRowViews = new java.util.HashMap<>();
     private String highlightedRoutineId = null;
@@ -683,8 +691,9 @@ public class MainActivity extends Activity {
         pager.addPage(buildTabAiTraces());               // 12: 자동화 · AI 기록
         pager.addPage(buildTabLogs());                   // 13: 로그
         pager.addPage(buildTabPermissions());            // 14: 설정 · 권한·정책
-        pager.addPage(buildTabVersion());                // 15: 설정 · 버전
-        pager.addPage(buildTabLicenses());               // 16: 설정 · 오픈소스 라이선스
+        pager.addPage(buildTabLocalLlm());               // 15: 설정 · 로컬 LLM
+        pager.addPage(buildTabVersion());                // 16: 설정 · 버전
+        pager.addPage(buildTabLicenses());               // 17: 설정 · 오픈소스 라이선스
 
         // Root FrameLayout: full-bleed pager underneath translucent top chrome + floating bottom pill
         android.widget.FrameLayout rootContainer = new android.widget.FrameLayout(this);
@@ -740,7 +749,7 @@ public class MainActivity extends Activity {
             activeControlSubTab = Math.max(0, Math.min(2, uiPrefs.getInt(PREF_LAST_SUB_0, 0)));
             activeConnectSubTab = Math.max(0, Math.min(2, uiPrefs.getInt(PREF_LAST_SUB_1, 0)));
             activeAutomationSubTab = Math.max(0, Math.min(6, uiPrefs.getInt(PREF_LAST_SUB_2, 0)));
-            activeSettingsSubTab = Math.max(0, Math.min(2, uiPrefs.getInt(PREF_LAST_SUB_4, 0)));
+            activeSettingsSubTab = Math.max(0, Math.min(3, uiPrefs.getInt(PREF_LAST_SUB_4, 0)));
             initialPage = Math.max(0, Math.min(PAGE_TO_NAV_TAB.length - 1, uiPrefs.getInt(PREF_LAST_PAGE, 0)));
         }
         if (pager != null) {
@@ -1062,8 +1071,8 @@ public class MainActivity extends Activity {
                 new String[]{getString(R.string.sub_favorites), getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_trigger), getString(R.string.sub_vars), getString(R.string.sub_backup), getString(R.string.sub_ai_traces)},
                 new int[]{R.drawable.ic_star_filled, R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_trigger, R.drawable.ic_sub_vars, R.drawable.ic_sub_backup, R.drawable.ic_nav_logs});
         registerSubTabGroup(barWrap, 4, 14,
-                new String[]{getString(R.string.sub_policy), getString(R.string.sub_version), getString(R.string.sub_licenses)},
-                new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_version, R.drawable.ic_sub_licenses});
+                new String[]{getString(R.string.sub_policy), getString(R.string.sub_local_llm), getString(R.string.sub_version), getString(R.string.sub_licenses)},
+                new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_routine, R.drawable.ic_sub_version, R.drawable.ic_sub_licenses});
         return barWrap;
     }
 
@@ -1135,7 +1144,7 @@ public class MainActivity extends Activity {
         if (navIdx == 1) return 3 + Math.max(0, Math.min(2, activeConnectSubTab));
         if (navIdx == 2) return 6 + Math.max(0, Math.min(6, activeAutomationSubTab));
         if (navIdx == 3) return 13;
-        if (navIdx == 4) return 14 + Math.max(0, Math.min(2, activeSettingsSubTab));
+        if (navIdx == 4) return 14 + Math.max(0, Math.min(3, activeSettingsSubTab));
         return 0;
     }
 
@@ -4095,6 +4104,390 @@ public class MainActivity extends Activity {
     }
 
     // Tab 6: 버전 및 업데이트
+    private View buildTabLocalLlm() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder, true);
+        LinearLayout root = holder[0];
+
+        // Card 1: Engine status & performance settings
+        LinearLayout cardEngine = makeCard(root, "로컬 LLM 엔진 · 성능");
+        tvLocalLlmStatus = makeBodyText(cardEngine, 13f, true);
+
+        LinearLayout segGpu = makeSegmentedSection(
+                cardEngine,
+                "가속 백엔드 (Vulkan GPU 우선 · 미지원 시 CPU 자동 폴백)",
+                new String[]{"Vulkan 자동", "CPU 전용"},
+                new String[]{LocalLlmManager.GPU_MODE_AUTO, LocalLlmManager.GPU_MODE_CPU},
+                tag -> {
+                    LocalLlmManager.setGpuMode(this, tag);
+                    LocalLlmManager.unloadNow();
+                    refreshLocalLlmUi();
+                    Toast.makeText(this, "로컬 LLM 백엔드: " + tag, Toast.LENGTH_SHORT).show();
+                });
+        setSelectedSegmentByTag(segGpu, LocalLlmManager.getGpuMode(this));
+
+        LinearLayout segUnload = makeSegmentedSection(
+                cardEngine,
+                "자동 메모리 해제 (유휴 대기 시간)",
+                new String[]{"30초", "60초", "3분", "유지"},
+                new String[]{"30", "60", "180", "0"},
+                tag -> {
+                    int sec = 60;
+                    try { sec = Integer.parseInt(tag); } catch (Exception ignored) {}
+                    LocalLlmManager.setIdleUnloadSec(this, sec);
+                    refreshLocalLlmUi();
+                });
+        setSelectedSegmentByTag(segUnload, String.valueOf(LocalLlmManager.getIdleUnloadSec(this)));
+
+        LinearLayout segCtx = makeSegmentedSection(
+                cardEngine,
+                "컨텍스트 크기 (RAM 사용량에 영향)",
+                new String[]{"2048 (권장)", "4096"},
+                new String[]{"2048", "4096"},
+                tag -> {
+                    int ctxSz = "4096".equals(tag) ? 4096 : 2048;
+                    LocalLlmManager.setContextSize(this, ctxSz);
+                    LocalLlmManager.unloadNow();
+                    refreshLocalLlmUi();
+                });
+        setSelectedSegmentByTag(segCtx, String.valueOf(LocalLlmManager.getContextSize(this)));
+
+        LinearLayout actionRow = new LinearLayout(this);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        actLp.topMargin = dp(10);
+        cardEngine.addView(actionRow, actLp);
+
+        Button btnUnload = makeMaterialButton(actionRow, "메모리 즉시 해제", Style.OUTLINED);
+        btnUnload.setTextSize(12f);
+        LinearLayout.LayoutParams uLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        uLp.rightMargin = dp(6);
+        btnUnload.setLayoutParams(uLp);
+        btnUnload.setOnClickListener(v -> {
+            LocalLlmManager.unloadNow();
+            refreshLocalLlmUi();
+            Toast.makeText(this, "로컬 LLM 메모리를 해제했습니다.", Toast.LENGTH_SHORT).show();
+        });
+
+        Button btnTest = makeMaterialButton(actionRow, "빠른 테스트", Style.FILLED);
+        btnTest.setTextSize(12f);
+        btnTest.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnTest.setOnClickListener(v -> {
+            if (tvLocalLlmTestOutput != null) {
+                tvLocalLlmTestOutput.setVisibility(View.VISIBLE);
+                tvLocalLlmTestOutput.setText("추론 중... (최초 로드 시 몇 초 걸릴 수 있습니다)");
+            }
+            new Thread(() -> {
+                org.json.JSONObject res = LocalLlmManager.generate(
+                        this,
+                        "한 문장으로 짧고 친절하게 답하세요.",
+                        "안녕! 지금 정상 동작 중인지 알려줘.",
+                        96,
+                        0.2f,
+                        false);
+                runOnUiThread(() -> {
+                    refreshLocalLlmUi();
+                    if (tvLocalLlmTestOutput != null) {
+                        tvLocalLlmTestOutput.setVisibility(View.VISIBLE);
+                        if (res.optBoolean("ok", false)) {
+                            String txt = res.optString("text", "");
+                            String bk = res.optString("backend", "");
+                            double tps = res.optDouble("tok_per_sec", 0.0);
+                            long ms = res.optLong("elapsed_ms", 0L);
+                            tvLocalLlmTestOutput.setText(String.format(
+                                    java.util.Locale.US,
+                                    "[%s · %.1f tok/s · %dms]\n%s",
+                                    bk, tps, ms, txt));
+                        } else {
+                            String err = res.optString("hint", res.optString("error", "실패"));
+                            tvLocalLlmTestOutput.setText("테스트 실패: " + err);
+                        }
+                    }
+                });
+            }, "local-llm-test").start();
+        });
+
+        tvLocalLlmTestOutput = makeBodyText(cardEngine, 12.5f, false);
+        tvLocalLlmTestOutput.setVisibility(View.GONE);
+        LinearLayout.LayoutParams toLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        toLp.topMargin = dp(8);
+        tvLocalLlmTestOutput.setLayoutParams(toLp);
+
+        // Card 2: Recommended GGUF Models
+        LinearLayout cardPresets = makeCard(root, "추천 GGUF 모델 다운로드");
+        TextView tvPresetHint = makeBodyText(cardPresets, 12f, false);
+        tvPresetHint.setText("루틴에서 call(\"a11y_local_llm\", {prompt, json}) 호출 시 선택한 모델이 자동 로드됩니다.");
+
+        tvLocalLlmDownloadStatus = makeBodyText(cardPresets, 12f, true);
+        tvLocalLlmDownloadStatus.setVisibility(View.GONE);
+        pbLocalLlmDownload = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        pbLocalLlmDownload.setMax(100);
+        pbLocalLlmDownload.setVisibility(View.GONE);
+        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(8));
+        pbLp.topMargin = dp(6);
+        cardPresets.addView(pbLocalLlmDownload, pbLp);
+
+        btnLocalLlmCancelDownload = makeMaterialButton(cardPresets, "다운로드 취소", Style.OUTLINED);
+        btnLocalLlmCancelDownload.setVisibility(View.GONE);
+        btnLocalLlmCancelDownload.setTextSize(12f);
+        LinearLayout.LayoutParams cdLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cdLp.topMargin = dp(6);
+        btnLocalLlmCancelDownload.setLayoutParams(cdLp);
+        btnLocalLlmCancelDownload.setOnClickListener(v -> LocalLlmManager.cancelDownload());
+
+        localLlmPresetContainer = new LinearLayout(this);
+        localLlmPresetContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams pcLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        pcLp.topMargin = dp(8);
+        cardPresets.addView(localLlmPresetContainer, pcLp);
+
+        // Card 3: Custom GGUF URL / Local file import
+        LinearLayout cardCustom = makeCard(root, "커스텀 GGUF 추가");
+        EditText etCustomUrl = new EditText(this);
+        etCustomUrl.setHint("https://huggingface.co/.../model.gguf");
+        etCustomUrl.setSingleLine(true);
+        etCustomUrl.setTextSize(12.5f);
+        etCustomUrl.setTextColor(colTextPrimary);
+        etCustomUrl.setHintTextColor(colTextSecondary);
+        etCustomUrl.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable etBg = new GradientDrawable();
+        etBg.setCornerRadius(dp(10));
+        etBg.setColor(colSurfaceAlt);
+        etBg.setStroke(dp(1), colOutline);
+        etCustomUrl.setBackground(etBg);
+        cardCustom.addView(etCustomUrl, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout customBtnRow = new LinearLayout(this);
+        customBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbLp.topMargin = dp(8);
+        cardCustom.addView(customBtnRow, cbLp);
+
+        Button btnUrlDl = makeMaterialButton(customBtnRow, "URL 다운로드", Style.FILLED);
+        btnUrlDl.setTextSize(12f);
+        LinearLayout.LayoutParams udlLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        udlLp.rightMargin = dp(6);
+        btnUrlDl.setLayoutParams(udlLp);
+        btnUrlDl.setOnClickListener(v -> {
+            String url = etCustomUrl.getText() != null ? etCustomUrl.getText().toString().trim() : "";
+            if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                Toast.makeText(this, "유효한 http/https GGUF URL을 입력해 주세요.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String fname = url.substring(url.lastIndexOf('/') + 1);
+            int q = fname.indexOf('?');
+            if (q >= 0) fname = fname.substring(0, q);
+            if (fname.isEmpty()) fname = "custom_model.gguf";
+            startLocalLlmDownload(url, fname);
+        });
+
+        Button btnPickGguf = makeMaterialButton(customBtnRow, "기기 파일 가져오기", Style.OUTLINED);
+        btnPickGguf.setTextSize(12f);
+        btnPickGguf.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnPickGguf.setOnClickListener(v -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            try {
+                startActivityForResult(intent, REQ_PICK_LLM_GGUF);
+            } catch (Exception e) {
+                Toast.makeText(this, "파일 선택기를 열 수 없습니다.", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        localLlmCustomListContainer = new LinearLayout(this);
+        localLlmCustomListContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clLp.topMargin = dp(8);
+        cardCustom.addView(localLlmCustomListContainer, clLp);
+
+        refreshLocalLlmUi();
+        return page;
+    }
+
+    private void startLocalLlmDownload(String url, String fileName) {
+        if (tvLocalLlmDownloadStatus != null) {
+            tvLocalLlmDownloadStatus.setVisibility(View.VISIBLE);
+            tvLocalLlmDownloadStatus.setText("다운로드 준비 중: " + fileName);
+        }
+        if (pbLocalLlmDownload != null) {
+            pbLocalLlmDownload.setVisibility(View.VISIBLE);
+            pbLocalLlmDownload.setProgress(0);
+        }
+        if (btnLocalLlmCancelDownload != null) {
+            btnLocalLlmCancelDownload.setVisibility(View.VISIBLE);
+        }
+        LocalLlmManager.downloadModelAsync(this, url, fileName, new LocalLlmManager.DownloadListener() {
+            @Override
+            public void onProgress(String fn, long downloadedBytes, long totalBytes, int percent) {
+                runOnUiThread(() -> {
+                    if (tvLocalLlmDownloadStatus != null) {
+                        double dlMb = downloadedBytes / (1024.0 * 1024.0);
+                        String txt = totalBytes > 0
+                                ? String.format(java.util.Locale.US, "다운로드 중 (%d%%): %.0f / %.0f MB", percent, dlMb, totalBytes / (1024.0 * 1024.0))
+                                : String.format(java.util.Locale.US, "다운로드 중: %.0f MB", dlMb);
+                        tvLocalLlmDownloadStatus.setText(txt);
+                    }
+                    if (pbLocalLlmDownload != null && percent >= 0) {
+                        pbLocalLlmDownload.setProgress(percent);
+                    }
+                });
+            }
+
+            @Override
+            public void onComplete(String fn, java.io.File file) {
+                runOnUiThread(() -> {
+                    hideLocalLlmDownloadBar();
+                    Toast.makeText(MainActivity.this, "모델 다운로드 완료: " + fn, Toast.LENGTH_SHORT).show();
+                    refreshLocalLlmUi();
+                });
+            }
+
+            @Override
+            public void onError(String fn, String errorMessage) {
+                runOnUiThread(() -> {
+                    hideLocalLlmDownloadBar();
+                    Toast.makeText(MainActivity.this, "다운로드 실패: " + errorMessage, Toast.LENGTH_LONG).show();
+                    refreshLocalLlmUi();
+                });
+            }
+        });
+    }
+
+    private void hideLocalLlmDownloadBar() {
+        if (tvLocalLlmDownloadStatus != null) tvLocalLlmDownloadStatus.setVisibility(View.GONE);
+        if (pbLocalLlmDownload != null) pbLocalLlmDownload.setVisibility(View.GONE);
+        if (btnLocalLlmCancelDownload != null) btnLocalLlmCancelDownload.setVisibility(View.GONE);
+    }
+
+    private void refreshLocalLlmUi() {
+        if (tvLocalLlmStatus == null) return;
+        org.json.JSONObject st = LocalLlmManager.getStatusJson(this);
+        boolean hasNative = st.optBoolean("native_loaded", false);
+        boolean gpuAvail = st.optBoolean("gpu_available", false);
+        String gpuName = st.optString("gpu_name", "");
+        boolean loaded = st.optBoolean("model_loaded", false);
+        String loadedBk = st.optString("loaded_backend", "none");
+        String activeModel = st.optString("active_model", "");
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("엔진: ").append(hasNative ? "llama.cpp 준비됨" : "미탑재 (정식 릴리즈 APK 필요)");
+        if (hasNative) {
+            sb.append("\nGPU: ").append(gpuAvail ? ("Vulkan 지원 (" + gpuName + ")") : "CPU 전용 기기");
+        }
+        sb.append("\n활성 모델: ").append(activeModel.isEmpty() ? "없음 (아래에서 다운로드)" : activeModel);
+        sb.append("\n메모리 상태: ").append(loaded ? ("로드됨 (" + loadedBk + ")") : "언로드됨 (호출 시 자동 로드)");
+        tvLocalLlmStatus.setText(sb.toString());
+
+        if (localLlmPresetContainer != null) {
+            localLlmPresetContainer.removeAllViews();
+            java.util.Set<String> presetFiles = new java.util.HashSet<>();
+            for (LocalLlmManager.ModelPreset preset : LocalLlmManager.PRESETS) {
+                presetFiles.add(preset.fileName);
+                boolean installed = LocalLlmManager.isPresetInstalled(this, preset);
+                boolean isActive = preset.fileName.equals(activeModel);
+
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.VERTICAL);
+                row.setPadding(dp(10), dp(10), dp(10), dp(10));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(12));
+                bg.setColor(colSurfaceAlt);
+                bg.setStroke(dp(1), isActive ? colPrimary : colOutline);
+                row.setBackground(bg);
+                LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                rLp.topMargin = dp(8);
+                localLlmPresetContainer.addView(row, rLp);
+
+                TextView tvName = makeBodyText(row, 13.5f, true);
+                tvName.setText(preset.displayName + (isActive ? "  [사용 중]" : ""));
+                TextView tvMeta = makeBodyText(row, 11.5f, false);
+                tvMeta.setText(preset.sizeLabel + " · " + preset.badge);
+
+                LinearLayout btns = new LinearLayout(this);
+                btns.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                bLp.topMargin = dp(8);
+                row.addView(btns, bLp);
+
+                if (!installed) {
+                    Button btnDl = makeMaterialButton(btns, "다운로드 (" + preset.sizeLabel + ")", Style.FILLED);
+                    btnDl.setTextSize(12f);
+                    btnDl.setLayoutParams(new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                    btnDl.setOnClickListener(v -> startLocalLlmDownload(preset.url, preset.fileName));
+                } else {
+                    Button btnUse = makeMaterialButton(btns, isActive ? "선택됨" : "이 모델 사용", isActive ? Style.OUTLINED : Style.FILLED);
+                    btnUse.setEnabled(!isActive);
+                    btnUse.setTextSize(12f);
+                    LinearLayout.LayoutParams useLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    useLp.rightMargin = dp(6);
+                    btnUse.setLayoutParams(useLp);
+                    btnUse.setOnClickListener(v -> {
+                        LocalLlmManager.setActiveModelName(this, preset.fileName);
+                        LocalLlmManager.unloadNow();
+                        refreshLocalLlmUi();
+                    });
+
+                    Button btnDel = makeMaterialButton(btns, "삭제", Style.OUTLINED);
+                    btnDel.setTextSize(12f);
+                    btnDel.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f));
+                    btnDel.setOnClickListener(v -> {
+                        LocalLlmManager.deleteModel(this, preset.fileName);
+                        refreshLocalLlmUi();
+                        Toast.makeText(this, "모델을 삭제했습니다.", Toast.LENGTH_SHORT).show();
+                    });
+                }
+            }
+
+            if (localLlmCustomListContainer != null) {
+                localLlmCustomListContainer.removeAllViews();
+                for (java.io.File f : LocalLlmManager.listInstalledModels(this)) {
+                    if (presetFiles.contains(f.getName())) continue;
+                    boolean isActive = f.getName().equals(activeModel);
+                    LinearLayout row = new LinearLayout(this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    rLp.topMargin = dp(6);
+                    localLlmCustomListContainer.addView(row, rLp);
+
+                    TextView tv = makeBodyText(row, 12f, isActive);
+                    long mb = Math.round(f.length() / (1024.0 * 1024.0));
+                    tv.setText(f.getName() + " (" + mb + " MB)" + (isActive ? " [사용 중]" : ""));
+                    tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                    if (!isActive) {
+                        Button bSel = makeMaterialButton(row, "선택", Style.OUTLINED);
+                        bSel.setTextSize(11f);
+                        bSel.setOnClickListener(v -> {
+                            LocalLlmManager.setActiveModelName(this, f.getName());
+                            LocalLlmManager.unloadNow();
+                            refreshLocalLlmUi();
+                        });
+                    }
+                    Button bDel = makeMaterialButton(row, "삭제", Style.OUTLINED);
+                    bDel.setTextSize(11f);
+                    bDel.setOnClickListener(v -> {
+                        LocalLlmManager.deleteModel(this, f.getName());
+                        refreshLocalLlmUi();
+                    });
+                }
+            }
+        }
+    }
+
     private View buildTabVersion() {
         LinearLayout[] holder = new LinearLayout[1];
         ScrollView page = makeTabScrollPage(holder, true);
@@ -11061,6 +11454,40 @@ public class MainActivity extends Activity {
                             Toast.LENGTH_SHORT).show());
                 }
             }, "save-single-a11ymcp").start();
+        } else if (requestCode == REQ_PICK_LLM_GGUF) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                if (tvLocalLlmDownloadStatus != null) {
+                    tvLocalLlmDownloadStatus.setVisibility(View.VISIBLE);
+                    tvLocalLlmDownloadStatus.setText("GGUF 파일 가져오는 중...");
+                }
+                if (pbLocalLlmDownload != null) {
+                    pbLocalLlmDownload.setVisibility(View.VISIBLE);
+                    pbLocalLlmDownload.setProgress(0);
+                }
+                LocalLlmManager.importModelFromUriAsync(this, data.getData(), new LocalLlmManager.DownloadListener() {
+                    @Override
+                    public void onProgress(String fn, long d, long tot, int pct) {
+                        runOnUiThread(() -> {
+                            if (pbLocalLlmDownload != null && pct >= 0) pbLocalLlmDownload.setProgress(pct);
+                        });
+                    }
+                    @Override
+                    public void onComplete(String fn, java.io.File file) {
+                        runOnUiThread(() -> {
+                            hideLocalLlmDownloadBar();
+                            Toast.makeText(MainActivity.this, "GGUF 가져오기 완료: " + fn, Toast.LENGTH_SHORT).show();
+                            refreshLocalLlmUi();
+                        });
+                    }
+                    @Override
+                    public void onError(String fn, String err) {
+                        runOnUiThread(() -> {
+                            hideLocalLlmDownloadBar();
+                            Toast.makeText(MainActivity.this, "가져오기 실패: " + err, Toast.LENGTH_LONG).show();
+                        });
+                    }
+                });
+            }
         } else if (requestCode == REQ_OPEN_IMPORT_FILE) {
             final boolean allowReplace = pendingImportAllowReplace;
             new Thread(() -> {

@@ -92,6 +92,7 @@
     <string name="toast_clipboard_empty">Clipboard is empty</string>
     <string name="toast_import_done_fmt">Imported — Routines +%1$d/upd %2$d · Tasks +%3$d/upd %4$d · Triggers +%5$d/upd %6$d · Vars %7$d</string>
     <string name="sub_policy">Permissions</string>
+    <string name="sub_local_llm">Local LLM</string>
     <string name="sub_version">Version</string>
     <string name="header_update_desc">New update available — go to Version tab</string>
     <string name="header_github_desc">Open GitHub repository</string>
@@ -710,6 +711,8 @@
     <string name="tool_a11y_generate_qr_label">Generate QR PNG</string>
     <string name="tool_a11y_generate_qr_desc">Generates a QR code PNG image from text or URL in pure Java.</string>
     <string name="tool_a11y_ocr_label">On-device OCR</string>
+    <string name="tool_a11y_local_llm_label">On-device Local LLM</string>
+    <string name="tool_a11y_local_llm_desc">Runs local GGUF inference via llama.cpp (Vulkan GPU with CPU fallback) for routines, parsing, and popup recovery.</string>
     <string name="tool_a11y_ocr_desc">Extracts text and screen tap coordinates (Korean/Latin/Japanese/Chinese/Devanagari) via Google Play Services ML Kit.</string>
     <string name="tool_a11y_media_tags_label">Media &amp; EXIF tags</string>
     <string name="tool_a11y_media_tags_desc">Reads photo EXIF tags and audio/video metadata.</string>

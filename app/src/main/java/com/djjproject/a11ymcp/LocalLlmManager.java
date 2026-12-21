@@ -1,0 +1,666 @@
+package com.djjproject.a11ymcp;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+import java.io.BufferedInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Manages on-device GGUF LLM models and llama.cpp JNI inference (Vulkan GPU with CPU fallback).
+ * Models are lazily loaded on demand and automatically unloaded after idle timeout to save RAM.
+ */
+public final class LocalLlmManager {
+
+    private static final String PREFS_NAME = "a11ymcp_ui_prefs";
+    private static final String PREF_ACTIVE_MODEL = "llm_active_model";
+    private static final String PREF_GPU_MODE = "llm_gpu_mode"; // "auto" | "cpu"
+    private static final String PREF_IDLE_UNLOAD_SEC = "llm_idle_unload_sec";
+    private static final String PREF_CONTEXT_SIZE = "llm_context_size";
+
+    public static final String GPU_MODE_AUTO = "auto";
+    public static final String GPU_MODE_CPU = "cpu";
+
+    public static final class ModelPreset {
+        public final String id;
+        public final String displayName;
+        public final String fileName;
+        public final String url;
+        public final long approxBytes;
+        public final String sizeLabel;
+        public final String badge;
+
+        public ModelPreset(String id, String displayName, String fileName, String url,
+                           long approxBytes, String sizeLabel, String badge) {
+            this.id = id;
+            this.displayName = displayName;
+            this.fileName = fileName;
+            this.url = url;
+            this.approxBytes = approxBytes;
+            this.sizeLabel = sizeLabel;
+            this.badge = badge;
+        }
+    }
+
+    public static final List<ModelPreset> PRESETS = Collections.unmodifiableList(Arrays.asList(
+            new ModelPreset(
+                    "qwen2.5-1.5b",
+                    "Qwen 2.5 1.5B Instruct (Q4_K_M)",
+                    "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+                    "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+                    1117782016L,
+                    "1.04 GB",
+                    "초경량 · 8GB RAM 추천"
+            ),
+            new ModelPreset(
+                    "exaone-3.5-2.4b",
+                    "EXAONE 3.5 2.4B 한국어 (Q4_K_M)",
+                    "EXAONE-3.5-2.4B-Instruct-Q4_K_M.gguf",
+                    "https://huggingface.co/LGAI-EXAONE/EXAONE-3.5-2.4B-Instruct-GGUF/resolve/main/EXAONE-3.5-2.4B-Instruct-Q4_K_M.gguf",
+                    1645215744L,
+                    "1.53 GB",
+                    "한국어 특화 · 균형형"
+            ),
+            new ModelPreset(
+                    "gemma-4-e2b",
+                    "Gemma 4 E2B IT (Q4_K_M)",
+                    "gemma-4-E2B-it-Q4_K_M.gguf",
+                    "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_K_M.gguf",
+                    3106930688L,
+                    "2.89 GB",
+                    "고성능 · 12GB+ RAM 추천"
+            ),
+            new ModelPreset(
+                    "gemma-4-e4b",
+                    "Gemma 4 E4B IT (Q4_K_M)",
+                    "gemma-4-E4B-it-Q4_K_M.gguf",
+                    "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
+                    4977590272L,
+                    "4.64 GB",
+                    "최고 품질 · 16GB RAM 추천"
+            )
+    ));
+
+    public interface DownloadListener {
+        void onProgress(String fileName, long downloadedBytes, long totalBytes, int percent);
+        void onComplete(String fileName, File file);
+        void onError(String fileName, String errorMessage);
+    }
+
+    private static volatile boolean nativeLoaded = false;
+    private static volatile String nativeLoadError = "";
+    private static volatile boolean nativeChecked = false;
+
+    private static final Object INFER_LOCK = new Object();
+    private static String loadedModelPath = "";
+    private static int loadedCtxSize = 0;
+    private static String loadedGpuMode = "";
+
+    private static final ScheduledExecutorService UNLOAD_SCHEDULER =
+            Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "local-llm-unload");
+                t.setDaemon(true);
+                return t;
+            });
+    private static ScheduledFuture<?> pendingUnload = null;
+
+    private static final AtomicBoolean downloading = new AtomicBoolean(false);
+    private static final AtomicBoolean downloadCancelRequested = new AtomicBoolean(false);
+    private static volatile String activeDownloadFile = "";
+    private static volatile int activeDownloadPercent = 0;
+
+    private LocalLlmManager() {
+    }
+
+    private static native String nativeGetStatus();
+    private static native String nativeLoadModel(String modelPath, int nCtx, boolean preferGpu, int nThreads);
+    private static native void nativeUnload();
+    private static native String nativeGenerate(String systemPrompt, String userPrompt, int maxTokens, float temperature);
+
+    public static synchronized boolean ensureNativeLoaded() {
+        if (nativeChecked) {
+            return nativeLoaded;
+        }
+        nativeChecked = true;
+        try {
+            System.loadLibrary("llama_jni");
+            nativeLoaded = true;
+            nativeLoadError = "";
+        } catch (Throwable t) {
+            nativeLoaded = false;
+            nativeLoadError = t.getMessage() != null ? t.getMessage() : t.toString();
+        }
+        return nativeLoaded;
+    }
+
+    public static File getModelsDir(Context ctx) {
+        File dir = new File(ctx.getApplicationContext().getFilesDir(), "llm_models");
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    public static SharedPreferences prefs(Context ctx) {
+        return ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    public static String getActiveModelName(Context ctx) {
+        String name = prefs(ctx).getString(PREF_ACTIVE_MODEL, "");
+        if (name != null && !name.trim().isEmpty()) {
+            File f = resolveModelFile(ctx, name);
+            if (f != null && f.isFile() && f.length() > 1024 * 1024) {
+                return name;
+            }
+        }
+        List<File> installed = listInstalledModels(ctx);
+        if (!installed.isEmpty()) {
+            String first = installed.get(0).getName();
+            setActiveModelName(ctx, first);
+            return first;
+        }
+        return "";
+    }
+
+    public static void setActiveModelName(Context ctx, String fileNameOrPath) {
+        prefs(ctx).edit().putString(PREF_ACTIVE_MODEL, fileNameOrPath != null ? fileNameOrPath.trim() : "").apply();
+    }
+
+    public static String getGpuMode(Context ctx) {
+        String m = prefs(ctx).getString(PREF_GPU_MODE, GPU_MODE_AUTO);
+        return GPU_MODE_CPU.equals(m) ? GPU_MODE_CPU : GPU_MODE_AUTO;
+    }
+
+    public static void setGpuMode(Context ctx, String mode) {
+        String norm = GPU_MODE_CPU.equals(mode) ? GPU_MODE_CPU : GPU_MODE_AUTO;
+        prefs(ctx).edit().putString(PREF_GPU_MODE, norm).apply();
+    }
+
+    public static int getIdleUnloadSec(Context ctx) {
+        int sec = prefs(ctx).getInt(PREF_IDLE_UNLOAD_SEC, 60);
+        if (sec != 0 && sec != 30 && sec != 60 && sec != 180) {
+            return 60;
+        }
+        return sec;
+    }
+
+    public static void setIdleUnloadSec(Context ctx, int sec) {
+        prefs(ctx).edit().putInt(PREF_IDLE_UNLOAD_SEC, Math.max(0, sec)).apply();
+    }
+
+    public static int getContextSize(Context ctx) {
+        int n = prefs(ctx).getInt(PREF_CONTEXT_SIZE, 2048);
+        return n >= 4096 ? 4096 : 2048;
+    }
+
+    public static void setContextSize(Context ctx, int nCtx) {
+        prefs(ctx).edit().putInt(PREF_CONTEXT_SIZE, nCtx >= 4096 ? 4096 : 2048).apply();
+    }
+
+    public static File resolveModelFile(Context ctx, String nameOrPath) {
+        if (nameOrPath == null || nameOrPath.trim().isEmpty()) return null;
+        String trimmed = nameOrPath.trim();
+        File direct = new File(trimmed);
+        if (direct.isAbsolute() && direct.isFile()) {
+            return direct;
+        }
+        File inDir = new File(getModelsDir(ctx), trimmed);
+        if (inDir.isFile()) {
+            return inDir;
+        }
+        return null;
+    }
+
+    public static List<File> listInstalledModels(Context ctx) {
+        File dir = getModelsDir(ctx);
+        File[] files = dir.listFiles((d, name) -> name != null && name.toLowerCase(Locale.US).endsWith(".gguf"));
+        List<File> out = new ArrayList<>();
+        if (files != null) {
+            for (File f : files) {
+                if (f.isFile() && f.length() > 1024 * 1024) {
+                    out.add(f);
+                }
+            }
+            out.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        }
+        return out;
+    }
+
+    public static boolean isPresetInstalled(Context ctx, ModelPreset preset) {
+        File f = new File(getModelsDir(ctx), preset.fileName);
+        return f.isFile() && f.length() > 1024 * 1024;
+    }
+
+    public static boolean deleteModel(Context ctx, String fileName) {
+        File f = resolveModelFile(ctx, fileName);
+        if (f == null || !f.exists()) return false;
+        synchronized (INFER_LOCK) {
+            if (f.getAbsolutePath().equals(loadedModelPath)) {
+                unloadNow();
+            }
+        }
+        boolean deleted = f.delete();
+        if (deleted && fileName.equals(prefs(ctx).getString(PREF_ACTIVE_MODEL, ""))) {
+            prefs(ctx).edit().remove(PREF_ACTIVE_MODEL).apply();
+        }
+        return deleted;
+    }
+
+    public static boolean isDownloading() {
+        return downloading.get();
+    }
+
+    public static String getActiveDownloadFile() {
+        return activeDownloadFile;
+    }
+
+    public static int getActiveDownloadPercent() {
+        return activeDownloadPercent;
+    }
+
+    public static void cancelDownload() {
+        downloadCancelRequested.set(true);
+    }
+
+    public static void downloadModelAsync(Context ctx, String urlStr, String fileName, DownloadListener listener) {
+        if (!downloading.compareAndSet(false, true)) {
+            if (listener != null) {
+                listener.onError(fileName, "이미 다른 모델을 다운로드 중입니다.");
+            }
+            return;
+        }
+        downloadCancelRequested.set(false);
+        String safeName = sanitizeFileName(fileName);
+        activeDownloadFile = safeName;
+        activeDownloadPercent = 0;
+
+        Context appCtx = ctx.getApplicationContext();
+        Thread t = new Thread(() -> {
+            File target = new File(getModelsDir(appCtx), safeName);
+            File part = new File(getModelsDir(appCtx), safeName + ".part");
+            HttpURLConnection conn = null;
+            try {
+                URL currentUrl = new URL(urlStr);
+                int redirects = 0;
+                while (redirects < 6) {
+                    conn = (HttpURLConnection) currentUrl.openConnection();
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setConnectTimeout(20000);
+                    conn.setReadTimeout(30000);
+                    conn.setRequestProperty("User-Agent", "A11yMCP-LocalLLM/1.0");
+                    int code = conn.getResponseCode();
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                        String loc = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        if (loc == null || loc.isEmpty()) {
+                            throw new RuntimeException("Redirect without Location header");
+                        }
+                        currentUrl = new URL(currentUrl, loc);
+                        redirects++;
+                        continue;
+                    }
+                    if (code < 200 || code >= 300) {
+                        throw new RuntimeException("HTTP " + code);
+                    }
+                    break;
+                }
+                if (conn == null) {
+                    throw new RuntimeException("Connection failed");
+                }
+
+                long totalBytes = conn.getContentLengthLong();
+                long downloaded = 0L;
+                long lastEmitMs = 0L;
+                byte[] buf = new byte[64 * 1024];
+                try (InputStream is = new BufferedInputStream(conn.getInputStream(), 64 * 1024);
+                     FileOutputStream fos = new FileOutputStream(part)) {
+                    int n;
+                    while ((n = is.read(buf)) != -1) {
+                        if (downloadCancelRequested.get()) {
+                            throw new InterruptedException("cancelled");
+                        }
+                        fos.write(buf, 0, n);
+                        downloaded += n;
+                        long now = System.currentTimeMillis();
+                        if (now - lastEmitMs >= 250L) {
+                            lastEmitMs = now;
+                            int pct = totalBytes > 0 ? (int) Math.min(100L, (downloaded * 100L) / totalBytes) : -1;
+                            activeDownloadPercent = Math.max(0, pct);
+                            if (listener != null) {
+                                listener.onProgress(safeName, downloaded, totalBytes, pct);
+                            }
+                        }
+                    }
+                    fos.flush();
+                }
+
+                if (target.exists()) {
+                    target.delete();
+                }
+                if (!part.renameTo(target)) {
+                    throw new RuntimeException("Failed to finalize model file");
+                }
+                if (getActiveModelName(appCtx).isEmpty()) {
+                    setActiveModelName(appCtx, target.getName());
+                }
+                activeDownloadPercent = 100;
+                if (listener != null) {
+                    listener.onComplete(safeName, target);
+                }
+            } catch (InterruptedException ie) {
+                if (part.exists()) part.delete();
+                if (listener != null) {
+                    listener.onError(safeName, "다운로드가 취소되었습니다.");
+                }
+            } catch (Throwable err) {
+                if (part.exists()) part.delete();
+                if (listener != null) {
+                    listener.onError(safeName, err.getMessage() != null ? err.getMessage() : err.toString());
+                }
+            } finally {
+                if (conn != null) {
+                    try {
+                        conn.disconnect();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                activeDownloadFile = "";
+                activeDownloadPercent = 0;
+                downloading.set(false);
+            }
+        }, "local-llm-download");
+        t.start();
+    }
+
+    public static void importModelFromUriAsync(Context ctx, Uri uri, DownloadListener listener) {
+        if (!downloading.compareAndSet(false, true)) {
+            if (listener != null) {
+                listener.onError("", "이미 다른 모델 작업이 진행 중입니다.");
+            }
+            return;
+        }
+        downloadCancelRequested.set(false);
+        Context appCtx = ctx.getApplicationContext();
+        Thread t = new Thread(() -> {
+            String displayName = queryUriFileName(appCtx, uri);
+            if (displayName == null || displayName.trim().isEmpty()) {
+                displayName = "custom_" + System.currentTimeMillis() + ".gguf";
+            }
+            if (!displayName.toLowerCase(Locale.US).endsWith(".gguf")) {
+                displayName = displayName + ".gguf";
+            }
+            String safeName = sanitizeFileName(displayName);
+            activeDownloadFile = safeName;
+            activeDownloadPercent = 0;
+            File target = new File(getModelsDir(appCtx), safeName);
+            File part = new File(getModelsDir(appCtx), safeName + ".part");
+            try (InputStream is = appCtx.getContentResolver().openInputStream(uri)) {
+                if (is == null) {
+                    throw new RuntimeException("선택한 파일을 열 수 없습니다.");
+                }
+                long total = queryUriFileSize(appCtx, uri);
+                long copied = 0L;
+                long lastEmit = 0L;
+                byte[] buf = new byte[64 * 1024];
+                try (FileOutputStream fos = new FileOutputStream(part)) {
+                    int n;
+                    while ((n = is.read(buf)) != -1) {
+                        if (downloadCancelRequested.get()) {
+                            throw new InterruptedException("cancelled");
+                        }
+                        fos.write(buf, 0, n);
+                        copied += n;
+                        long now = System.currentTimeMillis();
+                        if (now - lastEmit >= 250L) {
+                            lastEmit = now;
+                            int pct = total > 0 ? (int) Math.min(100L, (copied * 100L) / total) : -1;
+                            activeDownloadPercent = Math.max(0, pct);
+                            if (listener != null) {
+                                listener.onProgress(safeName, copied, total, pct);
+                            }
+                        }
+                    }
+                    fos.flush();
+                }
+                if (target.exists()) target.delete();
+                if (!part.renameTo(target)) {
+                    throw new RuntimeException("파일 저장에 실패했습니다.");
+                }
+                setActiveModelName(appCtx, target.getName());
+                if (listener != null) {
+                    listener.onComplete(safeName, target);
+                }
+            } catch (InterruptedException ie) {
+                if (part.exists()) part.delete();
+                if (listener != null) {
+                    listener.onError(safeName, "가져오기가 취소되었습니다.");
+                }
+            } catch (Throwable err) {
+                if (part.exists()) part.delete();
+                if (listener != null) {
+                    listener.onError(safeName, err.getMessage() != null ? err.getMessage() : err.toString());
+                }
+            } finally {
+                activeDownloadFile = "";
+                activeDownloadPercent = 0;
+                downloading.set(false);
+            }
+        }, "local-llm-import");
+        t.start();
+    }
+
+    public static void unloadNow() {
+        synchronized (INFER_LOCK) {
+            cancelScheduledUnloadLocked();
+            if (nativeLoaded) {
+                try {
+                    nativeUnload();
+                } catch (Throwable ignored) {
+                }
+            }
+            loadedModelPath = "";
+            loadedCtxSize = 0;
+            loadedGpuMode = "";
+        }
+    }
+
+    private static void cancelScheduledUnloadLocked() {
+        if (pendingUnload != null) {
+            pendingUnload.cancel(false);
+            pendingUnload = null;
+        }
+    }
+
+    private static void scheduleIdleUnloadLocked(Context ctx) {
+        cancelScheduledUnloadLocked();
+        int sec = getIdleUnloadSec(ctx);
+        if (sec <= 0) return;
+        pendingUnload = UNLOAD_SCHEDULER.schedule(LocalLlmManager::unloadNow, sec, TimeUnit.SECONDS);
+    }
+
+    public static JSONObject getStatusJson(Context ctx) {
+        JSONObject out = new JSONObject();
+        try {
+            boolean hasNative = ensureNativeLoaded();
+            out.put("ok", true);
+            out.put("native_loaded", hasNative);
+            if (!hasNative) {
+                out.put("native_error", nativeLoadError);
+            } else {
+                JSONObject st = new JSONObject(nativeGetStatus());
+                out.put("gpu_available", st.optBoolean("gpu_available", false));
+                out.put("gpu_name", st.optString("gpu_name", ""));
+                out.put("model_loaded", st.optBoolean("model_loaded", false));
+                out.put("loaded_backend", st.optString("backend", "none"));
+                out.put("loaded_n_ctx", st.optInt("n_ctx", 0));
+            }
+            String active = getActiveModelName(ctx);
+            out.put("active_model", active);
+            out.put("gpu_mode", getGpuMode(ctx));
+            out.put("idle_unload_sec", getIdleUnloadSec(ctx));
+            out.put("context_size", getContextSize(ctx));
+            out.put("downloading", downloading.get());
+            if (downloading.get()) {
+                out.put("downloading_file", activeDownloadFile);
+                out.put("downloading_percent", activeDownloadPercent);
+            }
+            JSONArray models = new JSONArray();
+            for (File f : listInstalledModels(ctx)) {
+                JSONObject m = new JSONObject();
+                m.put("name", f.getName());
+                m.put("size_mb", Math.round(f.length() / (1024.0 * 1024.0)));
+                m.put("active", f.getName().equals(active));
+                models.put(m);
+            }
+            out.put("installed_models", models);
+        } catch (Throwable t) {
+            try {
+                out.put("ok", false);
+                out.put("error", t.toString());
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
+
+    public static JSONObject generate(Context ctx, String systemPrompt, String userPrompt,
+                                      int maxTokens, float temperature, boolean jsonMode) {
+        JSONObject out = new JSONObject();
+        try {
+            if (userPrompt == null || userPrompt.trim().isEmpty()) {
+                out.put("ok", false);
+                out.put("error", "prompt is required");
+                return out;
+            }
+            if (!ensureNativeLoaded()) {
+                out.put("ok", false);
+                out.put("error", "native_llm_unavailable");
+                out.put("hint", "이 빌드에 llama.cpp 네이티브 엔진(libllama_jni.so)이 포함되어 있지 않습니다. 정식 GitHub 릴리즈 APK를 설치해 주세요.");
+                return out;
+            }
+            String activeName = getActiveModelName(ctx);
+            File modelFile = resolveModelFile(ctx, activeName);
+            if (modelFile == null || !modelFile.isFile()) {
+                out.put("ok", false);
+                out.put("error", "local_llm_model_not_installed");
+                out.put("hint", "설치된 로컬 LLM 모델이 없습니다. 앱의 [설정 → 로컬 LLM]에서 GGUF 모델을 다운로드해 주세요.");
+                return out;
+            }
+
+            String sys = systemPrompt != null ? systemPrompt.trim() : "";
+            if (jsonMode) {
+                String jsonInst = "Return ONLY a valid compact JSON object with no markdown fences or extra explanation.";
+                sys = sys.isEmpty() ? jsonInst : (sys + "\n" + jsonInst);
+            }
+
+            int nCtx = getContextSize(ctx);
+            String gpuMode = getGpuMode(ctx);
+            boolean preferGpu = GPU_MODE_AUTO.equals(gpuMode);
+            int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() / 2));
+
+            synchronized (INFER_LOCK) {
+                cancelScheduledUnloadLocked();
+                String absPath = modelFile.getAbsolutePath();
+                if (!absPath.equals(loadedModelPath) || loadedCtxSize != nCtx || !gpuMode.equals(loadedGpuMode)) {
+                    String loadRaw = nativeLoadModel(absPath, nCtx, preferGpu, threads);
+                    JSONObject loadRes = new JSONObject(loadRaw);
+                    if (!loadRes.optBoolean("ok", false)) {
+                        loadedModelPath = "";
+                        out.put("ok", false);
+                        out.put("error", loadRes.optString("error", "model load failed"));
+                        return out;
+                    }
+                    loadedModelPath = absPath;
+                    loadedCtxSize = nCtx;
+                    loadedGpuMode = gpuMode;
+                }
+
+                int clampedMax = Math.max(16, Math.min(2048, maxTokens <= 0 ? 256 : maxTokens));
+                float clampedTemp = Math.max(0.0f, Math.min(2.0f, temperature));
+                String genRaw = nativeGenerate(sys, userPrompt.trim(), clampedMax, clampedTemp);
+                JSONObject genRes = new JSONObject(genRaw);
+                scheduleIdleUnloadLocked(ctx);
+
+                if (!genRes.optBoolean("ok", false)) {
+                    return genRes;
+                }
+                String text = genRes.optString("text", "").trim();
+                if (jsonMode) {
+                    text = stripCodeFences(text);
+                }
+                genRes.put("text", text);
+                genRes.put("model", modelFile.getName());
+                return genRes;
+            }
+        } catch (Throwable t) {
+            try {
+                out.put("ok", false);
+                out.put("error", t.getMessage() != null ? t.getMessage() : t.toString());
+            } catch (Exception ignored) {
+            }
+            return out;
+        }
+    }
+
+    private static String stripCodeFences(String s) {
+        String trimmed = s.trim();
+        if (trimmed.startsWith("```")) {
+            int nl = trimmed.indexOf('\n');
+            if (nl > 0) {
+                trimmed = trimmed.substring(nl + 1).trim();
+            }
+            if (trimmed.endsWith("```")) {
+                trimmed = trimmed.substring(0, trimmed.length() - 3).trim();
+            }
+        }
+        return trimmed;
+    }
+
+    private static String sanitizeFileName(String name) {
+        String base = name != null ? name.trim() : "model.gguf";
+        int slash = Math.max(base.lastIndexOf('/'), base.lastIndexOf('\\'));
+        if (slash >= 0) base = base.substring(slash + 1);
+        base = base.replaceAll("[^A-Za-z0-9._\\-]", "_");
+        if (base.isEmpty()) base = "model.gguf";
+        if (!base.toLowerCase(Locale.US).endsWith(".gguf")) base = base + ".gguf";
+        return base;
+    }
+
+    private static String queryUriFileName(Context ctx, Uri uri) {
+        try (Cursor c = ctx.getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                return c.getString(0);
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static long queryUriFileSize(Context ctx, Uri uri) {
+        try (Cursor c = ctx.getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                return c.getLong(0);
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1L;
+    }
+}

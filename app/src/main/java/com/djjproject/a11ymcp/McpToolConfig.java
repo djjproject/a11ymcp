@@ -219,6 +219,7 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_speak", R.string.tool_a11y_speak_label, catMedia, R.string.tool_a11y_speak_desc));
         list.add(new ToolInfo("a11y_generate_qr", R.string.tool_a11y_generate_qr_label, catMedia, R.string.tool_a11y_generate_qr_desc));
         list.add(new ToolInfo("a11y_ocr", R.string.tool_a11y_ocr_label, catMedia, R.string.tool_a11y_ocr_desc));
+        list.add(new ToolInfo("a11y_local_llm", R.string.tool_a11y_local_llm_label, catMedia, R.string.tool_a11y_local_llm_desc));
         list.add(new ToolInfo("a11y_media_tags", R.string.tool_a11y_media_tags_label, catMedia, R.string.tool_a11y_media_tags_desc));
         list.add(new ToolInfo("a11y_take_photo", R.string.tool_a11y_take_photo_label, catMedia, R.string.tool_a11y_take_photo_desc));
         list.add(new ToolInfo("a11y_record_video", R.string.tool_a11y_record_video_label, catMedia, R.string.tool_a11y_record_video_desc));

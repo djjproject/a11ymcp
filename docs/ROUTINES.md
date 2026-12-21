@@ -386,3 +386,21 @@ function unwrapNodes(res) {
 ## 11. 관련 문서
 - [128개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)
 - [REST API / Webhook 가이드 (`docs/API.md`)](./API.md)
+
+## 온디바이스 로컬 LLM 호출 (`a11y_local_llm`)
+앱의 **`[설정 → 로컬 LLM]`**에서 GGUF 모델(Qwen 2.5 1.5B, EXAONE 3.5 2.4B, Gemma 4 E2B/E4B 또는 커스텀 GGUF)을 다운로드하면, 루틴 스크립트에서 외부 API 키 없이 온디바이스 추론(Vulkan GPU 우선 · CPU 자동 폴백)을 바로 호출할 수 있습니다. 호출 시 지연 로드되며 유휴 시간이 지나면 자동으로 메모리가 해제됩니다.
+
+```js
+// 예: 예상치 못한 팝업 닫기 판단 또는 알림·웹 본문 JSON 추출
+var llm = call("a11y_local_llm", {
+  system: "안드로이드 알림에서 금액과 가맹점을 JSON으로 추출하세요.",
+  prompt: notificationText,
+  max_tokens: 128,
+  temperature: 0.1,
+  json: true
+});
+if (llm.ok) {
+  var parsed = JSON.parse(llm.text);
+  log("추출 결과: " + JSON.stringify(parsed));
+}
+```

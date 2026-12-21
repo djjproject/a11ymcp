@@ -78,6 +78,10 @@ for apk_path in (full_apk, lite_apk):
         if not os.path.exists(so_path):
             raise SystemExit(f"ERROR: Native library missing: {so_path}")
         zf.write(so_path, "lib/arm64-v8a/libtsnet.so")
+        so_dir = os.path.dirname(so_path)
+        for extra in sorted(os.listdir(so_dir)):
+            if extra.endswith(".so") and extra != "libtsnet.so":
+                zf.write(os.path.join(so_dir, extra), f"lib/arm64-v8a/{extra}")
 PY
 
 echo "[6/6] apksigner (full & lite)..."

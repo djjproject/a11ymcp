@@ -227,6 +227,8 @@
   Shizuku/WADB 쉘 기반 Android `logcat` 필터링 원격 조회
 - **`a11y_generate_qr`** (`Lite` · `Full`)  
   순수 Java 기반 QR 코드 PNG 이미지 생성 (파일 저장 및 Base64 반환)
+- **`a11y_local_llm`** (`Lite` · `Full`)  
+  온디바이스 로컬 GGUF LLM 추론 (`llama.cpp`, Vulkan GPU 우선 · CPU 자동 폴백, 지연 로드 및 유휴 자동 언로드; `[설정 → 로컬 LLM]`에서 모델 다운로드)
 - **`a11y_ocr`** (`Lite` · `Full`)  
   Google Play 서비스 ML Kit v2 온디바이스 OCR (한국어·라틴·일본어·중국어·데바나가리 5개 문자권 지원, 이미지 전송 없이 텍스트와 실제 화면 탭 좌표 `lines[].bounds`/`cx`/`cy` 반환; Play 서비스 불가 시 외부 `tesseract` 폴백)
 - **`a11y_media_tags`** (`Lite` · `Full`)  

@@ -2066,6 +2066,15 @@ public class McpHttpServer {
         ocrProps.put("crop", propDef("object", "Optional {x, y, width, height, coord_space?, screenshot_id?} crop region when from_screen=true"));
         tools.put(toolDef("a11y_ocr", "Run on-device Google ML Kit OCR (5 scripts: Korean/Latin/Japanese/Chinese/Devanagari) and return text with exact screen tap coordinates (lines[].cx, cy) without sending screenshot image tokens.", ocrProps));
 
+        JSONObject llmProps = new JSONObject();
+        llmProps.put("action", propDef("string", "generate (default) | status | unload"));
+        llmProps.put("prompt", propDef("string", "User prompt text (required when action=generate)"));
+        llmProps.put("system", propDef("string", "Optional system prompt"));
+        llmProps.put("max_tokens", propDef("integer", "Maximum tokens to generate (16-2048, default 256)"));
+        llmProps.put("temperature", propDef("number", "Sampling temperature (0.0-2.0, default 0.2)"));
+        llmProps.put("json", propDef("boolean", "Force compact JSON-only output (default false)"));
+        tools.put(toolDef("a11y_local_llm", "Run on-device local GGUF LLM inference via llama.cpp (Vulkan GPU with CPU fallback) for routines, popup recovery, and text parsing/summarization.", llmProps));
+
         JSONObject mediaTagsProps = new JSONObject();
         mediaTagsProps.put("path", propDef("string", "Image, audio, or video file path"));
         tools.put(toolDef("a11y_media_tags", "Read EXIF metadata from photos or ID3/codec/duration tags from audio/video files.", mediaTagsProps));
@@ -4405,6 +4414,28 @@ public class McpHttpServer {
                     args.optBoolean("from_screen", false),
                     args.optString("lang", "kor+eng"),
                     args.optJSONObject("crop"));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_local_llm".equals(name)) {
+            String action = args.optString("action", "generate").trim().toLowerCase(Locale.US);
+            JSONObject out;
+            if ("status".equals(action)) {
+                out = LocalLlmManager.getStatusJson(ctx);
+            } else if ("unload".equals(action)) {
+                LocalLlmManager.unloadNow();
+                out = LocalLlmManager.getStatusJson(ctx);
+            } else {
+                out = LocalLlmManager.generate(
+                        ctx,
+                        args.optString("system", ""),
+                        args.optString("prompt", ""),
+                        args.optInt("max_tokens", 256),
+                        (float) args.optDouble("temperature", 0.2),
+                        args.optBoolean("json", false));
+            }
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
