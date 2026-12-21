@@ -43,6 +43,7 @@ std::string g_requested_mode = "auto";
 std::string g_fallback_trace;
 int g_active_n_ctx = 0;
 int g_active_n_threads = 4;
+uint64_t g_native_mem_bytes = 0;
 
 void llama_log_cb(enum ggml_log_level level, const char * text, void *) {
     if (!text || !*text) return;
@@ -195,6 +196,7 @@ void unload_locked() {
     g_model_path.clear();
     g_active_backend = "none";
     g_active_n_ctx = 0;
+    g_native_mem_bytes = 0;
 }
 
 bool try_load_locked(const std::string & path, int n_ctx, const std::string & backend, int n_threads) {
@@ -209,15 +211,24 @@ bool try_load_locked(const std::string & path, int n_ctx, const std::string & ba
     const int n_gpu_layers = use_gpu ? 99 : 0;
 
     try {
+        ggml_backend_dev_t target_dev = nullptr;
+        size_t dev_free_before = 0;
+        size_t dev_total_before = 0;
+
         llama_model_params mparams = llama_model_default_params();
         mparams.n_gpu_layers = n_gpu_layers;
         if (use_opencl && !g_opencl_devices.empty()) {
             mparams.devices = g_opencl_devices.data();
+            target_dev = g_opencl_devices[0];
         } else if (use_vulkan && !g_vulkan_devices.empty()) {
             mparams.devices = g_vulkan_devices.data();
+            target_dev = g_vulkan_devices[0];
         } else if (!use_gpu && !g_cpu_devices.empty()) {
             // Strictly isolate CPU mode / fallback from GPU backend scheduler
             mparams.devices = g_cpu_devices.data();
+        }
+        if (target_dev) {
+            ggml_backend_dev_memory(target_dev, &dev_free_before, &dev_total_before);
         }
 
         model = llama_model_load_from_file(path.c_str(), mparams);
@@ -242,6 +253,20 @@ bool try_load_locked(const std::string & path, int n_ctx, const std::string & ba
             llama_model_free(model);
             return false;
         }
+
+        uint64_t model_bytes = llama_model_size(model);
+        size_t state_bytes = llama_state_get_size(ctx);
+        uint64_t gpu_delta_bytes = 0;
+        if (target_dev && dev_free_before > 0) {
+            size_t dev_free_after = 0;
+            size_t dev_total_after = 0;
+            ggml_backend_dev_memory(target_dev, &dev_free_after, &dev_total_after);
+            if (dev_free_before > dev_free_after) {
+                gpu_delta_bytes = (uint64_t) (dev_free_before - dev_free_after);
+            }
+        }
+        uint64_t est_bytes = model_bytes + (uint64_t) state_bytes;
+        g_native_mem_bytes = gpu_delta_bytes > est_bytes ? gpu_delta_bytes : est_bytes;
 
         g_model = model;
         g_ctx = ctx;
@@ -478,7 +503,8 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGetStatus(JNIEnv * env, jclass
         << "\"backend\":\"" << json_escape(g_active_backend) << "\","
         << "\"requested_mode\":\"" << json_escape(g_requested_mode) << "\","
         << "\"fallback_trace\":\"" << json_escape(g_fallback_trace) << "\","
-        << "\"n_ctx\":" << g_active_n_ctx
+        << "\"n_ctx\":" << g_active_n_ctx << ","
+        << "\"native_mem_bytes\":" << g_native_mem_bytes
         << "}";
     return env->NewStringUTF(oss.str().c_str());
 }
@@ -561,7 +587,8 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeLoadModel(
         << "\"gpu_name\":\"" << json_escape(g_gpu_name) << "\","
         << "\"opencl_available\":" << (g_opencl_available ? "true" : "false") << ","
         << "\"vulkan_available\":" << (g_vulkan_available ? "true" : "false") << ","
-        << "\"n_ctx\":" << g_active_n_ctx
+        << "\"n_ctx\":" << g_active_n_ctx << ","
+        << "\"native_mem_bytes\":" << g_native_mem_bytes
         << "}";
     return env->NewStringUTF(oss.str().c_str());
 }

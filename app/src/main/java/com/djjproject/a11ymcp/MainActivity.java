@@ -4278,14 +4278,21 @@ public class MainActivity extends Activity {
 
         Button btnAgentRun = makeMaterialButton(agentBtnRow, "에이전트 실행", Style.FILLED);
         btnAgentRun.setTextSize(12f);
-        LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f);
+        LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f);
         arLp.rightMargin = dp(6);
         btnAgentRun.setLayoutParams(arLp);
 
         Button btnAgentStop = makeMaterialButton(agentBtnRow, "중지", Style.OUTLINED);
         btnAgentStop.setTextSize(12f);
         btnAgentStop.setEnabled(false);
-        btnAgentStop.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.6f));
+        LinearLayout.LayoutParams asLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.55f);
+        asLp.rightMargin = dp(6);
+        btnAgentStop.setLayoutParams(asLp);
+
+        Button btnAgentClear = makeMaterialButton(agentBtnRow, "지우기", Style.OUTLINED);
+        btnAgentClear.setTextSize(12f);
+        btnAgentClear.setEnabled(false);
+        btnAgentClear.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.55f));
 
         TextView tvAgentLog = makeBodyText(cardAgent, 12f, false);
         tvAgentLog.setVisibility(View.GONE);
@@ -4297,6 +4304,12 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         agLogLp.topMargin = dp(8);
         tvAgentLog.setLayoutParams(agLogLp);
+
+        btnAgentClear.setOnClickListener(v -> {
+            tvAgentLog.setText("");
+            tvAgentLog.setVisibility(View.GONE);
+            btnAgentClear.setEnabled(false);
+        });
 
         btnAgentStop.setOnClickListener(v -> {
             btnAgentStop.setEnabled(false);
@@ -4318,6 +4331,7 @@ public class MainActivity extends Activity {
             btnAgentRun.setText("실행 중...");
             btnAgentStop.setEnabled(true);
             btnAgentStop.setText("중지");
+            btnAgentClear.setEnabled(false);
             tvAgentLog.setVisibility(View.VISIBLE);
             StringBuilder logBuf = new StringBuilder();
             logBuf.append("목표: ").append(goal);
@@ -4335,6 +4349,7 @@ public class MainActivity extends Activity {
                     btnAgentRun.setText("에이전트 실행");
                     btnAgentStop.setEnabled(false);
                     btnAgentStop.setText("중지");
+                    btnAgentClear.setEnabled(true);
                     refreshLocalLlmUi();
                     if (!res.optBoolean("ok", false)) {
                         String err = res.optString("error", "실패");

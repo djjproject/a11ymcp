@@ -195,6 +195,7 @@ public final class LocalLlmManager {
     private static volatile long rssBeforeLoadMb = 0L;
     private static volatile long pssBeforeLoadMb = 0L;
     private static volatile long modelActualRamMb = 0L;
+    private static volatile long nativeModelMemMb = 0L;
     private static volatile boolean gpuAvailCached = false;
     private static volatile String gpuNameCached = "";
     private static volatile boolean openclAvailCached = false;
@@ -673,6 +674,7 @@ public final class LocalLlmManager {
             rssBeforeLoadMb = 0L;
             pssBeforeLoadMb = 0L;
             modelActualRamMb = 0L;
+            nativeModelMemMb = 0L;
             runtimeState = "unloaded";
         }
     }
@@ -768,7 +770,7 @@ public final class LocalLlmManager {
             long availMb = getDeviceAvailRamMb(ctx);
             long rssDeltaMb = (modelCurrentlyLoaded && rssBeforeLoadMb > 0 && rssMb > rssBeforeLoadMb)
                     ? (rssMb - rssBeforeLoadMb) : 0L;
-            long actualModelRamMb = modelCurrentlyLoaded ? Math.max(modelActualRamMb, rssDeltaMb) : 0L;
+            long actualModelRamMb = modelCurrentlyLoaded ? Math.max(Math.max(modelActualRamMb, rssDeltaMb), nativeModelMemMb) : 0L;
             out.put("app_rss_mb", rssMb);
             out.put("app_rss_delta_mb", rssDeltaMb);
             out.put("model_ram_mb", actualModelRamMb);
@@ -811,6 +813,12 @@ public final class LocalLlmManager {
                 vulkanAvailCached = st.optBoolean("vulkan_available", false);
                 vulkanNameCached = st.optString("vulkan_name", "");
                 modelCurrentlyLoaded = st.optBoolean("model_loaded", false);
+                long nativeBytesSt = st.optLong("native_mem_bytes", 0L);
+                if (modelCurrentlyLoaded && nativeBytesSt > 0L) {
+                    nativeModelMemMb = Math.round(nativeBytesSt / (1024.0 * 1024.0));
+                } else if (!modelCurrentlyLoaded) {
+                    nativeModelMemMb = 0L;
+                }
                 if (!modelCurrentlyLoaded && "loaded".equals(runtimeState)) {
                     runtimeState = "unloaded";
                 }
@@ -831,7 +839,7 @@ public final class LocalLlmManager {
                 long availMb = getDeviceAvailRamMb(ctx);
                 long rssDeltaMb = (modelCurrentlyLoaded && rssBeforeLoadMb > 0 && rssMb > rssBeforeLoadMb)
                         ? (rssMb - rssBeforeLoadMb) : 0L;
-                long actualModelRamMb = modelCurrentlyLoaded ? Math.max(modelActualRamMb, rssDeltaMb) : 0L;
+                long actualModelRamMb = modelCurrentlyLoaded ? Math.max(Math.max(modelActualRamMb, rssDeltaMb), nativeModelMemMb) : 0L;
                 out.put("app_rss_mb", rssMb);
                 out.put("app_rss_delta_mb", rssDeltaMb);
                 out.put("model_ram_mb", actualModelRamMb);
@@ -958,6 +966,8 @@ public final class LocalLlmManager {
                     loadedGpuMode = effectiveMode;
                     modelCurrentlyLoaded = true;
                     loadedModelBytes = modelFile.length();
+                    long nativeBytes = loadRes.optLong("native_mem_bytes", 0L);
+                    nativeModelMemMb = nativeBytes > 0L ? Math.round(nativeBytes / (1024.0 * 1024.0)) : 0L;
                     long rssAfter = getProcessRssMb();
                     long pssAfter = getProcessPssMb(ctx);
                     long rssDelta = (rssBeforeLoadMb > 0 && rssAfter > rssBeforeLoadMb) ? (rssAfter - rssBeforeLoadMb) : 0L;
