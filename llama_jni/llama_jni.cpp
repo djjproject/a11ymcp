@@ -98,8 +98,6 @@ bool try_load_locked(const std::string & path, int n_ctx, int n_gpu_layers, int 
     unload_locked();
     llama_model_params mparams = llama_model_default_params();
     mparams.n_gpu_layers = n_gpu_layers;
-    mparams.use_mmap = true;
-    mparams.use_mlock = false;
 
     llama_model * model = llama_model_load_from_file(path.c_str(), mparams);
     if (!model) {
