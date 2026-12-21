@@ -38,6 +38,8 @@ public class McpHttpServer {
     private static final int MAX_MCP_BODY_BYTES = 1024 * 1024;
     private static final ThreadLocal<Boolean> CLIENT_ACCEPTS_GZIP = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> CLIENT_KEEP_ALIVE = new ThreadLocal<>();
+    private static final ThreadLocal<String> RESPONSE_MCP_SESSION_ID = new ThreadLocal<>();
+    private static final ThreadLocal<LocalLlmAgent.AgentListener> ACTIVE_AGENT_LISTENER = new ThreadLocal<>();
     private static final long MAX_LOG_FILE_BYTES = 5L * 1024L * 1024L; // 5MB x 2 files = 10MB max
     private static final int MAX_MEMORY_LOG_LINES = 200;
     private static final Object LOG_FILE_LOCK = new Object();
@@ -78,6 +80,7 @@ public class McpHttpServer {
     private final OtpAuthManager auth;
     private final OAuthManager oauth;
     private final ScreenLeaseManager leaseManager;
+    private final McpSessionManager sessionManager = new McpSessionManager();
     private final int port;
     private final ExecutorService pool = Executors.newCachedThreadPool();
     private final ArrayDeque<String> logs = new ArrayDeque<>();
@@ -139,6 +142,7 @@ public class McpHttpServer {
             }
             serverSocket = null;
         }
+        sessionManager.closeAll();
         log("Server stopped");
     }
 
@@ -625,6 +629,8 @@ public class McpHttpServer {
                 String acceptEnc = headers.get("accept-encoding");
                 CLIENT_ACCEPTS_GZIP.set(acceptEnc != null && acceptEnc.toLowerCase(Locale.US).contains("gzip"));
                 CLIENT_KEEP_ALIVE.set(wantKeepAlive);
+                RESPONSE_MCP_SESSION_ID.remove();
+                ACTIVE_AGENT_LISTENER.remove();
                 boolean keepOpen = handleSingleRequest(s, in, out, method, path, queryStr, headers, wantKeepAlive);
                 if (!keepOpen || !wantKeepAlive) break;
             }
@@ -633,6 +639,8 @@ public class McpHttpServer {
         } finally {
             CLIENT_ACCEPTS_GZIP.remove();
             CLIENT_KEEP_ALIVE.remove();
+            RESPONSE_MCP_SESSION_ID.remove();
+            ACTIVE_AGENT_LISTENER.remove();
         }
     }
 
@@ -890,6 +898,22 @@ public class McpHttpServer {
                 return false;
             }
 
+            if ("GET".equals(method) && "/mcp".equals(path)) {
+                handleMcpSseGet(s, out, headers, reqMeta, authCtx);
+                return false;
+            }
+            if ("DELETE".equals(method) && "/mcp".equals(path)) {
+                String sid = headers.get("mcp-session-id");
+                String owner = authCtx != null ? authCtx.clientId : "";
+                boolean deleted = sessionManager.deleteSession(sid, owner);
+                log("MCP DELETE /mcp " + (deleted ? "204" : "404") + clientTag(authCtx) + " | " + reqMeta);
+                if (deleted) {
+                    sendJson(out, 204, "");
+                } else {
+                    sendError(out, 404, "Unknown or expired Mcp-Session-Id");
+                }
+                return wantKeepAlive;
+            }
             if ("POST".equals(method) && "/mcp".equals(path)) {
                 if (serverPaused) {
                     log("503 SERVER_PAUSED /mcp" + clientTag(authCtx) + " | " + reqMeta);
@@ -897,8 +921,8 @@ public class McpHttpServer {
                     return wantKeepAlive;
                 }
                 boolean gatewayMode = isGatewayModeQuery(queryStr) || McpToolConfig.isGatewayModeEnabled(ctx);
-                handleMcp(out, bodyStr, reqMeta, authCtx, gatewayMode);
-                return wantKeepAlive;
+                boolean keepAliveAfterMcp = handleMcp(s, out, headers, bodyStr, reqMeta, authCtx, gatewayMode);
+                return wantKeepAlive && keepAliveAfterMcp;
             }
             long restStart = System.currentTimeMillis();
             handleRest(out, method, path, bodyStr, authCtx);
@@ -1135,17 +1159,126 @@ public class McpHttpServer {
         return false;
     }
 
-    private void handleMcp(OutputStream out, String bodyStr, String reqMeta, AuthContext authCtx, boolean gatewayMode) throws Exception {
+    private void handleMcpSseGet(
+            Socket s,
+            OutputStream out,
+            Map<String, String> headers,
+            String reqMeta,
+            AuthContext authCtx) throws Exception {
+        String accept = headers.get("accept");
+        if (accept == null || !accept.toLowerCase(Locale.US).contains("text/event-stream")) {
+            CLIENT_KEEP_ALIVE.set(false);
+            sendError(out, 405, "GET /mcp requires Accept: text/event-stream");
+            return;
+        }
+        String sid = headers.get("mcp-session-id");
+        String owner = authCtx != null ? authCtx.clientId : "";
+        McpSessionManager.Session session;
+        if (sid != null && !sid.trim().isEmpty()) {
+            session = sessionManager.getSession(sid, owner);
+            if (session == null) {
+                CLIENT_KEEP_ALIVE.set(false);
+                sendError(out, 404, "Unknown or expired Mcp-Session-Id. Please re-initialize.");
+                return;
+            }
+        } else {
+            session = sessionManager.createSession(owner);
+        }
+        if (!sessionManager.tryAcquireGlobalSseSlot()) {
+            CLIENT_KEEP_ALIVE.set(false);
+            sendError(out, 503, "Too many active MCP SSE streams");
+            return;
+        }
+
+        McpSessionManager.Subscriber sub = session.attachGetSubscriber();
+        String lastEventId = headers.get("last-event-id");
+        log("MCP GET /mcp SSE opened (sid=" + session.sessionId.substring(0, 8)
+                + (lastEventId != null && !lastEventId.isEmpty() ? ", Last-Event-ID=" + lastEventId : "")
+                + ")" + clientTag(authCtx) + " | " + reqMeta);
+        try {
+            s.setSoTimeout(0);
+            CLIENT_KEEP_ALIVE.set(false);
+            McpSessionManager.writeSseHeaders(out, session.sessionId);
+            out.write(": connected\nretry: 3000\n\n".getBytes(StandardCharsets.UTF_8));
+            out.flush();
+
+            if (lastEventId != null && !lastEventId.trim().isEmpty()) {
+                List<McpSessionManager.SseEvent> missed = session.replayAfter(lastEventId);
+                for (McpSessionManager.SseEvent ev : missed) {
+                    McpSessionManager.writeSseEvent(out, ev);
+                }
+            }
+
+            while (running && !session.isClosed() && !sub.isClosed() && !s.isClosed()) {
+                McpSessionManager.SseEvent ev = sub.poll(25_000L);
+                if (!running || session.isClosed() || sub.isClosed()) break;
+                if (ev != null) {
+                    McpSessionManager.writeSseEvent(out, ev);
+                } else {
+                    McpSessionManager.writeSseComment(out, "keepalive");
+                }
+            }
+        } catch (IOException ignored) {
+            // Client disconnected cleanly
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        } finally {
+            session.detachGetSubscriber(sub);
+            sessionManager.releaseGlobalSseSlot();
+            log("MCP GET /mcp SSE closed (sid=" + session.sessionId.substring(0, 8) + ")");
+        }
+    }
+
+    private static boolean shouldStreamPostTool(String toolName, JSONObject args, JSONObject params, Map<String, String> headers) {
+        String accept = headers != null ? headers.get("accept") : null;
+        if (accept == null || !accept.toLowerCase(Locale.US).contains("text/event-stream")) {
+            return false;
+        }
+        if ("a11y_local_llm".equals(toolName)
+                && "agent".equalsIgnoreCase(args != null ? args.optString("action", "") : "")) {
+            return true;
+        }
+        JSONObject meta = params != null ? params.optJSONObject("_meta") : null;
+        boolean hasProgressToken = meta != null && meta.has("progressToken") && !meta.isNull("progressToken");
+        if (!hasProgressToken) return false;
+        return "a11y_local_llm".equals(toolName)
+                || "a11y_handover".equals(toolName)
+                || "a11y_guide_user".equals(toolName)
+                || "a11y_script_run".equals(toolName)
+                || "a11y_automation_run".equals(toolName)
+                || "a11y_batch".equals(toolName);
+    }
+
+    private boolean handleMcp(
+            Socket s,
+            OutputStream out,
+            Map<String, String> headers,
+            String bodyStr,
+            String reqMeta,
+            AuthContext authCtx,
+            boolean gatewayMode) throws Exception {
         JSONObject req = new JSONObject(bodyStr);
         Object id = req.opt("id");
         String rpcMethod = req.optString("method", "");
         JSONObject params = req.optJSONObject("params");
         if (params == null) params = new JSONObject();
 
-        if ("notifications/initialized".equals(rpcMethod)) {
-            log("MCP notifications/initialized" + clientTag(authCtx) + " | " + reqMeta);
-            sendJson(out, 204, "");
-            return;
+        String reqSessionId = headers != null ? headers.get("mcp-session-id") : null;
+        String authOwner = authCtx != null ? authCtx.clientId : "";
+        McpSessionManager.Session activeSession = null;
+        if (!"initialize".equals(rpcMethod) && reqSessionId != null && !reqSessionId.trim().isEmpty()) {
+            activeSession = sessionManager.getSession(reqSessionId, authOwner);
+            if (activeSession == null) {
+                sendError(out, 404, "Unknown or expired Mcp-Session-Id. Please re-initialize.");
+                return true;
+            }
+            RESPONSE_MCP_SESSION_ID.set(activeSession.sessionId);
+        }
+
+        if ("notifications/initialized".equals(rpcMethod) || (rpcMethod.startsWith("notifications/") && id == null)) {
+            log("MCP " + rpcMethod + clientTag(authCtx) + " | " + reqMeta);
+            sendJson(out, 202, "");
+            return true;
         }
 
         JSONObject result = new JSONObject();
@@ -1159,14 +1292,21 @@ public class McpHttpServer {
                     auth.updateClientLabel(authCtx.rawToken, mcpClientName, true);
                 }
             }
-            log("MCP initialize" + (!mcpClientName.isEmpty() ? " [" + mcpClientName + "]" : clientTag(authCtx)) + " | " + reqMeta);
-            result.put("protocolVersion", "2024-11-05");
+            String clientProto = params.optString("protocolVersion", "").trim();
+            String negotiatedProto = "2024-11-05".equals(clientProto) ? "2024-11-05" : "2025-03-26";
+            McpSessionManager.Session newSession = sessionManager.createSession(authOwner);
+            RESPONSE_MCP_SESSION_ID.set(newSession.sessionId);
+            log("MCP initialize (" + negotiatedProto + ", sid=" + newSession.sessionId.substring(0, 8) + ")"
+                    + (!mcpClientName.isEmpty() ? " [" + mcpClientName + "]" : clientTag(authCtx)) + " | " + reqMeta);
+            result.put("protocolVersion", negotiatedProto);
             JSONObject serverInfo = new JSONObject();
             serverInfo.put("name", "android-a11y-mcp");
             serverInfo.put("version", "1.0.0");
             result.put("serverInfo", serverInfo);
             JSONObject caps = new JSONObject();
-            caps.put("tools", new JSONObject());
+            JSONObject toolsCap = new JSONObject();
+            toolsCap.put("listChanged", true);
+            caps.put("tools", toolsCap);
             caps.put("resources", new JSONObject());
             result.put("capabilities", caps);
         } else if ("resources/list".equals(rpcMethod)) {
@@ -1189,7 +1329,7 @@ public class McpHttpServer {
                 err.put("message", "Unknown resource URI: " + uri);
                 errResp.put("error", err);
                 sendJson(out, 200, errResp.toString());
-                return;
+                return true;
             }
             JSONArray contents = new JSONArray();
             JSONObject item = new JSONObject();
@@ -1207,6 +1347,99 @@ public class McpHttpServer {
             if (args == null) args = new JSONObject();
             String summary = summarizeToolArgs(args);
             long t0 = System.currentTimeMillis();
+            boolean streamSse = !serverPaused
+                    && McpToolConfig.isToolEnabled(ctx, toolName)
+                    && McpScopeConfig.hasScope(authCtx.scopes, toolName)
+                    && shouldStreamPostTool(toolName, args, params, headers);
+
+            if (streamSse) {
+                final McpSessionManager.Session sseSession = activeSession != null
+                        ? activeSession
+                        : sessionManager.createSession(authOwner);
+                final Object sseWriteLock = new Object();
+                final java.util.concurrent.atomic.AtomicBoolean sseOpen = new java.util.concurrent.atomic.AtomicBoolean(true);
+                JSONObject meta = params.optJSONObject("_meta");
+                final Object progressToken = (meta != null && meta.has("progressToken") && !meta.isNull("progressToken"))
+                        ? meta.opt("progressToken")
+                        : (id != null ? id : "progress");
+
+                CLIENT_KEEP_ALIVE.set(false);
+                try {
+                    s.setSoTimeout(0);
+                } catch (Throwable ignored) {
+                }
+                McpSessionManager.writeSseHeaders(out, sseSession.sessionId);
+
+                Thread keepaliveThread = new Thread(() -> {
+                    while (sseOpen.get() && running && !s.isClosed()) {
+                        try {
+                            Thread.sleep(15_000L);
+                        } catch (InterruptedException ignored) {
+                            break;
+                        }
+                        if (!sseOpen.get()) break;
+                        synchronized (sseWriteLock) {
+                            if (!sseOpen.get()) break;
+                            try {
+                                McpSessionManager.writeSseComment(out, "keepalive");
+                            } catch (IOException ignored) {
+                                sseOpen.set(false);
+                                break;
+                            }
+                        }
+                    }
+                }, "a11y-mcp-sse-ka");
+                keepaliveThread.setDaemon(true);
+                keepaliveThread.start();
+
+                ACTIVE_AGENT_LISTENER.set((step, maxSteps, msg) -> {
+                    try {
+                        JSONObject notif = new JSONObject();
+                        notif.put("jsonrpc", "2.0");
+                        notif.put("method", "notifications/progress");
+                        JSONObject pObj = new JSONObject();
+                        pObj.put("progressToken", progressToken);
+                        pObj.put("progress", step);
+                        pObj.put("total", maxSteps);
+                        pObj.put("message", msg);
+                        notif.put("params", pObj);
+                        McpSessionManager.SseEvent ev = sseSession.recordAndDispatch(notif.toString(), false);
+                        synchronized (sseWriteLock) {
+                            if (sseOpen.get()) {
+                                McpSessionManager.writeSseEvent(out, ev);
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                });
+
+                try {
+                    result = executeToolWithLease(toolName, args, authCtx);
+                } finally {
+                    ACTIVE_AGENT_LISTENER.remove();
+                    sseOpen.set(false);
+                    keepaliveThread.interrupt();
+                }
+
+                long elapsedMs = System.currentTimeMillis() - t0;
+                boolean isErr = result != null && result.optBoolean("isError", false);
+                log("MCP " + toolName + " [SSE]" + (summary.isEmpty() ? "" : " " + summary)
+                        + (isErr ? " [ERR]" : " [OK]") + " (" + elapsedMs + "ms)" + clientTag(authCtx) + " | " + reqMeta);
+
+                JSONObject okResp = new JSONObject();
+                okResp.put("jsonrpc", "2.0");
+                okResp.put("id", id != null ? id : JSONObject.NULL);
+                okResp.put("result", result);
+                McpSessionManager.SseEvent finalEv = sseSession.recordAndDispatch(okResp.toString(), false);
+                synchronized (sseWriteLock) {
+                    try {
+                        McpSessionManager.writeSseEvent(out, finalEv);
+                    } catch (IOException ignored) {
+                    }
+                }
+                return false;
+            }
+
             if (serverPaused) {
                 result = buildToolError("{\"error_code\":\"paused\",\"message\":\"Server is paused by user.\"}");
             } else if (!McpToolConfig.isToolEnabled(ctx, toolName)) {
@@ -1237,7 +1470,7 @@ public class McpHttpServer {
             err.put("message", "Method not found: " + rpcMethod);
             errResp.put("error", err);
             sendJson(out, 200, errResp.toString());
-            return;
+            return true;
         }
 
         JSONObject okResp = new JSONObject();
@@ -1245,6 +1478,7 @@ public class McpHttpServer {
         okResp.put("id", id != null ? id : JSONObject.NULL);
         okResp.put("result", result);
         sendJson(out, 200, okResp.toString());
+        return true;
     }
 
     private JSONObject executeToolWithLease(String toolName, JSONObject args, AuthContext authCtx) throws Exception {
@@ -3906,6 +4140,10 @@ public class McpHttpServer {
                 out.put("ok", false);
                 out.put("error", "Invalid mode: " + reqMode + " (expected default, full, fast, or gateway)");
             }
+            if (out.optBoolean("ok", false) && !reqMode.isEmpty()
+                    && !prevToolMode.equals(McpToolConfig.getEffectiveToolMode(ctx))) {
+                sessionManager.broadcastToolsListChanged();
+            }
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);
@@ -4632,7 +4870,7 @@ public class McpHttpServer {
                         args.optString("prompt", ""),
                         args.optInt("max_steps", 6),
                         (float) args.optDouble("temperature", 0.1),
-                        null);
+                        ACTIVE_AGENT_LISTENER.get());
             } else {
                 out = LocalLlmManager.generate(
                         ctx,
@@ -6377,21 +6615,26 @@ public class McpHttpServer {
             }
         }
         String status = code == 200 ? "200 OK"
+                : code == 202 ? "202 Accepted"
                 : code == 204 ? "204 No Content"
                 : code == 401 ? "401 Unauthorized"
                 : code == 403 ? "403 Forbidden"
                 : code == 404 ? "404 Not Found"
+                : code == 405 ? "405 Method Not Allowed"
                 : code == 413 ? "413 Payload Too Large"
                 : code == 423 ? "423 Locked"
                 : code == 429 ? "429 Too Many Requests"
                 : code == 501 ? "501 Not Implemented"
                 : "503 Service Unavailable";
+        String mcpSid = RESPONSE_MCP_SESSION_ID.get();
         String hdr = "HTTP/1.1 " + status + "\r\n"
                 + "Content-Type: application/json; charset=utf-8\r\n"
                 + (gzipped ? "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n" : "")
+                + (mcpSid != null && !mcpSid.isEmpty() ? "Mcp-Session-Id: " + mcpSid + "\r\n" : "")
                 + "Access-Control-Allow-Origin: *\r\n"
-                + "Access-Control-Allow-Headers: Authorization, Content-Type, X-OTP, X-Webhook-Secret\r\n"
-                + "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+                + "Access-Control-Allow-Headers: Authorization, Content-Type, Accept, Mcp-Session-Id, Last-Event-ID, MCP-Protocol-Version, X-OTP, X-Webhook-Secret\r\n"
+                + "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n"
+                + "Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version\r\n"
                 + "Content-Length: " + bytes.length + "\r\n"
                 + (Boolean.TRUE.equals(CLIENT_KEEP_ALIVE.get()) ? "Connection: keep-alive\r\nKeep-Alive: timeout=25, max=64\r\n\r\n" : "Connection: close\r\n\r\n");
         out.write(hdr.getBytes(StandardCharsets.US_ASCII));
