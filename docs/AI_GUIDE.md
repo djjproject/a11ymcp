@@ -58,6 +58,7 @@
   - `a11y_screenshot`은 기본 `mask_passwords: true`로 비밀번호 필드를 검정 마스킹하며, 텍스트 없는 아이콘 버튼(`✕`·화살표 등)·색상/체크 상태·사진·캡차처럼 시각적 판단이 꼭 필요할 때만 사용하세요. 영역 OCR만 필요하면 `a11y_ocr(from_screen=true, crop={...})` 또는 `a11y_screenshot(crop={...}, ocr=true, return_image=false)`를, 원본 해상도 크롭 저장 시에는 `save_path`와 `return_image: false`를 함께 전달하세요.
 - **안전 가드 준수**: `RiskGuard`(송금·이체·민감 금융 작업 차단)나 앱 차단 정책에 걸린 작업은 우회하지 말고 사용자에게 안내합니다. 사용자가 볼륨 다운 3연타 킬스위치로 일시정지하면 즉시 중단합니다.
 - **단독 실행 루틴 (`goja` JS) & 화면 리스 정책**: 반복 작업을 루틴으로 저장할 때는 로컬 스크립트에서 `include_diff`가 기본 `false`로 동작합니다. 화면을 쓰지 않는 루틴(`display_mode: "default"`)은 화면 리스 없이 즉시 실행되며, 화면 루틴은 **트리거(`trigger:*`) 충돌 시 즉시 건너뜀(`one_shot`/쿨다운 미소모)**, **예약 작업(`schedule`) 충돌 시 최대 60초 대기**합니다. 상세 스키마·리스 규칙·변환 가이드는 [`docs/ROUTINES.md`](./ROUTINES.md)를 따릅니다.
+- **온디바이스 로컬 LLM (`a11y_local_llm` · `llama.cpp` Vulkan GPU + CPU)**: 앱의 **`[설정 → 로컬 LLM]`**에서 GGUF 모델(Qwen 2.5 1.5B, EXAONE 3.5 2.4B, Gemma 4 E2B/E4B 또는 사용자 GGUF)을 내려받으면 외부 API 키나 토큰 소모 없이 기기 내에서 추론할 수 있습니다(Vulkan GPU 우선 · CPU 자동 폴백, 첫 호출 시 지연 로드 및 유휴 자동 언로드). MCP 직접 호출은 물론 **`goja` 단독 루틴 안에서 `call("a11y_local_llm", { action: "generate", system_prompt, prompt, max_tokens, temperature })`**로 알림 분류·JSON 추출·예외 팝업 판단을 자동화할 수 있으며, 준비 여부는 `action: "status"`, 수동 메모리 해제는 `action: "unload"`로 제어합니다.
 
 ---
 
@@ -80,6 +81,7 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
    - 특정 위치 포인터 안내·자동 전환 감지·다단계 안내: a11y_guide_user(title, message, watch_gone/watch_text, 긴 대기 시 async=true + action="status") 사용.
    - 전체 도구 필요 시 즉시 전환: 고속 모드(26종)에 없는 도구(루틴·예약·파일·셸·문자 등)가 필요하면 a11y_set_tool_mode(mode="default") 호출 후 tools/list를 다시 조회하고, 끝나면 mode="fast"로 복귀.
    - 작업 종료 및 앱 복귀: 마지막 제어 호출에 finish=true(VD는 close_vd=true) 전달. 원래 앱으로 돌아가려면 a11y_launch_app(package_name=원래앱, include_diff=false, finish=true), A11yMCP로 돌아가려면 a11y_return_to() 호출.
+6. 온디바이스 로컬 LLM(a11y_local_llm): 단독 루틴(goja) 안에서 외부 API 없이 알림 분류·텍스트 요약·JSON 추출·예외 팝업 판단이 필요하면 call("a11y_local_llm", {action:"generate", system_prompt:"...", prompt:"...", max_tokens:128, temperature:0.2})를 활용하세요(모델 설치 여부 확인은 action:"status", 유휴 자동 언로드 지원; 고속 모드에서는 a11y_set_tool_mode(mode="default") 후 호출).
 ```
 
 ---

@@ -77,6 +77,8 @@
 ### 자동화 · 예약 · 트리거 · 백업
 - **단독 실행 루틴 (`goja` JS 엔진)**  
   AI 호출 없이 저장된 루틴을 즉시 실행하고 전체화면 로그/스크립트 뷰어로 확인합니다.
+- **온디바이스 OCR (ML Kit v2) & 로컬 LLM (`llama.cpp` Vulkan+CPU)**  
+  `a11y_ocr(from_screen=true)`로 5개 문자권(한·영·일·중·힌디) 텍스트와 실제 화면 탭 좌표를 이미지 토큰 없이 추출하고, **`[설정 → 로컬 LLM]`**에서 GGUF 모델(Qwen 2.5 1.5B, EXAONE 3.5 2.4B, Gemma 4 E2B/E4B 등)을 내려받아 루틴과 MCP에서 `a11y_local_llm`으로 오프라인 추론(Vulkan GPU 우선 · CPU 자동 폴백, 유휴 자동 언로드)을 실행합니다.
 - **예약 작업 · 탭 기억 · 드래그 순서 변경**  
   디지털 시계 `TimePicker`로 매일/매주/간격/1회 주기를 설정하고 **대상 바로가기** 후 뒤로가기로 원래 탭에 복귀합니다. 마지막 조회 탭을 기억하며, 즐겨찾기·루틴·예약작업·트리거 카드를 길게 눌러 위아래 순서를 바꿀 수 있습니다.
 - **Home Assistant 스타일 통합 트리거**  
@@ -143,5 +145,7 @@
 | **[Shizuku API (`RikkaApps/Shizuku-API`)](https://github.com/RikkaApps/Shizuku-API)** | [`libs/`](./libs) (`shizuku-api`, `shizuku-provider`, `shizuku-aidl`, `rikka-refine-annotation`) | Apache-2.0 | Full 빌드 전용 가상 디스플레이·권한 확장·접근성 자동 복구 연동 |
 | **Go / `golang.org/x/*` / `wireguard-go` / `gvisor`** | [`tsnet_jni/go.mod`](./tsnet_jni/go.mod) | BSD-3-Clause / MIT / Apache-2.0 | `libtsnet.so` 네트워킹·암호화·유저스페이스 WireGuard 스택 |
 | **Android SDK (API 34)** | 표준 프레임워크 API | Apache-2.0 | UI · AccessibilityService · ForegroundService (`specialUse`) |
+| **[llama.cpp (`ggml-org/llama.cpp`)](https://github.com/ggml-org/llama.cpp)** | [`llama_jni/`](./llama_jni) (`libllama_jni.so`) | MIT | 온디바이스 GGUF LLM 추론 (Vulkan GPU + CPU 폴백) |
+| **Google Play Services ML Kit Text Recognition v2** | [`libs/`](./libs) (언번들 Play Services 모듈) | Apache-2.0 / Google APIs ToS | 5개 문자권(한·영·일·중·힌디) 온디바이스 OCR |
 
 > 참고: 앱 UI/안내에서 링크하는 [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) 및 [Tailscale](https://tailscale.com) 서비스·앱은 각 저작권자의 라이선스 및 이용약관을 따릅니다.
