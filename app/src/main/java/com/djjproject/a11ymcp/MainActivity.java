@@ -4417,9 +4417,24 @@ public class MainActivity extends Activity {
         if (btnLocalLlmCancelDownload != null) btnLocalLlmCancelDownload.setVisibility(View.GONE);
     }
 
-    private void refreshLocalLlmUi() {
+    private static String formatMbOrGb(long mb) {
+        if (mb <= 0) return "0 MB";
+        if (mb >= 1024) {
+            return String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0);
+        }
+        return mb + " MB";
+    }
+
+    private void refreshLocalLlmStatusText(boolean allowNativeCall) {
         if (tvLocalLlmStatus == null) return;
-        org.json.JSONObject st = LocalLlmManager.getStatusJson(this);
+        org.json.JSONObject st = allowNativeCall
+                ? LocalLlmManager.getStatusJson(this)
+                : LocalLlmManager.getLiveStatusJson(this);
+        renderLocalLlmStatusText(st);
+    }
+
+    private void renderLocalLlmStatusText(org.json.JSONObject st) {
+        if (tvLocalLlmStatus == null || st == null) return;
         boolean hasNative = st.optBoolean("native_loaded", false);
         boolean gpuAvail = st.optBoolean("gpu_available", false);
         String gpuName = st.optString("gpu_name", "");
@@ -4428,8 +4443,13 @@ public class MainActivity extends Activity {
         boolean vulkanAvail = st.optBoolean("vulkan_available", false);
         String vulkanName = st.optString("vulkan_name", "");
         boolean loaded = st.optBoolean("model_loaded", false);
+        String runState = st.optString("runtime_state", loaded ? "loaded" : "unloaded");
         String loadedBk = st.optString("loaded_backend", "none");
         String activeModel = st.optString("active_model", "");
+        long modelMb = st.optLong("loaded_model_mb", 0L);
+        long rssMb = st.optLong("app_rss_mb", -1L);
+        long availMb = st.optLong("device_avail_mb", -1L);
+        long remainSec = st.optLong("unload_remain_sec", 0L);
 
         StringBuilder sb = new StringBuilder();
         sb.append("엔진: ").append(hasNative ? "llama.cpp 준비됨" : "미탑재 (정식 릴리즈 APK 필요)");
@@ -4462,12 +4482,23 @@ public class MainActivity extends Activity {
         String lastBk = st.optString("last_backend", "");
         boolean vkCrashed = st.optBoolean("vulkan_crashed", false);
         boolean clCrashed = st.optBoolean("opencl_crashed", false);
-        if (loaded) {
+        if ("loading".equals(runState)) {
+            sb.append("\n메모리 상태: 모델 로드 중...");
+        } else if ("generating".equals(runState)) {
+            sb.append("\n현재 가속: ").append(lastBk.isEmpty() ? loadedBk : lastBk);
+            if (!fbTrace.isEmpty()) {
+                sb.append(" (폴백: ").append(fbTrace).append(")");
+            }
+            sb.append("\n메모리 상태: 추론 중...");
+        } else if (loaded) {
             sb.append("\n현재 가속: ").append(loadedBk);
             if (!fbTrace.isEmpty()) {
                 sb.append(" (폴백: ").append(fbTrace).append(")");
             }
             sb.append("\n메모리 상태: 로드됨");
+            if (remainSec > 0) {
+                sb.append(" (").append(remainSec).append("초 후 자동 해제)");
+            }
         } else {
             if (!lastBk.isEmpty()) {
                 sb.append("\n최근 가속: ").append(lastBk);
@@ -4477,12 +4508,36 @@ public class MainActivity extends Activity {
             }
             sb.append("\n메모리 상태: 언로드됨 (호출 시 자동 로드)");
         }
+        if (rssMb > 0 || availMb > 0 || modelMb > 0) {
+            sb.append("\n메모리 사용량: ");
+            boolean needSep = false;
+            if (rssMb > 0) {
+                sb.append("앱 ").append(formatMbOrGb(rssMb));
+                needSep = true;
+            }
+            if (modelMb > 0) {
+                if (needSep) sb.append(" · ");
+                sb.append("모델 ").append(formatMbOrGb(modelMb));
+                needSep = true;
+            }
+            if (availMb > 0) {
+                if (needSep) sb.append(" · ");
+                sb.append("기기 여유 ").append(formatMbOrGb(availMb));
+            }
+        }
         if (vkCrashed || clCrashed) {
             sb.append("\n※ 이전 크래시 감지: ");
             if (vkCrashed) sb.append("Vulkan 건너뜀 ");
             if (clCrashed) sb.append("OpenCL 건너뜀");
         }
         tvLocalLlmStatus.setText(sb.toString());
+    }
+
+    private void refreshLocalLlmUi() {
+        if (tvLocalLlmStatus == null) return;
+        org.json.JSONObject st = LocalLlmManager.getStatusJson(this);
+        renderLocalLlmStatusText(st);
+        String activeModel = st.optString("active_model", "");
 
         if (localLlmPresetContainer != null) {
             localLlmPresetContainer.removeAllViews();
@@ -5140,6 +5195,8 @@ public class MainActivity extends Activity {
     private void refreshUi() {
         if (currentPage == 10) {
             refreshAiTracesUi();
+        } else if (currentPage == 15) {
+            refreshLocalLlmStatusText(false);
         }
         boolean a11yOk = McpAccessibilityService.isRunning();
         boolean notiOk = McpNotificationListenerService.isRunning();

@@ -120,6 +120,17 @@ public final class LocalLlmManager {
     private static String loadedGpuMode = "";
     private static volatile String lastBackend = "";
     private static volatile String lastFallbackTrace = "";
+    private static volatile String runtimeState = "unloaded"; // "unloaded" | "loading" | "generating" | "loaded"
+    private static volatile boolean modelCurrentlyLoaded = false;
+    private static volatile long loadedModelBytes = 0L;
+    private static volatile long unloadAtEpochMs = 0L;
+    private static volatile long rssBeforeLoadMb = 0L;
+    private static volatile boolean gpuAvailCached = false;
+    private static volatile String gpuNameCached = "";
+    private static volatile boolean openclAvailCached = false;
+    private static volatile String openclNameCached = "";
+    private static volatile boolean vulkanAvailCached = false;
+    private static volatile String vulkanNameCached = "";
 
     private static final ScheduledExecutorService UNLOAD_SCHEDULER =
             Executors.newSingleThreadScheduledExecutor(r -> {
@@ -515,6 +526,11 @@ public final class LocalLlmManager {
             loadedModelPath = "";
             loadedCtxSize = 0;
             loadedGpuMode = "";
+            modelCurrentlyLoaded = false;
+            loadedModelBytes = 0L;
+            unloadAtEpochMs = 0L;
+            rssBeforeLoadMb = 0L;
+            runtimeState = "unloaded";
         }
     }
 
@@ -523,13 +539,97 @@ public final class LocalLlmManager {
             pendingUnload.cancel(false);
             pendingUnload = null;
         }
+        unloadAtEpochMs = 0L;
     }
 
     private static void scheduleIdleUnloadLocked(Context ctx) {
         cancelScheduledUnloadLocked();
         int sec = getIdleUnloadSec(ctx);
         if (sec <= 0) return;
+        unloadAtEpochMs = System.currentTimeMillis() + (sec * 1000L);
         pendingUnload = UNLOAD_SCHEDULER.schedule(LocalLlmManager::unloadNow, sec, TimeUnit.SECONDS);
+    }
+
+    public static long getProcessRssMb() {
+        try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader("/proc/self/status"))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.startsWith("VmRSS:")) {
+                    String[] parts = line.trim().split("\\s+");
+                    if (parts.length >= 2) {
+                        return Long.parseLong(parts[1]) / 1024L;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1L;
+    }
+
+    public static long getDeviceAvailRamMb(Context ctx) {
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager)
+                    ctx.getApplicationContext().getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                return mi.availMem / (1024L * 1024L);
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1L;
+    }
+
+    /**
+     * Non-blocking snapshot safe to call from the UI thread refresh ticker even while
+     * native inference holds g_mutex / INFER_LOCK.
+     */
+    public static JSONObject getLiveStatusJson(Context ctx) {
+        JSONObject out = new JSONObject();
+        try {
+            boolean hasNative = nativeChecked ? nativeLoaded : ensureNativeLoaded();
+            out.put("ok", true);
+            out.put("native_loaded", hasNative);
+            if (!hasNative) {
+                out.put("native_error", nativeLoadError);
+            }
+            out.put("gpu_available", gpuAvailCached);
+            out.put("gpu_name", gpuNameCached);
+            out.put("opencl_available", openclAvailCached);
+            out.put("opencl_name", openclNameCached);
+            out.put("vulkan_available", vulkanAvailCached);
+            out.put("vulkan_name", vulkanNameCached);
+            out.put("model_loaded", modelCurrentlyLoaded);
+            out.put("runtime_state", runtimeState);
+            out.put("loaded_backend", modelCurrentlyLoaded ? (lastBackend.isEmpty() ? loadedGpuMode : lastBackend) : "none");
+            out.put("last_backend", lastBackend);
+            out.put("fallback_trace", lastFallbackTrace);
+            out.put("loaded_model_mb", loadedModelBytes > 0 ? Math.round(loadedModelBytes / (1024.0 * 1024.0)) : 0);
+            long rssMb = getProcessRssMb();
+            long availMb = getDeviceAvailRamMb(ctx);
+            out.put("app_rss_mb", rssMb);
+            out.put("app_rss_delta_mb", (modelCurrentlyLoaded && rssBeforeLoadMb > 0 && rssMb > rssBeforeLoadMb)
+                    ? (rssMb - rssBeforeLoadMb) : 0);
+            out.put("device_avail_mb", availMb);
+            long remainSec = 0L;
+            if (modelCurrentlyLoaded && unloadAtEpochMs > 0L) {
+                remainSec = Math.max(0L, (unloadAtEpochMs - System.currentTimeMillis() + 999L) / 1000L);
+            }
+            out.put("unload_remain_sec", remainSec);
+            out.put("vulkan_crashed", prefs(ctx).getBoolean(PREF_VULKAN_CRASHED, false));
+            out.put("opencl_crashed", prefs(ctx).getBoolean(PREF_OPENCL_CRASHED, false));
+            out.put("active_model", getActiveModelName(ctx));
+            out.put("gpu_mode", getGpuMode(ctx));
+            out.put("idle_unload_sec", getIdleUnloadSec(ctx));
+            out.put("context_size", getContextSize(ctx));
+        } catch (Throwable t) {
+            try {
+                out.put("ok", false);
+                out.put("error", t.toString());
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
     }
 
     public static JSONObject getStatusJson(Context ctx) {
@@ -542,17 +642,40 @@ public final class LocalLlmManager {
                 out.put("native_error", nativeLoadError);
             } else {
                 JSONObject st = new JSONObject(nativeGetStatus());
-                out.put("gpu_available", st.optBoolean("gpu_available", false));
-                out.put("gpu_name", st.optString("gpu_name", ""));
-                out.put("opencl_available", st.optBoolean("opencl_available", false));
-                out.put("opencl_name", st.optString("opencl_name", ""));
-                out.put("vulkan_available", st.optBoolean("vulkan_available", false));
-                out.put("vulkan_name", st.optString("vulkan_name", ""));
-                out.put("model_loaded", st.optBoolean("model_loaded", false));
+                gpuAvailCached = st.optBoolean("gpu_available", false);
+                gpuNameCached = st.optString("gpu_name", "");
+                openclAvailCached = st.optBoolean("opencl_available", false);
+                openclNameCached = st.optString("opencl_name", "");
+                vulkanAvailCached = st.optBoolean("vulkan_available", false);
+                vulkanNameCached = st.optString("vulkan_name", "");
+                modelCurrentlyLoaded = st.optBoolean("model_loaded", false);
+                if (!modelCurrentlyLoaded && "loaded".equals(runtimeState)) {
+                    runtimeState = "unloaded";
+                }
+                out.put("gpu_available", gpuAvailCached);
+                out.put("gpu_name", gpuNameCached);
+                out.put("opencl_available", openclAvailCached);
+                out.put("opencl_name", openclNameCached);
+                out.put("vulkan_available", vulkanAvailCached);
+                out.put("vulkan_name", vulkanNameCached);
+                out.put("model_loaded", modelCurrentlyLoaded);
+                out.put("runtime_state", runtimeState);
                 out.put("loaded_backend", st.optString("backend", "none"));
                 out.put("requested_mode", st.optString("requested_mode", getGpuMode(ctx)));
                 out.put("fallback_trace", st.optString("fallback_trace", lastFallbackTrace));
                 out.put("last_backend", lastBackend);
+                out.put("loaded_model_mb", loadedModelBytes > 0 ? Math.round(loadedModelBytes / (1024.0 * 1024.0)) : 0);
+                long rssMb = getProcessRssMb();
+                long availMb = getDeviceAvailRamMb(ctx);
+                out.put("app_rss_mb", rssMb);
+                out.put("app_rss_delta_mb", (modelCurrentlyLoaded && rssBeforeLoadMb > 0 && rssMb > rssBeforeLoadMb)
+                        ? (rssMb - rssBeforeLoadMb) : 0);
+                out.put("device_avail_mb", availMb);
+                long remainSec = 0L;
+                if (modelCurrentlyLoaded && unloadAtEpochMs > 0L) {
+                    remainSec = Math.max(0L, (unloadAtEpochMs - System.currentTimeMillis() + 999L) / 1000L);
+                }
+                out.put("unload_remain_sec", remainSec);
                 out.put("vulkan_crashed", prefs(ctx).getBoolean(PREF_VULKAN_CRASHED, false));
                 out.put("opencl_crashed", prefs(ctx).getBoolean(PREF_OPENCL_CRASHED, false));
                 out.put("loaded_n_ctx", st.optInt("n_ctx", 0));
@@ -643,6 +766,8 @@ public final class LocalLlmManager {
                 cancelScheduledUnloadLocked();
                 String absPath = modelFile.getAbsolutePath();
                 if (!absPath.equals(loadedModelPath) || loadedCtxSize != nCtx || !effectiveMode.equals(loadedGpuMode)) {
+                    runtimeState = "loading";
+                    rssBeforeLoadMb = getProcessRssMb();
                     boolean trackGpu = !GPU_MODE_CPU.equals(effectiveMode);
                     if (trackGpu) {
                         sp.edit().putString(PREF_GPU_IN_FLIGHT, effectiveMode).commit();
@@ -654,6 +779,9 @@ public final class LocalLlmManager {
                     JSONObject loadRes = new JSONObject(loadRaw);
                     if (!loadRes.optBoolean("ok", false)) {
                         loadedModelPath = "";
+                        modelCurrentlyLoaded = false;
+                        loadedModelBytes = 0L;
+                        runtimeState = "unloaded";
                         out.put("ok", false);
                         out.put("error", loadRes.optString("error", "model load failed"));
                         return out;
@@ -661,10 +789,13 @@ public final class LocalLlmManager {
                     loadedModelPath = absPath;
                     loadedCtxSize = nCtx;
                     loadedGpuMode = effectiveMode;
+                    modelCurrentlyLoaded = true;
+                    loadedModelBytes = modelFile.length();
                     lastBackend = loadRes.optString("backend", effectiveMode);
                     lastFallbackTrace = loadRes.optString("fallback_trace", "");
                 }
 
+                runtimeState = "generating";
                 int clampedMax = Math.max(16, Math.min(2048, maxTokens <= 0 ? 256 : maxTokens));
                 float clampedTemp = Math.max(0.0f, Math.min(2.0f, temperature));
                 boolean trackGpu = !GPU_MODE_CPU.equals(effectiveMode);
@@ -675,6 +806,7 @@ public final class LocalLlmManager {
                 if (trackGpu) {
                     sp.edit().putString(PREF_GPU_IN_FLIGHT, "").commit();
                 }
+                runtimeState = modelCurrentlyLoaded ? "loaded" : "unloaded";
                 JSONObject genRes = new JSONObject(genRaw);
                 if (genRes.optBoolean("ok", false)) {
                     lastBackend = genRes.optString("backend", lastBackend);
