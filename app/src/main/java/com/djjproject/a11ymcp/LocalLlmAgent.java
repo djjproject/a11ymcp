@@ -24,6 +24,13 @@ public final class LocalLlmAgent {
     private static final AtomicBoolean cancelRequested = new AtomicBoolean(false);
 
     private static final Set<String> ALLOWED_TOOLS = new HashSet<>(Arrays.asList(
+            "a11y_set_connectivity",
+            "a11y_flashlight",
+            "a11y_set_volume",
+            "a11y_set_brightness",
+            "a11y_set_timer",
+            "a11y_set_alarm",
+            "a11y_device_status",
             "a11y_launch_app",
             "a11y_list_apps",
             "a11y_click_node",
@@ -48,20 +55,24 @@ public final class LocalLlmAgent {
     ));
 
     private static final String SYSTEM_PROMPT =
-            "You are an Android phone control agent. Reply ONLY with a single compact JSON object, no markdown or extra text.\n"
-            + "Available tools:\n"
+            "/no_think\n"
+            + "You are an Android phone control agent. Reply ONLY with one compact JSON object. Do NOT think aloud or add markdown.\n"
+            + "Tools:\n"
+            + "- a11y_set_connectivity: {\"target\":\"wifi|bluetooth|data|dnd|airplane|nfc\",\"enabled\":true|false}\n"
+            + "- a11y_flashlight: {\"enabled\":true|false}\n"
+            + "- a11y_set_volume: {\"stream\":\"music|ring|alarm\",\"percent\":0..100} or {\"direction\":\"up|down|mute\"} or {\"ringer_mode\":\"normal|vibrate|silent\"}\n"
+            + "- a11y_set_brightness: {\"percent\":0..100} or {\"auto\":true|false}\n"
+            + "- a11y_set_timer: {\"seconds\":60,\"message\":\"...\"}\n"
             + "- a11y_launch_app: {\"query\":\"app name or package\"}\n"
             + "- a11y_click_node: {\"text\":\"visible label\"} or {\"desc\":\"description\"}\n"
             + "- a11y_tap: {\"x\":540,\"y\":1200}\n"
             + "- a11y_set_text: {\"text\":\"input text\",\"submit\":true}\n"
-            + "- a11y_scroll: {\"direction\":\"down\"} (down|up|left|right)\n"
-            + "- a11y_global_action: {\"action\":\"back\"} (back|home|recents|notifications|quick_settings|enter)\n"
+            + "- a11y_scroll: {\"direction\":\"down|up|left|right\"}\n"
+            + "- a11y_global_action: {\"action\":\"back|home|recents|notifications|quick_settings|enter\"}\n"
             + "- a11y_open_url: {\"url\":\"https://...\"}\n"
-            + "- a11y_sleep: {\"ms\":1000}\n"
-            + "- done: {\"summary\":\"short Korean summary of completed result\"}\n"
-            + "Output format:\n"
-            + "{\"tool\":\"<tool_name>\",\"args\":{...}}\n"
-            + "Rules: Pick ONE best next step based on [Screen]. Use exact text/coords from [Screen]. When the user's goal is satisfied, return {\"tool\":\"done\",\"args\":{\"summary\":\"...\"}}.";
+            + "- done: {\"summary\":\"short Korean summary\"}\n"
+            + "Output ONLY: {\"tool\":\"<name>\",\"args\":{...}}\n"
+            + "Prefer direct system tools (a11y_set_connectivity, a11y_flashlight, a11y_set_volume, a11y_set_brightness) over UI clicks. Never repeat a failed call. Once done, return tool=done.";
 
     private LocalLlmAgent() {
     }
@@ -96,6 +107,8 @@ public final class LocalLlmAgent {
             String summary = "";
             String lastModel = "";
             String lastBackend = "";
+            String lastFailedSig = "";
+            int consecutiveSameFail = 0;
 
             try {
                 for (int step = 1; step <= limit; step++) {
@@ -121,10 +134,10 @@ public final class LocalLlmAgent {
                         prompt.append("\n[History]\n").append(history);
                     }
                     prompt.append("\nStep ").append(step).append("/").append(limit)
-                            .append(". Return ONLY JSON: {\"tool\":\"...\",\"args\":{...}}");
+                            .append(". Return ONLY JSON: {\"tool\":\"...\",\"args\":{...}} /no_think");
 
                     emit(listener, step, limit, "로컬 LLM 판단 중...");
-                    JSONObject gen = LocalLlmManager.generate(ctx, SYSTEM_PROMPT, prompt.toString(), 180, temp, true);
+                    JSONObject gen = LocalLlmManager.generate(ctx, SYSTEM_PROMPT, prompt.toString(), 512, temp, true);
                     if (!gen.optBoolean("ok", false)) {
                         String err = gen.optString("hint", gen.optString("error", "로컬 LLM 추론 실패"));
                         emit(listener, step, limit, "실패: " + err);
@@ -207,9 +220,27 @@ public final class LocalLlmAgent {
 
                     history.append(step).append(". ")
                             .append(toolName).append("(").append(compactJson(toolArgs, 70)).append(") -> ")
-                            .append(toolOk ? "OK" : "ERR").append(": ").append(resBrief).append("\n");
+                            .append(toolOk ? "OK" : "ERR (do not repeat)").append(": ").append(resBrief).append("\n");
                     emit(listener, step, limit,
                             (toolOk ? "성공: " : "오류: ") + toolName + " · " + resBrief);
+
+                    if (!toolOk) {
+                        String sig = toolName + "|" + toolArgs.toString();
+                        if (sig.equals(lastFailedSig)) {
+                            consecutiveSameFail++;
+                        } else {
+                            lastFailedSig = sig;
+                            consecutiveSameFail = 1;
+                        }
+                        if (consecutiveSameFail >= 2) {
+                            summary = "동일한 툴 호출(" + toolName + ")이 연속 실패해 중단했습니다: " + resBrief;
+                            emit(listener, step, limit, summary);
+                            break;
+                        }
+                    } else {
+                        lastFailedSig = "";
+                        consecutiveSameFail = 0;
+                    }
 
                     // Brief UI settle pause before capturing the next screen
                     try {
@@ -259,12 +290,28 @@ public final class LocalLlmAgent {
     private static String captureCompactScreenSummary(Context ctx) {
         try {
             JSONObject dumpArgs = new JSONObject();
-            dumpArgs.put("compact", true);
+            dumpArgs.put("format", "compact");
+            dumpArgs.put("diff", false);
+            dumpArgs.put("interactive_only", true);
+            dumpArgs.put("max_nodes", 30);
             JSONObject dumpRes = McpHttpServer.runInternalTool(ctx, "a11y_dump", dumpArgs);
             if (!dumpRes.optBoolean("ok", false)) {
-                return "(접근성 화면 정보를 읽을 수 없음: " + dumpRes.optString("error", "accessibility off") + ")";
+                String reason = dumpRes.optString("error", dumpRes.optString("text", "screen unavailable"));
+                if (reason.contains("Virtual display is not active")) {
+                    return "(Virtual display has no app open yet. Use direct system tools like a11y_set_connectivity/a11y_set_volume/a11y_flashlight, or call a11y_launch_app first.)";
+                }
+                return "(Screen unavailable: " + reason + ")";
             }
             String pkg = dumpRes.optString("package", dumpRes.optString("package_name", ""));
+            String tree = dumpRes.optString("tree", "").trim();
+            if (!tree.isEmpty()) {
+                StringBuilder sb = new StringBuilder();
+                if (!pkg.isEmpty()) {
+                    sb.append("Package: ").append(pkg).append("\n");
+                }
+                sb.append(tree.length() > 1100 ? tree.substring(0, 1100) : tree);
+                return sb.toString();
+            }
             JSONArray nodes = dumpRes.optJSONArray("nodes");
             if (nodes == null) nodes = dumpRes.optJSONArray("items");
 
@@ -350,6 +397,20 @@ public final class LocalLlmAgent {
                 a.put("action", "home");
                 return new NormalizedCall("a11y_global_action", a);
             }
+            if ("a11y_global_action".equals(name)) {
+                String act = args.optString("action", "").trim().toLowerCase(Locale.US);
+                if ("volume_up".equals(act) || "volume_down".equals(act) || "mute".equals(act) || "volume_mute".equals(act)) {
+                    return buildRelativeVolumeCall(ctx, "music", act);
+                }
+            }
+            if ("a11y_set_volume".equals(name) || "a11y_volume".equals(name)) {
+                String dir = args.optString("direction", args.optString("action", "")).trim().toLowerCase(Locale.US);
+                if (!dir.isEmpty() && !args.has("percent") && !args.has("level") && !args.has("ringer_mode")) {
+                    String stream = args.optString("stream", "music").trim().toLowerCase(Locale.US);
+                    return buildRelativeVolumeCall(ctx, stream, dir);
+                }
+                return new NormalizedCall("a11y_set_volume", args);
+            }
             if ("a11y_click_text".equals(name) || "click".equals(name) || "click_node".equals(name)) {
                 return new NormalizedCall("a11y_click_node", args);
             }
@@ -382,6 +443,38 @@ public final class LocalLlmAgent {
         } catch (Exception ignored) {
         }
         return new NormalizedCall(name, args);
+    }
+
+    private static NormalizedCall buildRelativeVolumeCall(Context ctx, String stream, String dir) {
+        JSONObject a = new JSONObject();
+        try {
+            String stName = (stream == null || stream.isEmpty()) ? "music" : stream;
+            int streamType = android.media.AudioManager.STREAM_MUSIC;
+            if ("ring".equals(stName)) streamType = android.media.AudioManager.STREAM_RING;
+            else if ("alarm".equals(stName)) streamType = android.media.AudioManager.STREAM_ALARM;
+            else if ("notification".equals(stName)) streamType = android.media.AudioManager.STREAM_NOTIFICATION;
+            else if ("call".equals(stName)) streamType = android.media.AudioManager.STREAM_VOICE_CALL;
+
+            int targetPct = 50;
+            android.media.AudioManager am = (android.media.AudioManager)
+                    ctx.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                int cur = am.getStreamVolume(streamType);
+                int max = Math.max(1, am.getStreamMaxVolume(streamType));
+                int curPct = Math.round((cur * 100f) / max);
+                if (dir.contains("mute")) {
+                    targetPct = 0;
+                } else if (dir.contains("down") || dir.contains("lower") || dir.contains("dec")) {
+                    targetPct = Math.max(0, curPct - 15);
+                } else {
+                    targetPct = Math.min(100, curPct + 15);
+                }
+            }
+            a.put("stream", stName);
+            a.put("percent", targetPct);
+        } catch (Exception ignored) {
+        }
+        return new NormalizedCall("a11y_set_volume", a);
     }
 
     private static String resolvePackageByQuery(Context ctx, String query) {
