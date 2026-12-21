@@ -77,8 +77,8 @@
 ### Automations · Schedules · Triggers · Backup
 - **Standalone Routines (`goja` JS Engine)**  
   Run saved JS routines with zero AI latency and inspect full-screen scripts/logs.
-- **On-Device OCR (ML Kit v2) & Local GGUF LLM (`llama.cpp` Vulkan + OpenCL + CPU)**  
-  Extract 5-script text (Korean/Latin/Japanese/Chinese/Devanagari) and exact screen tap coordinates via `a11y_ocr(from_screen=true)` without spending vision tokens, and download GGUF models (Qwen 2.5 1.5B, EXAONE 3.5 2.4B, Gemma 4 E2B/E4B, or custom `.gguf`) in **`Settings → Local LLM`** to run offline inference via `a11y_local_llm` (**Auto (Vulkan → OpenCL → CPU)** / **Vulkan** / **OpenCL** / **CPU** selector, fallback trace display, inline download progress bar with `.part` cleanup, and idle auto-unload) from both MCP and `goja` routines.
+- **On-Device OCR (ML Kit v2) & Local GGUF LLM / Autonomous MCP Agent (`llama.cpp` Vulkan + OpenCL + CPU)**  
+  Extract 5-script text (Korean/Latin/Japanese/Chinese/Devanagari) and exact screen tap coordinates via `a11y_ocr(from_screen=true)` without spending vision tokens. Download from 9 curated GGUF presets (Hammer 2.1 1.5B/3B, mcp-dispatch Qwen3 1.7B, Qwen 3 1.7B/4B, Qwen 2.5 1.5B, EXAONE 3.5 2.4B, Gemma 4 E2B/E4B, or custom `.gguf`) in **`Settings → Local LLM`** with **Vulkan → OpenCL → CPU** staged fallback, live PSS/RSS memory dashboard, instant-cancel downloads, and an autonomous on-device phone-control agent (`a11y_local_llm(action="agent")` and in-app runner).
 - **Scheduled Tasks · Tab Memory · Drag Reorder**  
   Daily/weekly/interval/one-shot schedules with **Go to target** jumps (Back returns to origin tab), last-tab persistence, and long-press vertical drag-and-drop card reordering across Favorites, Routines, Schedules, and Triggers.
 - **Home Assistant-Style Triggers**  

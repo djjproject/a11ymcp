@@ -207,3 +207,21 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 - **v2026.12.21-09 ~ 10**: 고속 모드(`Fast Mode`)를 가상·데스크탑 디스플레이까지 확장하고 26개 도구 초경량 스키마·초압축 덤프(`1005:C "..."`, 클릭 카드 하위 텍스트 자동 병합)·멀티라인 `UserGuideOverlay` 배너·`tsnet` 리버스 프록시 튜닝(`FlushInterval=-1`) 적용, `docs/AI_GUIDE.md`에 3종 인터랙션 및 고속↔전체 전환 규칙 문서화.
 - **v2026.12.21-11 ~ 12**: 루틴 수동 실행 첫 탭 무반응 수정(`ScreenLeaseManager` 유휴 리스 즉시 선점 + `inFlight` 3초 대기, `TsnetBridge.runScript` `ensureLoaded()`, `McpBridgeService` `ACTION_RUN_AUTOMATION` 포그라운드·로컬 서버 보장 및 실패 토스트), `VirtualDisplayOverlay` `PiP로` 복귀 단일 스레드 `exec` 데드락 수정 및 혼동되는 `✕` 아이콘 제거(길게 누르기로 숨김).
 - **v2026.12.21-13 ~ 15**: `CompletionCueHelper` 스테레오 44.1kHz 완료음 3종(`글래스`/`벨벳`/`펄스`/`OFF`) + 즉시 미리듣기 UI, 스타일별 진동 길이 보강(`70~185ms`), 은은한 `0.30` 리니어 출력 레벨(`-7dB`) 조정.
+
+## 최근 릴리스 기록 (v2026.12.21-16 ~ v2026.12.22-08)
+- **온디바이스 OCR & 로컬 LLM 엔진 (`v2026.12.21-16 ~ 27`)**:
+  - `a11y_ocr`: Google Play Services ML Kit Text Recognition v2(한·영·일·중·힌디 5개 문자권) 기반 온디바이스 OCR 및 실제 화면 탭 좌표(`lines[].cx/cy`) 반환.
+  - `llama_jni/llama_jni.cpp` + `LocalLlmManager`: `llama.cpp` JNI(`libllama_jni.so`, `android-29` Vulkan + lazy `dlopen` OpenCL 스텁 + CPU) 탑재. 모바일 GPU(`GGML_BACKEND_DEVICE_TYPE_GPU || IGPU`) 감지, **Vulkan → OpenCL → CPU** 단계적 폴백, Gemma 4 `<|turn>` 챗 템플릿 폴백, 유휴 자동 언로드, Termux 로컬 빌드 스크립트(`build_apk_termux.sh`) 추가.
+- **로컬 LLM 대시보드 · 다운로드 · 추천 모델 9종 (`v2026.12.22-01, 02, 06, 07`)**:
+  - `[설정 → 로컬 LLM]` 상태 대시보드 개편(상태 점/가속 배지, OpenCL·Vulkan GPU 타일, 3열 중앙정렬 메모리 카드 — `VmRSS` + `ActivityManager.getProcessMemoryInfo()` `Total PSS` 기반 실제 모델 메모리 증가분 `model_ram_mb` 측정).
+  - 헤더 업데이트 버튼 탭 인덱스 수정(`15 → 16`).
+  - 다운로드 중복 클릭 가드 및 타 모델 버튼 비활성화, 취소 시 백그라운드 활성 `HttpURLConnection.disconnect()` + 스레드 인터럽트 + `finally` 선(先)정리 후 UI 콜백 호출로 즉시 취소 반응 개선.
+  - 추천 GGUF 모델 9종 확장(Hammer 2.1 1.5B/3B, mcp-dispatch Qwen3 1.7B, Qwen 3 1.7B/4B, Qwen 2.5 1.5B, EXAONE 3.5 2.4B, Gemma 4 E2B/E4B) 및 모델별 권장 폰 RAM·저장공간·최적화 용도 설명 표시.
+- **보안 · OAuth · 데스크탑 제어 안정화 (`v2026.12.22-03 ~ 05`)**:
+  - `McpHttpServer`: 비화이트리스트 스캐너 경로 무힌트 `404` 조기 드롭, 60초 요약 `SCAN` 로그, 실제 외부 IP(`X-Forwarded-For`/`X-Real-IP`, 루프백·`fd7a:` Tailscale 프록시 제외) 60초 20회 실패 시 5분 `429` 차단.
+  - CI/Termux 빌드 `versionCode` 오프셋 `+100 → +200` 상향(`.github/workflows/release.yml`, `build_apk_termux.sh`).
+  - OAuth 2.0 Device Flow(`/oauth/device`) JSON 바디·`Basic` 인증 파싱 통일 및 `OAuthManager.pollDeviceCode` `"device_client"` 폴백 추가로 `/token` `invalid_client` 해결.
+  - `EdgeLightingOverlay`: 합성 MCP 제스처 중 `[■ 중지]` 알약 `FLAG_NOT_TOUCHABLE` 패스스루(24ms 프레임 동기화) + 제스처 직후 200ms 그레이스 가드로 데스크탑 모드 자가 일시정지 방지.
+- **온디바이스 MCP 자동 제어 에이전트 (`v2026.12.22-08`)**:
+  - `LocalLlmAgent` + `McpHttpServer.runInternalTool`: 현재 화면을 `a11y_dump(compact=true)`로 압축 요약해 로컬 LLM이 허용된 `a11y_*` 툴을 단계별로 직접 호출하고 `done`으로 종료하는 자율 에이전트 루프 구현(`a11y_launch_app` 앱 이름→패키지 자동 조회, Qwen3 `<think>` 제거 및 JSON 추출 포함).
+  - `a11y_local_llm`에 `action: "agent"`(`max_steps`, 기본 6) 추가 및 `[설정 → 로컬 LLM]`에 **"로컬 AI로 폰 제어 (MCP 에이전트)"** 실행·중지·단계별 로그 UI 카드 추가.
