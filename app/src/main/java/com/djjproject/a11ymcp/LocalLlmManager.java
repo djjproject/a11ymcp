@@ -52,9 +52,12 @@ public final class LocalLlmManager {
         public final long approxBytes;
         public final String sizeLabel;
         public final String badge;
+        public final String recommendedSpec;
+        public final String description;
 
         public ModelPreset(String id, String displayName, String fileName, String url,
-                           long approxBytes, String sizeLabel, String badge) {
+                           long approxBytes, String sizeLabel, String badge,
+                           String recommendedSpec, String description) {
             this.id = id;
             this.displayName = displayName;
             this.fileName = fileName;
@@ -62,10 +65,45 @@ public final class LocalLlmManager {
             this.approxBytes = approxBytes;
             this.sizeLabel = sizeLabel;
             this.badge = badge;
+            this.recommendedSpec = recommendedSpec;
+            this.description = description;
         }
     }
 
     public static final List<ModelPreset> PRESETS = Collections.unmodifiableList(Arrays.asList(
+            new ModelPreset(
+                    "hammer2.1-1.5b",
+                    "Hammer 2.1 1.5B (Q4_K_M)",
+                    "Hammer2.1-1.5b.Q4_K_M.gguf",
+                    "https://huggingface.co/mradermacher/Hammer2.1-1.5b-GGUF/resolve/main/Hammer2.1-1.5b.Q4_K_M.gguf",
+                    985701504L,
+                    "0.92 GB",
+                    "MCP·툴 호출 경량",
+                    "권장 폰: RAM 6GB+ · 여유 저장공간 1.5GB+",
+                    "Function Calling 전용 모델 · MCP 툴 선택, JSON 인자 추출, 불가능한 요청 거절에 최적화"
+            ),
+            new ModelPreset(
+                    "mcp-dispatch-qwen3-1.7b",
+                    "mcp-dispatch Qwen3 1.7B (Q4_K_M)",
+                    "mcp-dispatch-qwen3-1.7b.Q4_K_M.gguf",
+                    "https://huggingface.co/vivekparikh-ideas/mcp-dispatch-qwen3-1.7b-GGUF/resolve/main/mcp-dispatch-qwen3-1.7b.Q4_K_M.gguf",
+                    1107405600L,
+                    "1.03 GB",
+                    "MCP 전용 라우터",
+                    "권장 폰: RAM 6GB+ · 여유 저장공간 1.5GB+",
+                    "MCP tools/call JSON-RPC 생성 특화 · 후보 툴 3~5개 중 정확한 호출·누락 인자 확인용 (영문 스키마 최적)"
+            ),
+            new ModelPreset(
+                    "qwen3-1.7b",
+                    "Qwen 3 1.7B (Q4_K_M)",
+                    "Qwen3-1.7B-Q4_K_M.gguf",
+                    "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
+                    1107409472L,
+                    "1.03 GB",
+                    "한국어·툴 균형 경량",
+                    "권장 폰: RAM 8GB+ · 여유 저장공간 1.5GB+",
+                    "최신 Qwen3 경량 모델 · 한국어 루틴 지시 이해, 요약, JSON/툴 호출을 고르게 처리하는 만능 경량 추천"
+            ),
             new ModelPreset(
                     "qwen2.5-1.5b",
                     "Qwen 2.5 1.5B Instruct (Q4_K_M)",
@@ -73,7 +111,9 @@ public final class LocalLlmManager {
                     "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
                     1117782016L,
                     "1.04 GB",
-                    "초경량 · 8GB RAM 추천"
+                    "초경량 안정형",
+                    "권장 폰: RAM 6GB+ · 여유 저장공간 1.5GB+",
+                    "가볍고 빠른 응답 · 단순 알림 분류, 키워드 추출, 예외 팝업 yes/no 판단 등 저사양 루틴용"
             ),
             new ModelPreset(
                     "exaone-3.5-2.4b",
@@ -82,7 +122,31 @@ public final class LocalLlmManager {
                     "https://huggingface.co/LGAI-EXAONE/EXAONE-3.5-2.4B-Instruct-GGUF/resolve/main/EXAONE-3.5-2.4B-Instruct-Q4_K_M.gguf",
                     1645215744L,
                     "1.53 GB",
-                    "한국어 특화 · 균형형"
+                    "한국어 특화",
+                    "권장 폰: RAM 8GB+ · 여유 저장공간 2.5GB+",
+                    "LG AI Research 한국어 특화 · 한국어 문자·알림·화면 OCR 텍스트 요약 및 자연스러운 문장 생성에 최적"
+            ),
+            new ModelPreset(
+                    "hammer2.1-3b",
+                    "Hammer 2.1 3B (Q4_K_M)",
+                    "Hammer2.1-3b.Q4_K_M.gguf",
+                    "https://huggingface.co/mradermacher/Hammer2.1-3b-GGUF/resolve/main/Hammer2.1-3b.Q4_K_M.gguf",
+                    1929442272L,
+                    "1.80 GB",
+                    "MCP·툴 호출 고정확",
+                    "권장 폰: RAM 8GB+ · 여유 저장공간 2.5GB+",
+                    "중급 Function Calling 전용 · 파라미터가 많거나 조건이 복잡한 MCP 툴 호출 정확도 강화용"
+            ),
+            new ModelPreset(
+                    "qwen3-4b",
+                    "Qwen 3 4B (Q4_K_M)",
+                    "Qwen3-4B-Q4_K_M.gguf",
+                    "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+                    2497281312L,
+                    "2.33 GB",
+                    "고성능 한국어·에이전트",
+                    "권장 폰: RAM 12GB+ · 여유 저장공간 3.5GB+",
+                    "복합 한국어 지시 해석, 다단계 루틴 판단, 구조화 JSON 출력까지 가장 균형 잡힌 중형 추천 모델"
             ),
             new ModelPreset(
                     "gemma-4-e2b",
@@ -91,7 +155,9 @@ public final class LocalLlmManager {
                     "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_K_M.gguf",
                     3106930688L,
                     "2.89 GB",
-                    "고성능 · 12GB+ RAM 추천"
+                    "고성능 범용",
+                    "권장 폰: RAM 12GB+ · 여유 저장공간 4GB+",
+                    "Google 최신 범용 모델 · 긴 문맥 요약·일반 대화 품질 우수 (복잡한 툴 호출은 Qwen3/Hammer 추천)"
             ),
             new ModelPreset(
                     "gemma-4-e4b",
@@ -100,7 +166,9 @@ public final class LocalLlmManager {
                     "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
                     4977590272L,
                     "4.64 GB",
-                    "최고 품질 · 16GB RAM 추천"
+                    "최고 품질 대형",
+                    "권장 폰: RAM 16GB+ · 여유 저장공간 6GB+",
+                    "플래그십 폰 전용 대형 모델 · 정밀한 문서 요약, 복잡한 추론, 긴 화면/로그 분석에 최적화"
             )
     ));
 

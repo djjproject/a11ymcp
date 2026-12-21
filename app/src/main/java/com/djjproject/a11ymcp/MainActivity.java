@@ -4885,8 +4885,25 @@ public class MainActivity extends Activity {
 
                 TextView tvName = makeBodyText(row, 13.5f, true);
                 tvName.setText(preset.displayName + (isActive ? "  [사용 중]" : ""));
-                TextView tvMeta = makeBodyText(row, 11.5f, false);
+
+                TextView tvMeta = makeBodyText(row, 11.5f, true);
+                tvMeta.setTextColor(colPrimary);
                 tvMeta.setText(preset.sizeLabel + " · " + preset.badge);
+
+                if (preset.recommendedSpec != null && !preset.recommendedSpec.isEmpty()) {
+                    TextView tvSpec = makeBodyText(row, 11f, false);
+                    tvSpec.setTextColor(colTextSecondary);
+                    tvSpec.setText(preset.recommendedSpec);
+                }
+                if (preset.description != null && !preset.description.isEmpty()) {
+                    TextView tvDesc = makeBodyText(row, 11.5f, false);
+                    tvDesc.setTextColor(colTextPrimary);
+                    tvDesc.setText(preset.description);
+                    LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    dLp.topMargin = dp(3);
+                    tvDesc.setLayoutParams(dLp);
+                }
 
                 LinearLayout btns = new LinearLayout(this);
                 btns.setOrientation(LinearLayout.HORIZONTAL);
