@@ -577,8 +577,17 @@ public final class NetworkAndFileToolsHelper {
             out.put("error", "Invalid tag characters");
             return out;
         }
-        String filterSpec = cleanTag.isEmpty() ? ("*:" + lvl) : (cleanTag + ":" + lvl + " *:S");
-        String cmd = "logcat -d -t " + nLines + " -v time " + filterSpec;
+        String filterSpec = cleanTag.isEmpty()
+                ? ("'*:" + lvl + "'")
+                : ("'" + cleanTag + ":" + lvl + "' '*:S'");
+        String cleanQuery = query != null ? query.trim() : "";
+        String cmd;
+        if (cleanQuery.isEmpty()) {
+            cmd = "logcat -d -v time " + filterSpec + " | tail -n " + nLines;
+        } else {
+            String escapedQuery = cleanQuery.replace("'", "'\\''");
+            cmd = "logcat -d -v time " + filterSpec + " | grep -i -F -- '" + escapedQuery + "' | tail -n " + nLines;
+        }
         String raw = ShellBackendRegistry.get().execShell(ctx, cmd);
         JSONObject sh = new JSONObject(raw);
         int exitCode = sh.optInt("exit", sh.optInt("exit_code", -1));
@@ -592,13 +601,19 @@ public final class NetworkAndFileToolsHelper {
             out.put("error", errMsg);
             return out;
         }
-        String stdout = sh.optString("stdout", "");
-        String qLow = query != null ? query.trim().toLowerCase(Locale.US) : "";
+        String stdout = sh.optString("stdout", "").replace("\r\n", "\n");
+        String qLow = cleanQuery.toLowerCase(Locale.US);
         List<String> matched = new ArrayList<>();
         for (String line : stdout.split("\n")) {
+            if (line.isEmpty()) {
+                continue;
+            }
             if (qLow.isEmpty() || line.toLowerCase(Locale.US).contains(qLow)) {
                 matched.add(line);
             }
+        }
+        if (matched.size() > nLines) {
+            matched = matched.subList(matched.size() - nLines, matched.size());
         }
         out.put("ok", true);
         out.put("lines", matched.size());
