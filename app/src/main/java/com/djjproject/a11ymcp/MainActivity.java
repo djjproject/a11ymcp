@@ -128,6 +128,18 @@ public class MainActivity extends Activity {
     private static final int REQ_OPEN_IMPORT_FILE = 9103;
     private static final int REQ_PICK_LLM_GGUF = 9104;
     private TextView tvLocalLlmStatus;
+    private View vLocalLlmStatusDot;
+    private TextView tvLocalLlmStateBadge;
+    private TextView tvLocalLlmStateSub;
+    private TextView tvLocalLlmModelName;
+    private TextView tvLocalLlmOpenClState;
+    private TextView tvLocalLlmOpenClSub;
+    private TextView tvLocalLlmVulkanState;
+    private TextView tvLocalLlmVulkanSub;
+    private TextView tvLocalLlmStatAppRam;
+    private TextView tvLocalLlmStatModelRam;
+    private TextView tvLocalLlmStatFreeRam;
+    private TextView tvLocalLlmNotice;
     private TextView tvLocalLlmDownloadStatus;
     private android.widget.ProgressBar pbLocalLlmDownload;
     private Button btnLocalLlmCancelDownload;
@@ -4116,7 +4128,7 @@ public class MainActivity extends Activity {
 
         // Card 1: Engine status & performance settings
         LinearLayout cardEngine = makeCard(root, "로컬 LLM 엔진 · 성능");
-        tvLocalLlmStatus = makeBodyText(cardEngine, 13f, true);
+        buildLocalLlmDashboard(cardEngine);
 
         LinearLayout segGpu = makeSegmentedSection(
                 cardEngine,
@@ -4222,9 +4234,17 @@ public class MainActivity extends Activity {
 
         tvLocalLlmTestOutput = makeBodyText(cardEngine, 12.5f, false);
         tvLocalLlmTestOutput.setVisibility(View.GONE);
+        tvLocalLlmTestOutput.setTextColor(colTextPrimary);
+        tvLocalLlmTestOutput.setLineSpacing(dp(2), 1.0f);
+        tvLocalLlmTestOutput.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable toBg = new GradientDrawable();
+        toBg.setCornerRadius(dp(12));
+        toBg.setColor(colSurfaceAlt);
+        toBg.setStroke(dp(1), colOutline);
+        tvLocalLlmTestOutput.setBackground(toBg);
         LinearLayout.LayoutParams toLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        toLp.topMargin = dp(8);
+        toLp.topMargin = dp(10);
         tvLocalLlmTestOutput.setLayoutParams(toLp);
 
         // Card 2: Recommended GGUF Models
@@ -4433,6 +4453,225 @@ public class MainActivity extends Activity {
         renderLocalLlmStatusText(st);
     }
 
+    private String compactGpuName(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        s = s.replace("QUALCOMM ", "").replace("Qualcomm ", "");
+        s = s.replace("(TM)", "").replace("(R)", "");
+        s = s.replaceAll("\\s+", " ").trim();
+        return s;
+    }
+
+    private GradientDrawable makePillDrawable(int bgColor, int strokeColor, int radiusDp) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setCornerRadius(dp(radiusDp));
+        gd.setColor(bgColor);
+        if (strokeColor != 0) {
+            gd.setStroke(dp(1), strokeColor);
+        }
+        return gd;
+    }
+
+    private TextView makeDashboardTile(LinearLayout parent, String title, boolean addRightMargin, TextView[] outState, TextView[] outSub) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setPadding(dp(10), dp(8), dp(10), dp(8));
+        tile.setBackground(makePillDrawable(isDark ? 0xFF161920 : 0xFFF7F9FC, colOutline, 10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        if (addRightMargin) {
+            lp.rightMargin = dp(6);
+        }
+        parent.addView(tile, lp);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        tile.addView(top, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(title);
+        tvTitle.setTextSize(11.5f);
+        tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvTitle.setTextColor(colTextSecondary);
+        top.addView(tvTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView tvState = new TextView(this);
+        tvState.setTextSize(11f);
+        tvState.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvState.setTextColor(colTextSecondary);
+        top.addView(tvState);
+
+        TextView tvSub = new TextView(this);
+        tvSub.setTextSize(11.5f);
+        tvSub.setTextColor(colTextPrimary);
+        tvSub.setSingleLine(true);
+        tvSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(3);
+        tile.addView(tvSub, subLp);
+
+        outState[0] = tvState;
+        outSub[0] = tvSub;
+        return tvSub;
+    }
+
+    private TextView makeStatColumn(LinearLayout parent, String label, boolean addRightMargin) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        col.setPadding(dp(6), dp(8), dp(6), dp(8));
+        col.setBackground(makePillDrawable(isDark ? 0xFF161920 : 0xFFF7F9FC, 0, 10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        if (addRightMargin) {
+            lp.rightMargin = dp(6);
+        }
+        parent.addView(col, lp);
+
+        TextView tvVal = new TextView(this);
+        tvVal.setText("-");
+        tvVal.setTextSize(13f);
+        tvVal.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvVal.setTextColor(colTextPrimary);
+        tvVal.setSingleLine(true);
+        col.addView(tvVal);
+
+        TextView tvLbl = new TextView(this);
+        tvLbl.setText(label);
+        tvLbl.setTextSize(10.5f);
+        tvLbl.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lblLp.topMargin = dp(2);
+        col.addView(tvLbl, lblLp);
+
+        return tvVal;
+    }
+
+    private void buildLocalLlmDashboard(LinearLayout cardEngine) {
+        LinearLayout dash = new LinearLayout(this);
+        dash.setOrientation(LinearLayout.VERTICAL);
+        dash.setPadding(dp(12), dp(12), dp(12), dp(12));
+        dash.setBackground(makePillDrawable(colSurfaceAlt, colOutline, 14));
+        LinearLayout.LayoutParams dashLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dashLp.topMargin = dp(2);
+        dashLp.bottomMargin = dp(6);
+        cardEngine.addView(dash, dashLp);
+
+        // Row 1: Engine status dot + title + accelerator badge
+        LinearLayout headerRow = new LinearLayout(this);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        dash.addView(headerRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        vLocalLlmStatusDot = new View(this);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(0xFF34D399);
+        vLocalLlmStatusDot.setBackground(dotBg);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(8), dp(8));
+        dotLp.rightMargin = dp(8);
+        headerRow.addView(vLocalLlmStatusDot, dotLp);
+
+        tvLocalLlmStatus = new TextView(this);
+        tvLocalLlmStatus.setTextSize(13.5f);
+        tvLocalLlmStatus.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvLocalLlmStatus.setTextColor(colTextPrimary);
+        headerRow.addView(tvLocalLlmStatus, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        tvLocalLlmStateBadge = new TextView(this);
+        tvLocalLlmStateBadge.setTextSize(10.5f);
+        tvLocalLlmStateBadge.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvLocalLlmStateBadge.setPadding(dp(8), dp(3), dp(8), dp(3));
+        tvLocalLlmStateBadge.setTextColor(colOnTonal);
+        tvLocalLlmStateBadge.setBackground(makePillDrawable(colTonalBg, 0, 99));
+        headerRow.addView(tvLocalLlmStateBadge);
+
+        tvLocalLlmStateSub = new TextView(this);
+        tvLocalLlmStateSub.setTextSize(11.5f);
+        tvLocalLlmStateSub.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(3);
+        subLp.leftMargin = dp(16);
+        dash.addView(tvLocalLlmStateSub, subLp);
+
+        // Subtle divider
+        View div = new View(this);
+        div.setBackgroundColor(isDark ? 0x22FFFFFF : 0x18000000);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+        divLp.topMargin = dp(10);
+        divLp.bottomMargin = dp(9);
+        dash.addView(div, divLp);
+
+        // Row 2: Active model highlight
+        TextView tvModelLbl = new TextView(this);
+        tvModelLbl.setText("활성 모델");
+        tvModelLbl.setTextSize(10.5f);
+        tvModelLbl.setTextColor(colTextSecondary);
+        dash.addView(tvModelLbl);
+
+        tvLocalLlmModelName = new TextView(this);
+        tvLocalLlmModelName.setTextSize(12.5f);
+        tvLocalLlmModelName.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvLocalLlmModelName.setTextColor(colTextPrimary);
+        tvLocalLlmModelName.setSingleLine(true);
+        tvLocalLlmModelName.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        LinearLayout.LayoutParams mnLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mnLp.topMargin = dp(2);
+        dash.addView(tvLocalLlmModelName, mnLp);
+
+        // Row 3: 2-column GPU backend tiles (OpenCL / Vulkan)
+        LinearLayout gpuRow = new LinearLayout(this);
+        gpuRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams gpuLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        gpuLp.topMargin = dp(10);
+        dash.addView(gpuRow, gpuLp);
+
+        TextView[] clState = new TextView[1];
+        TextView[] clSub = new TextView[1];
+        makeDashboardTile(gpuRow, "OpenCL", true, clState, clSub);
+        tvLocalLlmOpenClState = clState[0];
+        tvLocalLlmOpenClSub = clSub[0];
+
+        TextView[] vkState = new TextView[1];
+        TextView[] vkSub = new TextView[1];
+        makeDashboardTile(gpuRow, "Vulkan", false, vkState, vkSub);
+        tvLocalLlmVulkanState = vkState[0];
+        tvLocalLlmVulkanSub = vkSub[0];
+
+        // Row 4: 3-column memory metrics
+        LinearLayout statRow = new LinearLayout(this);
+        statRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        srLp.topMargin = dp(8);
+        dash.addView(statRow, srLp);
+
+        tvLocalLlmStatAppRam = makeStatColumn(statRow, "앱 메모리", true);
+        tvLocalLlmStatModelRam = makeStatColumn(statRow, "모델 메모리", true);
+        tvLocalLlmStatFreeRam = makeStatColumn(statRow, "기기 여유", false);
+
+        // Optional warning / crash / error notice pill
+        tvLocalLlmNotice = new TextView(this);
+        tvLocalLlmNotice.setTextSize(11.5f);
+        tvLocalLlmNotice.setPadding(dp(10), dp(6), dp(10), dp(6));
+        tvLocalLlmNotice.setVisibility(View.GONE);
+        tvLocalLlmNotice.setTextColor(isDark ? 0xFFFDE68A : 0xFF92400E);
+        tvLocalLlmNotice.setBackground(makePillDrawable(isDark ? 0x33F59E0B : 0x22F59E0B, isDark ? 0x66F59E0B : 0x55D97706, 8));
+        LinearLayout.LayoutParams ntLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ntLp.topMargin = dp(8);
+        dash.addView(tvLocalLlmNotice, ntLp);
+    }
+
     private void renderLocalLlmStatusText(org.json.JSONObject st) {
         if (tvLocalLlmStatus == null || st == null) return;
         boolean hasNative = st.optBoolean("native_loaded", false);
@@ -4450,87 +4689,140 @@ public class MainActivity extends Activity {
         long rssMb = st.optLong("app_rss_mb", -1L);
         long availMb = st.optLong("device_avail_mb", -1L);
         long remainSec = st.optLong("unload_remain_sec", 0L);
-
-        StringBuilder sb = new StringBuilder();
-        sb.append("엔진: ").append(hasNative ? "llama.cpp 준비됨" : "미탑재 (정식 릴리즈 APK 필요)");
-        if (!hasNative) {
-            String nerr = st.optString("native_error", "");
-            if (!nerr.isEmpty()) {
-                sb.append("\n오류: ").append(nerr);
-            }
-        }
-        if (hasNative) {
-            if (openclAvail || vulkanAvail) {
-                if (openclAvail) {
-                    sb.append("\nOpenCL: 지원 (").append(openclName).append(")");
-                }
-                if (vulkanAvail) {
-                    sb.append("\nVulkan: 지원 (").append(vulkanName).append(")");
-                }
-                if (!openclAvail) {
-                    sb.append("\nOpenCL: 미지원");
-                }
-                if (!vulkanAvail) {
-                    sb.append("\nVulkan: 미지원");
-                }
-            } else {
-                sb.append("\nGPU: ").append(gpuAvail ? gpuName : "CPU 전용 기기");
-            }
-        }
-        sb.append("\n활성 모델: ").append(activeModel.isEmpty() ? "없음 (아래에서 다운로드)" : activeModel);
         String fbTrace = st.optString("fallback_trace", "");
         String lastBk = st.optString("last_backend", "");
         boolean vkCrashed = st.optBoolean("vulkan_crashed", false);
         boolean clCrashed = st.optBoolean("opencl_crashed", false);
-        if ("loading".equals(runState)) {
-            sb.append("\n메모리 상태: 모델 로드 중...");
+
+        int colGreen = isDark ? 0xFF34D399 : 0xFF059669;
+        int colAmber = isDark ? 0xFFFBBF24 : 0xFFD97706;
+        int colRed = isDark ? 0xFFF87171 : 0xFFDC2626;
+
+        int dotColor = colGreen;
+        String title;
+        String sub;
+        String badgeText = "대기";
+        int badgeBg = isDark ? 0xFF2B3447 : 0xFFE2E8F0;
+        int badgeFg = isDark ? 0xFFD3E3FD : 0xFF334155;
+
+        if (!hasNative) {
+            dotColor = colRed;
+            title = "엔진 미탑재";
+            sub = "정식 릴리즈 APK 설치 필요";
+            badgeText = "OFF";
+            badgeBg = colDangerBg;
+            badgeFg = colOnDanger;
+        } else if ("loading".equals(runState)) {
+            dotColor = colPrimary;
+            title = "모델 로드 중...";
+            sub = "메모리에 가중치를 올리는 중";
+            badgeText = "LOADING";
+            badgeBg = colTonalBg;
+            badgeFg = colOnTonal;
         } else if ("generating".equals(runState)) {
-            sb.append("\n현재 가속: ").append(lastBk.isEmpty() ? loadedBk : lastBk);
-            if (!fbTrace.isEmpty()) {
-                sb.append(" (폴백: ").append(fbTrace).append(")");
-            }
-            sb.append("\n메모리 상태: 추론 중...");
+            dotColor = colPrimary;
+            title = "추론 실행 중...";
+            String bk = lastBk.isEmpty() ? loadedBk : lastBk;
+            sub = fbTrace.isEmpty() ? ("가속 백엔드: " + bk) : ("폴백: " + fbTrace);
+            badgeText = bk.isEmpty() || "none".equals(bk) ? "RUN" : bk.toUpperCase(java.util.Locale.US);
+            badgeBg = colTonalBg;
+            badgeFg = colOnTonal;
         } else if (loaded) {
-            sb.append("\n현재 가속: ").append(loadedBk);
-            if (!fbTrace.isEmpty()) {
-                sb.append(" (폴백: ").append(fbTrace).append(")");
-            }
-            sb.append("\n메모리 상태: 로드됨");
-            if (remainSec > 0) {
-                sb.append(" (").append(remainSec).append("초 후 자동 해제)");
-            }
+            dotColor = colGreen;
+            title = "메모리 로드됨";
+            sub = remainSec > 0 ? (remainSec + "초 후 자동 메모리 해제") : "메모리 상주 유지 중";
+            badgeText = loadedBk.isEmpty() || "none".equals(loadedBk) ? "LOADED" : loadedBk.toUpperCase(java.util.Locale.US);
+            badgeBg = isDark ? 0x2634D399 : 0x1F059669;
+            badgeFg = colGreen;
         } else {
+            dotColor = activeModel.isEmpty() ? colAmber : colGreen;
+            title = "llama.cpp 준비됨";
+            sub = activeModel.isEmpty() ? "아래에서 모델을 먼저 다운로드하세요" : "언로드됨 · 호출 시 자동 로드";
             if (!lastBk.isEmpty()) {
-                sb.append("\n최근 가속: ").append(lastBk);
-                if (!fbTrace.isEmpty()) {
-                    sb.append(" (폴백: ").append(fbTrace).append(")");
-                }
-            }
-            sb.append("\n메모리 상태: 언로드됨 (호출 시 자동 로드)");
-        }
-        if (rssMb > 0 || availMb > 0 || modelMb > 0) {
-            sb.append("\n메모리 사용량: ");
-            boolean needSep = false;
-            if (rssMb > 0) {
-                sb.append("앱 ").append(formatMbOrGb(rssMb));
-                needSep = true;
-            }
-            if (modelMb > 0) {
-                if (needSep) sb.append(" · ");
-                sb.append("모델 ").append(formatMbOrGb(modelMb));
-                needSep = true;
-            }
-            if (availMb > 0) {
-                if (needSep) sb.append(" · ");
-                sb.append("기기 여유 ").append(formatMbOrGb(availMb));
+                badgeText = lastBk.toUpperCase(java.util.Locale.US);
+                badgeBg = colTonalBg;
+                badgeFg = colOnTonal;
             }
         }
-        if (vkCrashed || clCrashed) {
-            sb.append("\n※ 이전 크래시 감지: ");
-            if (vkCrashed) sb.append("Vulkan 건너뜀 ");
-            if (clCrashed) sb.append("OpenCL 건너뜀");
+
+        if (vLocalLlmStatusDot != null && vLocalLlmStatusDot.getBackground() instanceof GradientDrawable) {
+            ((GradientDrawable) vLocalLlmStatusDot.getBackground()).setColor(dotColor);
         }
-        tvLocalLlmStatus.setText(sb.toString());
+        tvLocalLlmStatus.setText(title);
+        if (tvLocalLlmStateSub != null) tvLocalLlmStateSub.setText(sub);
+        if (tvLocalLlmStateBadge != null) {
+            tvLocalLlmStateBadge.setText(badgeText);
+            tvLocalLlmStateBadge.setTextColor(badgeFg);
+            tvLocalLlmStateBadge.setBackground(makePillDrawable(badgeBg, 0, 99));
+        }
+        if (tvLocalLlmModelName != null) {
+            tvLocalLlmModelName.setText(activeModel.isEmpty() ? "선택된 모델 없음" : activeModel);
+            tvLocalLlmModelName.setTextColor(activeModel.isEmpty() ? colTextSecondary : colTextPrimary);
+        }
+
+        if (tvLocalLlmOpenClState != null && tvLocalLlmOpenClSub != null) {
+            if (hasNative && openclAvail) {
+                tvLocalLlmOpenClState.setText("● 지원");
+                tvLocalLlmOpenClState.setTextColor(colGreen);
+                String nm = compactGpuName(openclName);
+                tvLocalLlmOpenClSub.setText(nm.isEmpty() ? "GPU 가속 가능" : nm);
+            } else {
+                tvLocalLlmOpenClState.setText("○ 미지원");
+                tvLocalLlmOpenClState.setTextColor(colTextSecondary);
+                tvLocalLlmOpenClSub.setText(hasNative ? "CPU/다른 백엔드" : "엔진 필요");
+            }
+        }
+        if (tvLocalLlmVulkanState != null && tvLocalLlmVulkanSub != null) {
+            if (hasNative && vulkanAvail) {
+                tvLocalLlmVulkanState.setText("● 지원");
+                tvLocalLlmVulkanState.setTextColor(colGreen);
+                String nm = compactGpuName(vulkanName);
+                tvLocalLlmVulkanSub.setText(nm.isEmpty() ? "GPU 가속 가능" : nm);
+            } else if (hasNative && gpuAvail && !openclAvail) {
+                tvLocalLlmVulkanState.setText("● 지원");
+                tvLocalLlmVulkanState.setTextColor(colGreen);
+                String nm = compactGpuName(gpuName);
+                tvLocalLlmVulkanSub.setText(nm.isEmpty() ? "GPU 가속 가능" : nm);
+            } else {
+                tvLocalLlmVulkanState.setText("○ 미지원");
+                tvLocalLlmVulkanState.setTextColor(colTextSecondary);
+                tvLocalLlmVulkanSub.setText(hasNative ? "CPU/다른 백엔드" : "엔진 필요");
+            }
+        }
+
+        if (tvLocalLlmStatAppRam != null) {
+            tvLocalLlmStatAppRam.setText(rssMb > 0 ? formatMbOrGb(rssMb) : "-");
+        }
+        if (tvLocalLlmStatModelRam != null) {
+            tvLocalLlmStatModelRam.setText(modelMb > 0 ? formatMbOrGb(modelMb) : (loaded ? "로드됨" : "-"));
+        }
+        if (tvLocalLlmStatFreeRam != null) {
+            tvLocalLlmStatFreeRam.setText(availMb > 0 ? formatMbOrGb(availMb) : "-");
+        }
+
+        if (tvLocalLlmNotice != null) {
+            StringBuilder notice = new StringBuilder();
+            if (!hasNative) {
+                String nerr = st.optString("native_error", "");
+                if (!nerr.isEmpty()) notice.append("오류: ").append(nerr);
+            }
+            if (!fbTrace.isEmpty() && !"generating".equals(runState)) {
+                if (notice.length() > 0) notice.append("\n");
+                notice.append("폴백 이력: ").append(fbTrace);
+            }
+            if (vkCrashed || clCrashed) {
+                if (notice.length() > 0) notice.append("\n");
+                notice.append("이전 크래시 감지: ");
+                if (vkCrashed) notice.append("Vulkan 건너뜀 ");
+                if (clCrashed) notice.append("OpenCL 건너뜀");
+            }
+            if (notice.length() > 0) {
+                tvLocalLlmNotice.setText(notice.toString().trim());
+                tvLocalLlmNotice.setVisibility(View.VISIBLE);
+            } else {
+                tvLocalLlmNotice.setVisibility(View.GONE);
+            }
+        }
     }
 
     private void refreshLocalLlmUi() {
