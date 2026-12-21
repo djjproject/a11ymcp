@@ -56,14 +56,19 @@ public class ScheduledTaskReceiver extends BroadcastReceiver {
         if (ScheduledTaskScheduler.ACTION_TRIGGER.equals(action)) {
             final String taskId = intent.getStringExtra(ScheduledTaskScheduler.EXTRA_TASK_ID);
             if (taskId == null || taskId.isEmpty()) return;
-            final PendingResult pending = goAsync();
-            new Thread(() -> {
-                try {
-                    ScheduledTaskExecutor.runTaskById(appCtx, taskId, false);
-                } finally {
-                    pending.finish();
+            // Hand off to McpBridgeService immediately so long-running routines never hit BroadcastReceiver 10s ANR.
+            try {
+                Intent svc = new Intent(appCtx, McpBridgeService.class);
+                svc.setAction(McpBridgeService.ACTION_RUN_SCHEDULED_TASK);
+                svc.putExtra(McpBridgeService.EXTRA_SCHEDULED_TASK_ID, taskId);
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    appCtx.startForegroundService(svc);
+                } else {
+                    appCtx.startService(svc);
                 }
-            }, "sched-task-exec").start();
+            } catch (Throwable t) {
+                new Thread(() -> ScheduledTaskExecutor.runTaskById(appCtx, taskId, false), "sched-task-fallback").start();
+            }
         }
     }
 }

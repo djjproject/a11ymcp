@@ -35,7 +35,9 @@ public class McpBridgeService extends Service {
     public static final String ACTION_STOP_TSNET = "com.djjproject.a11ymcp.STOP_TSNET";
     public static final String ACTION_SYNC_WAKELOCK = "com.djjproject.a11ymcp.SYNC_WAKELOCK";
     public static final String ACTION_RUN_AUTOMATION = "com.djjproject.a11ymcp.RUN_AUTOMATION";
+    public static final String ACTION_RUN_SCHEDULED_TASK = "com.djjproject.a11ymcp.RUN_SCHEDULED_TASK";
     public static final String EXTRA_AUTOMATION_ID = "extra_automation_id";
+    public static final String EXTRA_SCHEDULED_TASK_ID = "extra_scheduled_task_id";
     public static final String EXTRA_AUTOMATION_ARGS = "extra_automation_args";
     public static final String EXTRA_AUTOMATION_SOURCE = "extra_automation_source";
     public static final String EXTRA_MCP_PORT = "mcp_port";
@@ -127,6 +129,8 @@ public class McpBridgeService extends Service {
     };
     private final java.util.concurrent.ExecutorService tsnetExec =
             java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "tsnet-worker"));
+    private final java.util.concurrent.ExecutorService watchdogExec =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "bridge-watchdog"));
     private volatile boolean tsnetDesired = false;
     private volatile String tsnetHost = "a11y-mcp";
     private volatile String tsnetKey = "";
@@ -152,59 +156,62 @@ public class McpBridgeService extends Service {
         @Override
         public void run() {
             if (!tsnetDesired) return;
-            try {
-                if (ShizukuBridge.getRemoteBinder() != null || ShizukuBridge.hasPermission()
-                        || ShellBackendRegistry.get().hasPermission()) {
-                    cancelShizukuDisconnectNotification();
-                }
-                if (!McpAccessibilityService.isRunning() && ShizukuBridge.hasPermission()) {
-                    new Thread(() -> ShizukuBridge.ensureAccessibilityEnabled(getApplicationContext()),
-                            "a11y-watchdog-restore").start();
-                }
-                if (!McpToolConfig.isLiteFlavor(McpBridgeService.this)
-                        && ShizukuBridge.hasPermission()
-                        && McpNotificationListenerService.getListenerState(McpBridgeService.this)
-                                == McpNotificationListenerService.ListenerState.GRANTED_UNBOUND) {
-                    long nowMs = System.currentTimeMillis();
-                    if (nowMs - lastNotifRebindAttemptMs >= 120_000L) {
-                        lastNotifRebindAttemptMs = nowMs;
-                        new Thread(() -> {
-                            String comp = getPackageName() + "/.McpNotificationListenerService";
-                            ShizukuBridge.execShell(getApplicationContext(),
-                                    "cmd notification disallow_listener " + comp
-                                            + " && sleep 0.5 && cmd notification allow_listener " + comp);
-                        }, "notif-rebind-restore").start();
+            watchdogExec.execute(() -> {
+                if (!tsnetDesired) return;
+                try {
+                    if (ShizukuBridge.getRemoteBinder() != null || ShizukuBridge.hasPermission()
+                            || ShellBackendRegistry.get().hasPermission()) {
+                        cancelShizukuDisconnectNotification();
                     }
-                }
-                long elapsed = System.currentTimeMillis() - tsnetLastStartMs;
-                if (elapsed >= 30_000L) {
-                    TsnetBridge.Status st = TsnetBridge.getStatus();
-                    boolean hasErr = st.error != null && !st.error.trim().isEmpty();
-                    boolean healthy = st.running && "Running".equalsIgnoreCase(st.state) && !hasErr;
-                    boolean needsLogin = st.running && "NeedsLogin".equalsIgnoreCase(st.state);
-                    if (healthy || needsLogin) {
-                        tsnetUnhealthyCount = 0;
-                    } else {
-                        tsnetUnhealthyCount++;
-                        ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-                        boolean hasNet = cm != null && cm.getActiveNetwork() != null;
-                        if (hasNet && tsnetUnhealthyCount >= 2) {
-                            tsnetUnhealthyCount = 0;
-                            tsnetLastStartMs = System.currentTimeMillis();
-                            final String host = tsnetHost;
-                            final String key = tsnetKey;
-                            final boolean funnel = tsnetFunnel;
+                    if (!McpAccessibilityService.isRunning() && ShizukuBridge.hasPermission()) {
+                        new Thread(() -> ShizukuBridge.ensureAccessibilityEnabled(getApplicationContext()),
+                                "a11y-watchdog-restore").start();
+                    }
+                    if (!McpToolConfig.isLiteFlavor(McpBridgeService.this)
+                            && ShizukuBridge.hasPermission()
+                            && McpNotificationListenerService.getListenerState(McpBridgeService.this)
+                                    == McpNotificationListenerService.ListenerState.GRANTED_UNBOUND) {
+                        long nowMs = System.currentTimeMillis();
+                        if (nowMs - lastNotifRebindAttemptMs >= 120_000L) {
+                            lastNotifRebindAttemptMs = nowMs;
                             new Thread(() -> {
-                                if (!tsnetDesired) return;
-                                Log.w(TAG, "Watchdog: tsnet unhealthy (running=" + st.running
-                                        + ", state=" + st.state + ", err=" + st.error + "); restarting");
-                                TsnetBridge.start(getApplicationContext(), host, key, funnel);
-                            }, "tsnet-watchdog-restart").start();
+                                String comp = getPackageName() + "/.McpNotificationListenerService";
+                                ShizukuBridge.execShell(getApplicationContext(),
+                                        "cmd notification disallow_listener " + comp
+                                                + " && sleep 0.5 && cmd notification allow_listener " + comp);
+                            }, "notif-rebind-restore").start();
                         }
                     }
+                    long elapsed = System.currentTimeMillis() - tsnetLastStartMs;
+                    if (elapsed >= 30_000L) {
+                        TsnetBridge.Status st = TsnetBridge.getStatus();
+                        boolean hasErr = st.error != null && !st.error.trim().isEmpty();
+                        boolean healthy = st.running && "Running".equalsIgnoreCase(st.state) && !hasErr;
+                        boolean needsLogin = st.running && "NeedsLogin".equalsIgnoreCase(st.state);
+                        if (healthy || needsLogin) {
+                            tsnetUnhealthyCount = 0;
+                        } else {
+                            tsnetUnhealthyCount++;
+                            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+                            boolean hasNet = cm != null && cm.getActiveNetwork() != null;
+                            if (hasNet && tsnetUnhealthyCount >= 2) {
+                                tsnetUnhealthyCount = 0;
+                                tsnetLastStartMs = System.currentTimeMillis();
+                                final String host = tsnetHost;
+                                final String key = tsnetKey;
+                                final boolean funnel = tsnetFunnel;
+                                new Thread(() -> {
+                                    if (!tsnetDesired) return;
+                                    Log.w(TAG, "Watchdog: tsnet unhealthy (running=" + st.running
+                                            + ", state=" + st.state + ", err=" + st.error + "); restarting");
+                                    TsnetBridge.start(getApplicationContext(), host, key, funnel);
+                                }, "tsnet-watchdog-restart").start();
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {
                 }
-            } catch (Throwable ignored) {
-            }
+            });
             if (tsnetDesired) {
                 mainHandler.postDelayed(this, TSNET_WATCHDOG_INTERVAL_MS);
             }
@@ -325,6 +332,22 @@ public class McpBridgeService extends Service {
                     "a11y-start-restore").start();
         }
         String action = intent != null ? intent.getAction() : ACTION_START;
+        if (ACTION_RUN_SCHEDULED_TASK.equals(action) && intent != null) {
+            activeService = this;
+            ensureForeground();
+            ensureHttpServer(getServerPort(this));
+            final String taskId = intent.getStringExtra(EXTRA_SCHEDULED_TASK_ID);
+            if (taskId != null && !taskId.trim().isEmpty()) {
+                new Thread(() -> {
+                    try {
+                        ScheduledTaskExecutor.runTaskById(getApplicationContext(), taskId.trim(), false);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Scheduled task run error: " + t.getMessage());
+                    }
+                }, "sched-task-exec").start();
+            }
+            return START_STICKY;
+        }
         if (ACTION_RUN_AUTOMATION.equals(action) && intent != null) {
             activeService = this;
             ensureForeground();

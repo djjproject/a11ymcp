@@ -94,6 +94,7 @@ public class McpAccessibilityService extends AccessibilityService {
     private volatile int lastDumpDisplayId = -1;
     private volatile ImeEditor imeEditor = null;
     private final ExecutorService vdGuardExec = Executors.newSingleThreadExecutor();
+    private final ExecutorService eventTriggerExec = Executors.newSingleThreadExecutor(r -> new Thread(r, "a11y-event-trigger"));
     private final Handler vdGuardHandler = new Handler(Looper.getMainLooper());
     private final VolumePause volumePause = new VolumePause();
     private final AtomicLong lastVdGuardMs = new AtomicLong(0L);
@@ -307,7 +308,14 @@ public class McpAccessibilityService extends AccessibilityService {
         if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             return;
         }
-        EventTriggerEngine.onWindowPackageChanged(this, event.getPackageName());
+        final CharSequence evWinPkg = event.getPackageName();
+        final android.content.Context appCtxForEv = getApplicationContext();
+        eventTriggerExec.execute(() -> {
+            try {
+                EventTriggerEngine.onWindowPackageChanged(appCtxForEv, evWinPkg);
+            } catch (Throwable ignored) {
+            }
+        });
         if (!ShizukuBridge.isPreferVirtualDisplay(this)) {
             return;
         }

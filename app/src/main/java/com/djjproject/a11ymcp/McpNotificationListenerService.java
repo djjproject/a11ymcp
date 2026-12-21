@@ -31,6 +31,8 @@ public class McpNotificationListenerService extends NotificationListenerService 
     private static volatile McpNotificationListenerService instance;
     private static volatile boolean listenerConnected = false;
     private static final Object NOTIFY_LOCK = new Object();
+    private static final java.util.concurrent.ExecutorService TRIGGER_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "notif-trigger-worker"));
     private static volatile StatusBarNotification lastPostedSbn = null;
     private static volatile long postSeq = 0L;
 
@@ -99,7 +101,14 @@ public class McpNotificationListenerService extends NotificationListenerService 
         if (sbn != null) {
             WebhookDispatcher.enqueueNotification(this, sbn);
             try {
-                NotificationTriggerStore.onNotificationPosted(this, sbnToJson(sbn));
+                final JSONObject notifJson = sbnToJson(sbn);
+                final Context appCtx = getApplicationContext();
+                TRIGGER_EXEC.execute(() -> {
+                    try {
+                        NotificationTriggerStore.onNotificationPosted(appCtx, notifJson);
+                    } catch (Throwable ignored) {
+                    }
+                });
             } catch (Throwable ignored) {
             }
             synchronized (NOTIFY_LOCK) {
