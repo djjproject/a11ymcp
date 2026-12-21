@@ -4,6 +4,7 @@ import android.content.Context;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -17,9 +18,12 @@ import org.json.JSONObject;
 
 /**
  * On-device Local LLM -> full A11y MCP tool-calling agent loop.
- * Unlocks all registered a11y_* MCP tools (blocking only recursive a11y_local_llm),
- * dynamically injects goal-relevant tool schemas into the compact prompt, and provides
- * a11y_find_tools so the model can discover any remaining tool on demand.
+ * Uses a 2-tier tool prompt:
+ * 1) 15 high-frequency core tools preloaded with exact parameter schemas.
+ * 2) A compact name-only catalog of all remaining registered a11y_* MCP tools.
+ * 3) On-demand detailed parameter schema lookup via a11y_find_tools (with enum hints).
+ * Screen dumps are on-demand (via a11y_dump or right after UI-changing actions) so direct
+ * system commands never waste tokens or time reading A11yMCP's own UI.
  */
 public final class LocalLlmAgent {
 
@@ -38,15 +42,33 @@ public final class LocalLlmAgent {
 
     private static final Set<String> CORE_TOOL_NAMES = new HashSet<>(Arrays.asList(
             "a11y_set_connectivity",
-            "a11y_flashlight",
             "a11y_set_volume",
             "a11y_set_brightness",
+            "a11y_flashlight",
+            "a11y_set_timer",
+            "a11y_set_alarm",
+            "a11y_device_status",
             "a11y_launch_app",
+            "a11y_open_url",
+            "a11y_dump",
             "a11y_click_node",
             "a11y_tap",
             "a11y_set_text",
             "a11y_scroll",
             "a11y_global_action"
+    ));
+
+    // Tools that mutate the visible UI and therefore warrant an automatic screen refresh next step.
+    private static final Set<String> UI_MUTATING_TOOLS = new HashSet<>(Arrays.asList(
+            "a11y_launch_app",
+            "a11y_open_url",
+            "a11y_click_node",
+            "a11y_tap",
+            "a11y_set_text",
+            "a11y_scroll",
+            "a11y_global_action",
+            "a11y_swipe",
+            "a11y_long_press"
     ));
 
     private static final String[][] KO_EN_HINTS = new String[][]{
@@ -113,21 +135,29 @@ public final class LocalLlmAgent {
     private static final String BASE_SYSTEM_PROMPT =
             "/no_think\n"
             + "You are an Android phone control agent with access to ALL a11y_* MCP tools.\n"
-            + "Reply ONLY with one compact JSON object: {\"tool\":\"<name>\",\"args\":{...}} (no markdown, no thinking).\n"
-            + "Core tools:\n"
+            + "Reply ONLY with one compact JSON object: {\"tool\":\"<name>\",\"args\":{...}} (no markdown, no thinking, no null values).\n"
+            + "Core tools (ready to call directly):\n"
             + "- a11y_set_connectivity: {\"target\":\"wifi|bluetooth|data|dnd|airplane|nfc\",\"enabled\":true|false}\n"
-            + "- a11y_flashlight: {\"enabled\":true|false}\n"
             + "- a11y_set_volume: {\"stream\":\"music|ring|alarm\",\"percent\":0..100} or {\"direction\":\"up|down|mute\"} or {\"ringer_mode\":\"normal|vibrate|silent\"}\n"
             + "- a11y_set_brightness: {\"percent\":0..100} or {\"auto\":true|false}\n"
+            + "- a11y_flashlight: {\"enabled\":true|false}\n"
+            + "- a11y_set_timer: {\"seconds\":300,\"message\":\"label\"}\n"
+            + "- a11y_set_alarm: {\"hour\":7,\"minute\":30,\"message\":\"label\"}\n"
+            + "- a11y_device_status: {}\n"
             + "- a11y_launch_app: {\"query\":\"app name or package\"}\n"
+            + "- a11y_open_url: {\"url\":\"https://...\"}\n"
+            + "- a11y_dump: {} (read current screen UI only when needed)\n"
             + "- a11y_click_node: {\"text\":\"visible label\"} or {\"desc\":\"description\"}\n"
             + "- a11y_tap: {\"x\":540,\"y\":1200}\n"
             + "- a11y_set_text: {\"text\":\"input text\",\"submit\":true}\n"
             + "- a11y_scroll: {\"direction\":\"down|up|left|right\"}\n"
             + "- a11y_global_action: {\"action\":\"back|home|recents|notifications|quick_settings|enter\"}\n"
-            + "- a11y_find_tools: {\"query\":\"keyword\"} (search all 80+ MCP tools when needed)\n"
+            + "- a11y_find_tools: {\"query\":\"tool name or keyword\"} (get exact args for any other tool listed below)\n"
             + "- done: {\"summary\":\"short Korean summary\"}\n"
-            + "Rules: Prefer direct MCP tools over UI clicks. If you need a tool not listed, call a11y_find_tools first. Never repeat a failed call. Return tool=done when finished.";
+            + "Rules: Always prefer Core tools directly (e.g. Wi-Fi/BT/data/DND/airplane/NFC -> a11y_set_connectivity). "
+            + "Do not call a11y_dump unless you need to see the screen. "
+            + "For any other tool in the catalog below, call a11y_find_tools first to inspect its exact args. "
+            + "Never repeat a failed call. Return tool=done immediately once the goal is completed.";
 
     private LocalLlmAgent() {
     }
@@ -166,8 +196,14 @@ public final class LocalLlmAgent {
             int consecutiveSameFail = 0;
 
             JSONArray allTools = McpHttpServer.listInternalToolsSchema(ctx);
-            LinkedHashMap<String, String> dynamicTools = new LinkedHashMap<>();
-            addMatchedTools(allTools, userGoal, 8, dynamicTools);
+            Set<String> allToolNames = new HashSet<>();
+            String otherToolsCatalog = buildOtherToolsCatalog(allTools, allToolNames);
+            // Populated on demand via a11y_find_tools so non-core tools never hijack core tasks.
+            LinkedHashMap<String, String> inspectedTools = new LinkedHashMap<>();
+
+            // On-demand screen tracking: do NOT dump A11yMCP's own UI on step 1!
+            String lastScreenSummary = null;
+            boolean needsScreenRefresh = false;
 
             try {
                 for (int step = 1; step <= limit; step++) {
@@ -177,20 +213,26 @@ public final class LocalLlmAgent {
                         break;
                     }
 
-                    emit(listener, step, limit, "화면 정보 수집 중...");
-                    String screenSummary = captureCompactScreenSummary(ctx);
-
-                    if (cancelRequested.get()) {
-                        summary = "사용자가 에이전트를 중지했습니다.";
-                        emit(listener, step, limit, summary);
-                        break;
+                    if (needsScreenRefresh) {
+                        emit(listener, step, limit, "화면 정보 수집 중...");
+                        lastScreenSummary = captureCompactScreenSummary(ctx);
+                        needsScreenRefresh = false;
+                        if (cancelRequested.get()) {
+                            summary = "사용자가 에이전트를 중지했습니다.";
+                            emit(listener, step, limit, summary);
+                            break;
+                        }
                     }
 
                     StringBuilder sysBuf = new StringBuilder(BASE_SYSTEM_PROMPT);
-                    if (!dynamicTools.isEmpty()) {
-                        sysBuf.append("\nRelevant MCP tools for this task:");
+                    if (!otherToolsCatalog.isEmpty()) {
+                        sysBuf.append("\nOther available tools (call a11y_find_tools to get args): ")
+                                .append(otherToolsCatalog);
+                    }
+                    if (!inspectedTools.isEmpty()) {
+                        sysBuf.append("\nInspected tool schemas:");
                         int cnt = 0;
-                        for (String line : dynamicTools.values()) {
+                        for (String line : inspectedTools.values()) {
                             if (cnt >= 10) break;
                             sysBuf.append("\n- ").append(line);
                             cnt++;
@@ -198,8 +240,10 @@ public final class LocalLlmAgent {
                     }
 
                     StringBuilder prompt = new StringBuilder();
-                    prompt.append("[Goal]\n").append(userGoal.trim()).append("\n\n");
-                    prompt.append("[Screen]\n").append(screenSummary).append("\n");
+                    prompt.append("[Goal]\n").append(userGoal.trim()).append("\n");
+                    if (lastScreenSummary != null && !lastScreenSummary.isEmpty()) {
+                        prompt.append("\n[Screen]\n").append(lastScreenSummary).append("\n");
+                    }
                     if (history.length() > 0) {
                         prompt.append("\n[History]\n").append(history);
                     }
@@ -235,8 +279,7 @@ public final class LocalLlmAgent {
                     }
 
                     String toolName = decision.optString("tool", "").trim();
-                    JSONObject toolArgs = decision.optJSONObject("args");
-                    if (toolArgs == null) toolArgs = new JSONObject();
+                    JSONObject toolArgs = stripNullValues(decision.optJSONObject("args"));
 
                     if (toolName.isEmpty() || "done".equalsIgnoreCase(toolName) || "finish".equalsIgnoreCase(toolName)
                             || decision.optBoolean("done", false)) {
@@ -251,13 +294,14 @@ public final class LocalLlmAgent {
                         break;
                     }
 
-                    // Built-in meta tool: search all registered MCP tools dynamically
+                    // Built-in meta tool: inspect exact schema of any registered MCP tools on demand
                     if ("a11y_find_tools".equalsIgnoreCase(toolName) || "find_tools".equalsIgnoreCase(toolName)) {
-                        String q = toolArgs.optString("query", toolArgs.optString("q", userGoal));
+                        String q = toolArgs.optString("query",
+                                toolArgs.optString("name", toolArgs.optString("q", userGoal)));
                         LinkedHashMap<String, String> found = new LinkedHashMap<>();
-                        addMatchedTools(allTools, q, 8, found);
+                        addMatchedTools(allTools, q, 6, found);
                         for (Map.Entry<String, String> e : found.entrySet()) {
-                            dynamicTools.put(e.getKey(), e.getValue());
+                            inspectedTools.put(e.getKey(), e.getValue());
                         }
                         String foundNames = found.isEmpty()
                                 ? "일치하는 툴 없음"
@@ -271,14 +315,34 @@ public final class LocalLlmAgent {
                         stepsLog.put(stepRec);
                         history.append(step).append(". a11y_find_tools(").append(q).append(") -> ")
                                 .append(foundNames).append("\n");
-                        emit(listener, step, limit, "툴 검색(" + q + "): " + foundNames);
+                        emit(listener, step, limit, "툴 스키마 조회(" + q + "): " + foundNames);
+                        continue;
+                    }
+
+                    // Explicit on-demand screen dump
+                    if ("a11y_dump".equalsIgnoreCase(toolName) || "dump".equalsIgnoreCase(toolName)) {
+                        emit(listener, step, limit, "화면 정보 수집 중...");
+                        lastScreenSummary = captureCompactScreenSummary(ctx);
+                        needsScreenRefresh = false;
+                        String brief = lastScreenSummary.length() > 90
+                                ? lastScreenSummary.substring(0, 90).replace("\n", " ") + "..."
+                                : lastScreenSummary.replace("\n", " ");
+                        JSONObject stepRec = new JSONObject();
+                        stepRec.put("step", step);
+                        stepRec.put("tool", "a11y_dump");
+                        stepRec.put("args", toolArgs);
+                        stepRec.put("ok", true);
+                        stepRec.put("result", brief);
+                        stepsLog.put(stepRec);
+                        history.append(step).append(". a11y_dump() -> captured screen\n");
+                        emit(listener, step, limit, "화면 수집 완료");
                         continue;
                     }
 
                     // Normalize common small-model tool aliases
-                    NormalizedCall norm = normalizeCall(ctx, toolName, toolArgs);
+                    NormalizedCall norm = normalizeCall(ctx, toolName, toolArgs, allToolNames);
                     toolName = norm.toolName;
-                    toolArgs = norm.args;
+                    toolArgs = stripNullValues(norm.args);
 
                     if (BLOCKED_TOOLS.contains(toolName) || !toolName.startsWith("a11y_")) {
                         String err = "호출할 수 없는 툴: " + toolName;
@@ -336,11 +400,14 @@ public final class LocalLlmAgent {
                         consecutiveSameFail = 0;
                     }
 
-                    // Brief UI settle pause before capturing the next screen
-                    try {
-                        Thread.sleep(450L);
-                    } catch (InterruptedException ignored) {
-                        break;
+                    // Refresh screen only after UI-mutating actions
+                    if (toolOk && UI_MUTATING_TOOLS.contains(toolName)) {
+                        needsScreenRefresh = true;
+                        try {
+                            Thread.sleep(450L);
+                        } catch (InterruptedException ignored) {
+                            break;
+                        }
                     }
                 }
 
@@ -370,6 +437,22 @@ public final class LocalLlmAgent {
             }
             return out;
         }
+    }
+
+    private static String buildOtherToolsCatalog(JSONArray allTools, Set<String> allNamesOut) {
+        if (allTools == null || allTools.length() == 0) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < allTools.length(); i++) {
+            JSONObject t = allTools.optJSONObject(i);
+            if (t == null) continue;
+            String name = t.optString("name", "").trim();
+            if (name.isEmpty() || BLOCKED_TOOLS.contains(name)) continue;
+            allNamesOut.add(name);
+            if (CORE_TOOL_NAMES.contains(name)) continue;
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(name);
+        }
+        return sb.toString();
     }
 
     private static void addMatchedTools(JSONArray allTools, String query, int maxCount, LinkedHashMap<String, String> out) {
@@ -405,34 +488,24 @@ public final class LocalLlmAgent {
             JSONObject t = allTools.optJSONObject(i);
             if (t == null) continue;
             String name = t.optString("name", "").trim();
-            if (name.isEmpty() || BLOCKED_TOOLS.contains(name) || CORE_TOOL_NAMES.contains(name)) continue;
+            if (name.isEmpty() || BLOCKED_TOOLS.contains(name)) continue;
             String desc = t.optString("description", "");
             String nameLow = name.toLowerCase(Locale.US);
             String descLow = desc.toLowerCase(Locale.US);
-            StringBuilder propsStr = new StringBuilder();
-            JSONObject schema = t.optJSONObject("inputSchema");
-            JSONObject props = schema != null ? schema.optJSONObject("properties") : null;
-            if (props != null) {
-                Iterator<String> keys = props.keys();
-                int kCnt = 0;
-                while (keys.hasNext() && kCnt < 6) {
-                    String k = keys.next();
-                    if (kCnt > 0) propsStr.append(',');
-                    propsStr.append(k);
-                    kCnt++;
-                }
-            }
-            String propsLow = propsStr.toString().toLowerCase(Locale.US);
+            String propsSummary = formatToolPropsWithHints(t);
+            String propsLow = propsSummary.toLowerCase(Locale.US);
 
             int sc = 0;
+            if (expanded.contains(nameLow)) sc += 20;
             for (String tk : tokens) {
-                if (nameLow.contains(tk)) sc += 5;
+                if (nameLow.equals(tk)) sc += 15;
+                else if (nameLow.contains(tk)) sc += 6;
                 if (propsLow.contains(tk)) sc += 2;
                 if (descLow.contains(tk)) sc += 2;
             }
             if (sc > 0) {
                 String shortDesc = desc.length() > 75 ? desc.substring(0, 75) + "..." : desc;
-                String line = name + "({" + propsStr + "}): " + shortDesc;
+                String line = name + "({" + propsSummary + "}): " + shortDesc;
                 scored.add(new Scored(name, line, sc));
             }
         }
@@ -445,6 +518,70 @@ public final class LocalLlmAgent {
                 added++;
             }
         }
+    }
+
+    private static String formatToolPropsWithHints(JSONObject toolDef) {
+        JSONObject schema = toolDef.optJSONObject("inputSchema");
+        JSONObject props = schema != null ? schema.optJSONObject("properties") : null;
+        if (props == null) return "";
+        StringBuilder sb = new StringBuilder();
+        Iterator<String> keys = props.keys();
+        int cnt = 0;
+        while (keys.hasNext() && cnt < 6) {
+            String k = keys.next();
+            if (cnt > 0) sb.append(", ");
+            sb.append(k);
+            JSONObject p = props.optJSONObject(k);
+            if (p != null) {
+                String hint = extractCompactEnumOrType(p);
+                if (!hint.isEmpty()) {
+                    sb.append("(").append(hint).append(")");
+                }
+            }
+            cnt++;
+        }
+        return sb.toString();
+    }
+
+    private static String extractCompactEnumOrType(JSONObject propDef) {
+        JSONArray en = propDef.optJSONArray("enum");
+        if (en != null && en.length() > 0) {
+            StringBuilder eb = new StringBuilder();
+            for (int i = 0; i < en.length() && i < 6; i++) {
+                if (i > 0) eb.append('|');
+                eb.append(en.optString(i, ""));
+            }
+            return eb.toString();
+        }
+        String desc = propDef.optString("description", "").trim();
+        if (desc.contains("|")) {
+            // Pull the compact pipe-separated option list (e.g. "status | on | off")
+            int paren = desc.indexOf('(');
+            String candidate = paren > 0 ? desc.substring(0, paren).trim() : desc;
+            if (candidate.contains("|")) {
+                candidate = candidate.replaceAll("\\s*\\|\\s*", "|");
+                if (candidate.length() > 42) candidate = candidate.substring(0, 42);
+                return candidate;
+            }
+        }
+        return propDef.optString("type", "");
+    }
+
+    private static JSONObject stripNullValues(JSONObject raw) {
+        JSONObject clean = new JSONObject();
+        if (raw == null) return clean;
+        Iterator<String> keys = raw.keys();
+        while (keys.hasNext()) {
+            String k = keys.next();
+            Object v = raw.opt(k);
+            if (v != null && v != JSONObject.NULL) {
+                try {
+                    clean.put(k, v);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return clean;
     }
 
     private static void emit(AgentListener listener, int step, int maxSteps, String msg) {
@@ -467,7 +604,7 @@ public final class LocalLlmAgent {
             if (!dumpRes.optBoolean("ok", false)) {
                 String reason = dumpRes.optString("error", dumpRes.optString("text", "screen unavailable"));
                 if (reason.contains("Virtual display is not active")) {
-                    return "(Virtual display has no app open yet. Use direct system tools like a11y_set_connectivity/a11y_set_volume/a11y_flashlight, or call a11y_launch_app first.)";
+                    return "(Virtual display has no app open yet. Use direct system tools or call a11y_launch_app first.)";
                 }
                 return "(Screen unavailable: " + reason + ")";
             }
@@ -552,10 +689,13 @@ public final class LocalLlmAgent {
         }
     }
 
-    private static NormalizedCall normalizeCall(Context ctx, String rawName, JSONObject rawArgs) {
+    private static NormalizedCall normalizeCall(Context ctx, String rawName, JSONObject rawArgs, Set<String> allToolNames) {
         String name = rawName.trim().toLowerCase(Locale.US);
         JSONObject args = rawArgs != null ? rawArgs : new JSONObject();
         try {
+            if (!name.startsWith("a11y_") && allToolNames != null && allToolNames.contains("a11y_" + name)) {
+                name = "a11y_" + name;
+            }
             if ("a11y_back".equals(name) || "back".equals(name)) {
                 JSONObject a = new JSONObject();
                 a.put("action", "back");
@@ -743,15 +883,19 @@ public final class LocalLlmAgent {
         if (res == null) return "empty";
         String err = res.optString("error", "");
         if (!err.isEmpty()) {
-            return err.length() > 100 ? err.substring(0, 100) + "..." : err;
+            return err.length() > 120 ? err.substring(0, 120) + "..." : err;
         }
         String msg = res.optString("message", res.optString("status", ""));
         if (!msg.isEmpty()) {
-            return msg.length() > 100 ? msg.substring(0, 100) + "..." : msg;
+            return msg.length() > 120 ? msg.substring(0, 120) + "..." : msg;
         }
         String pkg = res.optString("package", res.optString("package_name", ""));
         if (!pkg.isEmpty()) {
             return "package=" + pkg;
+        }
+        String compact = res.toString();
+        if (compact.length() > 2 && compact.length() <= 160) {
+            return compact;
         }
         return res.optBoolean("ok", true) ? "ok" : "failed";
     }
