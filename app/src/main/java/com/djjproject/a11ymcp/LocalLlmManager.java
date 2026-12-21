@@ -32,11 +32,16 @@ public final class LocalLlmManager {
 
     private static final String PREFS_NAME = "a11ymcp_ui_prefs";
     private static final String PREF_ACTIVE_MODEL = "llm_active_model";
-    private static final String PREF_GPU_MODE = "llm_gpu_mode"; // "auto" | "cpu"
+    private static final String PREF_GPU_MODE = "llm_gpu_mode"; // "auto" | "vulkan" | "opencl" | "cpu"
     private static final String PREF_IDLE_UNLOAD_SEC = "llm_idle_unload_sec";
     private static final String PREF_CONTEXT_SIZE = "llm_context_size";
+    private static final String PREF_GPU_IN_FLIGHT = "llm_gpu_in_flight";
+    private static final String PREF_VULKAN_CRASHED = "llm_vulkan_crashed";
+    private static final String PREF_OPENCL_CRASHED = "llm_opencl_crashed";
 
     public static final String GPU_MODE_AUTO = "auto";
+    public static final String GPU_MODE_VULKAN = "vulkan";
+    public static final String GPU_MODE_OPENCL = "opencl";
     public static final String GPU_MODE_CPU = "cpu";
 
     public static final class ModelPreset {
@@ -113,6 +118,8 @@ public final class LocalLlmManager {
     private static String loadedModelPath = "";
     private static int loadedCtxSize = 0;
     private static String loadedGpuMode = "";
+    private static volatile String lastBackend = "";
+    private static volatile String lastFallbackTrace = "";
 
     private static final ScheduledExecutorService UNLOAD_SCHEDULER =
             Executors.newSingleThreadScheduledExecutor(r -> {
@@ -131,7 +138,7 @@ public final class LocalLlmManager {
     }
 
     private static native String nativeGetStatus();
-    private static native String nativeLoadModel(String modelPath, int nCtx, boolean preferGpu, int nThreads);
+    private static native String nativeLoadModel(String modelPath, int nCtx, String backendMode, int nThreads);
     private static native void nativeUnload();
     private static native String nativeGenerate(String systemPrompt, String userPrompt, int maxTokens, float temperature);
 
@@ -186,12 +193,23 @@ public final class LocalLlmManager {
 
     public static String getGpuMode(Context ctx) {
         String m = prefs(ctx).getString(PREF_GPU_MODE, GPU_MODE_AUTO);
-        return GPU_MODE_CPU.equals(m) ? GPU_MODE_CPU : GPU_MODE_AUTO;
+        if (GPU_MODE_OPENCL.equals(m) || GPU_MODE_VULKAN.equals(m) || GPU_MODE_CPU.equals(m)) {
+            return m;
+        }
+        return GPU_MODE_AUTO;
     }
 
     public static void setGpuMode(Context ctx, String mode) {
-        String norm = GPU_MODE_CPU.equals(mode) ? GPU_MODE_CPU : GPU_MODE_AUTO;
-        prefs(ctx).edit().putString(PREF_GPU_MODE, norm).apply();
+        String norm = GPU_MODE_AUTO;
+        if (GPU_MODE_OPENCL.equals(mode) || GPU_MODE_VULKAN.equals(mode) || GPU_MODE_CPU.equals(mode)) {
+            norm = mode;
+        }
+        prefs(ctx).edit()
+                .putString(PREF_GPU_MODE, norm)
+                .putString(PREF_GPU_IN_FLIGHT, "")
+                .putBoolean(PREF_VULKAN_CRASHED, false)
+                .putBoolean(PREF_OPENCL_CRASHED, false)
+                .apply();
     }
 
     public static int getIdleUnloadSec(Context ctx) {
@@ -229,7 +247,22 @@ public final class LocalLlmManager {
         return null;
     }
 
+    public static void cleanupStalePartFiles(Context ctx) {
+        if (downloading.get()) return;
+        File dir = getModelsDir(ctx);
+        File[] parts = dir.listFiles((d, name) -> name != null && name.toLowerCase(Locale.US).endsWith(".part"));
+        if (parts != null) {
+            for (File p : parts) {
+                try {
+                    p.delete();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
     public static List<File> listInstalledModels(Context ctx) {
+        cleanupStalePartFiles(ctx);
         File dir = getModelsDir(ctx);
         File[] files = dir.listFiles((d, name) -> name != null && name.toLowerCase(Locale.US).endsWith(".gguf"));
         List<File> out = new ArrayList<>();
@@ -296,6 +329,9 @@ public final class LocalLlmManager {
         Thread t = new Thread(() -> {
             File target = new File(getModelsDir(appCtx), safeName);
             File part = new File(getModelsDir(appCtx), safeName + ".part");
+            if (part.exists()) {
+                part.delete();
+            }
             HttpURLConnection conn = null;
             try {
                 URL currentUrl = new URL(urlStr);
@@ -508,8 +544,17 @@ public final class LocalLlmManager {
                 JSONObject st = new JSONObject(nativeGetStatus());
                 out.put("gpu_available", st.optBoolean("gpu_available", false));
                 out.put("gpu_name", st.optString("gpu_name", ""));
+                out.put("opencl_available", st.optBoolean("opencl_available", false));
+                out.put("opencl_name", st.optString("opencl_name", ""));
+                out.put("vulkan_available", st.optBoolean("vulkan_available", false));
+                out.put("vulkan_name", st.optString("vulkan_name", ""));
                 out.put("model_loaded", st.optBoolean("model_loaded", false));
                 out.put("loaded_backend", st.optString("backend", "none"));
+                out.put("requested_mode", st.optString("requested_mode", getGpuMode(ctx)));
+                out.put("fallback_trace", st.optString("fallback_trace", lastFallbackTrace));
+                out.put("last_backend", lastBackend);
+                out.put("vulkan_crashed", prefs(ctx).getBoolean(PREF_VULKAN_CRASHED, false));
+                out.put("opencl_crashed", prefs(ctx).getBoolean(PREF_OPENCL_CRASHED, false));
                 out.put("loaded_n_ctx", st.optInt("n_ctx", 0));
             }
             String active = getActiveModelName(ctx);
@@ -573,14 +618,39 @@ public final class LocalLlmManager {
 
             int nCtx = getContextSize(ctx);
             String gpuMode = getGpuMode(ctx);
-            boolean preferGpu = GPU_MODE_AUTO.equals(gpuMode);
+            SharedPreferences sp = prefs(ctx);
+            String inFlight = sp.getString(PREF_GPU_IN_FLIGHT, "");
+            if (GPU_MODE_VULKAN.equals(inFlight)) {
+                sp.edit().putString(PREF_GPU_IN_FLIGHT, "").putBoolean(PREF_VULKAN_CRASHED, true).commit();
+            } else if (GPU_MODE_OPENCL.equals(inFlight)) {
+                sp.edit().putString(PREF_GPU_IN_FLIGHT, "").putBoolean(PREF_OPENCL_CRASHED, true).commit();
+            }
+            String effectiveMode = gpuMode;
+            if (GPU_MODE_AUTO.equals(gpuMode)) {
+                boolean vulkanCrashed = sp.getBoolean(PREF_VULKAN_CRASHED, false);
+                boolean openclCrashed = sp.getBoolean(PREF_OPENCL_CRASHED, false);
+                if (vulkanCrashed && openclCrashed) {
+                    effectiveMode = GPU_MODE_CPU;
+                } else if (vulkanCrashed) {
+                    effectiveMode = GPU_MODE_OPENCL;
+                } else if (openclCrashed) {
+                    effectiveMode = GPU_MODE_VULKAN;
+                }
+            }
             int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() / 2));
 
             synchronized (INFER_LOCK) {
                 cancelScheduledUnloadLocked();
                 String absPath = modelFile.getAbsolutePath();
-                if (!absPath.equals(loadedModelPath) || loadedCtxSize != nCtx || !gpuMode.equals(loadedGpuMode)) {
-                    String loadRaw = nativeLoadModel(absPath, nCtx, preferGpu, threads);
+                if (!absPath.equals(loadedModelPath) || loadedCtxSize != nCtx || !effectiveMode.equals(loadedGpuMode)) {
+                    boolean trackGpu = !GPU_MODE_CPU.equals(effectiveMode);
+                    if (trackGpu) {
+                        sp.edit().putString(PREF_GPU_IN_FLIGHT, effectiveMode).commit();
+                    }
+                    String loadRaw = nativeLoadModel(absPath, nCtx, effectiveMode, threads);
+                    if (trackGpu) {
+                        sp.edit().putString(PREF_GPU_IN_FLIGHT, "").commit();
+                    }
                     JSONObject loadRes = new JSONObject(loadRaw);
                     if (!loadRes.optBoolean("ok", false)) {
                         loadedModelPath = "";
@@ -590,13 +660,32 @@ public final class LocalLlmManager {
                     }
                     loadedModelPath = absPath;
                     loadedCtxSize = nCtx;
-                    loadedGpuMode = gpuMode;
+                    loadedGpuMode = effectiveMode;
+                    lastBackend = loadRes.optString("backend", effectiveMode);
+                    lastFallbackTrace = loadRes.optString("fallback_trace", "");
                 }
 
                 int clampedMax = Math.max(16, Math.min(2048, maxTokens <= 0 ? 256 : maxTokens));
                 float clampedTemp = Math.max(0.0f, Math.min(2.0f, temperature));
+                boolean trackGpu = !GPU_MODE_CPU.equals(effectiveMode);
+                if (trackGpu) {
+                    sp.edit().putString(PREF_GPU_IN_FLIGHT, effectiveMode).commit();
+                }
                 String genRaw = nativeGenerate(sys, userPrompt.trim(), clampedMax, clampedTemp);
+                if (trackGpu) {
+                    sp.edit().putString(PREF_GPU_IN_FLIGHT, "").commit();
+                }
                 JSONObject genRes = new JSONObject(genRaw);
+                if (genRes.optBoolean("ok", false)) {
+                    lastBackend = genRes.optString("backend", lastBackend);
+                    String fb = genRes.optString("fallback_trace", "");
+                    if (!fb.isEmpty()) {
+                        lastFallbackTrace = fb;
+                    } else if (GPU_MODE_AUTO.equals(gpuMode) && sp.getBoolean(PREF_VULKAN_CRASHED, false) && !lastBackend.isEmpty()) {
+                        lastFallbackTrace = "vulkan(크래시 건너뜀) → " + lastBackend;
+                        genRes.put("fallback_trace", lastFallbackTrace);
+                    }
+                }
                 scheduleIdleUnloadLocked(ctx);
 
                 if (!genRes.optBoolean("ok", false)) {

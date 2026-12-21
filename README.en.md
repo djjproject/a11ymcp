@@ -77,8 +77,8 @@
 ### Automations · Schedules · Triggers · Backup
 - **Standalone Routines (`goja` JS Engine)**  
   Run saved JS routines with zero AI latency and inspect full-screen scripts/logs.
-- **On-Device OCR (ML Kit v2) & Local GGUF LLM (`llama.cpp` Vulkan+CPU)**  
-  Extract 5-script text (Korean/Latin/Japanese/Chinese/Devanagari) and exact screen tap coordinates via `a11y_ocr(from_screen=true)` without spending vision tokens, and download GGUF models (Qwen 2.5 1.5B, EXAONE 3.5 2.4B, Gemma 4 E2B/E4B, or custom `.gguf`) in **`Settings → Local LLM`** to run offline inference via `a11y_local_llm` (Vulkan GPU with automatic CPU fallback and idle auto-unload) from both MCP and `goja` routines.
+- **On-Device OCR (ML Kit v2) & Local GGUF LLM (`llama.cpp` Vulkan + OpenCL + CPU)**  
+  Extract 5-script text (Korean/Latin/Japanese/Chinese/Devanagari) and exact screen tap coordinates via `a11y_ocr(from_screen=true)` without spending vision tokens, and download GGUF models (Qwen 2.5 1.5B, EXAONE 3.5 2.4B, Gemma 4 E2B/E4B, or custom `.gguf`) in **`Settings → Local LLM`** to run offline inference via `a11y_local_llm` (**Auto (Vulkan → OpenCL → CPU)** / **Vulkan** / **OpenCL** / **CPU** selector, fallback trace display, inline download progress bar with `.part` cleanup, and idle auto-unload) from both MCP and `goja` routines.
 - **Scheduled Tasks · Tab Memory · Drag Reorder**  
   Daily/weekly/interval/one-shot schedules with **Go to target** jumps (Back returns to origin tab), last-tab persistence, and long-press vertical drag-and-drop card reordering across Favorites, Routines, Schedules, and Triggers.
 - **Home Assistant-Style Triggers**  
@@ -143,7 +143,7 @@ This project bundles or depends on the following open-source components:
 | **[Shizuku API (`RikkaApps/Shizuku-API`)](https://github.com/RikkaApps/Shizuku-API)** | [`libs/`](./libs) (`shizuku-api`, `shizuku-provider`, `shizuku-aidl`, `rikka-refine-annotation`) | Apache-2.0 | Full build only: Virtual Display, extended permissions, and Accessibility auto-restore |
 | **Go / `golang.org/x/*` / `wireguard-go` / `gvisor`** | [`tsnet_jni/go.mod`](./tsnet_jni/go.mod) | BSD-3-Clause / MIT / Apache-2.0 | Networking, cryptography, and userspace WireGuard stack inside `libtsnet.so` |
 | **Android SDK (API 34)** | Standard framework APIs | Apache-2.0 | UI, `AccessibilityService`, and `specialUse` `ForegroundService` |
-| **[llama.cpp (`ggml-org/llama.cpp`)](https://github.com/ggml-org/llama.cpp)** | [`llama_jni/`](./llama_jni) (`libllama_jni.so`) | MIT | On-device GGUF LLM inference (Vulkan GPU + CPU fallback) |
+| **[llama.cpp (`ggml-org/llama.cpp`)](https://github.com/ggml-org/llama.cpp)** | [`llama_jni/`](./llama_jni) (`libllama_jni.so`) | MIT | On-device GGUF LLM inference (Vulkan → OpenCL → CPU staged fallback) |
 | **Google Play Services ML Kit Text Recognition v2** | [`libs/`](./libs) (unbundled Play Services module) | Apache-2.0 / Google APIs ToS | 5-script on-device OCR (Korean/Latin/Japanese/Chinese/Devanagari) |
 
 > Note: External apps/services linked from the UI or docs (such as [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) and [Tailscale](https://tailscale.com)) are governed by their respective licenses and terms.

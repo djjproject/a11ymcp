@@ -134,6 +134,11 @@ public class MainActivity extends Activity {
     private LinearLayout localLlmPresetContainer;
     private LinearLayout localLlmCustomListContainer;
     private TextView tvLocalLlmTestOutput;
+    private TextView tvInlineDlStatus;
+    private android.widget.ProgressBar pbInlineDl;
+    private String inlineDlFile = "";
+    private String inlineDlText = "";
+    private int inlineDlPercent = 0;
     private ScrollView svAutomations;
     private final java.util.Map<String, View> routineRowViews = new java.util.HashMap<>();
     private String highlightedRoutineId = null;
@@ -4115,9 +4120,14 @@ public class MainActivity extends Activity {
 
         LinearLayout segGpu = makeSegmentedSection(
                 cardEngine,
-                "가속 백엔드 (Vulkan GPU 우선 · 미지원 시 CPU 자동 폴백)",
-                new String[]{"Vulkan 자동", "CPU 전용"},
-                new String[]{LocalLlmManager.GPU_MODE_AUTO, LocalLlmManager.GPU_MODE_CPU},
+                "가속 백엔드 (자동: Vulkan → OpenCL → CPU)",
+                new String[]{"자동", "Vulkan", "OpenCL", "CPU"},
+                new String[]{
+                        LocalLlmManager.GPU_MODE_AUTO,
+                        LocalLlmManager.GPU_MODE_VULKAN,
+                        LocalLlmManager.GPU_MODE_OPENCL,
+                        LocalLlmManager.GPU_MODE_CPU
+                },
                 tag -> {
                     LocalLlmManager.setGpuMode(this, tag);
                     LocalLlmManager.unloadNow();
@@ -4193,12 +4203,14 @@ public class MainActivity extends Activity {
                         if (res.optBoolean("ok", false)) {
                             String txt = res.optString("text", "");
                             String bk = res.optString("backend", "");
+                            String fb = res.optString("fallback_trace", "");
                             double tps = res.optDouble("tok_per_sec", 0.0);
                             long ms = res.optLong("elapsed_ms", 0L);
+                            String bkLabel = fb.isEmpty() ? bk : (bk + " · 폴백: " + fb);
                             tvLocalLlmTestOutput.setText(String.format(
                                     java.util.Locale.US,
                                     "[%s · %.1f tok/s · %dms]\n%s",
-                                    bk, tps, ms, txt));
+                                    bkLabel, tps, ms, txt));
                         } else {
                             String err = res.optString("hint", res.optString("error", "실패"));
                             tvLocalLlmTestOutput.setText("테스트 실패: " + err);
@@ -4313,31 +4325,59 @@ public class MainActivity extends Activity {
         return page;
     }
 
+    private boolean isLocalLlmPresetFile(String fileName) {
+        if (fileName == null || fileName.isEmpty()) return false;
+        for (LocalLlmManager.ModelPreset p : LocalLlmManager.PRESETS) {
+            if (fileName.equals(p.fileName)) return true;
+        }
+        return false;
+    }
+
     private void startLocalLlmDownload(String url, String fileName) {
-        if (tvLocalLlmDownloadStatus != null) {
-            tvLocalLlmDownloadStatus.setVisibility(View.VISIBLE);
-            tvLocalLlmDownloadStatus.setText("다운로드 준비 중: " + fileName);
-        }
-        if (pbLocalLlmDownload != null) {
-            pbLocalLlmDownload.setVisibility(View.VISIBLE);
-            pbLocalLlmDownload.setProgress(0);
-        }
-        if (btnLocalLlmCancelDownload != null) {
-            btnLocalLlmCancelDownload.setVisibility(View.VISIBLE);
+        boolean isPreset = isLocalLlmPresetFile(fileName);
+        if (isPreset) {
+            hideLocalLlmDownloadBar();
+            inlineDlFile = fileName;
+            inlineDlText = "다운로드 준비 중...";
+            inlineDlPercent = 0;
+        } else {
+            inlineDlFile = "";
+            if (tvLocalLlmDownloadStatus != null) {
+                tvLocalLlmDownloadStatus.setVisibility(View.VISIBLE);
+                tvLocalLlmDownloadStatus.setText("다운로드 준비 중: " + fileName);
+            }
+            if (pbLocalLlmDownload != null) {
+                pbLocalLlmDownload.setVisibility(View.VISIBLE);
+                pbLocalLlmDownload.setProgress(0);
+            }
+            if (btnLocalLlmCancelDownload != null) {
+                btnLocalLlmCancelDownload.setVisibility(View.VISIBLE);
+            }
         }
         LocalLlmManager.downloadModelAsync(this, url, fileName, new LocalLlmManager.DownloadListener() {
             @Override
             public void onProgress(String fn, long downloadedBytes, long totalBytes, int percent) {
                 runOnUiThread(() -> {
-                    if (tvLocalLlmDownloadStatus != null) {
-                        double dlMb = downloadedBytes / (1024.0 * 1024.0);
-                        String txt = totalBytes > 0
-                                ? String.format(java.util.Locale.US, "다운로드 중 (%d%%): %.0f / %.0f MB", percent, dlMb, totalBytes / (1024.0 * 1024.0))
-                                : String.format(java.util.Locale.US, "다운로드 중: %.0f MB", dlMb);
-                        tvLocalLlmDownloadStatus.setText(txt);
-                    }
-                    if (pbLocalLlmDownload != null && percent >= 0) {
-                        pbLocalLlmDownload.setProgress(percent);
+                    double dlMb = downloadedBytes / (1024.0 * 1024.0);
+                    String txt = totalBytes > 0
+                            ? String.format(java.util.Locale.US, "다운로드 중 (%d%%): %.0f / %.0f MB", percent, dlMb, totalBytes / (1024.0 * 1024.0))
+                            : String.format(java.util.Locale.US, "다운로드 중: %.0f MB", dlMb);
+                    if (isPreset && fn.equals(inlineDlFile)) {
+                        inlineDlText = txt;
+                        inlineDlPercent = Math.max(0, percent);
+                        if (tvInlineDlStatus != null) {
+                            tvInlineDlStatus.setText(txt);
+                        }
+                        if (pbInlineDl != null && percent >= 0) {
+                            pbInlineDl.setProgress(percent);
+                        }
+                    } else {
+                        if (tvLocalLlmDownloadStatus != null) {
+                            tvLocalLlmDownloadStatus.setText(txt);
+                        }
+                        if (pbLocalLlmDownload != null && percent >= 0) {
+                            pbLocalLlmDownload.setProgress(percent);
+                        }
                     }
                 });
             }
@@ -4345,6 +4385,9 @@ public class MainActivity extends Activity {
             @Override
             public void onComplete(String fn, java.io.File file) {
                 runOnUiThread(() -> {
+                    inlineDlFile = "";
+                    inlineDlText = "";
+                    inlineDlPercent = 0;
                     hideLocalLlmDownloadBar();
                     Toast.makeText(MainActivity.this, "모델 다운로드 완료: " + fn, Toast.LENGTH_SHORT).show();
                     refreshLocalLlmUi();
@@ -4354,12 +4397,18 @@ public class MainActivity extends Activity {
             @Override
             public void onError(String fn, String errorMessage) {
                 runOnUiThread(() -> {
+                    inlineDlFile = "";
+                    inlineDlText = "";
+                    inlineDlPercent = 0;
                     hideLocalLlmDownloadBar();
                     Toast.makeText(MainActivity.this, "다운로드 실패: " + errorMessage, Toast.LENGTH_LONG).show();
                     refreshLocalLlmUi();
                 });
             }
         });
+        if (isPreset) {
+            refreshLocalLlmUi();
+        }
     }
 
     private void hideLocalLlmDownloadBar() {
@@ -4374,26 +4423,78 @@ public class MainActivity extends Activity {
         boolean hasNative = st.optBoolean("native_loaded", false);
         boolean gpuAvail = st.optBoolean("gpu_available", false);
         String gpuName = st.optString("gpu_name", "");
+        boolean openclAvail = st.optBoolean("opencl_available", false);
+        String openclName = st.optString("opencl_name", "");
+        boolean vulkanAvail = st.optBoolean("vulkan_available", false);
+        String vulkanName = st.optString("vulkan_name", "");
         boolean loaded = st.optBoolean("model_loaded", false);
         String loadedBk = st.optString("loaded_backend", "none");
         String activeModel = st.optString("active_model", "");
 
         StringBuilder sb = new StringBuilder();
         sb.append("엔진: ").append(hasNative ? "llama.cpp 준비됨" : "미탑재 (정식 릴리즈 APK 필요)");
+        if (!hasNative) {
+            String nerr = st.optString("native_error", "");
+            if (!nerr.isEmpty()) {
+                sb.append("\n오류: ").append(nerr);
+            }
+        }
         if (hasNative) {
-            sb.append("\nGPU: ").append(gpuAvail ? ("Vulkan 지원 (" + gpuName + ")") : "CPU 전용 기기");
+            if (openclAvail || vulkanAvail) {
+                if (openclAvail) {
+                    sb.append("\nOpenCL: 지원 (").append(openclName).append(")");
+                }
+                if (vulkanAvail) {
+                    sb.append("\nVulkan: 지원 (").append(vulkanName).append(")");
+                }
+                if (!openclAvail) {
+                    sb.append("\nOpenCL: 미지원");
+                }
+                if (!vulkanAvail) {
+                    sb.append("\nVulkan: 미지원");
+                }
+            } else {
+                sb.append("\nGPU: ").append(gpuAvail ? gpuName : "CPU 전용 기기");
+            }
         }
         sb.append("\n활성 모델: ").append(activeModel.isEmpty() ? "없음 (아래에서 다운로드)" : activeModel);
-        sb.append("\n메모리 상태: ").append(loaded ? ("로드됨 (" + loadedBk + ")") : "언로드됨 (호출 시 자동 로드)");
+        String fbTrace = st.optString("fallback_trace", "");
+        String lastBk = st.optString("last_backend", "");
+        boolean vkCrashed = st.optBoolean("vulkan_crashed", false);
+        boolean clCrashed = st.optBoolean("opencl_crashed", false);
+        if (loaded) {
+            sb.append("\n현재 가속: ").append(loadedBk);
+            if (!fbTrace.isEmpty()) {
+                sb.append(" (폴백: ").append(fbTrace).append(")");
+            }
+            sb.append("\n메모리 상태: 로드됨");
+        } else {
+            if (!lastBk.isEmpty()) {
+                sb.append("\n최근 가속: ").append(lastBk);
+                if (!fbTrace.isEmpty()) {
+                    sb.append(" (폴백: ").append(fbTrace).append(")");
+                }
+            }
+            sb.append("\n메모리 상태: 언로드됨 (호출 시 자동 로드)");
+        }
+        if (vkCrashed || clCrashed) {
+            sb.append("\n※ 이전 크래시 감지: ");
+            if (vkCrashed) sb.append("Vulkan 건너뜀 ");
+            if (clCrashed) sb.append("OpenCL 건너뜀");
+        }
         tvLocalLlmStatus.setText(sb.toString());
 
         if (localLlmPresetContainer != null) {
             localLlmPresetContainer.removeAllViews();
+            tvInlineDlStatus = null;
+            pbInlineDl = null;
+            String curDlFile = LocalLlmManager.isDownloading() ? LocalLlmManager.getActiveDownloadFile() : "";
             java.util.Set<String> presetFiles = new java.util.HashSet<>();
             for (LocalLlmManager.ModelPreset preset : LocalLlmManager.PRESETS) {
                 presetFiles.add(preset.fileName);
                 boolean installed = LocalLlmManager.isPresetInstalled(this, preset);
                 boolean isActive = preset.fileName.equals(activeModel);
+                boolean isDownloadingThis = !curDlFile.isEmpty() && preset.fileName.equals(curDlFile);
 
                 LinearLayout row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.VERTICAL);
@@ -4420,7 +4521,33 @@ public class MainActivity extends Activity {
                 bLp.topMargin = dp(8);
                 row.addView(btns, bLp);
 
-                if (!installed) {
+                if (!installed && isDownloadingThis) {
+                    TextView dlTxt = makeBodyText(row, 12f, true);
+                    dlTxt.setText(!inlineDlText.isEmpty()
+                            ? inlineDlText
+                            : ("다운로드 중 (" + LocalLlmManager.getActiveDownloadPercent() + "%)"));
+                    LinearLayout.LayoutParams dtLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    dtLp.topMargin = dp(6);
+                    dlTxt.setLayoutParams(dtLp);
+                    tvInlineDlStatus = dlTxt;
+
+                    android.widget.ProgressBar dlPb = new android.widget.ProgressBar(
+                            this, null, android.R.attr.progressBarStyleHorizontal);
+                    dlPb.setMax(100);
+                    dlPb.setProgress(Math.max(inlineDlPercent, LocalLlmManager.getActiveDownloadPercent()));
+                    LinearLayout.LayoutParams dpLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, dp(8));
+                    dpLp.topMargin = dp(4);
+                    row.addView(dlPb, dpLp);
+                    pbInlineDl = dlPb;
+
+                    Button btnCancel = makeMaterialButton(btns, "다운로드 취소", Style.OUTLINED);
+                    btnCancel.setTextSize(12f);
+                    btnCancel.setLayoutParams(new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                    btnCancel.setOnClickListener(v -> LocalLlmManager.cancelDownload());
+                } else if (!installed) {
                     Button btnDl = makeMaterialButton(btns, "다운로드 (" + preset.sizeLabel + ")", Style.FILLED);
                     btnDl.setTextSize(12f);
                     btnDl.setLayoutParams(new LinearLayout.LayoutParams(

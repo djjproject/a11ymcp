@@ -273,5 +273,9 @@
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
+
     </application>
 </manifest>

@@ -3,8 +3,12 @@
 #include "llama.h"
 #include "ggml-backend.h"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -22,12 +26,21 @@ std::mutex g_log_mutex;
 bool g_backend_inited = false;
 bool g_gpu_available = false;
 std::string g_gpu_name;
+bool g_vulkan_available = false;
+std::string g_vulkan_name;
+bool g_opencl_available = false;
+std::string g_opencl_name;
 std::string g_last_error;
+std::vector<ggml_backend_dev_t> g_cpu_devices;
+std::vector<ggml_backend_dev_t> g_vulkan_devices;
+std::vector<ggml_backend_dev_t> g_opencl_devices;
 
 llama_model * g_model = nullptr;
 llama_context * g_ctx = nullptr;
 std::string g_model_path;
 std::string g_active_backend = "none";
+std::string g_requested_mode = "auto";
+std::string g_fallback_trace;
 int g_active_n_ctx = 0;
 int g_active_n_threads = 4;
 
@@ -41,7 +54,13 @@ void llama_log_cb(enum ggml_log_level level, const char * text, void *) {
             msg.pop_back();
         }
         if (!msg.empty()) {
-            g_last_error = msg;
+            if (!g_last_error.empty()) {
+                g_last_error += " | ";
+            }
+            g_last_error += msg;
+            if (g_last_error.size() > 800) {
+                g_last_error = g_last_error.substr(g_last_error.size() - 800);
+            }
         }
     } else if (level == GGML_LOG_LEVEL_WARN) {
         LOGW("%s", text);
@@ -84,14 +103,33 @@ std::string json_escape(const std::string & s) {
     return out;
 }
 
+static std::string to_lower_ascii(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+        return (char) std::tolower(c);
+    });
+    return s;
+}
+
 void ensure_backend_locked() {
     if (g_backend_inited) return;
+    // Improve shader compilation stability on mobile Adreno/Mali/Xclipse Vulkan drivers
+    setenv("GGML_VK_DISABLE_COOPMAT", "1", 0);
+    setenv("GGML_VK_DISABLE_COOPMAT2", "1", 0);
+    setenv("GGML_VK_DISABLE_F16", "1", 0);
     llama_log_set(llama_log_cb, nullptr);
     llama_backend_init();
     g_backend_inited = true;
 
     g_gpu_available = false;
     g_gpu_name.clear();
+    g_vulkan_available = false;
+    g_vulkan_name.clear();
+    g_opencl_available = false;
+    g_opencl_name.clear();
+    g_cpu_devices.clear();
+    g_vulkan_devices.clear();
+    g_opencl_devices.clear();
+
     size_t dev_count = ggml_backend_dev_count();
     for (size_t i = 0; i < dev_count; ++i) {
         ggml_backend_dev_t dev = ggml_backend_dev_get(i);
@@ -99,21 +137,50 @@ void ensure_backend_locked() {
         enum ggml_backend_dev_type dtype = ggml_backend_dev_type(dev);
         const char * nm = ggml_backend_dev_name(dev);
         const char * desc = ggml_backend_dev_description(dev);
+        std::string nm_low = to_lower_ascii(nm ? nm : "");
+        std::string desc_str = (desc && *desc) ? desc : ((nm && *nm) ? nm : "GPU");
         LOGI("ggml dev[%zu]: type=%d name=%s desc=%s",
              i, (int) dtype, nm ? nm : "", desc ? desc : "");
-        // Mobile GPUs (Adreno, Xclipse, Mali) report GGML_BACKEND_DEVICE_TYPE_IGPU
-        if (dtype == GGML_BACKEND_DEVICE_TYPE_GPU || dtype == GGML_BACKEND_DEVICE_TYPE_IGPU) {
-            g_gpu_available = true;
-            if (desc && *desc) {
-                g_gpu_name = desc;
+        if (dtype == GGML_BACKEND_DEVICE_TYPE_CPU) {
+            g_cpu_devices.push_back(dev);
+        } else if (dtype == GGML_BACKEND_DEVICE_TYPE_GPU || dtype == GGML_BACKEND_DEVICE_TYPE_IGPU) {
+            // Mobile GPUs (Adreno, Xclipse, Mali) report GGML_BACKEND_DEVICE_TYPE_IGPU
+            if (nm_low.find("opencl") != std::string::npos || nm_low.find("ocl") != std::string::npos || nm_low.find("gpuopencl") != std::string::npos) {
+                g_opencl_devices.push_back(dev);
+                if (!g_opencl_available) {
+                    g_opencl_available = true;
+                    g_opencl_name = desc_str;
+                }
             } else {
-                g_gpu_name = (nm && *nm) ? nm : "Vulkan GPU";
+                g_vulkan_devices.push_back(dev);
+                if (!g_vulkan_available) {
+                    g_vulkan_available = true;
+                    g_vulkan_name = desc_str;
+                }
             }
-            break;
         }
     }
-    LOGI("llama backend initialized: gpu_available=%d gpu_name=%s",
-         g_gpu_available ? 1 : 0, g_gpu_name.c_str());
+    if (!g_cpu_devices.empty()) {
+        g_cpu_devices.push_back(nullptr);
+    }
+    if (!g_vulkan_devices.empty()) {
+        g_vulkan_devices.push_back(nullptr);
+    }
+    if (!g_opencl_devices.empty()) {
+        g_opencl_devices.push_back(nullptr);
+    }
+
+    if (g_opencl_available) {
+        g_gpu_available = true;
+        g_gpu_name = g_opencl_name;
+    } else if (g_vulkan_available) {
+        g_gpu_available = true;
+        g_gpu_name = g_vulkan_name;
+    }
+    LOGI("llama backend initialized: opencl=%d(%s) vulkan=%d(%s) cpu_devs=%zu",
+         g_opencl_available ? 1 : 0, g_opencl_name.c_str(),
+         g_vulkan_available ? 1 : 0, g_vulkan_name.c_str(),
+         g_cpu_devices.empty() ? 0 : g_cpu_devices.size() - 1);
 }
 
 void unload_locked() {
@@ -130,39 +197,78 @@ void unload_locked() {
     g_active_n_ctx = 0;
 }
 
-bool try_load_locked(const std::string & path, int n_ctx, int n_gpu_layers, int n_threads) {
+bool try_load_locked(const std::string & path, int n_ctx, const std::string & backend, int n_threads) {
     unload_locked();
     clear_last_error();
 
-    llama_model_params mparams = llama_model_default_params();
-    mparams.n_gpu_layers = n_gpu_layers;
+    llama_model * model = nullptr;
+    llama_context * ctx = nullptr;
+    const bool use_opencl = (backend == "opencl" && g_opencl_available);
+    const bool use_vulkan = (backend == "vulkan" && g_vulkan_available);
+    const bool use_gpu = use_opencl || use_vulkan;
+    const int n_gpu_layers = use_gpu ? 99 : 0;
 
-    llama_model * model = llama_model_load_from_file(path.c_str(), mparams);
-    if (!model) {
+    try {
+        llama_model_params mparams = llama_model_default_params();
+        mparams.n_gpu_layers = n_gpu_layers;
+        if (use_opencl && !g_opencl_devices.empty()) {
+            mparams.devices = g_opencl_devices.data();
+        } else if (use_vulkan && !g_vulkan_devices.empty()) {
+            mparams.devices = g_vulkan_devices.data();
+        } else if (!use_gpu && !g_cpu_devices.empty()) {
+            // Strictly isolate CPU mode / fallback from GPU backend scheduler
+            mparams.devices = g_cpu_devices.data();
+        }
+
+        model = llama_model_load_from_file(path.c_str(), mparams);
+        if (!model) {
+            return false;
+        }
+
+        llama_context_params cparams = llama_context_default_params();
+        cparams.n_ctx = (uint32_t) (n_ctx > 256 ? n_ctx : 2048);
+        cparams.n_batch = 512;
+        cparams.n_ubatch = 256;
+        cparams.n_threads = n_threads > 0 ? n_threads : 4;
+        cparams.n_threads_batch = n_threads > 0 ? n_threads : 4;
+        cparams.no_perf = true;
+        if (!use_gpu) {
+            cparams.offload_kqv = false;
+            cparams.op_offload = false;
+        }
+
+        ctx = llama_init_from_model(model, cparams);
+        if (!ctx) {
+            llama_model_free(model);
+            return false;
+        }
+
+        g_model = model;
+        g_ctx = ctx;
+        g_model_path = path;
+        g_active_n_ctx = (int) cparams.n_ctx;
+        g_active_n_threads = cparams.n_threads;
+        g_active_backend = use_opencl ? "opencl" : (use_vulkan ? "vulkan" : "cpu");
+        return true;
+    } catch (const std::exception & e) {
+        LOGE("try_load_locked exception (backend=%s): %s", backend.c_str(), e.what());
+        {
+            std::lock_guard<std::mutex> lk(g_log_mutex);
+            g_last_error = e.what();
+        }
+        if (ctx) llama_free(ctx);
+        if (model) llama_model_free(model);
+        return false;
+    } catch (...) {
+        LOGE("try_load_locked unknown exception (backend=%s)", backend.c_str());
+        {
+            std::lock_guard<std::mutex> lk(g_log_mutex);
+            g_last_error = "unknown native exception while loading model";
+        }
+        if (ctx) llama_free(ctx);
+        if (model) llama_model_free(model);
         return false;
     }
-
-    llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx = (uint32_t) (n_ctx > 256 ? n_ctx : 2048);
-    cparams.n_batch = 512;
-    cparams.n_ubatch = 512;
-    cparams.n_threads = n_threads > 0 ? n_threads : 4;
-    cparams.n_threads_batch = n_threads > 0 ? n_threads : 4;
-    cparams.no_perf = true;
-
-    llama_context * ctx = llama_init_from_model(model, cparams);
-    if (!ctx) {
-        llama_model_free(model);
-        return false;
-    }
-
-    g_model = model;
-    g_ctx = ctx;
-    g_model_path = path;
-    g_active_n_ctx = (int) cparams.n_ctx;
-    g_active_n_threads = cparams.n_threads;
-    g_active_backend = (n_gpu_layers > 0 && g_gpu_available) ? "vulkan" : "cpu";
-    return true;
 }
 
 std::string build_prompt_locked(const std::string & system_prompt, const std::string & user_prompt) {
@@ -212,13 +318,15 @@ std::string build_prompt_locked(const std::string & system_prompt, const std::st
 
 static void batch_set_tokens(llama_batch_ext * batch, const llama_token * tokens, int32_t n_tokens, llama_pos pos_0, bool output_last) {
     llama_batch_ext_clear(batch);
+    int32_t last_idx = -1;
     for (int32_t i = 0; i < n_tokens; ++i) {
         const int32_t idx = llama_batch_ext_add_token(batch, 0, tokens[i]);
         const llama_pos pos = pos_0 + i;
         llama_batch_ext_set_pos(batch, idx, &pos);
+        last_idx = idx;
     }
-    if (output_last && n_tokens > 0) {
-        llama_batch_ext_set_output_logits(batch, n_tokens - 1, true);
+    if (output_last && last_idx >= 0) {
+        llama_batch_ext_set_output_logits(batch, last_idx, true);
     }
 }
 
@@ -263,7 +371,7 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
         return "{\"ok\":false,\"error\":\"failed to allocate llama_batch_ext\"}";
     }
 
-    const int32_t chunk = 512;
+    const int32_t chunk = 256;
     for (int32_t offset = 0; offset < actual; offset += chunk) {
         int32_t n_cur = actual - offset;
         if (n_cur > chunk) n_cur = chunk;
@@ -274,12 +382,14 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
             llama_batch_ext_free(batch);
             std::string detail = get_last_error();
             std::ostringstream err;
-            err << "prompt decode failed (rc=" << rc << ", n_tokens=" << actual << ")";
+            err << "prompt decode failed (backend=" << g_active_backend
+                << ", rc=" << rc << ", n_tokens=" << actual << ")";
             if (!detail.empty()) {
                 err << ": " << detail;
             }
-            return "{\"ok\":false,\"error\":\"" + json_escape(err.str()) + "\",\"retryable_cpu\":"
-                    + (g_active_backend == "vulkan" ? "true" : "false") + "}";
+            return "{\"ok\":false,\"error\":\"" + json_escape(err.str()) + "\",\"backend\":\""
+                    + json_escape(g_active_backend) + "\",\"retryable_cpu\":"
+                    + ((g_active_backend == "vulkan" || g_active_backend == "opencl") ? "true" : "false") + "}";
         }
     }
 
@@ -330,7 +440,9 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
         << "\"tokens_generated\":" << n_gen << ","
         << "\"elapsed_ms\":" << elapsed_ms << ","
         << "\"tok_per_sec\":" << tps << ","
-        << "\"backend\":\"" << json_escape(g_active_backend) << "\""
+        << "\"backend\":\"" << json_escape(g_active_backend) << "\","
+        << "\"requested_mode\":\"" << json_escape(g_requested_mode) << "\","
+        << "\"fallback_trace\":\"" << json_escape(g_fallback_trace) << "\""
         << "}";
     return oss.str();
 }
@@ -357,9 +469,15 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGetStatus(JNIEnv * env, jclass
         << "\"native_loaded\":true,"
         << "\"gpu_available\":" << (g_gpu_available ? "true" : "false") << ","
         << "\"gpu_name\":\"" << json_escape(g_gpu_name) << "\","
+        << "\"opencl_available\":" << (g_opencl_available ? "true" : "false") << ","
+        << "\"opencl_name\":\"" << json_escape(g_opencl_name) << "\","
+        << "\"vulkan_available\":" << (g_vulkan_available ? "true" : "false") << ","
+        << "\"vulkan_name\":\"" << json_escape(g_vulkan_name) << "\","
         << "\"model_loaded\":" << (g_model != nullptr && g_ctx != nullptr ? "true" : "false") << ","
         << "\"model_path\":\"" << json_escape(g_model_path) << "\","
         << "\"backend\":\"" << json_escape(g_active_backend) << "\","
+        << "\"requested_mode\":\"" << json_escape(g_requested_mode) << "\","
+        << "\"fallback_trace\":\"" << json_escape(g_fallback_trace) << "\","
         << "\"n_ctx\":" << g_active_n_ctx
         << "}";
     return env->NewStringUTF(oss.str().c_str());
@@ -368,7 +486,7 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGetStatus(JNIEnv * env, jclass
 JNIEXPORT jstring JNICALL
 Java_com_djjproject_a11ymcp_LocalLlmManager_nativeLoadModel(
         JNIEnv * env, jclass,
-        jstring jModelPath, jint nCtx, jboolean preferGpu, jint nThreads) {
+        jstring jModelPath, jint nCtx, jstring jBackendMode, jint nThreads) {
     std::lock_guard<std::mutex> lock(g_mutex);
     ensure_backend_locked();
     std::string path = jstr_to_utf8(env, jModelPath);
@@ -376,23 +494,56 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeLoadModel(
         return env->NewStringUTF("{\"ok\":false,\"error\":\"empty model path\"}");
     }
 
-    bool want_gpu = (preferGpu == JNI_TRUE) && g_gpu_available;
+    std::string mode = to_lower_ascii(jstr_to_utf8(env, jBackendMode));
+    if (mode.empty()) mode = "auto";
+    g_requested_mode = mode;
+
+    std::vector<std::string> candidates;
+    if (mode == "opencl") {
+        if (g_opencl_available) candidates.push_back("opencl");
+        candidates.push_back("cpu");
+    } else if (mode == "vulkan") {
+        if (g_vulkan_available) candidates.push_back("vulkan");
+        candidates.push_back("cpu");
+    } else if (mode == "cpu") {
+        candidates.push_back("cpu");
+    } else {
+        // auto: staged fallback Vulkan -> OpenCL -> CPU
+        if (g_vulkan_available) candidates.push_back("vulkan");
+        if (g_opencl_available) candidates.push_back("opencl");
+        candidates.push_back("cpu");
+    }
+
     bool loaded = false;
     bool fell_back = false;
-
-    if (want_gpu) {
-        loaded = try_load_locked(path, (int) nCtx, 99, (int) nThreads);
-        if (!loaded) {
-            LOGW("Vulkan GPU load failed for %s, falling back to CPU", path.c_str());
-            fell_back = true;
-            loaded = try_load_locked(path, (int) nCtx, 0, (int) nThreads);
+    std::string tried_errors;
+    std::string trace;
+    g_fallback_trace.clear();
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        const std::string & bk = candidates[i];
+        LOGI("nativeLoadModel trying backend=%s (requested=%s)", bk.c_str(), mode.c_str());
+        loaded = try_load_locked(path, (int) nCtx, bk, (int) nThreads);
+        if (loaded) {
+            if (i > 0) {
+                trace += bk;
+                g_fallback_trace = trace;
+                if (bk == "cpu") {
+                    fell_back = true;
+                }
+            }
+            break;
         }
-    } else {
-        loaded = try_load_locked(path, (int) nCtx, 0, (int) nThreads);
+        trace += bk + " → ";
+        std::string err = get_last_error();
+        if (!err.empty()) {
+            if (!tried_errors.empty()) tried_errors += " | ";
+            tried_errors += bk + ": " + err;
+        }
+        LOGW("Backend %s load failed for %s (%s)", bk.c_str(), path.c_str(), err.c_str());
     }
 
     if (!loaded) {
-        std::string detail = get_last_error();
+        std::string detail = !tried_errors.empty() ? tried_errors : get_last_error();
         std::string msg = detail.empty() ? "failed to load GGUF model" : ("failed to load GGUF model: " + detail);
         return env->NewStringUTF(("{\"ok\":false,\"error\":\"" + json_escape(msg) + "\"}").c_str());
     }
@@ -404,8 +555,12 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeLoadModel(
     oss << "{"
         << "\"ok\":true,"
         << "\"backend\":\"" << json_escape(g_active_backend) << "\","
+        << "\"requested_mode\":\"" << json_escape(g_requested_mode) << "\","
+        << "\"fallback_trace\":\"" << json_escape(g_fallback_trace) << "\","
         << "\"gpu_available\":" << (g_gpu_available ? "true" : "false") << ","
         << "\"gpu_name\":\"" << json_escape(g_gpu_name) << "\","
+        << "\"opencl_available\":" << (g_opencl_available ? "true" : "false") << ","
+        << "\"vulkan_available\":" << (g_vulkan_available ? "true" : "false") << ","
         << "\"n_ctx\":" << g_active_n_ctx
         << "}";
     return env->NewStringUTF(oss.str().c_str());
@@ -432,16 +587,59 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGenerate(
     int limit = maxTokens > 0 ? (int) maxTokens : 256;
     if (limit > 2048) limit = 2048;
 
-    std::string res = run_generate_locked(sys_prompt, usr_prompt, limit, (float) temperature);
-    // If Vulkan decode failed on a specific model/driver, automatically reload on CPU and retry once
+    std::string res;
+    try {
+        res = run_generate_locked(sys_prompt, usr_prompt, limit, (float) temperature);
+    } catch (const std::exception & e) {
+        LOGE("run_generate_locked exception (backend=%s): %s", g_active_backend.c_str(), e.what());
+        bool retry_cpu = (g_active_backend == "vulkan" || g_active_backend == "opencl");
+        res = "{\"ok\":false,\"error\":\"" + json_escape(e.what()) + "\",\"retryable_cpu\":"
+                + (retry_cpu ? "true" : "false") + "}";
+    } catch (...) {
+        LOGE("run_generate_locked unknown exception (backend=%s)", g_active_backend.c_str());
+        bool retry_cpu = (g_active_backend == "vulkan" || g_active_backend == "opencl");
+        res = std::string("{\"ok\":false,\"error\":\"unknown native exception during inference\",\"retryable_cpu\":")
+                + (retry_cpu ? "true" : "false") + "}";
+    }
+    // Staged fallback during inference: Vulkan -> OpenCL (in auto mode) -> CPU
     if (res.find("\"retryable_cpu\":true") != std::string::npos) {
         std::string saved_path = g_model_path;
         int saved_ctx = g_active_n_ctx;
         int saved_threads = g_active_n_threads;
-        LOGW("Vulkan decode failed for %s, reloading on CPU fallback", saved_path.c_str());
-        if (try_load_locked(saved_path, saved_ctx, 0, saved_threads)) {
-            g_active_backend = "cpu_fallback";
-            res = run_generate_locked(sys_prompt, usr_prompt, limit, (float) temperature);
+        std::string failed_bk = g_active_backend;
+
+        std::vector<std::string> fallbacks;
+        if (failed_bk == "vulkan" && g_requested_mode == "auto" && g_opencl_available) {
+            fallbacks.push_back("opencl");
+        }
+        fallbacks.push_back("cpu");
+
+        std::string fb_trace = g_fallback_trace.empty() ? failed_bk : g_fallback_trace;
+        for (const std::string & next_bk : fallbacks) {
+            LOGW("GPU (%s) decode failed for %s, falling back to %s",
+                 failed_bk.c_str(), saved_path.c_str(), next_bk.c_str());
+            fb_trace += " → " + next_bk;
+            if (!try_load_locked(saved_path, saved_ctx, next_bk, saved_threads)) {
+                failed_bk = next_bk;
+                continue;
+            }
+            if (next_bk == "cpu") {
+                g_active_backend = "cpu_fallback";
+            }
+            g_fallback_trace = fb_trace;
+            try {
+                res = run_generate_locked(sys_prompt, usr_prompt, limit, (float) temperature);
+            } catch (const std::exception & e) {
+                LOGE("Fallback (%s) exception: %s", next_bk.c_str(), e.what());
+                res = "{\"ok\":false,\"error\":\"" + json_escape(e.what()) + "\"}";
+            } catch (...) {
+                LOGE("Fallback (%s) unknown exception", next_bk.c_str());
+                res = "{\"ok\":false,\"error\":\"unknown native exception on fallback\"}";
+            }
+            if (res.find("\"ok\":true") != std::string::npos || next_bk == "cpu") {
+                break;
+            }
+            failed_bk = next_bk;
         }
     }
     return env->NewStringUTF(res.c_str());
