@@ -534,7 +534,9 @@ public final class OAuthManager {
             deviceCodes.remove(hash);
             return PollResult.err("expired_token");
         }
-        if (clientId != null && !clientId.isEmpty() && !dc.clientId.equals(clientId)) {
+        if (clientId != null && !clientId.isEmpty()
+                && !"device_client".equals(dc.clientId)
+                && !dc.clientId.equals(clientId)) {
             return PollResult.err("invalid_client");
         }
         if (dc.denied) {

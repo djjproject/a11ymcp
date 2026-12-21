@@ -188,23 +188,29 @@ final class OAuthHttpHelper {
         sendRedirect(out, target);
     }
 
-    static void handleToken(OutputStream out, String bodyStr, Map<String, String> headers, OAuthManager oauth) throws Exception {
-        Map<String, String> form;
-        String ct = headers.get("content-type");
-        if (ct != null && ct.toLowerCase(Locale.US).contains("application/json")) {
-            form = new HashMap<>();
-            JSONObject obj = bodyStr.isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
-            for (java.util.Iterator<String> it = obj.keys(); it.hasNext(); ) {
-                String k = it.next();
-                form.put(k, obj.optString(k, ""));
+    private static Map<String, String> parseBodyParams(String bodyStr, Map<String, String> headers) throws Exception {
+        String trimmed = bodyStr != null ? bodyStr.trim() : "";
+        String ct = headers != null ? headers.get("content-type") : null;
+        boolean isJson = (ct != null && ct.toLowerCase(Locale.US).contains("application/json"))
+                || (trimmed.startsWith("{") && trimmed.endsWith("}"));
+        if (isJson) {
+            Map<String, String> form = new HashMap<>();
+            if (!trimmed.isEmpty()) {
+                JSONObject obj = new JSONObject(trimmed);
+                for (java.util.Iterator<String> it = obj.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    form.put(k, obj.optString(k, ""));
+                }
             }
-        } else {
-            form = parseForm(bodyStr);
+            return form;
         }
+        return parseForm(bodyStr);
+    }
 
+    private static String extractClientId(Map<String, String> form, Map<String, String> headers) {
         String clientId = val(form, "client_id");
-        String authHdr = headers.get("authorization");
-        if ((clientId.isEmpty()) && authHdr != null && authHdr.regionMatches(true, 0, "Basic ", 0, 6)) {
+        String authHdr = headers != null ? headers.get("authorization") : null;
+        if (clientId.isEmpty() && authHdr != null && authHdr.regionMatches(true, 0, "Basic ", 0, 6)) {
             try {
                 String decoded = new String(Base64.decode(authHdr.substring(6).trim(), Base64.DEFAULT), StandardCharsets.UTF_8);
                 int colon = decoded.indexOf(':');
@@ -212,6 +218,12 @@ final class OAuthHttpHelper {
             } catch (Exception ignored) {
             }
         }
+        return clientId;
+    }
+
+    static void handleToken(OutputStream out, String bodyStr, Map<String, String> headers, OAuthManager oauth) throws Exception {
+        Map<String, String> form = parseBodyParams(bodyStr, headers);
+        String clientId = extractClientId(form, headers);
 
         String grantType = val(form, "grant_type");
         if ("authorization_code".equals(grantType)) {
@@ -251,8 +263,8 @@ final class OAuthHttpHelper {
 
     static void handleDeviceAuth(OutputStream out, String bodyStr, Map<String, String> headers,
                                  int port, OAuthManager oauth) throws Exception {
-        Map<String, String> form = parseForm(bodyStr);
-        String clientId = val(form, "client_id");
+        Map<String, String> form = parseBodyParams(bodyStr, headers);
+        String clientId = extractClientId(form, headers);
         String scope = val(form, "scope");
         String clientName = val(form, "client_name");
         OAuthManager.DeviceCode dc = oauth.createDeviceCode(clientId, scope, clientName);
