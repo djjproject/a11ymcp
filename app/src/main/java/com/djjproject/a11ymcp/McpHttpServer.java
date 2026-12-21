@@ -2184,13 +2184,14 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_ocr", "Run on-device Google ML Kit OCR (5 scripts: Korean/Latin/Japanese/Chinese/Devanagari) and return text with exact screen tap coordinates (lines[].cx, cy) without sending screenshot image tokens.", ocrProps));
 
         JSONObject llmProps = new JSONObject();
-        llmProps.put("action", propDef("string", "generate (default) | status | unload"));
-        llmProps.put("prompt", propDef("string", "User prompt text (required when action=generate)"));
-        llmProps.put("system", propDef("string", "Optional system prompt"));
+        llmProps.put("action", propDef("string", "generate (default) | agent | status | unload"));
+        llmProps.put("prompt", propDef("string", "User prompt or phone-control goal (required for generate/agent)"));
+        llmProps.put("system", propDef("string", "Optional system prompt (generate only)"));
         llmProps.put("max_tokens", propDef("integer", "Maximum tokens to generate (16-2048, default 256)"));
+        llmProps.put("max_steps", propDef("integer", "Maximum MCP tool-calling steps when action=agent (1-15, default 6)"));
         llmProps.put("temperature", propDef("number", "Sampling temperature (0.0-2.0, default 0.2)"));
         llmProps.put("json", propDef("boolean", "Force compact JSON-only output (default false)"));
-        tools.put(toolDef("a11y_local_llm", "Run on-device local GGUF LLM inference via llama.cpp (Vulkan GPU with CPU fallback) for routines, popup recovery, and text parsing/summarization.", llmProps));
+        tools.put(toolDef("a11y_local_llm", "Run on-device local GGUF LLM inference or autonomous MCP phone-control agent loop (action=agent) via llama.cpp.", llmProps));
 
         JSONObject mediaTagsProps = new JSONObject();
         mediaTagsProps.put("path", propDef("string", "Image, audio, or video file path"));
@@ -2979,6 +2980,72 @@ public class McpHttpServer {
             try {
                 out.put("ok", false);
                 out.put("error", e.toString());
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
+
+    public static JSONObject runInternalTool(Context ctx, String toolName, JSONObject args) {
+        JSONObject out = new JSONObject();
+        try {
+            if (toolName == null || toolName.trim().isEmpty()) {
+                out.put("ok", false);
+                out.put("error", "toolName is required");
+                return out;
+            }
+            McpHttpServer srv = activeInstance;
+            if (srv == null || !srv.isRunning()) {
+                srv = new McpHttpServer(ctx, McpBridgeService.getServerPort(ctx));
+            }
+            Set<String> fullScopes = new HashSet<>(Arrays.asList(
+                    McpScopeConfig.SCOPE_READ, McpScopeConfig.SCOPE_CONTROL));
+            AuthContext internalAuth = new AuthContext("local_llm_agent", "Local LLM Agent", fullScopes, false);
+            JSONObject toolRes = srv.executeTool(toolName.trim(), args != null ? args : new JSONObject(), internalAuth);
+            boolean isErr = toolRes != null && toolRes.optBoolean("isError", false);
+            JSONArray cArr = toolRes != null ? toolRes.optJSONArray("content") : null;
+            if (cArr != null && cArr.length() > 0) {
+                for (int i = 0; i < cArr.length(); i++) {
+                    JSONObject item = cArr.optJSONObject(i);
+                    if (item != null && "text".equals(item.optString("type", ""))) {
+                        String txt = item.optString("text", "").trim();
+                        if (txt.startsWith("{")) {
+                            try {
+                                JSONObject parsed = new JSONObject(txt);
+                                parsed.put("isError", isErr);
+                                if (!parsed.has("ok")) parsed.put("ok", !isErr);
+                                return parsed;
+                            } catch (Exception ignored) {
+                            }
+                        } else if (txt.startsWith("[")) {
+                            try {
+                                JSONArray parsedArr = new JSONArray(txt);
+                                JSONObject wrapped = new JSONObject();
+                                wrapped.put("ok", !isErr);
+                                wrapped.put("isError", isErr);
+                                wrapped.put("items", parsedArr);
+                                if ("a11y_dump".equals(toolName.trim())) {
+                                    wrapped.put("nodes", parsedArr);
+                                }
+                                wrapped.put("text", txt);
+                                return wrapped;
+                            } catch (Exception ignored) {
+                            }
+                        }
+                        out.put("ok", !isErr);
+                        out.put("isError", isErr);
+                        out.put("text", txt);
+                        return out;
+                    }
+                }
+            }
+            out.put("ok", !isErr);
+            out.put("isError", isErr);
+        } catch (Exception e) {
+            try {
+                out.put("ok", false);
+                out.put("isError", true);
+                out.put("error", e.getMessage() != null ? e.getMessage() : e.toString());
             } catch (Exception ignored) {
             }
         }
@@ -4544,6 +4611,13 @@ public class McpHttpServer {
             } else if ("unload".equals(action)) {
                 LocalLlmManager.unloadNow();
                 out = LocalLlmManager.getStatusJson(ctx);
+            } else if ("agent".equals(action)) {
+                out = LocalLlmAgent.run(
+                        ctx,
+                        args.optString("prompt", ""),
+                        args.optInt("max_steps", 6),
+                        (float) args.optDouble("temperature", 0.1),
+                        null);
             } else {
                 out = LocalLlmManager.generate(
                         ctx,

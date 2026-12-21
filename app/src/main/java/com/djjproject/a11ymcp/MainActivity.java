@@ -4247,6 +4247,104 @@ public class MainActivity extends Activity {
         toLp.topMargin = dp(10);
         tvLocalLlmTestOutput.setLayoutParams(toLp);
 
+        // Card 1.5: On-device Local LLM -> A11y MCP Agent runner
+        LinearLayout cardAgent = makeCard(root, "로컬 AI로 폰 제어 (MCP 에이전트)");
+        TextView tvAgentHint = makeBodyText(cardAgent, 12f, false);
+        tvAgentHint.setText("자연어로 지시하면 로컬 LLM이 현재 화면을 읽고 a11y_* MCP 툴을 단계별로 직접 호출합니다. (Hammer 2.1 / Qwen 3 추천)");
+
+        EditText etAgentPrompt = new EditText(this);
+        etAgentPrompt.setHint("예: 설정 앱 열어서 Wi-Fi 메뉴 눌러줘");
+        etAgentPrompt.setSingleLine(true);
+        etAgentPrompt.setTextSize(12.5f);
+        etAgentPrompt.setTextColor(colTextPrimary);
+        etAgentPrompt.setHintTextColor(colTextSecondary);
+        etAgentPrompt.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable agEtBg = new GradientDrawable();
+        agEtBg.setCornerRadius(dp(10));
+        agEtBg.setColor(colSurfaceAlt);
+        agEtBg.setStroke(dp(1), colOutline);
+        etAgentPrompt.setBackground(agEtBg);
+        LinearLayout.LayoutParams agEtLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        agEtLp.topMargin = dp(8);
+        cardAgent.addView(etAgentPrompt, agEtLp);
+
+        LinearLayout agentBtnRow = new LinearLayout(this);
+        agentBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams agBrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        agBrLp.topMargin = dp(8);
+        cardAgent.addView(agentBtnRow, agBrLp);
+
+        Button btnAgentRun = makeMaterialButton(agentBtnRow, "에이전트 실행", Style.FILLED);
+        btnAgentRun.setTextSize(12f);
+        LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f);
+        arLp.rightMargin = dp(6);
+        btnAgentRun.setLayoutParams(arLp);
+
+        Button btnAgentStop = makeMaterialButton(agentBtnRow, "중지", Style.OUTLINED);
+        btnAgentStop.setTextSize(12f);
+        btnAgentStop.setEnabled(false);
+        btnAgentStop.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.6f));
+
+        TextView tvAgentLog = makeBodyText(cardAgent, 12f, false);
+        tvAgentLog.setVisibility(View.GONE);
+        tvAgentLog.setTextColor(colTextPrimary);
+        tvAgentLog.setLineSpacing(dp(2), 1.0f);
+        tvAgentLog.setPadding(dp(12), dp(10), dp(12), dp(10));
+        tvAgentLog.setBackground(makePillDrawable(colSurfaceAlt, colOutline, 12));
+        LinearLayout.LayoutParams agLogLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        agLogLp.topMargin = dp(8);
+        tvAgentLog.setLayoutParams(agLogLp);
+
+        btnAgentStop.setOnClickListener(v -> {
+            btnAgentStop.setEnabled(false);
+            btnAgentStop.setText("중지 중...");
+            LocalLlmAgent.cancel();
+        });
+
+        btnAgentRun.setOnClickListener(v -> {
+            String goal = etAgentPrompt.getText() != null ? etAgentPrompt.getText().toString().trim() : "";
+            if (goal.isEmpty()) {
+                Toast.makeText(this, "실행할 명령을 입력해 주세요.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (LocalLlmAgent.isRunning()) {
+                Toast.makeText(this, "이미 에이전트가 실행 중입니다.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            btnAgentRun.setEnabled(false);
+            btnAgentRun.setText("실행 중...");
+            btnAgentStop.setEnabled(true);
+            btnAgentStop.setText("중지");
+            tvAgentLog.setVisibility(View.VISIBLE);
+            StringBuilder logBuf = new StringBuilder();
+            logBuf.append("목표: ").append(goal);
+            tvAgentLog.setText(logBuf.toString());
+
+            new Thread(() -> {
+                org.json.JSONObject res = LocalLlmAgent.run(this, goal, 6, 0.1f, (step, maxSteps, msg) -> {
+                    runOnUiThread(() -> {
+                        logBuf.append("\n[").append(step).append("/").append(maxSteps).append("] ").append(msg);
+                        tvAgentLog.setText(logBuf.toString());
+                    });
+                });
+                runOnUiThread(() -> {
+                    btnAgentRun.setEnabled(true);
+                    btnAgentRun.setText("에이전트 실행");
+                    btnAgentStop.setEnabled(false);
+                    btnAgentStop.setText("중지");
+                    refreshLocalLlmUi();
+                    if (!res.optBoolean("ok", false)) {
+                        String err = res.optString("error", "실패");
+                        logBuf.append("\n오류: ").append(err);
+                        tvAgentLog.setText(logBuf.toString());
+                    }
+                });
+            }, "local-llm-agent").start();
+        });
+
         // Card 2: Recommended GGUF Models
         LinearLayout cardPresets = makeCard(root, "추천 GGUF 모델 다운로드");
         TextView tvPresetHint = makeBodyText(cardPresets, 12f, false);
