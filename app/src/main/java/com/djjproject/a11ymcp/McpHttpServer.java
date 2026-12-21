@@ -42,6 +42,16 @@ public class McpHttpServer {
     private static final int MAX_MEMORY_LOG_LINES = 200;
     private static final Object LOG_FILE_LOCK = new Object();
     private static volatile boolean serverPaused = false;
+    private static final long SCANNER_LOG_INTERVAL_MS = 60_000L;
+    private static final long ABUSE_WINDOW_MS = 60_000L;
+    private static final long ABUSE_BAN_MS = 5 * 60_000L;
+    private static final int ABUSE_MAX_FAILS = 20;
+    private final Object scannerLock = new Object();
+    private int scannerSuppressedCount = 0;
+    private long scannerLastLogMs = 0L;
+    private String scannerLastPath = "";
+    private String scannerLastIp = "";
+    private final java.util.Map<String, long[]> ipFailWindows = new java.util.HashMap<>();
     private static volatile McpHttpServer activeInstance = null;
 
     public static final class AuthContext {
@@ -841,8 +851,25 @@ public class McpHttpServer {
                 return wantKeepAlive;
             }
 
+            boolean isKnownProtectedPath = "/mcp".equals(path) || path.startsWith("/api/");
+            String extIp = extractExternalClientIp(s, headers);
+            if (isIpTemporarilyBlocked(extIp)) {
+                recordScannerDrop(path, extIp, "429");
+                CLIENT_KEEP_ALIVE.set(false);
+                sendEmptyStatus(out, 429, "Too Many Requests");
+                return false;
+            }
+            if (!isKnownProtectedPath) {
+                recordIpAbuseFailure(extIp);
+                recordScannerDrop(path, extIp, "404");
+                CLIENT_KEEP_ALIVE.set(false);
+                sendEmptyStatus(out, 404, "Not Found");
+                return false;
+            }
+
             AuthContext authCtx = resolveAuthContext(headers);
             if (authCtx == null) {
+                recordIpAbuseFailure(extIp);
                 String xOtp = headers.get("x-otp");
                 if (xOtp != null && !xOtp.trim().isEmpty()) {
                     if (!auth.isAuthAcceptingRequests()) {
@@ -999,6 +1026,96 @@ public class McpHttpServer {
         out.write(hdr.getBytes(StandardCharsets.US_ASCII));
         out.write(bytes);
         out.flush();
+    }
+
+    private void sendEmptyStatus(OutputStream out, int code, String reason) throws Exception {
+        String hdr = "HTTP/1.1 " + code + " " + reason + "\r\n"
+                + "Content-Length: 0\r\n"
+                + "Connection: close\r\n\r\n";
+        out.write(hdr.getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+    }
+
+    private static boolean isLocalOrProxyIp(String ip) {
+        if (ip == null || ip.isEmpty()) return true;
+        String lower = ip.toLowerCase(Locale.US);
+        if ("127.0.0.1".equals(lower) || "::1".equals(lower) || "0:0:0:0:0:0:0:1".equals(lower)) return true;
+        if (lower.startsWith("fd7a:") || lower.startsWith("fe80:") || lower.startsWith("100.64.")
+                || lower.startsWith("192.168.") || lower.startsWith("10.")) return true;
+        return false;
+    }
+
+    private static String extractExternalClientIp(Socket sock, Map<String, String> headers) {
+        String xff = headers != null ? headers.get("x-forwarded-for") : null;
+        if (xff != null && !xff.trim().isEmpty()) {
+            String[] parts = xff.split(",");
+            for (String p : parts) {
+                String candidate = p.trim();
+                if (!candidate.isEmpty() && !isLocalOrProxyIp(candidate)) {
+                    return candidate;
+                }
+            }
+        }
+        String xri = headers != null ? headers.get("x-real-ip") : null;
+        if (xri != null && !xri.trim().isEmpty() && !isLocalOrProxyIp(xri.trim())) {
+            return xri.trim();
+        }
+        String sockIp = (sock != null && sock.getInetAddress() != null)
+                ? sock.getInetAddress().getHostAddress() : "";
+        return isLocalOrProxyIp(sockIp) ? "" : sockIp;
+    }
+
+    private boolean isIpTemporarilyBlocked(String ip) {
+        if (ip == null || ip.isEmpty()) return false;
+        long now = System.currentTimeMillis();
+        synchronized (scannerLock) {
+            long[] st = ipFailWindows.get(ip);
+            if (st == null) return false;
+            if (st[2] > now) return true;
+            if (now - st[0] > ABUSE_WINDOW_MS && st[2] <= now) {
+                ipFailWindows.remove(ip);
+            }
+            return false;
+        }
+    }
+
+    private void recordIpAbuseFailure(String ip) {
+        if (ip == null || ip.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        synchronized (scannerLock) {
+            if (ipFailWindows.size() > 256) {
+                ipFailWindows.entrySet().removeIf(e -> now - e.getValue()[0] > ABUSE_WINDOW_MS && e.getValue()[2] <= now);
+            }
+            long[] st = ipFailWindows.get(ip);
+            if (st == null || now - st[0] > ABUSE_WINDOW_MS) {
+                st = new long[]{now, 1L, 0L};
+                ipFailWindows.put(ip, st);
+            } else {
+                st[1]++;
+                if (st[1] >= ABUSE_MAX_FAILS && st[2] <= now) {
+                    st[2] = now + ABUSE_BAN_MS;
+                }
+            }
+        }
+    }
+
+    private void recordScannerDrop(String path, String extIp, String code) {
+        long now = System.currentTimeMillis();
+        String summaryToLog = null;
+        synchronized (scannerLock) {
+            scannerSuppressedCount++;
+            scannerLastPath = path != null ? path : "";
+            scannerLastIp = (extIp != null && !extIp.isEmpty()) ? extIp : "proxy";
+            if (now - scannerLastLogMs >= SCANNER_LOG_INTERVAL_MS) {
+                summaryToLog = "SCAN " + code + " blocked=" + scannerSuppressedCount
+                        + " last=" + scannerLastPath + " ip=" + scannerLastIp;
+                scannerSuppressedCount = 0;
+                scannerLastLogMs = now;
+            }
+        }
+        if (summaryToLog != null) {
+            log(summaryToLog);
+        }
     }
 
     private static String clientTag(AuthContext authCtx) {

@@ -283,7 +283,7 @@ if [ -n "${APP_VERSION_CODE:-}" ]; then
   VERSION_CODE="$APP_VERSION_CODE"
 else
   COMMIT_COUNT="$(git -C "$ROOT_DIR" rev-list --count HEAD 2>/dev/null || echo 1)"
-  VERSION_CODE=$(( COMMIT_COUNT + 100 ))
+  VERSION_CODE=$(( COMMIT_COUNT + 200 ))
 fi
 
 echo "[Termux Build] Version: ${VERSION_NAME} (Lite: ${VERSION_NAME}-lite), versionCode=${VERSION_CODE}, includeLlama=${INCLUDE_LLAMA}"
