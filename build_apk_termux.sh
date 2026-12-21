@@ -114,7 +114,7 @@ ensure_termux_pkgs() {
     if [ ! -d "$TERMUX_PREFIX/include/vulkan" ]; then
       case " ${need[*]} " in *" vulkan-headers "*) ;; *) need+=("vulkan-headers") ;; esac
     fi
-    if [ -f /vendor/lib64/libOpenCL.so ] && [ ! -d "$TERMUX_PREFIX/include/CL" ]; then
+    if [ ! -d "$TERMUX_PREFIX/include/CL" ]; then
       case " ${need[*]} " in *" opencl-headers "*) ;; *) need+=("opencl-headers") ;; esac
     fi
   fi
@@ -214,20 +214,20 @@ build_llama_if_needed() {
   fi
 
   local opencl_args=("-DGGML_OPENCL=OFF")
-  if [ -f /vendor/lib64/libOpenCL.so ] && grep -q "libOpenCL.so" /vendor/etc/public.libraries*.txt 2>/dev/null && [ -d "$TERMUX_PREFIX/include/CL" ]; then
-    echo "[Native] OpenCL public library detected -> enabling GGML_OPENCL=ON (generic OpenCL 3.0 kernels)"
+  if [ -d "$TERMUX_PREFIX/include/CL" ]; then
+    echo "[Native] opencl-headers detected -> enabling GGML_OPENCL=ON with lazy dlopen stub (universal APK safe)"
     opencl_args=(
       "-DGGML_OPENCL=ON"
+      "-DA11Y_OPENCL_STUB=ON"
       "-DGGML_OPENCL_EMBED_KERNELS=ON"
       "-DGGML_OPENCL_USE_ADRENO_KERNELS=OFF"
       "-DGGML_OPENCL_USE_ADRENO_BIN_KERNELS=OFF"
       "-DGGML_OPENCL_ADRENO_BIN_KERNELS_FETCH=OFF"
       "-DGGML_OPENCL_TARGET_VERSION=300"
       "-DOpenCL_INCLUDE_DIR=$TERMUX_PREFIX/include"
-      "-DOpenCL_LIBRARY=/vendor/lib64/libOpenCL.so"
     )
   else
-    echo "[Native] OpenCL public library not detected -> building Vulkan+CPU only"
+    echo "[Native] opencl-headers not found -> building Vulkan+CPU only"
   fi
 
   echo "[Native] Configuring llama_jni (jobs=${BUILD_JOBS})..."
