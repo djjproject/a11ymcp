@@ -666,6 +666,48 @@ public final class LocalLlmManager {
         t.start();
     }
 
+    public static boolean isInferenceBusy() {
+        String st = runtimeState;
+        return "loading".equals(st) || "generating".equals(st);
+    }
+
+    public static void unloadAsync(Runnable onDone) {
+        Thread t = new Thread(() -> {
+            try {
+                unloadNow();
+            } catch (Throwable ignored) {
+            } finally {
+                if (onDone != null) {
+                    try {
+                        onDone.run();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }, "local-llm-unload");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    public static void deleteModelAsync(Context ctx, String fileName, Runnable onDone) {
+        final Context appCtx = ctx.getApplicationContext();
+        Thread t = new Thread(() -> {
+            try {
+                deleteModel(appCtx, fileName);
+            } catch (Throwable ignored) {
+            } finally {
+                if (onDone != null) {
+                    try {
+                        onDone.run();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }, "local-llm-delete");
+        t.setDaemon(true);
+        t.start();
+    }
+
     public static void unloadNow() {
         synchronized (INFER_LOCK) {
             cancelScheduledUnloadLocked();

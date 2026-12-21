@@ -4142,9 +4142,8 @@ public class MainActivity extends Activity {
                 },
                 tag -> {
                     LocalLlmManager.setGpuMode(this, tag);
-                    LocalLlmManager.unloadNow();
                     refreshLocalLlmUi();
-                    Toast.makeText(this, "로컬 LLM 백엔드: " + tag, Toast.LENGTH_SHORT).show();
+                    unloadLocalLlmSafely("로컬 LLM 백엔드: " + tag);
                 });
         setSelectedSegmentByTag(segGpu, LocalLlmManager.getGpuMode(this));
 
@@ -4169,8 +4168,8 @@ public class MainActivity extends Activity {
                 tag -> {
                     int ctxSz = "4096".equals(tag) ? 4096 : 2048;
                     LocalLlmManager.setContextSize(this, ctxSz);
-                    LocalLlmManager.unloadNow();
                     refreshLocalLlmUi();
+                    unloadLocalLlmSafely("컨텍스트 크기: " + ctxSz);
                 });
         setSelectedSegmentByTag(segCtx, String.valueOf(LocalLlmManager.getContextSize(this)));
 
@@ -4186,11 +4185,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams uLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         uLp.rightMargin = dp(6);
         btnUnload.setLayoutParams(uLp);
-        btnUnload.setOnClickListener(v -> {
-            LocalLlmManager.unloadNow();
-            refreshLocalLlmUi();
-            Toast.makeText(this, "로컬 LLM 메모리를 해제했습니다.", Toast.LENGTH_SHORT).show();
-        });
+        btnUnload.setOnClickListener(v -> unloadLocalLlmSafely("로컬 LLM 메모리를 해제했습니다."));
 
         Button btnTest = makeMaterialButton(actionRow, "빠른 테스트", Style.FILLED);
         btnTest.setTextSize(12f);
@@ -5010,6 +5005,38 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void unloadLocalLlmSafely(String doneToast) {
+        boolean busy = LocalLlmAgent.isRunning() || LocalLlmManager.isInferenceBusy();
+        if (LocalLlmAgent.isRunning()) {
+            LocalLlmAgent.cancel();
+        }
+        if (busy) {
+            Toast.makeText(this, "진행 중인 추론이 끝나면 자동 적용됩니다...", Toast.LENGTH_SHORT).show();
+        }
+        LocalLlmManager.unloadAsync(() -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            refreshLocalLlmUi();
+            if (doneToast != null && !doneToast.isEmpty()) {
+                Toast.makeText(this, doneToast, Toast.LENGTH_SHORT).show();
+            }
+        }));
+    }
+
+    private void deleteLocalLlmModelSafely(String fileName) {
+        boolean busy = LocalLlmAgent.isRunning() || LocalLlmManager.isInferenceBusy();
+        if (LocalLlmAgent.isRunning()) {
+            LocalLlmAgent.cancel();
+        }
+        if (busy) {
+            Toast.makeText(this, "진행 중인 추론이 끝나면 모델을 삭제합니다...", Toast.LENGTH_SHORT).show();
+        }
+        LocalLlmManager.deleteModelAsync(this, fileName, () -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            refreshLocalLlmUi();
+            Toast.makeText(this, "모델을 삭제했습니다.", Toast.LENGTH_SHORT).show();
+        }));
+    }
+
     private void refreshLocalLlmUi() {
         if (tvLocalLlmStatus == null) return;
         org.json.JSONObject st = LocalLlmManager.getStatusJson(this);
@@ -5124,18 +5151,14 @@ public class MainActivity extends Activity {
                     btnUse.setLayoutParams(useLp);
                     btnUse.setOnClickListener(v -> {
                         LocalLlmManager.setActiveModelName(this, preset.fileName);
-                        LocalLlmManager.unloadNow();
                         refreshLocalLlmUi();
+                        unloadLocalLlmSafely("활성 모델 변경: " + preset.displayName);
                     });
 
                     Button btnDel = makeMaterialButton(btns, "삭제", Style.OUTLINED);
                     btnDel.setTextSize(12f);
                     btnDel.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f));
-                    btnDel.setOnClickListener(v -> {
-                        LocalLlmManager.deleteModel(this, preset.fileName);
-                        refreshLocalLlmUi();
-                        Toast.makeText(this, "모델을 삭제했습니다.", Toast.LENGTH_SHORT).show();
-                    });
+                    btnDel.setOnClickListener(v -> deleteLocalLlmModelSafely(preset.fileName));
                 }
             }
 
@@ -5162,16 +5185,13 @@ public class MainActivity extends Activity {
                         bSel.setTextSize(11f);
                         bSel.setOnClickListener(v -> {
                             LocalLlmManager.setActiveModelName(this, f.getName());
-                            LocalLlmManager.unloadNow();
                             refreshLocalLlmUi();
+                            unloadLocalLlmSafely("활성 모델 변경: " + f.getName());
                         });
                     }
                     Button bDel = makeMaterialButton(row, "삭제", Style.OUTLINED);
                     bDel.setTextSize(11f);
-                    bDel.setOnClickListener(v -> {
-                        LocalLlmManager.deleteModel(this, f.getName());
-                        refreshLocalLlmUi();
-                    });
+                    bDel.setOnClickListener(v -> deleteLocalLlmModelSafely(f.getName()));
                 }
             }
         }
