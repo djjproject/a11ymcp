@@ -4269,6 +4269,40 @@ public class MainActivity extends Activity {
         agEtLp.topMargin = dp(8);
         cardAgent.addView(etAgentPrompt, agEtLp);
 
+        LinearLayout agentStepRow = new LinearLayout(this);
+        agentStepRow.setOrientation(LinearLayout.HORIZONTAL);
+        agentStepRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams agStLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        agStLp.topMargin = dp(8);
+        cardAgent.addView(agentStepRow, agStLp);
+
+        TextView tvStepLbl = new TextView(this);
+        tvStepLbl.setText("최대 실행 횟수 (1~30)");
+        tvStepLbl.setTextSize(12f);
+        tvStepLbl.setTextColor(colTextSecondary);
+        agentStepRow.addView(tvStepLbl, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        EditText etAgentSteps = new EditText(this);
+        etAgentSteps.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        etAgentSteps.setSingleLine(true);
+        etAgentSteps.setGravity(android.view.Gravity.CENTER);
+        etAgentSteps.setText(String.valueOf(LocalLlmManager.getAgentMaxSteps(this)));
+        etAgentSteps.setTextSize(12.5f);
+        etAgentSteps.setTextColor(colTextPrimary);
+        etAgentSteps.setPadding(dp(8), dp(6), dp(8), dp(6));
+        etAgentSteps.setBackground(makePillDrawable(colSurfaceAlt, colOutline, 8));
+        LinearLayout.LayoutParams stEtLp = new LinearLayout.LayoutParams(dp(64), LinearLayout.LayoutParams.WRAP_CONTENT);
+        stEtLp.rightMargin = dp(6);
+        agentStepRow.addView(etAgentSteps, stEtLp);
+
+        TextView tvStepUnit = new TextView(this);
+        tvStepUnit.setText("회");
+        tvStepUnit.setTextSize(12f);
+        tvStepUnit.setTextColor(colTextSecondary);
+        agentStepRow.addView(tvStepUnit);
+
         LinearLayout agentBtnRow = new LinearLayout(this);
         agentBtnRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams agBrLp = new LinearLayout.LayoutParams(
@@ -4337,8 +4371,20 @@ public class MainActivity extends Activity {
             logBuf.append("목표: ").append(goal);
             tvAgentLog.setText(logBuf.toString());
 
+            int chosenSteps = LocalLlmManager.getAgentMaxSteps(this);
+            try {
+                String sStr = etAgentSteps.getText() != null ? etAgentSteps.getText().toString().trim() : "";
+                if (!sStr.isEmpty()) {
+                    chosenSteps = Math.max(1, Math.min(30, Integer.parseInt(sStr)));
+                }
+            } catch (Exception ignored) {
+            }
+            etAgentSteps.setText(String.valueOf(chosenSteps));
+            LocalLlmManager.setAgentMaxSteps(this, chosenSteps);
+            final int runMaxSteps = chosenSteps;
+
             new Thread(() -> {
-                org.json.JSONObject res = LocalLlmAgent.run(this, goal, 6, 0.1f, (step, maxSteps, msg) -> {
+                org.json.JSONObject res = LocalLlmAgent.run(this, goal, runMaxSteps, 0.1f, (step, maxSteps, msg) -> {
                     runOnUiThread(() -> {
                         logBuf.append("\n[").append(step).append("/").append(maxSteps).append("] ").append(msg);
                         tvAgentLog.setText(logBuf.toString());

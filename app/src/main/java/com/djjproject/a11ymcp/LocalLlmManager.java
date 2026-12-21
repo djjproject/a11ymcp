@@ -35,6 +35,7 @@ public final class LocalLlmManager {
     private static final String PREF_GPU_MODE = "llm_gpu_mode"; // "auto" | "vulkan" | "opencl" | "cpu"
     private static final String PREF_IDLE_UNLOAD_SEC = "llm_idle_unload_sec";
     private static final String PREF_CONTEXT_SIZE = "llm_context_size";
+    private static final String PREF_AGENT_MAX_STEPS = "llm_agent_max_steps";
     private static final String PREF_GPU_IN_FLIGHT = "llm_gpu_in_flight";
     private static final String PREF_VULKAN_CRASHED = "llm_vulkan_crashed";
     private static final String PREF_OPENCL_CRASHED = "llm_opencl_crashed";
@@ -316,6 +317,15 @@ public final class LocalLlmManager {
 
     public static void setContextSize(Context ctx, int nCtx) {
         prefs(ctx).edit().putInt(PREF_CONTEXT_SIZE, nCtx >= 4096 ? 4096 : 2048).apply();
+    }
+
+    public static int getAgentMaxSteps(Context ctx) {
+        int n = prefs(ctx).getInt(PREF_AGENT_MAX_STEPS, 6);
+        return Math.max(1, Math.min(30, n));
+    }
+
+    public static void setAgentMaxSteps(Context ctx, int steps) {
+        prefs(ctx).edit().putInt(PREF_AGENT_MAX_STEPS, Math.max(1, Math.min(30, steps))).apply();
     }
 
     public static File resolveModelFile(Context ctx, String nameOrPath) {

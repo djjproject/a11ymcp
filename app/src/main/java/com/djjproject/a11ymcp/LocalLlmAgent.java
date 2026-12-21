@@ -99,7 +99,7 @@ public final class LocalLlmAgent {
                 return out;
             }
             cancelRequested.set(false);
-            int limit = Math.max(1, Math.min(15, maxSteps <= 0 ? 6 : maxSteps));
+            int limit = Math.max(1, Math.min(30, maxSteps <= 0 ? 6 : maxSteps));
             float temp = Math.max(0.0f, Math.min(1.0f, temperature <= 0f ? 0.1f : temperature));
             JSONArray stepsLog = new JSONArray();
             StringBuilder history = new StringBuilder();
