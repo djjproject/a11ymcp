@@ -1,18 +1,25 @@
 package com.djjproject.a11ymcp;
 
 import android.content.Context;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * On-device Local LLM -> A11y MCP tool-calling agent loop.
- * Reads a compact UI tree snapshot each step, asks the local GGUF model to pick one
- * a11y_* tool call (or "done") in compact JSON, executes it via McpHttpServer, and repeats.
+ * On-device Local LLM -> full A11y MCP tool-calling agent loop.
+ * Unlocks all registered a11y_* MCP tools (blocking only recursive a11y_local_llm),
+ * dynamically injects goal-relevant tool schemas into the compact prompt, and provides
+ * a11y_find_tools so the model can discover any remaining tool on demand.
  */
 public final class LocalLlmAgent {
 
@@ -23,56 +30,104 @@ public final class LocalLlmAgent {
     private static final AtomicBoolean running = new AtomicBoolean(false);
     private static final AtomicBoolean cancelRequested = new AtomicBoolean(false);
 
-    private static final Set<String> ALLOWED_TOOLS = new HashSet<>(Arrays.asList(
+    // Block only recursive self-invocation; all other a11y_* MCP tools are open
+    // (existing AppAccessConfig / RiskGuard / SensitiveActionGuard policies still apply).
+    private static final Set<String> BLOCKED_TOOLS = new HashSet<>(Arrays.asList(
+            "a11y_local_llm"
+    ));
+
+    private static final Set<String> CORE_TOOL_NAMES = new HashSet<>(Arrays.asList(
             "a11y_set_connectivity",
             "a11y_flashlight",
             "a11y_set_volume",
             "a11y_set_brightness",
-            "a11y_set_timer",
-            "a11y_set_alarm",
-            "a11y_device_status",
             "a11y_launch_app",
-            "a11y_list_apps",
             "a11y_click_node",
             "a11y_tap",
-            "a11y_double_tap",
-            "a11y_long_press",
             "a11y_set_text",
             "a11y_scroll",
-            "a11y_scroll_to",
-            "a11y_swipe",
-            "a11y_global_action",
-            "a11y_open_url",
-            "a11y_sleep",
-            "a11y_dump",
-            "a11y_ocr",
-            "a11y_clipboard_get",
-            "a11y_clipboard_set",
-            "a11y_notifications",
-            "a11y_device_info",
-            "a11y_battery",
-            "a11y_volume"
+            "a11y_global_action"
     ));
 
-    private static final String SYSTEM_PROMPT =
+    private static final String[][] KO_EN_HINTS = new String[][]{
+            {"와이파이", "wifi connectivity"},
+            {"블루투스", "bluetooth connectivity"},
+            {"비행기", "airplane connectivity"},
+            {"방해금지", "dnd connectivity"},
+            {"데이터", "data usage connectivity"},
+            {"핫스팟", "tethering hotspot"},
+            {"테더링", "tethering hotspot"},
+            {"손전등", "flashlight torch"},
+            {"플래시", "flashlight torch"},
+            {"소리", "volume audio ringer"},
+            {"볼륨", "volume audio"},
+            {"음량", "volume audio"},
+            {"진동", "vibrate volume ringer"},
+            {"무음", "silent volume ringer"},
+            {"밝기", "brightness screen"},
+            {"알람", "alarm clock"},
+            {"타이머", "timer countdown"},
+            {"문자", "sms message"},
+            {"메시지", "sms message"},
+            {"전화", "call phone dial"},
+            {"통화", "call phone"},
+            {"연락처", "contact people"},
+            {"알림", "notification notify"},
+            {"클립보드", "clipboard copy paste"},
+            {"복사", "clipboard"},
+            {"위치", "location gps"},
+            {"배터리", "battery device status"},
+            {"상태", "device status info"},
+            {"웹", "webview url open browser"},
+            {"사이트", "webview url open"},
+            {"링크", "url open deeplink"},
+            {"스크린샷", "screenshot capture"},
+            {"캡처", "screenshot capture"},
+            {"글자", "ocr text"},
+            {"인식", "ocr"},
+            {"파일", "file read write list"},
+            {"폴더", "file list"},
+            {"녹음", "record audio"},
+            {"카메라", "camera video record"},
+            {"동영상", "record video"},
+            {"사진", "media tags photo"},
+            {"루틴", "automation routine script"},
+            {"자동화", "automation routine"},
+            {"예약", "schedule automation"},
+            {"트리거", "trigger automation"},
+            {"앱", "launch list apps"},
+            {"셸", "shell command"},
+            {"명령", "shell command"},
+            {"로그", "logcat"},
+            {"말해", "speak tts"},
+            {"읽어", "speak tts webview"},
+            {"큐알", "qr generate"},
+            {"qr", "qr generate"},
+            {"일정", "calendar event"},
+            {"캘린더", "calendar event"},
+            {"메모", "note"},
+            {"음악", "media audio volume"},
+            {"스피커", "audio route speaker"}
+    };
+
+    private static final String BASE_SYSTEM_PROMPT =
             "/no_think\n"
-            + "You are an Android phone control agent. Reply ONLY with one compact JSON object. Do NOT think aloud or add markdown.\n"
-            + "Tools:\n"
+            + "You are an Android phone control agent with access to ALL a11y_* MCP tools.\n"
+            + "Reply ONLY with one compact JSON object: {\"tool\":\"<name>\",\"args\":{...}} (no markdown, no thinking).\n"
+            + "Core tools:\n"
             + "- a11y_set_connectivity: {\"target\":\"wifi|bluetooth|data|dnd|airplane|nfc\",\"enabled\":true|false}\n"
             + "- a11y_flashlight: {\"enabled\":true|false}\n"
             + "- a11y_set_volume: {\"stream\":\"music|ring|alarm\",\"percent\":0..100} or {\"direction\":\"up|down|mute\"} or {\"ringer_mode\":\"normal|vibrate|silent\"}\n"
             + "- a11y_set_brightness: {\"percent\":0..100} or {\"auto\":true|false}\n"
-            + "- a11y_set_timer: {\"seconds\":60,\"message\":\"...\"}\n"
             + "- a11y_launch_app: {\"query\":\"app name or package\"}\n"
             + "- a11y_click_node: {\"text\":\"visible label\"} or {\"desc\":\"description\"}\n"
             + "- a11y_tap: {\"x\":540,\"y\":1200}\n"
             + "- a11y_set_text: {\"text\":\"input text\",\"submit\":true}\n"
             + "- a11y_scroll: {\"direction\":\"down|up|left|right\"}\n"
             + "- a11y_global_action: {\"action\":\"back|home|recents|notifications|quick_settings|enter\"}\n"
-            + "- a11y_open_url: {\"url\":\"https://...\"}\n"
+            + "- a11y_find_tools: {\"query\":\"keyword\"} (search all 80+ MCP tools when needed)\n"
             + "- done: {\"summary\":\"short Korean summary\"}\n"
-            + "Output ONLY: {\"tool\":\"<name>\",\"args\":{...}}\n"
-            + "Prefer direct system tools (a11y_set_connectivity, a11y_flashlight, a11y_set_volume, a11y_set_brightness) over UI clicks. Never repeat a failed call. Once done, return tool=done.";
+            + "Rules: Prefer direct MCP tools over UI clicks. If you need a tool not listed, call a11y_find_tools first. Never repeat a failed call. Return tool=done when finished.";
 
     private LocalLlmAgent() {
     }
@@ -110,6 +165,10 @@ public final class LocalLlmAgent {
             String lastFailedSig = "";
             int consecutiveSameFail = 0;
 
+            JSONArray allTools = McpHttpServer.listInternalToolsSchema(ctx);
+            LinkedHashMap<String, String> dynamicTools = new LinkedHashMap<>();
+            addMatchedTools(allTools, userGoal, 8, dynamicTools);
+
             try {
                 for (int step = 1; step <= limit; step++) {
                     if (cancelRequested.get()) {
@@ -127,6 +186,17 @@ public final class LocalLlmAgent {
                         break;
                     }
 
+                    StringBuilder sysBuf = new StringBuilder(BASE_SYSTEM_PROMPT);
+                    if (!dynamicTools.isEmpty()) {
+                        sysBuf.append("\nRelevant MCP tools for this task:");
+                        int cnt = 0;
+                        for (String line : dynamicTools.values()) {
+                            if (cnt >= 10) break;
+                            sysBuf.append("\n- ").append(line);
+                            cnt++;
+                        }
+                    }
+
                     StringBuilder prompt = new StringBuilder();
                     prompt.append("[Goal]\n").append(userGoal.trim()).append("\n\n");
                     prompt.append("[Screen]\n").append(screenSummary).append("\n");
@@ -137,7 +207,7 @@ public final class LocalLlmAgent {
                             .append(". Return ONLY JSON: {\"tool\":\"...\",\"args\":{...}} /no_think");
 
                     emit(listener, step, limit, "로컬 LLM 판단 중...");
-                    JSONObject gen = LocalLlmManager.generate(ctx, SYSTEM_PROMPT, prompt.toString(), 512, temp, true);
+                    JSONObject gen = LocalLlmManager.generate(ctx, sysBuf.toString(), prompt.toString(), 512, temp, true);
                     if (!gen.optBoolean("ok", false)) {
                         String err = gen.optString("hint", gen.optString("error", "로컬 LLM 추론 실패"));
                         emit(listener, step, limit, "실패: " + err);
@@ -181,20 +251,44 @@ public final class LocalLlmAgent {
                         break;
                     }
 
+                    // Built-in meta tool: search all registered MCP tools dynamically
+                    if ("a11y_find_tools".equalsIgnoreCase(toolName) || "find_tools".equalsIgnoreCase(toolName)) {
+                        String q = toolArgs.optString("query", toolArgs.optString("q", userGoal));
+                        LinkedHashMap<String, String> found = new LinkedHashMap<>();
+                        addMatchedTools(allTools, q, 8, found);
+                        for (Map.Entry<String, String> e : found.entrySet()) {
+                            dynamicTools.put(e.getKey(), e.getValue());
+                        }
+                        String foundNames = found.isEmpty()
+                                ? "일치하는 툴 없음"
+                                : String.join(", ", found.keySet());
+                        JSONObject stepRec = new JSONObject();
+                        stepRec.put("step", step);
+                        stepRec.put("tool", "a11y_find_tools");
+                        stepRec.put("args", toolArgs);
+                        stepRec.put("ok", true);
+                        stepRec.put("result", foundNames);
+                        stepsLog.put(stepRec);
+                        history.append(step).append(". a11y_find_tools(").append(q).append(") -> ")
+                                .append(foundNames).append("\n");
+                        emit(listener, step, limit, "툴 검색(" + q + "): " + foundNames);
+                        continue;
+                    }
+
                     // Normalize common small-model tool aliases
                     NormalizedCall norm = normalizeCall(ctx, toolName, toolArgs);
                     toolName = norm.toolName;
                     toolArgs = norm.args;
 
-                    if (!ALLOWED_TOOLS.contains(toolName)) {
-                        String err = "허용되지 않은 툴: " + toolName;
+                    if (BLOCKED_TOOLS.contains(toolName) || !toolName.startsWith("a11y_")) {
+                        String err = "호출할 수 없는 툴: " + toolName;
                         JSONObject stepRec = new JSONObject();
                         stepRec.put("step", step);
                         stepRec.put("tool", toolName);
                         stepRec.put("ok", false);
                         stepRec.put("error", err);
                         stepsLog.put(stepRec);
-                        history.append(step).append(". ").append(toolName).append(" -> rejected (not allowed)\n");
+                        history.append(step).append(". ").append(toolName).append(" -> rejected\n");
                         emit(listener, step, limit, err);
                         continue;
                     }
@@ -275,6 +369,81 @@ public final class LocalLlmAgent {
             } catch (Exception ignored) {
             }
             return out;
+        }
+    }
+
+    private static void addMatchedTools(JSONArray allTools, String query, int maxCount, LinkedHashMap<String, String> out) {
+        if (allTools == null || allTools.length() == 0 || query == null) return;
+        String expanded = query.toLowerCase(Locale.US);
+        StringBuilder expBuf = new StringBuilder(expanded);
+        for (String[] pair : KO_EN_HINTS) {
+            if (expanded.contains(pair[0])) {
+                expBuf.append(' ').append(pair[1]);
+            }
+        }
+        String[] rawTokens = expBuf.toString().split("[^a-z0-9가-힣_]+");
+        List<String> tokens = new ArrayList<>();
+        for (String tk : rawTokens) {
+            if (tk != null && tk.length() >= 2) {
+                tokens.add(tk);
+            }
+        }
+        if (tokens.isEmpty()) return;
+
+        final class Scored {
+            final String name;
+            final String summaryLine;
+            final int score;
+            Scored(String n, String s, int sc) {
+                name = n;
+                summaryLine = s;
+                score = sc;
+            }
+        }
+        List<Scored> scored = new ArrayList<>();
+        for (int i = 0; i < allTools.length(); i++) {
+            JSONObject t = allTools.optJSONObject(i);
+            if (t == null) continue;
+            String name = t.optString("name", "").trim();
+            if (name.isEmpty() || BLOCKED_TOOLS.contains(name) || CORE_TOOL_NAMES.contains(name)) continue;
+            String desc = t.optString("description", "");
+            String nameLow = name.toLowerCase(Locale.US);
+            String descLow = desc.toLowerCase(Locale.US);
+            StringBuilder propsStr = new StringBuilder();
+            JSONObject schema = t.optJSONObject("inputSchema");
+            JSONObject props = schema != null ? schema.optJSONObject("properties") : null;
+            if (props != null) {
+                Iterator<String> keys = props.keys();
+                int kCnt = 0;
+                while (keys.hasNext() && kCnt < 6) {
+                    String k = keys.next();
+                    if (kCnt > 0) propsStr.append(',');
+                    propsStr.append(k);
+                    kCnt++;
+                }
+            }
+            String propsLow = propsStr.toString().toLowerCase(Locale.US);
+
+            int sc = 0;
+            for (String tk : tokens) {
+                if (nameLow.contains(tk)) sc += 5;
+                if (propsLow.contains(tk)) sc += 2;
+                if (descLow.contains(tk)) sc += 2;
+            }
+            if (sc > 0) {
+                String shortDesc = desc.length() > 75 ? desc.substring(0, 75) + "..." : desc;
+                String line = name + "({" + propsStr + "}): " + shortDesc;
+                scored.add(new Scored(name, line, sc));
+            }
+        }
+        Collections.sort(scored, (a, b) -> Integer.compare(b.score, a.score));
+        int added = 0;
+        for (Scored s : scored) {
+            if (added >= maxCount) break;
+            if (!out.containsKey(s.name)) {
+                out.put(s.name, s.summaryLine);
+                added++;
+            }
         }
     }
 
@@ -510,18 +679,15 @@ public final class LocalLlmAgent {
     private static JSONObject parseDecisionJson(String raw) {
         if (raw == null) return null;
         String s = raw.trim();
-        // Strip Qwen3 <think>...</think> blocks if present
         int thinkEnd = s.indexOf("</think>");
         if (thinkEnd >= 0) {
             s = s.substring(thinkEnd + 8).trim();
         }
-        // Strip markdown fences
         if (s.startsWith("```")) {
             int nl = s.indexOf('\n');
             if (nl > 0) s = s.substring(nl + 1).trim();
             if (s.endsWith("```")) s = s.substring(0, s.length() - 3).trim();
         }
-        // Extract first balanced JSON object
         int start = s.indexOf('{');
         if (start < 0) return null;
         int depth = 0;
@@ -556,7 +722,6 @@ public final class LocalLlmAgent {
         if (end <= start) return null;
         try {
             JSONObject obj = new JSONObject(s.substring(start, end + 1));
-            // Support OpenAI/MCP style {"name": "...", "arguments": {...}}
             if (!obj.has("tool") && obj.has("name")) {
                 obj.put("tool", obj.optString("name", ""));
             }

@@ -2986,6 +2986,21 @@ public class McpHttpServer {
         return out;
     }
 
+    public static JSONArray listInternalToolsSchema(Context ctx) {
+        try {
+            McpHttpServer srv = activeInstance;
+            if (srv == null || !srv.isRunning()) {
+                srv = new McpHttpServer(ctx, McpBridgeService.getServerPort(ctx));
+            }
+            Set<String> fullScopes = new HashSet<>(Arrays.asList(
+                    McpScopeConfig.SCOPE_READ, McpScopeConfig.SCOPE_CONTROL));
+            AuthContext internalAuth = new AuthContext("local_llm_agent", "Local LLM Agent", fullScopes, false);
+            return srv.buildMcpToolsSchema(internalAuth);
+        } catch (Throwable ignored) {
+            return new JSONArray();
+        }
+    }
+
     public static JSONObject runInternalTool(Context ctx, String toolName, JSONObject args) {
         JSONObject out = new JSONObject();
         try {
