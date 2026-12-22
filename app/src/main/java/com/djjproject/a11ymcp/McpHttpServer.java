@@ -5552,6 +5552,8 @@ public class McpHttpServer {
                             interactiveOnly, pkgFilter, excludeSystemUi, fastActive);
                     JSONObject diffRes = ScreenDiffCache.getInstance().computeDiff(
                             authCtx != null ? authCtx.clientId : "default", snap, useDiff, maxNodes);
+                    diffRes.put("display_id", McpAccessibilityService.getTargetDisplayId());
+                    diffRes.put("display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
                     if (!pkgFilter.isEmpty()) {
                         diffRes.put("package_filter", pkgFilter);
                     }

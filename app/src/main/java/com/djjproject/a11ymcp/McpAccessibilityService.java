@@ -396,6 +396,9 @@ public class McpAccessibilityService extends AccessibilityService {
     public static int getTargetDisplayId() {
         McpAccessibilityService svc = instance;
         int vd = ShizukuBridge.getVirtualDisplayId();
+        if (vd <= 0) {
+            vd = ShellBackendRegistry.get().getVirtualDisplayId();
+        }
         if (VirtualDisplayOverlay.isOpen() && vd > 0) {
             return vd;
         }
@@ -2030,6 +2033,17 @@ public class McpAccessibilityService extends AccessibilityService {
             if (!imeFallback) {
                 out.put("ok", false);
                 out.put("error", "No editable node found or ACTION_SET_TEXT failed.");
+                return out;
+            }
+            int targetDid = getTargetDisplayId();
+            if (targetDid > 0) {
+                // Accessibility InputMethod (imeEditor) is bound to the active editor on Display 0
+                // (often A11yMCP's own EditText). Never hijack Display 0 when targeting a Virtual Display.
+                out.put("ok", false);
+                out.put("error_code", "vd_no_editable_node");
+                out.put("display_id", targetDid);
+                out.put("error", "No editable node found on virtual display #" + targetDid
+                        + ". Click/focus the input box on the virtual display first.");
                 return out;
             }
             if (Build.VERSION.SDK_INT < 33) {

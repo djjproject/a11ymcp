@@ -4363,7 +4363,8 @@ public class MainActivity extends Activity {
             btnAgentClear.setEnabled(false);
             tvAgentLog.setVisibility(View.VISIBLE);
             StringBuilder logBuf = new StringBuilder();
-            logBuf.append("목표: ").append(goal);
+            String startTs = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+            logBuf.append("[").append(startTs).append("] 목표: ").append(goal);
             tvAgentLog.setText(logBuf.toString());
 
             int chosenSteps = LocalLlmManager.getAgentMaxSteps(this);
@@ -4380,8 +4381,9 @@ public class MainActivity extends Activity {
 
             new Thread(() -> {
                 org.json.JSONObject res = LocalLlmAgent.run(this, goal, runMaxSteps, 0.1f, (step, maxSteps, msg) -> {
+                    final String stepTs = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
                     runOnUiThread(() -> {
-                        logBuf.append("\n[").append(step).append("/").append(maxSteps).append("] ").append(msg);
+                        logBuf.append("\n[").append(stepTs).append("] [").append(step).append("/").append(maxSteps).append("] ").append(msg);
                         tvAgentLog.setText(logBuf.toString());
                     });
                 });
@@ -4394,7 +4396,8 @@ public class MainActivity extends Activity {
                     refreshLocalLlmUi();
                     if (!res.optBoolean("ok", false)) {
                         String err = res.optString("error", "실패");
-                        logBuf.append("\n오류: ").append(err);
+                        String errTs = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                        logBuf.append("\n[").append(errTs).append("] 오류: ").append(err);
                         tvAgentLog.setText(logBuf.toString());
                     }
                 });

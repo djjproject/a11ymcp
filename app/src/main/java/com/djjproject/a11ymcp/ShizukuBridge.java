@@ -142,7 +142,7 @@ public class ShizukuBridge {
         if (MODE_MAIN.equals(configured)) {
             return MODE_MAIN;
         }
-        if (!hasPermission()) {
+        if (!ShellBackendRegistry.get().hasPermission() && !hasPermission()) {
             return MODE_MAIN;
         }
         return configured;

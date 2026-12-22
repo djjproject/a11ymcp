@@ -218,8 +218,10 @@ public final class LocalLlmAgent {
 
                     if (needsScreenRefresh) {
                         emit(listener, step, limit, "화면 정보 수집 중...");
-                        lastScreenSummary = captureCompactScreenSummary(ctx);
+                        ScreenCapture cap = captureCompactScreen(ctx);
+                        lastScreenSummary = cap.summary;
                         needsScreenRefresh = false;
+                        emit(listener, step, limit, "화면 수집: " + cap.label);
                         if (cancelRequested.get()) {
                             summary = "사용자가 에이전트를 중지했습니다.";
                             emit(listener, step, limit, summary);
@@ -329,21 +331,24 @@ public final class LocalLlmAgent {
                     // Explicit on-demand screen dump
                     if ("a11y_dump".equalsIgnoreCase(toolName) || "dump".equalsIgnoreCase(toolName)) {
                         emit(listener, step, limit, "화면 정보 수집 중...");
-                        lastScreenSummary = captureCompactScreenSummary(ctx);
+                        ScreenCapture cap = captureCompactScreen(ctx);
+                        lastScreenSummary = cap.summary;
                         needsScreenRefresh = false;
                         String brief = lastScreenSummary.length() > 90
                                 ? lastScreenSummary.substring(0, 90).replace("\n", " ") + "..."
                                 : lastScreenSummary.replace("\n", " ");
                         JSONObject stepRec = new JSONObject();
                         stepRec.put("step", step);
+                        stepRec.put("timestamp", formatNowTs());
                         stepRec.put("tool", "a11y_dump");
                         stepRec.put("args", toolArgs);
                         stepRec.put("ok", true);
+                        stepRec.put("display", cap.label);
                         stepRec.put("result", brief);
                         stepsLog.put(stepRec);
-                        history.append(step).append(". a11y_dump() -> captured screen\n");
+                        history.append(step).append(". a11y_dump() -> ").append(cap.label).append("\n");
                         lastStepSucceeded = false;
-                        emit(listener, step, limit, "화면 수집 완료");
+                        emit(listener, step, limit, "화면 수집: " + cap.label);
                         continue;
                     }
 
@@ -393,6 +398,7 @@ public final class LocalLlmAgent {
 
                     JSONObject stepRec = new JSONObject();
                     stepRec.put("step", step);
+                    stepRec.put("timestamp", formatNowTs());
                     stepRec.put("tool", toolName);
                     stepRec.put("args", toolArgs);
                     stepRec.put("ok", toolOk);
@@ -621,6 +627,47 @@ public final class LocalLlmAgent {
         }
     }
 
+    private static final class ScreenCapture {
+        final String summary;
+        final String label;
+        ScreenCapture(String summary, String label) {
+            this.summary = summary;
+            this.label = label;
+        }
+    }
+
+    private static String formatNowTs() {
+        return new java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date());
+    }
+
+    private static String formatDisplayLabel(String mode, int displayId, String pkg) {
+        String mKo;
+        if (displayId > 0) {
+            mKo = ShizukuBridge.MODE_DESKTOP.equals(mode) ? "데스크톱 #" + displayId : "가상 #" + displayId;
+        } else if (displayId == 0) {
+            mKo = "전체화면 #0";
+        } else {
+            mKo = "미활성";
+        }
+        return (pkg != null && !pkg.isEmpty()) ? (mKo + " · " + pkg) : mKo;
+    }
+
+    private static ScreenCapture captureCompactScreen(Context ctx) {
+        String summary = captureCompactScreenSummary(ctx);
+        int did = McpAccessibilityService.getTargetDisplayId();
+        String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
+        String pkg = "";
+        if (summary != null) {
+            for (String line : summary.split("\n")) {
+                if (line.startsWith("Package: ")) {
+                    pkg = line.substring("Package: ".length()).trim();
+                    break;
+                }
+            }
+        }
+        return new ScreenCapture(summary, formatDisplayLabel(mode, did, pkg));
+    }
+
     private static String captureCompactScreenSummary(Context ctx) {
         try {
             JSONObject dumpArgs = new JSONObject();
@@ -636,10 +683,13 @@ public final class LocalLlmAgent {
                 }
                 return "(Screen unavailable: " + reason + ")";
             }
+            int did = dumpRes.optInt("display_id", McpAccessibilityService.getTargetDisplayId());
+            String dMode = dumpRes.optString("display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
             String pkg = dumpRes.optString("package", dumpRes.optString("package_name", ""));
             String tree = dumpRes.optString("tree", "").trim();
             if (!tree.isEmpty()) {
                 StringBuilder sb = new StringBuilder();
+                sb.append("Display: ").append(dMode).append(" (#").append(did).append(")\n");
                 if (!pkg.isEmpty()) {
                     sb.append("Package: ").append(pkg).append("\n");
                 }
@@ -916,6 +966,13 @@ public final class LocalLlmAgent {
         String msg = res.optString("message", res.optString("status", ""));
         if (!msg.isEmpty()) {
             return msg.length() > 120 ? msg.substring(0, 120) + "..." : msg;
+        }
+        if (res.has("mode") && res.has("display_id")) {
+            String m = res.optString("mode", "");
+            int did = res.optInt("display_id", -1);
+            String fg = res.optString("foreground_package", res.optString("package_name", ""));
+            String lbl = formatDisplayLabel(m, did, fg);
+            return (res.optBoolean("ok", true) ? "ok" : "failed") + " (" + lbl + ")";
         }
         String pkg = res.optString("package", res.optString("package_name", ""));
         if (!pkg.isEmpty()) {
