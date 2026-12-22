@@ -937,12 +937,13 @@ public class McpAccessibilityService extends AccessibilityService {
         Rect screenRect = getTargetScreenRect(displayId);
         int[] counter = new int[]{0};
         java.util.HashMap<String, Integer> sigCounts = new java.util.HashMap<>();
+        boolean ignoreVis = (displayId > 0 && !VirtualDisplayOverlay.isWindowVisible());
         for (AccessibilityNodeInfo root : dws.roots) {
             try {
                 if (!shouldIncludeRootPackage(root, packageFilter, excludeSystemUi, dws.fgPkg)) {
                     continue;
                 }
-                collectNodes(root, arr, null, counter, 0, gen, screenRect, false, sigCounts);
+                collectNodes(root, arr, null, counter, 0, gen, screenRect, false, sigCounts, false, ignoreVis);
             } finally {
                 root.recycle();
             }
@@ -989,12 +990,13 @@ public class McpAccessibilityService extends AccessibilityService {
         Rect screenRect = getTargetScreenRect(displayId);
         int[] counter = new int[]{0};
         java.util.HashMap<String, Integer> sigCounts = new java.util.HashMap<>();
+        boolean ignoreVis = (displayId > 0 && !VirtualDisplayOverlay.isWindowVisible());
         for (AccessibilityNodeInfo root : dws.roots) {
             try {
                 if (!shouldIncludeRootPackage(root, normFilter, excludeSystemUi, dws.fgPkg)) {
                     continue;
                 }
-                collectNodes(root, null, lines, counter, 0, gen, screenRect, interactiveOnly, sigCounts, ultraSlim);
+                collectNodes(root, null, lines, counter, 0, gen, screenRect, interactiveOnly, sigCounts, ultraSlim, ignoreVis);
             } catch (Exception ignored) {
             } finally {
                 root.recycle();
@@ -1060,20 +1062,27 @@ public class McpAccessibilityService extends AccessibilityService {
     private void collectNodes(AccessibilityNodeInfo node, JSONArray out, List<String> compactOut,
                               int[] counter, int depth, int gen, Rect screenRect,
                               boolean interactiveOnly, java.util.Map<String, Integer> sigCounts) throws Exception {
-        collectNodes(node, out, compactOut, counter, depth, gen, screenRect, interactiveOnly, sigCounts, false);
+        collectNodes(node, out, compactOut, counter, depth, gen, screenRect, interactiveOnly, sigCounts, false, false);
     }
 
     private void collectNodes(AccessibilityNodeInfo node, JSONArray out, List<String> compactOut,
                               int[] counter, int depth, int gen, Rect screenRect,
                               boolean interactiveOnly, java.util.Map<String, Integer> sigCounts,
                               boolean ultraSlim) throws Exception {
+        collectNodes(node, out, compactOut, counter, depth, gen, screenRect, interactiveOnly, sigCounts, ultraSlim, false);
+    }
+
+    private void collectNodes(AccessibilityNodeInfo node, JSONArray out, List<String> compactOut,
+                              int[] counter, int depth, int gen, Rect screenRect,
+                              boolean interactiveOnly, java.util.Map<String, Integer> sigCounts,
+                              boolean ultraSlim, boolean ignoreVisibility) throws Exception {
         if (node == null) return;
         Rect rect = new Rect();
         node.getBoundsInScreen(rect);
         if (rect.width() > 0 && rect.height() > 0 && screenRect != null && !Rect.intersects(rect, screenRect)) {
             return;
         }
-        boolean visible = rect.width() > 0 && rect.height() > 0 && node.isVisibleToUser();
+        boolean visible = rect.width() > 0 && rect.height() > 0 && (ignoreVisibility || node.isVisibleToUser());
 
         CharSequence textCs = node.getText();
         CharSequence descCs = node.getContentDescription();
@@ -1145,7 +1154,7 @@ public class McpAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 try {
-                    collectNodes(child, out, compactOut, counter, depth + 1, gen, screenRect, interactiveOnly, sigCounts, ultraSlim);
+                    collectNodes(child, out, compactOut, counter, depth + 1, gen, screenRect, interactiveOnly, sigCounts, ultraSlim, ignoreVisibility);
                 } finally {
                     child.recycle();
                 }

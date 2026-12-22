@@ -3341,6 +3341,12 @@ public class McpHttpServer {
         boolean allOk = true;
         String abortReason = "";
 
+        if (!ShizukuBridge.MODE_MAIN.equals(ShizukuBridge.getLaunchMode(ctx))) {
+            ShellBackendRegistry.get().ensureBoundBeforeAction(ctx, 2500L);
+            ShellBackendRegistry.get().ensureDisplayAwakeForVd(ctx);
+            ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+        }
+
         for (int i = 0; i < total; i++) {
             if (serverPaused) {
                 allOk = false;
@@ -6522,6 +6528,11 @@ public class McpHttpServer {
             case "a11y_screenshot":
             case "a11y_launch_app":
             case "a11y_open_url":
+            case "a11y_wait_for_node":
+            case "a11y_scroll_to":
+            case "a11y_read_list":
+            case "a11y_find_nodes":
+            case "a11y_batch":
                 return true;
             default:
                 return false;
