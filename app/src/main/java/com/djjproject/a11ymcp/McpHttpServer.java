@@ -81,6 +81,8 @@ public class McpHttpServer {
     private final OAuthManager oauth;
     private final ScreenLeaseManager leaseManager;
     private final McpSessionManager sessionManager = new McpSessionManager();
+    private volatile LocalLlmAgent.AgentListener activeScriptProgressListener = null;
+    private final java.util.concurrent.atomic.AtomicInteger activeScriptProgressStep = new java.util.concurrent.atomic.AtomicInteger(0);
     private final int port;
     private final ExecutorService pool = Executors.newCachedThreadPool();
     private final ArrayDeque<String> logs = new ArrayDeque<>();
@@ -773,7 +775,15 @@ public class McpHttpServer {
                     return wantKeepAlive;
                 }
                 JSONObject req = bodyStr.isEmpty() ? new JSONObject() : new JSONObject(bodyStr);
-                JSONObject rpcOut = handleInternalScriptCall(req.optString("tool", ""), req.optJSONObject("args"));
+                String scriptToolName = req.optString("tool", "");
+                LocalLlmAgent.AgentListener scriptProg = activeScriptProgressListener;
+                if (scriptProg != null && !scriptToolName.isEmpty()) {
+                    try {
+                        scriptProg.onStep(activeScriptProgressStep.incrementAndGet(), 0, "script: " + scriptToolName);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                JSONObject rpcOut = handleInternalScriptCall(scriptToolName, req.optJSONObject("args"));
                 sendJson(out, 200, rpcOut.toString());
                 return wantKeepAlive;
             }
@@ -1392,7 +1402,7 @@ public class McpHttpServer {
                 keepaliveThread.setDaemon(true);
                 keepaliveThread.start();
 
-                ACTIVE_AGENT_LISTENER.set((step, maxSteps, msg) -> {
+                LocalLlmAgent.AgentListener progressListener = (step, maxSteps, msg) -> {
                     try {
                         JSONObject notif = new JSONObject();
                         notif.put("jsonrpc", "2.0");
@@ -1400,7 +1410,9 @@ public class McpHttpServer {
                         JSONObject pObj = new JSONObject();
                         pObj.put("progressToken", progressToken);
                         pObj.put("progress", step);
-                        pObj.put("total", maxSteps);
+                        if (maxSteps > 0) {
+                            pObj.put("total", maxSteps);
+                        }
                         pObj.put("message", msg);
                         notif.put("params", pObj);
                         McpSessionManager.SseEvent ev = sseSession.recordAndDispatch(notif.toString(), false);
@@ -1411,11 +1423,20 @@ public class McpHttpServer {
                         }
                     } catch (Throwable ignored) {
                     }
-                });
+                };
+                ACTIVE_AGENT_LISTENER.set(progressListener);
+                boolean isScriptTool = "a11y_script_run".equals(toolName) || "a11y_automation_run".equals(toolName);
+                if (isScriptTool) {
+                    activeScriptProgressStep.set(0);
+                    activeScriptProgressListener = progressListener;
+                }
 
                 try {
                     result = executeToolWithLease(toolName, args, authCtx);
                 } finally {
+                    if (isScriptTool) {
+                        activeScriptProgressListener = null;
+                    }
                     ACTIVE_AGENT_LISTENER.remove();
                     sseOpen.set(false);
                     keepaliveThread.interrupt();
@@ -3336,6 +3357,13 @@ public class McpHttpServer {
             String stepTool = step.optString("tool", "").trim();
             JSONObject stepArgs = step.optJSONObject("args");
             if (stepArgs == null) stepArgs = new JSONObject();
+            LocalLlmAgent.AgentListener batchProg = ACTIVE_AGENT_LISTENER.get();
+            if (batchProg != null && !stepTool.isEmpty()) {
+                try {
+                    batchProg.onStep(i + 1, total, "batch: " + stepTool);
+                } catch (Throwable ignored) {
+                }
+            }
 
             JSONObject stepSummary = new JSONObject();
             stepSummary.put("step", i);
