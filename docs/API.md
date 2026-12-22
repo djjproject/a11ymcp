@@ -1,6 +1,15 @@
-# A11yMCP — REST API & Notification Webhook
+# A11yMCP — MCP Streamable HTTP, REST API & Notification Webhook
 
-모든 `/api/*` 요청에는 `Authorization: Bearer <token>` 또는 `X-OTP: <8자리>` 헤더를 포함합니다.
+모든 `/mcp` 및 `/api/*` 요청에는 `Authorization: Bearer <token>` 또는 `X-OTP: <8자리>` 헤더를 포함합니다.
+
+## MCP Streamable HTTP (`2025-03-26`)
+
+- **`POST /mcp`** — JSON-RPC 2.0 요청 (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `notifications/*`).
+  - `initialize` 시 프로토콜 버전(`2025-03-26` / `2024-11-05` 하위 호환)을 협상하고 `Mcp-Session-Id` 응답 헤더를 발급합니다.
+  - `notifications/*` 알림은 `202 Accepted`를 반환합니다.
+  - 일반 툴은 `application/json`으로 즉시 응답하며, `Accept: text/event-stream` 헤더와 함께 장시간 툴(`a11y_local_llm(action="agent")` 또는 `_meta.progressToken` 포함 호출)을 실행하면 `notifications/progress`와 15초 keepalive를 SSE로 스트리밍합니다.
+- **`GET /mcp`** (`Accept: text/event-stream`) — 서버→클라이언트 SSE 스트림(25초 keepalive, `notifications/tools/list_changed` 푸시). `Mcp-Session-Id`와 `Last-Event-ID`를 보내면 세션 링버퍼(최근 200건)에서 끊긴 지점 이후 이벤트를 재전송합니다.
+- **`DELETE /mcp`** (`Mcp-Session-Id`) — MCP 세션 종료 및 활성 SSE 스트림 정리 (`204 No Content`).
 
 ## REST API
 

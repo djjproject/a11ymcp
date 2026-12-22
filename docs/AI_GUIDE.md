@@ -7,8 +7,12 @@
 
 ## 1. 연결 · 인증 요약
 
-- **MCP 엔드포인트**: `POST /mcp` (JSON-RPC 2.0) — 3도구 게이트웨이 모드는 `POST /mcp?mode=gateway` (또는 앱 설정 **MCP 3-도구 게이트웨이 모드** ON)
-  - **토큰·초기 응답(TTFT) 절감**: 124개 전체 스키마 대신 3개 도구만 노출해 매 턴 프롬프트 토큰과 응답 지연을 크게 줄입니다. 먼저 `a11y_catalog({"query": "click"})` 또는 `a11y_catalog({"tool": "a11y_click_node"})`로 스키마를 조회한 뒤, 읽기는 `a11y_read({"tool": "a11y_dump", "arguments": {"interactive_only": true}})`, 제어는 `a11y_action({"tool": "a11y_click_node", "arguments": {"text": "확인"}})`으로 호출합니다.
+- **MCP 엔드포인트 (Streamable HTTP `2025-03-26` · `2024-11-05` 호환)**: `POST /mcp` · `GET /mcp` · `DELETE /mcp` (JSON-RPC 2.0) — 3도구 게이트웨이 모드는 `POST /mcp?mode=gateway` (또는 앱 설정 **MCP 3-도구 게이트웨이 모드** ON)
+  - **토큰·초기 응답(TTFT) 절감**: 128개 전체 스키마 대신 3개 도구만 노출해 매 턴 프롬프트 토큰과 응답 지연을 크게 줄입니다.
+- **Streamable HTTP 세션 · `Last-Event-ID` SSE 재전송 · 진행률 스트리밍**:
+  - `initialize` 응답에 발급되는 `Mcp-Session-Id`를 후속 요청 헤더에 포함하면 세션(유휴 30분 만료, 최대 32세션)이 유지되며, 종료 시 `DELETE /mcp`를 호출합니다. (만료된 세션 ID 전송 시 `404` 반환 → 재초기화)
+  - `GET /mcp` (`Accept: text/event-stream`)으로 서버→클라이언트 SSE 스트림(25초 keepalive, 동시 최대 12개)을 열 수 있으며, 연결이 끊긴 뒤 **`Last-Event-ID`** 헤더로 재접속하면 세션별 링버퍼(최근 200건)에서 놓친 이벤트부터 순서대로 재전송합니다. `a11y_set_tool_mode`로 모드가 바뀌면 연결된 세션에 `notifications/tools/list_changed`가 자동 푸시됩니다.
+  - 일반 툴은 빠른 `application/json`으로 즉시 응답하고, 장시간 툴(`a11y_local_llm(action="agent")` 또는 `_meta.progressToken`이 포함된 `a11y_handover`·`a11y_guide_user`·`a11y_script_run`·`a11y_automation_run`·`a11y_batch`)에 `Accept: text/event-stream`을 보내면 `notifications/progress`와 15초 keepalive를 온디맨드 SSE로 스트리밍합니다. (`notifications/*` 요청은 `202 Accepted` 반환) 먼저 `a11y_catalog({"query": "click"})` 또는 `a11y_catalog({"tool": "a11y_click_node"})`로 스키마를 조회한 뒤, 읽기는 `a11y_read({"tool": "a11y_dump", "arguments": {"interactive_only": true}})`, 제어는 `a11y_action({"tool": "a11y_click_node", "arguments": {"text": "확인"}})`으로 호출합니다.
 - **HTTP/1.1 Keep-Alive + Gzip 압축 (필수 권장)**: A11yMCP 서버는 `Connection: keep-alive`, `TCP_NODELAY`, `Accept-Encoding: gzip`(1KB 이상 JSON 자동 압축)을 지원합니다. 매 호출마다 새 TCP/TLS 연결을 맺지 말고 **영구 세션(`requests.Session` / `httpx.Client` / Node `http.Agent({ keepAlive: true })`)** 과 `Accept-Encoding: gzip`을 함께 사용하면 TLS 핸드셰이크와 전송 지연을 크게 줄일 수 있습니다.
 - **인증 헤더**: `Authorization: Bearer <token>` 또는 `X-OTP: <8자리 OTP>`
 - **페어링 방식**:
