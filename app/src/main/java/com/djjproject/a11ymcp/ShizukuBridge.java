@@ -74,6 +74,13 @@ public class ShizukuBridge {
     private static volatile IBinder remoteBinder = null;
     private static volatile IBinder cachedVdBinder = null;
     private static volatile int cachedVirtualDisplayId = -1;
+    private static volatile long cachedVdVerifiedAtMs = 0L;
+
+    public static void invalidateVirtualDisplayCache() {
+        cachedVirtualDisplayId = -1;
+        cachedVdBinder = null;
+        cachedVdVerifiedAtMs = 0L;
+    }
     private static volatile String lastVdFailureReason = "";
 
     public static void setLastVdFailureReason(String reason) {
@@ -751,6 +758,7 @@ public class ShizukuBridge {
                     if (did > 0) {
                         cachedVirtualDisplayId = did;
                         cachedVdBinder = b;
+                        cachedVdVerifiedAtMs = android.os.SystemClock.uptimeMillis();
                         lastVdFailureReason = "";
                     }
                     notifyVirtualDisplayReady();
@@ -795,8 +803,7 @@ public class ShizukuBridge {
 
     public static void destroyVirtualDisplay(Context ctx) {
         clearActiveVdPackage();
-        cachedVirtualDisplayId = -1;
-        cachedVdBinder = null;
+        invalidateVirtualDisplayCache();
         IBinder b = remoteBinder;
         if (b == null || !b.pingBinder()) return;
         Parcel data = Parcel.obtain();
@@ -815,11 +822,11 @@ public class ShizukuBridge {
     public static int getVirtualDisplayId() {
         IBinder b = remoteBinder;
         if (b == null || !b.pingBinder()) {
-            cachedVirtualDisplayId = -1;
-            cachedVdBinder = null;
+            invalidateVirtualDisplayCache();
             return -1;
         }
-        if (cachedVdBinder == b) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (cachedVdBinder == b && cachedVirtualDisplayId > 0 && (now - cachedVdVerifiedAtMs) < 1000L) {
             return cachedVirtualDisplayId;
         }
         Parcel data = Parcel.obtain();
@@ -831,10 +838,10 @@ public class ShizukuBridge {
             int id = reply.readInt();
             cachedVirtualDisplayId = id;
             cachedVdBinder = b;
+            cachedVdVerifiedAtMs = now;
             return id;
         } catch (Exception e) {
-            cachedVirtualDisplayId = -1;
-            cachedVdBinder = null;
+            invalidateVirtualDisplayCache();
             return -1;
         } finally {
             data.recycle();

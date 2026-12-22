@@ -95,6 +95,7 @@ public class VirtualDisplayOverlay {
     private static volatile String currentIslandClient = "";
     private static volatile String currentIslandApp = "VD";
     private static volatile android.os.IBinder ownerBinder = null;
+    private static final java.util.concurrent.atomic.AtomicLong vdLifecycleGen = new java.util.concurrent.atomic.AtomicLong(0L);
     private static volatile Context appContextRef = null;
     private static volatile boolean firstNonBlackRevealed = false;
 
@@ -249,6 +250,7 @@ public class VirtualDisplayOverlay {
                 android.hardware.display.DisplayManager dm =
                         (android.hardware.display.DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
                 if (dm != null && dm.getDisplay(vdId) == null) {
+                    ShizukuBridge.invalidateVirtualDisplayCache();
                     return false;
                 }
             } catch (Throwable ignored) {
@@ -395,7 +397,11 @@ public class VirtualDisplayOverlay {
     public static void openHeadless(Context rawCtx, String launchPkg, boolean desktopMode) {
         final Context appCtx = rawCtx.getApplicationContext();
         appContextRef = appCtx;
+        final long openGen = vdLifecycleGen.incrementAndGet();
         exec.execute(() -> {
+            if (vdLifecycleGen.get() != openGen) {
+                return;
+            }
             if (headlessActive && curDesktop == desktopMode && isVirtualDisplayAlive(appCtx)) {
                 if (launchPkg != null && !launchPkg.isEmpty()) {
                     ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
@@ -457,6 +463,13 @@ public class VirtualDisplayOverlay {
                 } catch (Throwable ignored) {
                 }
             }, mainHandler);
+            if (vdLifecycleGen.get() != openGen) {
+                try {
+                    reader.close();
+                } catch (Exception ignored) {
+                }
+                return;
+            }
             headlessReader = reader;
             String res = ShizukuBridge.createVirtualDisplay(appCtx, vdWidth, vdHeight, vdDpi, reader.getSurface());
             try {
@@ -490,6 +503,7 @@ public class VirtualDisplayOverlay {
 
     public static void open(Context rawCtx, String launchPkg, boolean desktopMode, Boolean showWindowOverride) {
         final Context appCtx = rawCtx.getApplicationContext();
+        final long openGen = vdLifecycleGen.incrementAndGet();
         boolean wantOffHeadless = (showWindowOverride == null || Boolean.FALSE.equals(showWindowOverride))
                 && ShizukuBridge.VD_WIN_OFF.equals(ShizukuBridge.getVdWindowMode(appCtx));
         if (wantOffHeadless || isScreenOffOrLocked(appCtx)) {
@@ -503,6 +517,9 @@ public class VirtualDisplayOverlay {
             closeHeadlessReader();
         }
         exec.execute(() -> {
+            if (vdLifecycleGen.get() != openGen) {
+                return;
+            }
             if (!Settings.canDrawOverlays(appCtx) && ShizukuBridge.hasPermission()) {
                 ShizukuBridge.execShell(appCtx, "appops set " + appCtx.getPackageName() + " SYSTEM_ALERT_WINDOW allow");
                 try {
@@ -510,8 +527,14 @@ public class VirtualDisplayOverlay {
                 } catch (InterruptedException ignored) {
                 }
             }
+            if (vdLifecycleGen.get() != openGen) {
+                return;
+            }
             boolean canOverlay = Settings.canDrawOverlays(appCtx);
             mainHandler.post(() -> {
+                if (vdLifecycleGen.get() != openGen) {
+                    return;
+                }
                 if (!canOverlay) {
                     android.util.Log.w("A11yMCP-VD", "SYSTEM_ALERT_WINDOW unavailable; falling back to headless VD");
                     openHeadless(appCtx, launchPkg, desktopMode);
@@ -524,7 +547,14 @@ public class VirtualDisplayOverlay {
 
     public static void close(Context rawCtx) {
         final Context appCtx = rawCtx != null ? rawCtx.getApplicationContext() : null;
-        mainHandler.post(() -> removeOverlayOnMain(appCtx, true));
+        final long closeGen = vdLifecycleGen.incrementAndGet();
+        ShizukuBridge.invalidateVirtualDisplayCache();
+        mainHandler.post(() -> {
+            if (vdLifecycleGen.get() != closeGen) {
+                return;
+            }
+            removeOverlayOnMain(appCtx, true);
+        });
     }
 
     private static boolean isTextureCurrentlyBlack() {
@@ -673,9 +703,16 @@ public class VirtualDisplayOverlay {
         }
         lp = null;
         if (destroyVd) {
+            final long destroyGen = vdLifecycleGen.get();
             closeHeadlessReader();
+            ShizukuBridge.invalidateVirtualDisplayCache();
             if (appCtx != null) {
-                exec.execute(() -> ShizukuBridge.destroyVirtualDisplay(appCtx));
+                exec.execute(() -> {
+                    if (vdLifecycleGen.get() != destroyGen) {
+                        return;
+                    }
+                    ShizukuBridge.destroyVirtualDisplay(appCtx);
+                });
             }
         }
     }
