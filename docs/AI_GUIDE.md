@@ -116,5 +116,18 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 - **작업 완료 후 앱 복귀**: 사용자 응답과 후속 조작이 끝나면 마지막 제어 호출에 **`finish: true`**(VD 사용 시 `close_vd: true`)를 전달하고, 작업 전 앱으로 돌아가야 하면 **`a11y_launch_app(package_name=원래앱, include_diff=false, finish=true)`**, A11yMCP 화면으로 돌아가야 하면 **`a11y_return_to()`**로 마무리하세요.
 - **고속 ↔ 전체 모드 자율 전환 (`a11y_set_tool_mode`)**: 고속 모드(26종) 실행 중 루틴·예약·파일·셸·문자 등 전체 모드 도구가 필요해지면 AI가 직접 **`a11y_set_tool_mode(mode="default")`**를 호출하고 `tools/list`를 다시 조회해 전체 도구를 사용할 수 있습니다. 작업이 끝나면 **`a11y_set_tool_mode(mode="fast")`**로 다시 고속 모드로 복귀할 수 있습니다.
 
-### 연결 트러블슈팅 (IPv6 타임아웃)
-- `*.ts.net` (Tailscale Funnel) 접속 시 `Connection timed out`이 발생하면 클라이언트 환경의 IPv6 라우팅 문제일 수 있으므로 **IPv4(`curl -4` 또는 Python `socket.AF_INET` 강제)**로 우선 연결하세요.
+### 연결 트러블슈팅 (IPv6 · Tailscale Funnel 이중 인그레스)
+- **IPv6 우선 타임아웃**: `*.ts.net` (Tailscale Funnel) 접속 시 `Connection timed out`이 발생하면 클라이언트 환경의 IPv6 라우팅 문제일 수 있으므로 **IPv4(`curl -4` 또는 Python `socket.AF_INET` 강제)**로 우선 연결하세요.
+- **Funnel 인그레스 부분 장애 대응 (타임아웃 / 빈 응답 / 일시 401)**:
+  - A11yMCP 연결이 타임아웃·빈 응답·예기치 않은 `401`로 실패하더라도 **즉시 폰 서버 장애나 자격증명 만료로 단정하지 마세요.** Tailscale Funnel은 이중화·부하 분산을 위해 보통 **2개 이상의 공개 인그레스 IPv4**를 DNS로 반환하므로, 그중 **한쪽 인그레스 노드만 장애**일 수 있습니다.
+  - 아래 순서대로 확인하고 복구하세요:
+    1. **동일 요청 1회 재시도**: DNS 순서가 바뀌거나 클라이언트가 다른 인그레스 노드로 붙어 즉시 성공할 수 있습니다.
+    2. **인그레스 IP별 `/health` 개별 점검**: 그래도 실패하면 도메인의 IPv4 레코드를 조회한 뒤, 각 IP로 `--resolve`하여 상태를 확인합니다.
+       ```bash
+       # 예: dig +short <host>.ts.net A 로 IPv4 목록 확인 후 각 IP 점검
+       curl -4 -sS -m 5 --resolve <host>.ts.net:443:<IP_1> https://<host>.ts.net/health
+       curl -4 -sS -m 5 --resolve <host>.ts.net:443:<IP_2> https://<host>.ts.net/health
+       ```
+    3. **살아있는 IP로 작업 지속**: 한쪽 인그레스만 응답하면 **정상 응답한 IP로 `--resolve`(또는 IP 고정)해 기존 작업을 그대로 이어서 진행**하세요.
+    4. **양쪽 모두 실패 시에만 폰/터널 문제로 보고**: 조회된 모든 인그레스 IP에서 `/health`가 실패할 때만 폰 A11yMCP 서버·네트워크·Funnel 터널 문제로 사용자에게 보고하세요.
+- **재페어링 / OTP 요청 기준**: 재페어링이나 OTP 재발급은 **모든 인그레스 IP에서 연결이 실패하거나, 정상 인그레스에서도 `401`이 반복될 때만** 사용자에게 요청하세요.
