@@ -194,6 +194,9 @@ public final class LocalLlmAgent {
             String lastBackend = "";
             String lastFailedSig = "";
             int consecutiveSameFail = 0;
+            boolean lastStepSucceeded = false;
+            String lastSuccessSig = "";
+            String lastSuccessBrief = "";
 
             JSONArray allTools = McpHttpServer.listInternalToolsSchema(ctx);
             Set<String> allToolNames = new HashSet<>();
@@ -246,6 +249,9 @@ public final class LocalLlmAgent {
                     }
                     if (history.length() > 0) {
                         prompt.append("\n[History]\n").append(history);
+                    }
+                    if (lastStepSucceeded) {
+                        prompt.append("\nLast step SUCCEEDED. If [Goal] is now complete, you MUST return {\"tool\":\"done\",\"args\":{\"summary\":\"<short Korean summary>\"}} and do NOT repeat the same tool.");
                     }
                     prompt.append("\nStep ").append(step).append("/").append(limit)
                             .append(". Return ONLY JSON: {\"tool\":\"...\",\"args\":{...}} /no_think");
@@ -315,6 +321,7 @@ public final class LocalLlmAgent {
                         stepsLog.put(stepRec);
                         history.append(step).append(". a11y_find_tools(").append(q).append(") -> ")
                                 .append(foundNames).append("\n");
+                        lastStepSucceeded = false;
                         emit(listener, step, limit, "툴 스키마 조회(" + q + "): " + foundNames);
                         continue;
                     }
@@ -335,6 +342,7 @@ public final class LocalLlmAgent {
                         stepRec.put("result", brief);
                         stepsLog.put(stepRec);
                         history.append(step).append(". a11y_dump() -> captured screen\n");
+                        lastStepSucceeded = false;
                         emit(listener, step, limit, "화면 수집 완료");
                         continue;
                     }
@@ -363,6 +371,21 @@ public final class LocalLlmAgent {
                         break;
                     }
 
+                    String callSig = toolName + "|" + toolArgs.toString();
+                    if (lastStepSucceeded && !UI_MUTATING_TOOLS.contains(toolName) && callSig.equals(lastSuccessSig)) {
+                        summary = "이미 완료됨: " + toolName
+                                + (lastSuccessBrief.isEmpty() ? "" : " · " + lastSuccessBrief);
+                        finished = true;
+                        JSONObject stepRec = new JSONObject();
+                        stepRec.put("step", step);
+                        stepRec.put("tool", "done");
+                        stepRec.put("auto_completed", true);
+                        stepRec.put("summary", summary);
+                        stepsLog.put(stepRec);
+                        emit(listener, step, limit, "완료: " + summary);
+                        break;
+                    }
+
                     emit(listener, step, limit, "실행: " + toolName + "(" + compactJson(toolArgs, 90) + ")");
                     JSONObject toolRes = McpHttpServer.runInternalTool(ctx, toolName, toolArgs);
                     boolean toolOk = toolRes.optBoolean("ok", !toolRes.optBoolean("isError", false));
@@ -383,11 +406,13 @@ public final class LocalLlmAgent {
                             (toolOk ? "성공: " : "오류: ") + toolName + " · " + resBrief);
 
                     if (!toolOk) {
-                        String sig = toolName + "|" + toolArgs.toString();
-                        if (sig.equals(lastFailedSig)) {
+                        lastStepSucceeded = false;
+                        lastSuccessSig = "";
+                        lastSuccessBrief = "";
+                        if (callSig.equals(lastFailedSig)) {
                             consecutiveSameFail++;
                         } else {
-                            lastFailedSig = sig;
+                            lastFailedSig = callSig;
                             consecutiveSameFail = 1;
                         }
                         if (consecutiveSameFail >= 2) {
@@ -398,6 +423,9 @@ public final class LocalLlmAgent {
                     } else {
                         lastFailedSig = "";
                         consecutiveSameFail = 0;
+                        lastStepSucceeded = true;
+                        lastSuccessSig = callSig;
+                        lastSuccessBrief = resBrief;
                     }
 
                     // Refresh screen only after UI-mutating actions
