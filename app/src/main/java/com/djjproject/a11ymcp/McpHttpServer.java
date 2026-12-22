@@ -2501,7 +2501,7 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_script_api", "Return goja JavaScript runtime API signatures, call() semantics, blocked recursive tools, and examples.", new JSONObject()));
 
         JSONObject scriptRunProps = new JSONObject();
-        scriptRunProps.put("code", propDef("string", "JavaScript code to execute in embedded goja runtime (max 64KB)"));
+        scriptRunProps.put("code", propDef("string", "JavaScript code to execute in embedded goja runtime (max 512KB)"));
         scriptRunProps.put("timeout_sec", propDef("integer", "Execution timeout in seconds (0 = unlimited, default 0; or >= 5)"));
         JSONObject scriptVarsObj = new JSONObject();
         scriptVarsObj.put("type", "object");

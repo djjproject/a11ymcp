@@ -185,9 +185,9 @@ public final class ScriptRunner {
             res.put("error", "code is required");
             return res;
         }
-        if (code.getBytes(StandardCharsets.UTF_8).length > 64 * 1024) {
+        if (code.getBytes(StandardCharsets.UTF_8).length > 512 * 1024) {
             res.put("ok", false);
-            res.put("error", "code exceeds 64KB limit");
+            res.put("error", "code exceeds 512KB limit");
             return res;
         }
         if (McpHttpServer.isPaused()) {
