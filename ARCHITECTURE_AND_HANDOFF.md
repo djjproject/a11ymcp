@@ -240,3 +240,17 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
   - 가상화면 덤프·입력 격리 보강 및 로컬 에이전트 타임스탬프 (`-20`): `ShizukuBridge.getEffectiveLaunchMode`·`McpAccessibilityService.getTargetDisplayId`가 `ShellBackendRegistry` 권한/ID를 함께 조회, 가상 디스플레이(`display_id > 0`)에서 `ime_fallback`의 `Display 0` 침범 차단(`vd_no_editable_node`), `a11y_dump` 응답에 `display_id`/`display_mode` 포함 및 에이전트 UI/JSON 로그 `[HH:mm:ss]` 타임스탬프 추가.
   - 엣지 모서리 라운딩 자동 반영 & 유저 가이드 버튼 깨짐 수정 (`-21`): `EdgeLightingOverlay`가 `onApplyWindowInsets(insets)`와 `Display.getRoundedCorner()`(API 31+)를 함께 조회하고 반경 변경 시 캐시 무효화 및 `pad` 동심원 보정. `UserGuideOverlay` 배너의 `완료`/`취소` 버튼에 `singleLine`·`maxLines=1`·최소 너비·`weight=0f` 적용 및 텍스트 `maxWidth` 동적 제한.
   - 루틴·스크립트 512KB 상향 & 앱 복귀 시 메뉴 스침 현상 수정 (`-22`): `AutomationStore`, `ScriptRunner` 코드 크기 제한 64KB → 512KB(UTF-8) 상향(`McpHttpServer` 스키마 및 `docs/ROUTINES.md` 동기화), `MainActivity.SwipePager`의 `onLayout`/`onResume` 즉시 `scrollTo` 고정(`snapImmediately`) 및 `smoothScrolling` 플래그 분리.
+
+## 최근 릴리스 기록 (v2026.12.22-23 ~ v2026.12.23-03)
+- **Android 13 ~ 17 가상 디스플레이 호환성 · 강제종료 앱 실행 · 배치/대기 복구 (`v2026.12.22-23 ~ 26`)**:
+  - `ShizukuControlService`: 레거시 `DisplayManager`·VDM 모두 `VIRTUAL_DISPLAY_FLAG_PUBLIC (1)`을 유지해 Android 13+ `AccessibilityService.getWindowsOnAllDisplays()` 노드 인식(`roots_empty` 방지)을 보장하고, `PUBLIC` 디스플레이에서 `IllegalArgumentException`을 유발하던 `setShouldShowWithInsecureKeyguard(true)` 호출을 생략.
+  - `ShizukuBridge.launchOnVirtualDisplay` + `McpHttpServer.launchOnConfiguredDisplay`: `movePkgStackToDisplay` 조기 반환 제거 및 `LAUNCH_COMPONENT_CACHE` 실패 무효화로 force-stop 상태 앱(예: `today.chips`) VD 신규 실행 안정화, `VirtualDisplayOverlay.open` 후 `awaitVirtualDisplayReady` + 150ms 안정화 및 재시도·`vd_alive`/`hint` 진단 추가(`-24`, by Book&Life).
+  - `McpAccessibilityService.collectNodes` + `McpHttpServer.executeBatch`: 숨김/비표시 VD에서 `ignoreVisibility` 적용 및 `a11y_batch`/`a11y_wait_for_node` 실행 전 VD wake·바인딩 보장(`-24`, by Book&Life).
+  - `VirtualDisplayOverlay` + `ShizukuBridge` + `McpHttpServer` (`-25 ~ 26`): 화면 꺼짐/잠금·`VD_WIN_OFF`·`!canOverlay`·`wm.addView` 예외·`TextureView` 1.2초 서피스 타임아웃 시 즉시 헤드리스(`ImageReader`) 폴백, `ensureBoundBeforeAction(4000ms)` 선행 바인딩 + `5000ms` 대기, 실패 원인 `vd_error_detail` 응답·`A11yMCP-VD` logcat 출력 및 `launch_failed_on_vd` 에러 분리.
+- **루틴 알림 헤드업 팝업 전용 채널 (`v2026.12.23-01`)**:
+  - `DeviceControlHelper.showNotification`: 연결 알림과 공유하던 `a11ymcp_alerts`(`IMPORTANCE_DEFAULT`)에서 분리해 `a11ymcp_routine_alerts`(`IMPORTANCE_HIGH`, 진동·라이트·배지 활성, `CATEGORY_MESSAGE`/`PRIORITY_HIGH`)로 전환해 `a11y_notify` 및 작업 결과 시트 알림이 상단 헤드업 팝업으로 표시되도록 수정.
+- **VD 닫기/열기 레이스 컨디션 및 스테일 ID 캐시 수정 (`v2026.12.23-02`)**:
+  - `VirtualDisplayOverlay`: `vdLifecycleGen` 세대 토큰으로 지연된 비동기 `destroyVirtualDisplay()`나 이전 `open()`이 새 VD를 덮어쓰는 경쟁 조건 차단, `close()`/`isVirtualDisplayAlive()` 미존재 시 즉시 캐시 무효화.
+  - `ShizukuBridge`: `invalidateVirtualDisplayCache()` 추가 및 `getVirtualDisplayId()` 캐시에 1초 TTL(`cachedVdVerifiedAtMs`) 적용.
+- **화면 리스(동시 접근 잠금) 설정 토글 (`v2026.12.23-03`)**:
+  - `ScreenLeaseManager` + `MainActivity` (`제어/상태 → 디스플레이`): `화면 리스 (동시 접근 잠금)` 세그먼트(`잠금`/`허용`, `PREF_SCREEN_LEASE_ENABLED`, 기본 `잠금`) 추가 및 백업/복원 연동. `허용` 선택 시 즉시 리스를 해제하고 `acquire`/`acquireAutomation`/`isHeld`를 통과시켜 루틴 실행 중에도 AI가 `a11y_dump`·`a11y_screenshot` 등으로 실시간 동작 상태를 확인할 수 있도록 지원.

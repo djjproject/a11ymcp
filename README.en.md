@@ -37,8 +37,8 @@
   Works across Main, Virtual, and Desktop displays with a 26-tool ultra-slim schema, `1005:C "Store | Free delivery"` compact lines (auto-aggregating non-clickable card text), piggybacked `ui_diff`, and autonomous Fast↔Full mode switching via `a11y_set_tool_mode`.
 - **3-Way User Interaction (`a11y_dialog_*` · `a11y_handover` · `a11y_guide_user`)**  
   In-place overlay choice/confirm/input dialogs without switching apps, non-blocking CAPTCHA/OTP handover banner, and touch-passthrough pointer with multiline guide banner (`watch_gone`/`watch_text` auto-finish).
-- **Safety Guards**  
-  Volume-Down triple-press killswitch, transfer/withdrawal guard (`RiskGuard`), and 26 Korean finance/auth app block preset.
+- **Safety Guards & Screen Lease Toggle**  
+  Volume-Down triple-press killswitch, transfer/withdrawal guard (`RiskGuard`), 26 Korean finance/auth app block preset, and a **Screen Lease (`Lock` / `Allow`)** toggle under `Control/Status → Display` (allowing live AI inspection while routines run).
 
 <table>
   <tr>
@@ -122,8 +122,8 @@
 
 ## Detailed Documentation
 
-- **[127 MCP Tools Reference (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
-  AI-ready stacked catalog of all 127 Full / 88 Lite MCP tools
+- **[128 MCP Tools Reference (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
+  AI-ready stacked catalog of all 128 Full / 89 Lite MCP tools
 - **[REST API & Notification Webhook (`docs/API.md`)](./docs/API.md)**  
   Endpoint examples and HMAC-signed webhook payload specification
 
