@@ -7,6 +7,7 @@ import org.json.JSONObject;
 public class TsnetBridge {
     private static volatile boolean loadAttempted = false;
     private static volatile boolean loaded = false;
+    private static volatile String lastDnsCsv = "";
     private static volatile String loadError = null;
     private static final Object loadLock = new Object();
 
@@ -129,7 +130,10 @@ public class TsnetBridge {
                 count++;
                 if (count >= 6) break;
             }
-            nativeSetSystemDns(sb.toString());
+            String dnsCsv = sb.toString();
+            if (dnsCsv.equals(lastDnsCsv)) return;
+            lastDnsCsv = dnsCsv;
+            nativeSetSystemDns(dnsCsv);
         } catch (Throwable ignored) {
         }
     }

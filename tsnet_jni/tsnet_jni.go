@@ -192,9 +192,22 @@ func tsnetSetSystemDns(cDnsCsv *C.char) {
 		}
 	}
 	sysDnsMu.Lock()
-	sysDnsAddrs = clean
+	unchanged := len(sysDnsAddrs) == len(clean)
+	if unchanged {
+		for i := range clean {
+			if sysDnsAddrs[i] != clean[i] {
+				unchanged = false
+				break
+			}
+		}
+	}
+	if !unchanged {
+		sysDnsAddrs = clean
+	}
 	sysDnsMu.Unlock()
-	alog("System DNS updated (%d servers)", len(clean))
+	if !unchanged {
+		alog("System DNS updated (%d servers)", len(clean))
+	}
 }
 
 func setErrFor(gen uint64, err error) {
