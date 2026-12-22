@@ -446,28 +446,22 @@ public class ShizukuControlService extends Binder {
 
             java.util.LinkedHashSet<Integer> candidateSet = new java.util.LinkedHashSet<>();
             if (screenOffRun) {
-                // On Android 13 and below, baseCandidates omits flagTrusted when isolateFocus is true.
-                // DisplayManagerService requires VIRTUAL_DISPLAY_FLAG_TRUSTED (1024) for ALWAYS_UNLOCKED
-                // and OWN_DISPLAY_GROUP; without it, locked/screen-off VD loses its layer stack (-1).
+                // WindowManager DisplayContent throws IllegalArgumentException:
+                // "Public display can't be allowed to show content when locked"
+                // if VIRTUAL_DISPLAY_FLAG_PUBLIC (1) is combined with VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED (4096).
+                // Strip PUBLIC (bit 1) whenever ALWAYS_UNLOCKED is attached (TRUSTED keeps a11y/input working),
+                // and keep PUBLIC only on non-ALWAYS_UNLOCKED fallbacks.
                 int trustedBoth = flagTrusted | flagAlwaysUnlocked | flagOwnDisplayGroup;
                 int trustedUnlocked = flagTrusted | flagAlwaysUnlocked;
                 int trustedGroup = flagTrusted | flagOwnDisplayGroup;
-                int extraBoth = flagAlwaysUnlocked | flagOwnDisplayGroup;
-                // Always keep VIRTUAL_DISPLAY_FLAG_PUBLIC (1) so AccessibilityService can track VD windows.
                 for (int c : baseCandidates) {
-                    candidateSet.add(c | trustedBoth);
+                    candidateSet.add((c & ~1) | trustedBoth);
                 }
                 for (int c : baseCandidates) {
-                    candidateSet.add(c | trustedUnlocked);
+                    candidateSet.add((c & ~1) | trustedUnlocked);
                 }
                 for (int c : baseCandidates) {
                     candidateSet.add(c | trustedGroup);
-                }
-                for (int c : baseCandidates) {
-                    candidateSet.add(c | extraBoth);
-                }
-                for (int c : baseCandidates) {
-                    candidateSet.add(c | flagAlwaysUnlocked);
                 }
                 for (int c : baseCandidates) {
                     candidateSet.add(c | flagOwnDisplayGroup);
@@ -919,8 +913,17 @@ public class ShizukuControlService extends Binder {
             int flagAlwaysUnlocked = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED", 4096);
             int baseVdmFlags = 1 | 8 | 64 | 128;
             if (desktopMode) baseVdmFlags |= 512;
+            // Strip VIRTUAL_DISPLAY_FLAG_PUBLIC (1) whenever ALWAYS_UNLOCKED / setLockState(1) is used;
+            // otherwise Android 14-17 WindowManager crashes DisplayContent creation with:
+            // "Public display can't be allowed to show content when locked" -> permanently black VD.
+            int nonPublicVdmFlags = baseVdmFlags & ~1;
             int[] vdmFlagAttempts = screenOffRun
-                    ? new int[]{baseVdmFlags | flagTrusted | flagAlwaysUnlocked | flagOwnGroup, baseVdmFlags | flagTrusted | flagAlwaysUnlocked, baseVdmFlags}
+                    ? new int[]{
+                            nonPublicVdmFlags | flagTrusted | flagAlwaysUnlocked | flagOwnGroup,
+                            nonPublicVdmFlags | flagTrusted | flagAlwaysUnlocked,
+                            nonPublicVdmFlags | flagTrusted | flagOwnGroup,
+                            nonPublicVdmFlags | flagTrusted
+                    }
                     : new int[]{baseVdmFlags | flagTrusted, baseVdmFlags};
             Class<?> cfgCls = Class.forName("android.hardware.display.VirtualDisplayConfig");
             java.util.concurrent.Executor directExec = Runnable::run;

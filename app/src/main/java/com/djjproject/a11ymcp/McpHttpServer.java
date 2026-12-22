@@ -5455,9 +5455,22 @@ public class McpHttpServer {
             } else {
                 if (ok && !pkg.trim().isEmpty()) {
                     JSONObject wRes = waitForPackageArrival(a11y, pkg.trim(), timeoutMs);
-                    out.put("launched", wRes.optBoolean("launched", false));
+                    boolean arrived = wRes.optBoolean("launched", false);
+                    if (!arrived && useVd && ShizukuBridge.getVirtualDisplayId() > 0) {
+                        ShizukuBridge.launchOnVirtualDisplay(ctx, pkg.trim(), act, userId);
+                        wRes = waitForPackageArrival(a11y, pkg.trim(), Math.min(2000, timeoutMs));
+                        arrived = wRes.optBoolean("launched", false);
+                    }
+                    out.put("launched", arrived);
                     out.put("foreground_package", wRes.optString("foreground_package", ""));
                     out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
+                    if (!arrived && useVd) {
+                        boolean vdAlive = ShizukuBridge.getVirtualDisplayId() > 0;
+                        out.put("vd_alive", vdAlive);
+                        out.put("hint", vdAlive
+                                ? "VD는 활성 상태지만 대상 앱이 포그라운드에 도달하지 못했습니다. 런처 액티비티 또는 보안폴더 user_id를 확인하세요."
+                                : "가상 디스플레이가 실행 직후 종료되었습니다. a11y_launch_app을 다시 호출하세요.");
+                    }
                 }
                 if (ok && a11y != null && args.optBoolean("wait_settled", true)) {
                     int splashCap = McpToolConfig.isPhoneUseFastModeActive(ctx) ? 600 : 1500;
@@ -6543,13 +6556,15 @@ public class McpHttpServer {
             VirtualDisplayOverlay.setWindowMode(ctx, wantMode, false);
             return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity, userId);
         }
-        VirtualDisplayOverlay.open(ctx, userId >= 0 ? "" : pkg.trim(), desktopMode, showWindowOverride);
+        VirtualDisplayOverlay.open(ctx, "", desktopMode, showWindowOverride);
         vd = ShizukuBridge.awaitVirtualDisplayReady(3000L);
         if (vd <= 0) return false;
-        if (userId >= 0) {
-            return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity, userId);
+        try {
+            Thread.sleep(150L);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
         }
-        return true;
+        return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity, userId);
     }
 
     private boolean openUrlOnConfiguredDisplay(String url, String pkg, Boolean showWindowOverride) {

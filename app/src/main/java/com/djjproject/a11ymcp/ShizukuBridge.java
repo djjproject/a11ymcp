@@ -1027,18 +1027,19 @@ public class ShizukuBridge {
         VdDriftWatchdog.getInstance().start(ctx, vd, cleanPkg);
         BackgroundMuteManager.getInstance().onActiveVdPackageChanged(ctx, cleanPkg);
 
-        // 1. If default user and pkg already has a stack on another display (e.g. Display 0), move it straight to vd.
-        if (userId < 0 && movePkgStackToDisplay(ctx, cleanPkg, vd)) {
-            return true;
-        }
+        // 1. If default user and pkg already has a stack on another display (e.g. Display 0), move it to vd first.
+        // Do NOT return early without am start: force-stopped apps keep a dead task in `am stack list`,
+        // so moving the dead stack alone never spawns the process.
+        boolean movedExisting = (userId < 0 && movePkgStackToDisplay(ctx, cleanPkg, vd));
 
         String userFlag = userId >= 0 ? (" --user " + userId) : "";
-        String target = (activity != null && !activity.trim().isEmpty())
+        boolean explicitAct = (activity != null && !activity.trim().isEmpty());
+        String target = explicitAct
                 ? "am start" + userFlag + " --display " + vd + " -n " + cleanPkg + "/" + activity.trim()
                 : (userId >= 0
                         ? "am start" + userFlag + " --display " + vd + " -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p " + cleanPkg
                         : "monkey -p " + cleanPkg + " -c android.intent.category.LAUNCHER 1");
-        if (activity == null || activity.trim().isEmpty()) {
+        if (!explicitAct) {
             String comp = resolveLauncherComponentFast(ctx, cleanPkg);
             if (comp != null && comp.contains("/")) {
                 target = "am start" + userFlag + " --display " + vd + " -n " + comp;
@@ -1046,9 +1047,27 @@ public class ShizukuBridge {
         }
         String out = execShell(ctx, target);
         boolean ok = false;
+        String stderr = "";
         try {
-            ok = new JSONObject(out).optInt("exit", -1) == 0;
+            JSONObject jo = new JSONObject(out);
+            ok = jo.optInt("exit", -1) == 0;
+            stderr = jo.optString("stderr", "") + "\n" + jo.optString("stdout", "");
         } catch (Exception ignored) {
+        }
+        if ((!ok || stderr.contains("Error type 3") || stderr.contains("does not exist")) && !explicitAct) {
+            LAUNCH_COMPONENT_CACHE.remove(cleanPkg);
+            String freshComp = resolveLauncherComponentFast(ctx, cleanPkg);
+            String retryCmd = (freshComp != null && freshComp.contains("/"))
+                    ? "am start" + userFlag + " --display " + vd + " -n " + freshComp
+                    : "am start" + userFlag + " --display " + vd + " -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p " + cleanPkg;
+            String retryOut = execShell(ctx, retryCmd);
+            try {
+                ok = new JSONObject(retryOut).optInt("exit", -1) == 0;
+            } catch (Exception ignored) {
+            }
+        }
+        if (!ok && movedExisting) {
+            ok = true;
         }
 
         // 2. Trampoline SplashActivity apps (e.g. KakaoTalk) may jump to Display 0; check asynchronously so launch returns immediately.
