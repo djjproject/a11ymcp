@@ -1082,4 +1082,9 @@
     <string name="dlg_var_delete_msg_fmt">변수 \'%1$s\'를 삭제할까요?</string>
     <string name="dlg_vars_clear_title">저장된 변수 전체 삭제</string>
     <string name="dlg_vars_clear_msg_fmt">저장된 변수 %1$d개를 모두 삭제할까요?</string>
+    <string name="label_screen_lease">화면 리스 (동시 접근 잠금)</string>
+    <string name="opt_lease_lock">잠금</string>
+    <string name="opt_lease_allow">허용</string>
+    <string name="toast_screen_lease_on">화면 리스: 잠금 (동시 접근 차단)</string>
+    <string name="toast_screen_lease_off">화면 리스: 허용 (루틴 실행 중 AI 실시간 확인 가능)</string>
 </resources>

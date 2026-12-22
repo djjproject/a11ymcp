@@ -227,6 +227,7 @@ public class MainActivity extends Activity {
     private LinearLayout segVdBackend;
     private LinearLayout segDriftRecovery;
     private LinearLayout segAutoMute;
+    private LinearLayout segScreenLease;
     private LinearLayout segEdgeGlow;
     private LinearLayout segBlackOverlay;
     private LinearLayout segCompletionCue;
@@ -1744,6 +1745,20 @@ public class MainActivity extends Activity {
                                 getString(R.string.toast_auto_mute_on),
                                 Toast.LENGTH_SHORT).show();
                     }
+                    refreshUi();
+                });
+
+        segScreenLease = makeSegmentedSection(
+                cardVd,
+                getString(R.string.label_screen_lease),
+                new String[]{getString(R.string.opt_lease_lock), getString(R.string.opt_lease_allow)},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    ScreenLeaseManager.setEnabled(this, next);
+                    Toast.makeText(this,
+                            getString(next ? R.string.toast_screen_lease_on : R.string.toast_screen_lease_off),
+                            Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
         if (McpToolConfig.isLiteFlavor(this)) {
@@ -5900,6 +5915,10 @@ public class MainActivity extends Activity {
         if (segAutoMute != null) {
             setSelectedSegmentByTag(segAutoMute,
                     BackgroundMuteManager.isEnabled(this) ? "on" : "off");
+        }
+        if (segScreenLease != null) {
+            setSelectedSegmentByTag(segScreenLease,
+                    ScreenLeaseManager.isEnabled(this) ? "on" : "off");
         }
         boolean vdEnabled = !ShizukuBridge.MODE_MAIN.equals(launchMode);
         if (btnVdPip != null) {
@@ -11753,6 +11772,9 @@ public class MainActivity extends Activity {
                 }
                 if (!isLite && cfg.has("vd_drift_recovery")) {
                     ShizukuBridge.setVdDriftRecoveryEnabled(appCtx, cfg.optBoolean("vd_drift_recovery", true));
+                }
+                if (cfg.has("screen_lease_enabled")) {
+                    ScreenLeaseManager.setEnabled(appCtx, cfg.optBoolean("screen_lease_enabled", true));
                 }
 
                 // 2) Safety & Auth settings

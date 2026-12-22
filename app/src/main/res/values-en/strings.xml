@@ -1082,4 +1082,9 @@ Proceed?</string>
     <string name="dlg_var_delete_msg_fmt">Delete variable \'%1$s\'?</string>
     <string name="dlg_vars_clear_title">Clear All Variables</string>
     <string name="dlg_vars_clear_msg_fmt">Delete all %1$d saved variables?</string>
+    <string name="label_screen_lease">Screen Lease (Exclusive Lock)</string>
+    <string name="opt_lease_lock">Lock</string>
+    <string name="opt_lease_allow">Allow</string>
+    <string name="toast_screen_lease_on">Screen lease: Locked (blocks concurrent access)</string>
+    <string name="toast_screen_lease_off">Screen lease: Allowed (AI can inspect live during routines)</string>
 </resources>

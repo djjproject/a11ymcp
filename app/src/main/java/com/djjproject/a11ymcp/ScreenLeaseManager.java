@@ -1,5 +1,8 @@
 package com.djjproject.a11ymcp;
 
+import android.content.Context;
+import android.content.SharedPreferences;
+
 import org.json.JSONObject;
 
 /**
@@ -45,7 +48,42 @@ public final class ScreenLeaseManager {
         }
     }
 
+    public static final String PREF_SCREEN_LEASE_ENABLED = "screen_lease_enabled";
     private static final ScreenLeaseManager INSTANCE = new ScreenLeaseManager();
+    private static volatile boolean leaseEnabled = true;
+
+    public static boolean isEnabled(Context ctx) {
+        if (ctx != null) {
+            try {
+                SharedPreferences sp = ctx.getApplicationContext()
+                        .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE);
+                leaseEnabled = sp.getBoolean(PREF_SCREEN_LEASE_ENABLED, true);
+            } catch (Throwable ignored) {
+            }
+        }
+        return leaseEnabled;
+    }
+
+    public static void syncEnabledFromPrefs(Context ctx) {
+        isEnabled(ctx);
+    }
+
+    public static void setEnabled(Context ctx, boolean enabled) {
+        leaseEnabled = enabled;
+        if (ctx != null) {
+            try {
+                ctx.getApplicationContext()
+                        .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(PREF_SCREEN_LEASE_ENABLED, enabled)
+                        .apply();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (!enabled) {
+            INSTANCE.clearAll();
+        }
+    }
 
     private String holderClientId = null;
     private String holderClientName = null;
@@ -98,6 +136,7 @@ public final class ScreenLeaseManager {
     }
 
     public synchronized boolean isHeld() {
+        if (!leaseEnabled) return false;
         pruneIfExpired(System.currentTimeMillis());
         return holderClientId != null;
     }
@@ -150,7 +189,7 @@ public final class ScreenLeaseManager {
 
     public synchronized LeaseResult acquire(String clientId, String clientName,
                                             String toolName, ScreenUse use) {
-        if (use == ScreenUse.NONE) {
+        if (!leaseEnabled || use == ScreenUse.NONE) {
             return LeaseResult.ok();
         }
         long now = System.currentTimeMillis();
@@ -190,6 +229,9 @@ public final class ScreenLeaseManager {
     }
 
     public synchronized LeaseResult acquireAutomation(String runId, String label, String bypassOwnerClientId, boolean allowPreemptIdle) {
+        if (!leaseEnabled) {
+            return LeaseResult.ok();
+        }
         long now = System.currentTimeMillis();
         pruneIfExpired(now);
 
@@ -262,7 +304,8 @@ public final class ScreenLeaseManager {
         pruneIfExpired(now);
         JSONObject o = new JSONObject();
         try {
-            boolean active = holderClientId != null;
+            boolean active = leaseEnabled && holderClientId != null;
+            o.put("enabled", leaseEnabled);
             o.put("active", active);
             if (active) {
                 o.put("client_id", holderClientId);

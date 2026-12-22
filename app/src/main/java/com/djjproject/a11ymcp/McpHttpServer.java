@@ -95,6 +95,7 @@ public class McpHttpServer {
         this.ctx = ctx.getApplicationContext();
         this.auth = OtpAuthManager.getInstance(this.ctx);
         this.oauth = OAuthManager.getInstance(this.ctx);
+        ScreenLeaseManager.syncEnabledFromPrefs(this.ctx);
         this.leaseManager = ScreenLeaseManager.getInstance();
         this.port = port;
         serverPaused = McpBridgeService.isPaused(this.ctx);
