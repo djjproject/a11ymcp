@@ -304,22 +304,29 @@ public class MainActivity extends Activity {
         private VelocityTracker velocityTracker;
         private float downX, downY;
         private boolean horizontalDrag;
+        private boolean smoothScrolling;
         private int currentPage = 0;
         private int pageWidth = 0;
         private OnPageChangedListener listener;
         private final Runnable snapVerifyRunnable = new Runnable() {
             @Override
             public void run() {
+                smoothScrolling = false;
                 if (horizontalDrag) return;
-                int w = pageWidth > 0 ? pageWidth : getWidth();
-                if (w > 0) {
-                    int expectedX = currentPage * w;
-                    if (getScrollX() != expectedX) {
-                        scrollTo(expectedX, 0);
-                    }
-                }
+                snapImmediately();
             }
         };
+
+        void snapImmediately() {
+            smoothScrolling = false;
+            int w = pageWidth > 0 ? pageWidth : getWidth();
+            if (w > 0) {
+                int expectedX = currentPage * w;
+                if (getScrollX() != expectedX) {
+                    scrollTo(expectedX, 0);
+                }
+            }
+        }
 
         SwipePagerView(Context ctx) {
             super(ctx);
@@ -360,9 +367,11 @@ public class MainActivity extends Activity {
                 int targetX = clamped * w;
                 removeCallbacks(snapVerifyRunnable);
                 if (smooth) {
+                    smoothScrolling = true;
                     smoothScrollTo(targetX, 0);
                     postDelayed(snapVerifyRunnable, 350L);
                 } else {
+                    smoothScrolling = false;
                     scrollTo(targetX, 0);
                 }
             }
@@ -391,14 +400,10 @@ public class MainActivity extends Activity {
         @Override
         protected void onLayout(boolean changed, int l, int t, int r, int b) {
             super.onLayout(changed, l, t, r, b);
-            if (!horizontalDrag && pageWidth > 0) {
+            if (!horizontalDrag && !smoothScrolling && pageWidth > 0) {
                 int expectedX = currentPage * pageWidth;
                 if (getScrollX() != expectedX) {
-                    post(() -> {
-                        if (!horizontalDrag && pageWidth > 0 && getScrollX() != currentPage * pageWidth) {
-                            smoothScrollTo(currentPage * pageWidth, 0);
-                        }
-                    });
+                    scrollTo(expectedX, 0);
                 }
             }
         }
@@ -407,6 +412,7 @@ public class MainActivity extends Activity {
         public boolean onInterceptTouchEvent(MotionEvent ev) {
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    smoothScrolling = false;
                     removeCallbacks(snapVerifyRunnable);
                     downX = ev.getX();
                     downY = ev.getY();
@@ -5705,6 +5711,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (pager != null) {
+            pager.snapImmediately();
+        }
         handler.post(refresher);
         AppUpdateHelper.checkLatestAsync(this, false, this::refreshUi);
         if (!McpAccessibilityService.isRunning() && ShizukuBridge.hasPermission()) {
