@@ -490,9 +490,9 @@ public class VirtualDisplayOverlay {
 
     public static void open(Context rawCtx, String launchPkg, boolean desktopMode, Boolean showWindowOverride) {
         final Context appCtx = rawCtx.getApplicationContext();
-        boolean wantOffHeadless = (showWindowOverride == null)
+        boolean wantOffHeadless = (showWindowOverride == null || Boolean.FALSE.equals(showWindowOverride))
                 && ShizukuBridge.VD_WIN_OFF.equals(ShizukuBridge.getVdWindowMode(appCtx));
-        if (wantOffHeadless || (ShizukuBridge.isVdScreenOffRun(appCtx) && isScreenOffOrLocked(appCtx))) {
+        if (wantOffHeadless || isScreenOffOrLocked(appCtx)) {
             if (rootView != null) {
                 mainHandler.post(() -> removeOverlayOnMain(appCtx, false));
             }
@@ -513,14 +513,8 @@ public class VirtualDisplayOverlay {
             boolean canOverlay = Settings.canDrawOverlays(appCtx);
             mainHandler.post(() -> {
                 if (!canOverlay) {
-                    Intent i = new Intent(appCtx, VirtualDisplayActivity.class);
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    if (launchPkg != null && !launchPkg.isEmpty()) {
-                        i.putExtra("launch_pkg", launchPkg);
-                    }
-                    i.putExtra("enter_pip", true);
-                    i.putExtra("desktop_mode", desktopMode);
-                    appCtx.startActivity(i);
+                    android.util.Log.w("A11yMCP-VD", "SYSTEM_ALERT_WINDOW unavailable; falling back to headless VD");
+                    openHeadless(appCtx, launchPkg, desktopMode);
                     return;
                 }
                 openOverlayOnMain(appCtx, launchPkg, desktopMode, showWindowOverride);
@@ -1137,8 +1131,18 @@ public class VirtualDisplayOverlay {
             if (!isBubbleMode) {
                 showControlsTemporarily();
             }
+            final FrameLayout addedRoot = rootView;
+            mainHandler.postDelayed(() -> {
+                if (rootView == addedRoot && vdSurface == null && ShizukuBridge.getVirtualDisplayId() <= 0) {
+                    android.util.Log.w("A11yMCP-VD", "TextureView surface timeout (1200ms); falling back to headless VD");
+                    removeOverlayOnMain(appCtx, false);
+                    openHeadless(appCtx, launchPkg, desktopMode);
+                }
+            }, 1200L);
         } catch (Exception e) {
+            ShizukuBridge.setLastVdFailureReason("overlay wm.addView failed: " + e);
             removeOverlayOnMain(appCtx, false);
+            openHeadless(appCtx, launchPkg, desktopMode);
         }
     }
 

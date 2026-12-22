@@ -74,6 +74,19 @@ public class ShizukuBridge {
     private static volatile IBinder remoteBinder = null;
     private static volatile IBinder cachedVdBinder = null;
     private static volatile int cachedVirtualDisplayId = -1;
+    private static volatile String lastVdFailureReason = "";
+
+    public static void setLastVdFailureReason(String reason) {
+        String r = reason != null ? reason.trim() : "";
+        lastVdFailureReason = r;
+        if (!r.isEmpty()) {
+            android.util.Log.w("A11yMCP-VD", r);
+        }
+    }
+
+    public static String getLastVdFailureReason() {
+        return lastVdFailureReason;
+    }
     private static volatile CountDownLatch bindLatch = null;
     private static volatile String activeVdPackage = "";
     private static final java.util.concurrent.ConcurrentHashMap<String, String> LAUNCH_COMPONENT_CACHE =
@@ -703,7 +716,11 @@ public class ShizukuBridge {
 
     public static String createVirtualDisplay(Context ctx, int width, int height, int dpi, Surface surface) {
         IBinder b = ensureService(ctx);
-        if (b == null) return "{\"ok\":false,\"error\":\"Shizuku unavailable or permission denied\"}";
+        if (b == null) {
+            setLastVdFailureReason("createVirtualDisplay: ensureService returned null (avail="
+                    + isAvailable() + ", perm=" + hasPermission() + ")");
+            return "{\"ok\":false,\"error\":\"Shizuku unavailable or permission denied\"}";
+        }
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
         try {
@@ -734,13 +751,17 @@ public class ShizukuBridge {
                     if (did > 0) {
                         cachedVirtualDisplayId = did;
                         cachedVdBinder = b;
+                        lastVdFailureReason = "";
                     }
                     notifyVirtualDisplayReady();
+                } else {
+                    setLastVdFailureReason("createVirtualDisplay failed: " + jo.optString("error", res));
                 }
             } catch (Exception ignored) {
             }
             return res;
         } catch (Exception e) {
+            setLastVdFailureReason("createVirtualDisplay exception: " + e);
             return "{\"ok\":false,\"error\":\"" + e.toString().replace("\"", "'") + "\"}";
         } finally {
             data.recycle();

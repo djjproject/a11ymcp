@@ -4001,8 +4001,14 @@ public class McpHttpServer {
             out.put("mode", mode);
             out.put("show_window", effectiveShowWindow);
             if (useVd && !ok) {
-                out.put("error", "virtual_display_unavailable");
-                out.put("hint", "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
+                out.put("error", targetDid > 0 ? "launch_failed_on_vd" : "virtual_display_unavailable");
+                String vdDetail = ShizukuBridge.getLastVdFailureReason();
+                if (vdDetail != null && !vdDetail.isEmpty()) {
+                    out.put("vd_error_detail", vdDetail);
+                }
+                out.put("hint", targetDid > 0
+                        ? "가상 디스플레이는 활성 상태이나 앱/URL 실행에 실패했습니다."
+                        : "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
             }
             boolean isAsync = args.optBoolean("async", false);
             if (isAsync) {
@@ -5446,8 +5452,14 @@ public class McpHttpServer {
             out.put("mode", mode);
             out.put("show_window", effectiveShowWindow);
             if (useVd && !ok) {
-                out.put("error", "virtual_display_unavailable");
-                out.put("hint", "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
+                out.put("error", targetDid > 0 ? "launch_failed_on_vd" : "virtual_display_unavailable");
+                String vdDetail = ShizukuBridge.getLastVdFailureReason();
+                if (vdDetail != null && !vdDetail.isEmpty()) {
+                    out.put("vd_error_detail", vdDetail);
+                }
+                out.put("hint", targetDid > 0
+                        ? "가상 디스플레이는 활성 상태이나 앱/URL 실행에 실패했습니다."
+                        : "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
             }
             boolean isAsync = args.optBoolean("async", false);
             if (isAsync) {
@@ -6555,7 +6567,13 @@ public class McpHttpServer {
         if (ShizukuBridge.MODE_MAIN.equals(resolvedMode)) {
             return ShizukuBridge.launchOnMainDisplay(ctx, pkg, activity, userId);
         }
-        if (!ShellBackendRegistry.get().hasPermission()) {
+        ShizukuBridge.setLastVdFailureReason("");
+        ShellBackend sb = ShellBackendRegistry.get();
+        if (!sb.hasPermission()) {
+            ShizukuBridge.setLastVdFailureReason("backend_no_permission: backend=" + sb.getName()
+                    + ", shizuku_avail=" + ShizukuBridge.isAvailable()
+                    + ", shizuku_perm=" + ShizukuBridge.hasPermission()
+                    + ", binder=" + ShizukuBridge.isUserServiceBound());
             return false;
         }
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
@@ -6567,9 +6585,18 @@ public class McpHttpServer {
             VirtualDisplayOverlay.setWindowMode(ctx, wantMode, false);
             return ShizukuBridge.launchOnVirtualDisplay(ctx, pkg, activity, userId);
         }
+        sb.ensureBoundBeforeAction(ctx, 4000L);
         VirtualDisplayOverlay.open(ctx, "", desktopMode, showWindowOverride);
-        vd = ShizukuBridge.awaitVirtualDisplayReady(3000L);
-        if (vd <= 0) return false;
+        vd = ShizukuBridge.awaitVirtualDisplayReady(5000L);
+        if (vd <= 0) {
+            if (ShizukuBridge.getLastVdFailureReason().isEmpty()) {
+                ShizukuBridge.setLastVdFailureReason("await_vd_ready_timeout(5000ms): canOverlay="
+                        + android.provider.Settings.canDrawOverlays(ctx)
+                        + ", backend=" + sb.getName()
+                        + ", binder=" + ShizukuBridge.isUserServiceBound());
+            }
+            return false;
+        }
         try {
             Thread.sleep(150L);
         } catch (InterruptedException ie) {
@@ -6586,7 +6613,13 @@ public class McpHttpServer {
         if (ShizukuBridge.MODE_MAIN.equals(resolvedMode)) {
             return ShizukuBridge.openUrlOnDisplay(ctx, url, pkg, 0);
         }
-        if (!ShellBackendRegistry.get().hasPermission()) {
+        ShizukuBridge.setLastVdFailureReason("");
+        ShellBackend sb = ShellBackendRegistry.get();
+        if (!sb.hasPermission()) {
+            ShizukuBridge.setLastVdFailureReason("backend_no_permission: backend=" + sb.getName()
+                    + ", shizuku_avail=" + ShizukuBridge.isAvailable()
+                    + ", shizuku_perm=" + ShizukuBridge.hasPermission()
+                    + ", binder=" + ShizukuBridge.isUserServiceBound());
             return false;
         }
         boolean desktopMode = ShizukuBridge.MODE_DESKTOP.equals(resolvedMode);
@@ -6595,12 +6628,19 @@ public class McpHttpServer {
                 : ShizukuBridge.getVdWindowMode(ctx);
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd <= 0 || !VirtualDisplayOverlay.isOpenForMode(desktopMode)) {
+            sb.ensureBoundBeforeAction(ctx, 4000L);
             VirtualDisplayOverlay.open(ctx, "", desktopMode, showWindowOverride);
-            vd = ShizukuBridge.awaitVirtualDisplayReady(3000L);
+            vd = ShizukuBridge.awaitVirtualDisplayReady(5000L);
         } else {
             VirtualDisplayOverlay.setWindowMode(ctx, wantMode, false);
         }
         if (vd <= 0) {
+            if (ShizukuBridge.getLastVdFailureReason().isEmpty()) {
+                ShizukuBridge.setLastVdFailureReason("await_vd_ready_timeout(5000ms): canOverlay="
+                        + android.provider.Settings.canDrawOverlays(ctx)
+                        + ", backend=" + sb.getName()
+                        + ", binder=" + ShizukuBridge.isUserServiceBound());
+            }
             return false;
         }
         return ShizukuBridge.openUrlOnDisplay(ctx, url, pkg, vd);

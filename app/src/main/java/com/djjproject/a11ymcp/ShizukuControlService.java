@@ -446,19 +446,18 @@ public class ShizukuControlService extends Binder {
 
             java.util.LinkedHashSet<Integer> candidateSet = new java.util.LinkedHashSet<>();
             if (screenOffRun) {
-                // WindowManager DisplayContent throws IllegalArgumentException:
-                // "Public display can't be allowed to show content when locked"
-                // if VIRTUAL_DISPLAY_FLAG_PUBLIC (1) is combined with VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED (4096).
-                // Strip PUBLIC (bit 1) whenever ALWAYS_UNLOCKED is attached (TRUSTED keeps a11y/input working),
-                // and keep PUBLIC only on non-ALWAYS_UNLOCKED fallbacks.
+                // Always keep VIRTUAL_DISPLAY_FLAG_PUBLIC (1) so AccessibilityService.getWindowsOnAllDisplays()
+                // can see windows and nodes on the virtual display (stripping bit 1 causes roots_empty on Android 13+).
+                // Note: the "Public display can't be allowed to show content when locked" WM crash came from
+                // calling setShouldShowWithInsecureKeyguard(displayId, true) on a PUBLIC display, which is now skipped.
                 int trustedBoth = flagTrusted | flagAlwaysUnlocked | flagOwnDisplayGroup;
                 int trustedUnlocked = flagTrusted | flagAlwaysUnlocked;
                 int trustedGroup = flagTrusted | flagOwnDisplayGroup;
                 for (int c : baseCandidates) {
-                    candidateSet.add((c & ~1) | trustedBoth);
+                    candidateSet.add(c | trustedBoth);
                 }
                 for (int c : baseCandidates) {
-                    candidateSet.add((c & ~1) | trustedUnlocked);
+                    candidateSet.add(c | trustedUnlocked);
                 }
                 for (int c : baseCandidates) {
                     candidateSet.add(c | trustedGroup);
@@ -509,7 +508,11 @@ public class ShizukuControlService extends Binder {
                 }
                 obj.put("focus_isolation", configureFocusIsolation(virtualDisplayId, isolateFocus));
                 if (screenOffRun) {
-                    obj.put("keyguard_allow", configureKeyguardAllowed(virtualDisplayId));
+                    if ((usedFlags & 1) == 0) {
+                        obj.put("keyguard_allow", configureKeyguardAllowed(virtualDisplayId));
+                    } else {
+                        obj.put("keyguard_allow", "skipped_public_display");
+                    }
                 }
                 if (android.os.Build.VERSION.SDK_INT >= 34 || !isolateFocus) {
                     obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
@@ -913,16 +916,15 @@ public class ShizukuControlService extends Binder {
             int flagAlwaysUnlocked = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED", 4096);
             int baseVdmFlags = 1 | 8 | 64 | 128;
             if (desktopMode) baseVdmFlags |= 512;
-            // Strip VIRTUAL_DISPLAY_FLAG_PUBLIC (1) whenever ALWAYS_UNLOCKED / setLockState(1) is used;
-            // otherwise Android 14-17 WindowManager crashes DisplayContent creation with:
-            // "Public display can't be allowed to show content when locked" -> permanently black VD.
-            int nonPublicVdmFlags = baseVdmFlags & ~1;
+            // Always keep VIRTUAL_DISPLAY_FLAG_PUBLIC (1) so AccessibilityService can track VD windows.
+            // Skip setShouldShowWithInsecureKeyguard(true) for PUBLIC displays below to avoid WM crash.
             int[] vdmFlagAttempts = screenOffRun
                     ? new int[]{
-                            nonPublicVdmFlags | flagTrusted | flagAlwaysUnlocked | flagOwnGroup,
-                            nonPublicVdmFlags | flagTrusted | flagAlwaysUnlocked,
-                            nonPublicVdmFlags | flagTrusted | flagOwnGroup,
-                            nonPublicVdmFlags | flagTrusted
+                            baseVdmFlags | flagTrusted | flagAlwaysUnlocked | flagOwnGroup,
+                            baseVdmFlags | flagTrusted | flagAlwaysUnlocked,
+                            baseVdmFlags | flagTrusted | flagOwnGroup,
+                            baseVdmFlags | flagTrusted,
+                            baseVdmFlags
                     }
                     : new int[]{baseVdmFlags | flagTrusted, baseVdmFlags};
             Class<?> cfgCls = Class.forName("android.hardware.display.VirtualDisplayConfig");
@@ -975,7 +977,11 @@ public class ShizukuControlService extends Binder {
             }
             obj.put("focus_isolation", configureFocusIsolation(virtualDisplayId, isolateFocus));
             if (screenOffRun) {
-                obj.put("keyguard_allow", configureKeyguardAllowed(virtualDisplayId));
+                if ((usedVdmFlags & 1) == 0) {
+                    obj.put("keyguard_allow", configureKeyguardAllowed(virtualDisplayId));
+                } else {
+                    obj.put("keyguard_allow", "skipped_public_display");
+                }
             }
             obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
             return null;
