@@ -1087,4 +1087,9 @@
     <string name="opt_lease_allow">허용</string>
     <string name="toast_screen_lease_on">화면 리스: 잠금 (동시 접근 차단)</string>
     <string name="toast_screen_lease_off">화면 리스: 허용 (루틴 실행 중 AI 실시간 확인 가능)</string>
+    <string name="btn_clear_logs">비우기</string>
+    <string name="dlg_clear_logs_title">실행 로그 비우기</string>
+    <string name="dlg_clear_logs_msg">이 루틴의 최근 실행 기록과 로그를 모두 삭제할까요?</string>
+    <string name="toast_logs_empty">비울 로그가 없습니다.</string>
+    <string name="chooser_share_routine_log">루틴 디버그 로그 공유</string>
 </resources>

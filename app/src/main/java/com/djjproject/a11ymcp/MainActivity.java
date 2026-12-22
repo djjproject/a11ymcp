@@ -10710,44 +10710,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showAutomationDetailDialog(AutomationStore.Routine r, int initialTab) {
-        android.app.Dialog dlg = new android.app.Dialog(this,
-                isDark ? android.R.style.Theme_DeviceDefault_NoActionBar
-                        : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(colBg);
-        root.setFitsSystemWindows(true);
-        root.setPadding(dp(16), dp(12), dp(16), dp(12));
-
-        final int[] currentTab = new int[]{initialTab == 1 ? 1 : 0};
-
-        TextView tvTitle = new TextView(this);
-        tvTitle.setText(r.name);
-        tvTitle.setTextSize(17.5f);
-        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        tvTitle.setTextColor(colTextPrimary);
-        boolean hasDesc = r.description != null && !r.description.trim().isEmpty();
-        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        tLp.bottomMargin = hasDesc ? dp(4) : dp(10);
-        root.addView(tvTitle, tLp);
-
-        if (hasDesc) {
-            TextView tvDesc = new TextView(this);
-            tvDesc.setText(r.description.trim());
-            tvDesc.setTextSize(12.5f);
-            tvDesc.setTextColor(colTextSecondary);
-            tvDesc.setLineSpacing(dp(2), 1f);
-            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            dLp.bottomMargin = dp(10);
-            root.addView(tvDesc, dLp);
-        }
-
-        // Top log pane (recent up to 10 runs persisted in runHistory)
+    private String buildRoutineLogText(AutomationStore.Routine r) {
         StringBuilder logSb = new StringBuilder();
-        logSb.append(getString(R.string.dlg_log_status_fmt, r.lastStatus != null ? r.lastStatus : getString(R.string.state_idle), formatDurationSec(r.lastDurationMs)));
+        logSb.append(getString(R.string.dlg_log_status_fmt,
+                r.lastStatus != null ? r.lastStatus : getString(R.string.state_idle),
+                formatDurationSec(r.lastDurationMs)));
         if (r.runHistory != null && !r.runHistory.isEmpty()) {
             SimpleDateFormat sdfRun = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
             for (int idx = 0; idx < r.runHistory.size(); idx++) {
@@ -10776,77 +10743,217 @@ public class MainActivity extends Activity {
                 }
             }
         }
-        String logText = logSb.toString();
-        View logPane = buildCodeScrollBox(logText, null, true);
+        return logSb.toString();
+    }
 
-        // Script pane with timeout + last updated metadata
-        LinearLayout scriptPane = new LinearLayout(this);
-        scriptPane.setOrientation(LinearLayout.VERTICAL);
-        SimpleDateFormat sdfFull = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
-        String updatedStr = r.updatedMs > 0 ? sdfFull.format(new Date(r.updatedMs)) : "-";
-        String metaStr = getString(R.string.dlg_script_meta_fmt, formatTimeoutLabel(r.timeoutSec), updatedStr);
-        String rawCode = r.code != null ? r.code : "";
-        LinearLayout scriptHeader = buildScriptMetaHeader(metaStr);
-        scriptPane.addView(scriptHeader);
-        View codeBox = buildCodeScrollBox(rawCode, scriptHeader, false);
-        scriptPane.addView(codeBox, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+    private void shareRoutineDebugLog(AutomationStore.Routine r, String logText) {
+        final String safeName = AutomationBackupHelper.sanitizeFileName(r != null ? r.name : "", r != null ? r.id : "routine");
+        final String routineName = r != null && r.name != null ? r.name : "routine";
+        final String routineId = r != null && r.id != null ? r.id : "";
+        final String body = logText != null ? logText : "";
+        new Thread(() -> {
+            try {
+                SimpleDateFormat sdfFile = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US);
+                SimpleDateFormat sdfNow = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
+                String appVer = "";
+                try {
+                    android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                    if (pi != null && pi.versionName != null) appVer = pi.versionName;
+                } catch (Throwable ignored) {
+                }
+                StringBuilder outSb = new StringBuilder();
+                outSb.append("# A11yMCP Routine Debug Log\n");
+                outSb.append("Routine: ").append(routineName);
+                if (!routineId.isEmpty()) outSb.append(" (").append(routineId).append(")");
+                outSb.append("\nExported: ").append(sdfNow.format(new Date()));
+                if (!appVer.isEmpty()) outSb.append(" · App ").append(appVer);
+                outSb.append("\n\n").append(body).append("\n");
 
-        LinearLayout segWrap = new LinearLayout(this);
-        segWrap.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams segLp = new LinearLayout.LayoutParams(
+                String fileName = "log_" + safeName + "_" + sdfFile.format(new Date()) + ".txt";
+                java.io.File outFile = ApkFileProvider.createExportFile(this, fileName);
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                    fos.write(outSb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                Uri uri = ApkFileProvider.getExportUri(this, outFile.getName());
+                runOnUiThread(() -> {
+                    Intent share = new Intent(Intent.ACTION_SEND);
+                    share.setType("text/plain");
+                    share.putExtra(Intent.EXTRA_SUBJECT, routineName + " Debug Log");
+                    share.putExtra(Intent.EXTRA_STREAM, uri);
+                    share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(share, getString(R.string.chooser_share_routine_log)));
+                });
+            } catch (Throwable e) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        String.valueOf(e.getMessage()),
+                        Toast.LENGTH_SHORT).show());
+            }
+        }, "routine-log-share").start();
+    }
+
+    private void showAutomationDetailDialog(AutomationStore.Routine r, int initialTab) {
+        final boolean isScriptMode = (initialTab == 1);
+        android.app.Dialog dlg = new android.app.Dialog(this,
+                isDark ? android.R.style.Theme_DeviceDefault_NoActionBar
+                        : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(colBg);
+        root.setFitsSystemWindows(true);
+        root.setPadding(dp(16), dp(12), dp(16), dp(12));
+
+        // Top header bar: title + mode badge on left, 36dp circular close button on right
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams topBarLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        segLp.bottomMargin = dp(10);
-        Runnable[] syncTabs = new Runnable[1];
-        Button tabLog = makeCompactPillButton(getString(R.string.btn_logs), Style.TONAL);
-        Button tabScript = makeCompactPillButton(getString(R.string.btn_script), Style.OUTLINED);
-        LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        tabLp.rightMargin = dp(6);
-        segWrap.addView(tabLog, tabLp);
-        segWrap.addView(tabScript, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        root.addView(segWrap, segLp);
+        boolean hasDesc = r.description != null && !r.description.trim().isEmpty();
+        topBarLp.bottomMargin = hasDesc ? dp(6) : dp(12);
 
-        root.addView(logPane, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        root.addView(scriptPane, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout titleWrap = new LinearLayout(this);
+        titleWrap.setOrientation(LinearLayout.VERTICAL);
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(r.name);
+        tvTitle.setTextSize(17.5f);
+        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tvTitle.setTextColor(colTextPrimary);
+        tvTitle.setSingleLine(true);
+        tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titleWrap.addView(tvTitle);
 
-        syncTabs[0] = () -> {
-            boolean isScript = currentTab[0] == 1;
-            logPane.setVisibility(isScript ? View.GONE : View.VISIBLE);
-            scriptPane.setVisibility(isScript ? View.VISIBLE : View.GONE);
-            applyButtonStyle(tabLog, isScript ? Style.OUTLINED : Style.FILLED);
-            applyButtonStyle(tabScript, isScript ? Style.FILLED : Style.OUTLINED);
-        };
-        tabLog.setOnClickListener(v -> {
-            currentTab[0] = 0;
-            syncTabs[0].run();
-        });
-        tabScript.setOnClickListener(v -> {
-            currentTab[0] = 1;
-            syncTabs[0].run();
-        });
-        syncTabs[0].run();
+        TextView tvModeBadge = new TextView(this);
+        tvModeBadge.setText(isScriptMode ? getString(R.string.btn_script) : getString(R.string.btn_logs));
+        tvModeBadge.setTextSize(11.5f);
+        tvModeBadge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tvModeBadge.setTextColor(colPrimary);
+        LinearLayout.LayoutParams mbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mbLp.topMargin = dp(2);
+        titleWrap.addView(tvModeBadge, mbLp);
+
+        LinearLayout.LayoutParams twLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        twLp.rightMargin = dp(12);
+        topBar.addView(titleWrap, twLp);
+
+        TextView btnTopClose = new TextView(this);
+        btnTopClose.setText("✕");
+        btnTopClose.setTextSize(16f);
+        btnTopClose.setTextColor(colTextPrimary);
+        btnTopClose.setGravity(Gravity.CENTER);
+        GradientDrawable closeBg = new GradientDrawable();
+        closeBg.setShape(GradientDrawable.OVAL);
+        closeBg.setColor(colSurface);
+        closeBg.setStroke(dp(1), colOutline);
+        btnTopClose.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), closeBg, closeBg));
+        btnTopClose.setOnClickListener(v -> dlg.dismiss());
+        topBar.addView(btnTopClose, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        root.addView(topBar, topBarLp);
+
+        if (hasDesc) {
+            TextView tvDesc = new TextView(this);
+            tvDesc.setText(r.description.trim());
+            tvDesc.setTextSize(12.5f);
+            tvDesc.setTextColor(colTextSecondary);
+            tvDesc.setLineSpacing(dp(2), 1f);
+            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            dLp.bottomMargin = dp(10);
+            root.addView(tvDesc, dLp);
+        }
 
         LinearLayout bottomRow = new LinearLayout(this);
         bottomRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams botLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         botLp.topMargin = dp(10);
-        Button btnCopy = makeMaterialButton(bottomRow, getString(R.string.btn_copy), Style.OUTLINED);
-        LinearLayout.LayoutParams bHalf = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        bHalf.rightMargin = dp(8);
-        btnCopy.setLayoutParams(bHalf);
-        btnCopy.setOnClickListener(v -> {
-            if (currentTab[0] == 1) {
-                copyText(getString(R.string.copy_label_script_fmt, r.name), rawCode);
-            } else {
-                copyText(getString(R.string.copy_label_log_fmt, r.name), logText);
-            }
-        });
-        Button btnClose = makeMaterialButton(bottomRow, getString(R.string.btn_close), Style.FILLED);
-        btnClose.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        btnClose.setOnClickListener(v -> dlg.dismiss());
+
+        if (isScriptMode) {
+            // Script-only view
+            LinearLayout scriptPane = new LinearLayout(this);
+            scriptPane.setOrientation(LinearLayout.VERTICAL);
+            SimpleDateFormat sdfFull = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
+            String updatedStr = r.updatedMs > 0 ? sdfFull.format(new Date(r.updatedMs)) : "-";
+            String metaStr = getString(R.string.dlg_script_meta_fmt, formatTimeoutLabel(r.timeoutSec), updatedStr);
+            String rawCode = r.code != null ? r.code : "";
+            LinearLayout scriptHeader = buildScriptMetaHeader(metaStr);
+            scriptPane.addView(scriptHeader);
+            View codeBox = buildCodeScrollBox(rawCode, scriptHeader, false);
+            scriptPane.addView(codeBox, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+            root.addView(scriptPane, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+            Button btnCopy = makeMaterialButton(bottomRow, getString(R.string.btn_copy), Style.OUTLINED);
+            LinearLayout.LayoutParams bHalf = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            bHalf.rightMargin = dp(8);
+            btnCopy.setLayoutParams(bHalf);
+            btnCopy.setOnClickListener(v -> copyText(getString(R.string.copy_label_script_fmt, r.name), rawCode));
+
+            Button btnClose = makeMaterialButton(bottomRow, getString(R.string.btn_close), Style.FILLED);
+            btnClose.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            btnClose.setOnClickListener(v -> dlg.dismiss());
+        } else {
+            // Log-only view with Clear / Copy / Share actions
+            final String[] curLogText = new String[]{buildRoutineLogText(r)};
+            android.widget.FrameLayout logContainer = new android.widget.FrameLayout(this);
+            logContainer.addView(buildCodeScrollBox(curLogText[0], null, true),
+                    new android.widget.FrameLayout.LayoutParams(
+                            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                            android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+            root.addView(logContainer, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+            Button btnClear = makeMaterialButton(bottomRow, getString(R.string.btn_clear_logs), Style.DANGER);
+            LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            b1.rightMargin = dp(6);
+            btnClear.setLayoutParams(b1);
+            btnClear.setOnClickListener(v -> {
+                boolean hasLogs = (r.runHistory != null && !r.runHistory.isEmpty())
+                        || (r.lastLogs != null && !r.lastLogs.isEmpty())
+                        || r.lastRunMs > 0L;
+                if (!hasLogs) {
+                    Toast.makeText(this, getString(R.string.toast_logs_empty), Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                showCentered(new AlertDialog.Builder(this,
+                        isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                        .setTitle(getString(R.string.dlg_clear_logs_title))
+                        .setMessage(getString(R.string.dlg_clear_logs_msg))
+                        .setPositiveButton(getString(R.string.btn_clear_logs), (cd, w) -> {
+                            AutomationStore.clearLogs(this, r.id);
+                            r.lastRunMs = 0L;
+                            r.lastDurationMs = 0L;
+                            r.lastStatus = "대기 중";
+                            if (r.lastLogs != null) r.lastLogs.clear();
+                            if (r.runHistory != null) r.runHistory.clear();
+                            curLogText[0] = buildRoutineLogText(r);
+                            logContainer.removeAllViews();
+                            logContainer.addView(buildCodeScrollBox(curLogText[0], null, true),
+                                    new android.widget.FrameLayout.LayoutParams(
+                                            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                                            android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+                            lastAutomationsSignature = null;
+                            lastFavoritesSignature = null;
+                            refreshUi();
+                            Toast.makeText(this, getString(R.string.toast_logs_cleared), Toast.LENGTH_SHORT).show();
+                        })
+                        .setNegativeButton(getString(R.string.btn_cancel), null)
+                        .create());
+            });
+
+            Button btnCopy = makeMaterialButton(bottomRow, getString(R.string.btn_copy), Style.OUTLINED);
+            LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            b2.rightMargin = dp(6);
+            btnCopy.setLayoutParams(b2);
+            btnCopy.setOnClickListener(v -> copyText(getString(R.string.copy_label_log_fmt, r.name), curLogText[0]));
+
+            Button btnShare = makeMaterialButton(bottomRow, getString(R.string.btn_share_short), Style.FILLED);
+            btnShare.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            btnShare.setOnClickListener(v -> shareRoutineDebugLog(r, curLogText[0]));
+        }
+
         root.addView(bottomRow, botLp);
 
         dlg.setContentView(root);

@@ -421,6 +421,23 @@ public final class AutomationStore {
         return removed;
     }
 
+    public static synchronized boolean clearLogs(Context ctx, String id) {
+        if (ctx == null || id == null || id.trim().isEmpty()) return false;
+        List<Routine> all = list(ctx);
+        for (Routine r : all) {
+            if (id.equals(r.id)) {
+                r.lastRunMs = 0L;
+                r.lastDurationMs = 0L;
+                r.lastStatus = "대기 중";
+                if (r.lastLogs != null) r.lastLogs.clear();
+                if (r.runHistory != null) r.runHistory.clear();
+                saveAll(ctx, all);
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static synchronized boolean setFavorite(Context ctx, String id, boolean favorite) {
         if (ctx == null || id == null || id.trim().isEmpty()) return false;
         List<Routine> all = list(ctx);

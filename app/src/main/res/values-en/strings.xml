@@ -1087,4 +1087,9 @@ Proceed?</string>
     <string name="opt_lease_allow">Allow</string>
     <string name="toast_screen_lease_on">Screen lease: Locked (blocks concurrent access)</string>
     <string name="toast_screen_lease_off">Screen lease: Allowed (AI can inspect live during routines)</string>
+    <string name="btn_clear_logs">Clear</string>
+    <string name="dlg_clear_logs_title">Clear execution logs</string>
+    <string name="dlg_clear_logs_msg">Delete all recent run history and logs for this routine?</string>
+    <string name="toast_logs_empty">No logs to clear.</string>
+    <string name="chooser_share_routine_log">Share routine debug log</string>
 </resources>
