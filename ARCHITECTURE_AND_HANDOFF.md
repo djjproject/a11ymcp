@@ -208,7 +208,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 - **v2026.12.21-11 ~ 12**: 루틴 수동 실행 첫 탭 무반응 수정(`ScreenLeaseManager` 유휴 리스 즉시 선점 + `inFlight` 3초 대기, `TsnetBridge.runScript` `ensureLoaded()`, `McpBridgeService` `ACTION_RUN_AUTOMATION` 포그라운드·로컬 서버 보장 및 실패 토스트), `VirtualDisplayOverlay` `PiP로` 복귀 단일 스레드 `exec` 데드락 수정 및 혼동되는 `✕` 아이콘 제거(길게 누르기로 숨김).
 - **v2026.12.21-13 ~ 15**: `CompletionCueHelper` 스테레오 44.1kHz 완료음 3종(`글래스`/`벨벳`/`펄스`/`OFF`) + 즉시 미리듣기 UI, 스타일별 진동 길이 보강(`70~185ms`), 은은한 `0.30` 리니어 출력 레벨(`-7dB`) 조정.
 
-## 최근 릴리스 기록 (v2026.12.21-16 ~ v2026.12.22-15)
+## 최근 릴리스 기록 (v2026.12.21-16 ~ v2026.12.22-22)
 - **온디바이스 OCR & 로컬 LLM 엔진 (`v2026.12.21-16 ~ 27`)**:
   - `a11y_ocr`: Google Play Services ML Kit Text Recognition v2(한·영·일·중·힌디 5개 문자권) 기반 온디바이스 OCR 및 실제 화면 탭 좌표(`lines[].cx/cy`) 반환.
   - `llama_jni/llama_jni.cpp` + `LocalLlmManager`: `llama.cpp` JNI(`libllama_jni.so`, `android-29` Vulkan + lazy `dlopen` OpenCL 스텁 + CPU) 탑재. 모바일 GPU(`GGML_BACKEND_DEVICE_TYPE_GPU || IGPU`) 감지, **Vulkan → OpenCL → CPU** 단계적 폴백, Gemma 4 `<|turn>` 챗 템플릿 폴백, 유휴 자동 언로드, Termux 로컬 빌드 스크립트(`build_apk_termux.sh`) 추가.
@@ -229,6 +229,14 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
   - 최대 실행 횟수 설정 (`-11`): 에이전트 카드에 `"최대 실행 횟수 (1~30)"` 숫자 입력 및 `LocalLlmManager.PREF_AGENT_MAX_STEPS`(기본 6) 영속 저장 추가.
   - 전체 80+ `a11y_*` 툴 개방 & 2단계 카탈로그 · 온디맨드 화면 수집 (`-12 ~ 13`): `McpHttpServer.listInternalToolsSchema()`로 자기 재귀(`a11y_local_llm`) 외 전체 툴 개방. 핵심 툴 15종 상세 스키마 + 나머지 전체 `a11y_*` 이름 카탈로그를 기본 제공하고, 필요 시 `a11y_find_tools`로 허용값(enum/파이프 힌트) 포함 스키마를 온디맨드 조회하며 `null` 인자 자동 정리. 첫 스텝 강제 `a11y_dump`를 제거해 직접 시스템 제어는 즉시 판단하고 UI 변경 툴 직후 또는 명시적 `a11y_dump` 호출 시에만 화면을 수집.
   - 로컬 LLM UI 스레드 ANR 방지 (`-15`): 추론(`INFER_LOCK`) 중 모델 전환·백엔드/컨텍스트 변경·메모리 즉시 해제·모델 삭제를 눌러도 UI 스레드가 멈추지 않도록 `LocalLlmManager.unloadAsync`/`deleteModelAsync` 비동기화 및 실행 중인 `LocalLlmAgent.cancel()` 자동 연동.
-- **MCP Streamable HTTP (`2025-03-26`) & SSE `Last-Event-ID` 재전송 (`v2026.12.22-14`)**:
+  - 로컬 LLM 동일 성공 툴 반복 방지 가드 (`-16`): 직전 단계가 성공한 뒤 비-UI 툴을 동일한 인자로 재호출하려 하면 자동 완료(`done`) 처리하고 프롬프트에 완료 우선 안내를 추가.
+- **MCP Streamable HTTP (`2025-03-26`) & SSE `Last-Event-ID` 재전송 (`v2026.12.22-14, 18`)**:
   - `McpSessionManager` 신설: `initialize` 시 `Mcp-Session-Id` 발급(30분 유휴 만료, 최대 32세션, 동시 SSE 최대 12개), 세션별 200건 링버퍼 기반 `Last-Event-ID` 끊긴 지점 이벤트 재전송.
   - `GET /mcp`(SSE + 25초 keepalive), `DELETE /mcp`(세션 종료), `POST /mcp` 프로토콜 협상(`2025-03-26`/`2024-11-05` 하위 호환)·`notifications/*` `202 Accepted`·장시간 툴(`a11y_local_llm(action="agent")` 및 `progressToken` 포함 호출) 온디맨드 `notifications/progress` 스트리밍, `a11y_set_tool_mode` 변경 시 `notifications/tools/list_changed` 브로드캐스트 구현.
+  - 실단계 진행률 스트리밍(`-18`): `a11y_batch` 및 스크립트 내부 호출(`/internal/script/call`)에 실제 실행 단계 기준 `notifications/progress` 이벤트 연동.
+- **네트워크 · 빌드 통합 · UI/가상화면 안정화 (`v2026.12.22-17, 19 ~ 22`)**:
+  - `TsnetBridge`/`tsnet_jni` & 빌드 스크립트 통합 (`-17`): 셀룰러 환경에서 동일 시스템 DNS 중복 갱신 및 로그 스팸 제거, `versionCode` 계산식(`git rev-list --count HEAD + 200`)을 `build_apk.sh`로 단일화해 `release.yml` 중복 가산 제거.
+  - 전체화면 중단 버튼 MCP 합성 터치 오작동 4중 방어 (`-19`): `EdgeLightingOverlay` 제스처 중 `[■ 중지]` 뷰 동기 제거(65ms 대기, 재부착 120ms 지연, 500ms 보호 창), `OnTouchListener`에서 `FLAG_IS_ACCESSIBILITY_EVENT`/`deviceId<=0`/가상 `InputDevice` 차단, `IMPORTANT_FOR_ACCESSIBILITY_NO` + `clickable=false`, `AutomateToolsHelper` 쉘 스와이프 패스스루 적용.
+  - 가상화면 덤프·입력 격리 보강 및 로컬 에이전트 타임스탬프 (`-20`): `ShizukuBridge.getEffectiveLaunchMode`·`McpAccessibilityService.getTargetDisplayId`가 `ShellBackendRegistry` 권한/ID를 함께 조회, 가상 디스플레이(`display_id > 0`)에서 `ime_fallback`의 `Display 0` 침범 차단(`vd_no_editable_node`), `a11y_dump` 응답에 `display_id`/`display_mode` 포함 및 에이전트 UI/JSON 로그 `[HH:mm:ss]` 타임스탬프 추가.
+  - 엣지 모서리 라운딩 자동 반영 & 유저 가이드 버튼 깨짐 수정 (`-21`): `EdgeLightingOverlay`가 `onApplyWindowInsets(insets)`와 `Display.getRoundedCorner()`(API 31+)를 함께 조회하고 반경 변경 시 캐시 무효화 및 `pad` 동심원 보정. `UserGuideOverlay` 배너의 `완료`/`취소` 버튼에 `singleLine`·`maxLines=1`·최소 너비·`weight=0f` 적용 및 텍스트 `maxWidth` 동적 제한.
+  - 루틴·스크립트 512KB 상향 & 앱 복귀 시 메뉴 스침 현상 수정 (`-22`): `AutomationStore`, `ScriptRunner` 코드 크기 제한 64KB → 512KB(UTF-8) 상향(`McpHttpServer` 스키마 및 `docs/ROUTINES.md` 동기화), `MainActivity.SwipePager`의 `onLayout`/`onResume` 즉시 `scrollTo` 고정(`snapImmediately`) 및 `smoothScrolling` 플래그 분리.
