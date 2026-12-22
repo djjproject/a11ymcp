@@ -9,7 +9,7 @@
 - **MCP 도구 수 일치**: 문서 내 MCP 도구 수 표기는 실제 코드(`McpHttpServer.java` / `McpToolConfig.java`)와 반드시 일치시킵니다 (현재 Full **128개** + 게이트웨이 3도구 / Lite **89개**).
 
 ## 2. 빌드 · 설치 · 릴리즈 규칙
-- **온디바이스 빌드 및 스크립트 보존**: APK 빌드는 `bash build_apk.sh`(필요 시 `APP_VERSION_NAME`, `APP_VERSION_CODE` 환경변수 주입)로 서명된 Full(`a11ymcp-full.apk`, `a11ymcp.apk`)과 Lite(`a11ymcp-lite.apk`) arm64-v8a APK를 함께 생성합니다. Termux 호환성을 위해 `build_apk.sh`는 임의로 수정하지 않으며, 빌드 후 `apksigner verify`로 서명을 검증합니다.
+- **온디바이스 빌드 및 스크립트 보존**: APK 빌드는 `bash build_apk.sh`(필요 시 `APP_VERSION_NAME`, `APP_VERSION_CODE` 환경변수 주입)로 서명된 Full(`a11ymcp-full.apk`, `a11ymcp.apk`)과 Lite(`a11ymcp-lite.apk`) arm64-v8a APK를 함께 생성합니다. `versionCode`는 로컬·CI 모두 `build_apk.sh`의 `git rev-list --count HEAD + 200`으로 통일되어 있으므로 별도 오프셋을 수동 주입하거나 `release.yml`에 중복 가산하지 않습니다. Termux 호환성을 위해 `build_apk.sh`는 임의로 수정하지 않으며, 빌드 후 `apksigner verify`로 서명을 검증합니다.
 - **릴리즈 버전·태그 및 APK 분리**: `VERSION`은 KST 기준 `YYYY.MM.DD-NN` 형식을 사용합니다. **APK 파일(`a11ymcp.apk`, `a11ymcp-full.apk`, `a11ymcp-lite.apk`)은 `.gitignore` 처리되어 git 커밋에 포함하지 않고 GitHub Release 자산으로만 배포**합니다. 릴리즈 시 annotated tag(`git tag -a vYYYY.MM.DD-NN -m "- 주요 변경사항..."`)를 푸시하며, 로컬 서명 APK를 GitHub Release에 먼저 업로드하거나 `.github/workflows/release.yml`의 CI 자동 빌드로 릴리즈 자산을 발행합니다.
 - **요청 범위 준수**: 사용자가 "빌드만", "설치만", "어멘드", "새 커밋·릴리즈"를 구분해 요청하면 지시한 범위만 정확히 수행합니다.
 - **테스트 전 푸시 금지**: 사용자가 직접 기기에서 테스트하기 전에는 **커밋·빌드·설치까지만** 진행하고, `git push` 및 릴리즈 태그는 테스트 확인 후에만 실행합니다.

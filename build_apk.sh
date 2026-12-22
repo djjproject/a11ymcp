@@ -31,7 +31,8 @@ fi
 if [ -z "$VERSION_NAME" ]; then
   VERSION_NAME="$(git -C "$ROOT_DIR" describe --tags --always 2>/dev/null | sed 's/^v//' || echo '1.0.0')"
 fi
-VERSION_CODE="${APP_VERSION_CODE:-$(git -C "$ROOT_DIR" rev-list --count HEAD 2>/dev/null || echo 1)}"
+COMMIT_COUNT="$(git -C "$ROOT_DIR" rev-list --count HEAD 2>/dev/null || echo 1)"
+VERSION_CODE="${APP_VERSION_CODE:-$((COMMIT_COUNT + 200))}"
 echo "Version: ${VERSION_NAME} (Lite: ${VERSION_NAME}-lite), versionCode=${VERSION_CODE}"
 
 echo "[1/6] aapt2 compile..."

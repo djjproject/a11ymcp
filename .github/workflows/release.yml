@@ -199,8 +199,7 @@ jobs:
         env:
           APP_VERSION_NAME: ${{ env.EXPECTED_VER }}
         run: |
-          APP_VERSION_CODE=$(( $(git rev-list --count HEAD) + 200 ))
-          APP_VERSION_CODE="$APP_VERSION_CODE" bash build_apk.sh
+          bash build_apk.sh
           ls -lh a11ymcp-full.apk a11ymcp-lite.apk
 
       - name: Verify & Publish GitHub Release
