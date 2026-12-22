@@ -763,11 +763,15 @@ public final class UserGuideOverlay {
             LinearLayout textCol = new LinearLayout(ctx);
             textCol.setOrientation(LinearLayout.VERTICAL);
 
+            int maxTextW = Math.max(Math.round(105f * d),
+                    Math.min(Math.round((opts.compact ? 200f : 220f) * d),
+                            screenW - Math.round((opts.compact ? 210f : 225f) * d)));
+
             TextView tvTitle = new TextView(ctx);
             tvTitle.setTextColor(0xFF38BDF8);
             tvTitle.setTextSize(opts.compact ? 14.5f : 15f);
             tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-            tvTitle.setMaxWidth(Math.round((opts.compact ? 240f : 260f) * d));
+            tvTitle.setMaxWidth(maxTextW);
             tvTitle.setMaxLines(2);
             tvTitle.setEllipsize(TextUtils.TruncateAt.END);
             textCol.addView(tvTitle);
@@ -775,7 +779,7 @@ public final class UserGuideOverlay {
             TextView tvMsg = new TextView(ctx);
             tvMsg.setTextColor(Color.WHITE);
             tvMsg.setTextSize(opts.compact ? 13.5f : 14.5f);
-            tvMsg.setMaxWidth(Math.round((opts.compact ? 240f : 260f) * d));
+            tvMsg.setMaxWidth(maxTextW);
             tvMsg.setMaxLines(opts.compact ? 4 : 6);
             tvMsg.setEllipsize(TextUtils.TruncateAt.END);
             tvMsg.setLineSpacing(Math.round(2f * d), 1.0f);
@@ -790,12 +794,15 @@ public final class UserGuideOverlay {
             Button btnDone = makeActionButton(ctx, "완료", 0xFF00C853, Color.WHITE, d, opts.compact);
             LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            doneLp.rightMargin = Math.round(8f * d);
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0f);
+            doneLp.rightMargin = Math.round(6f * d);
             banner.addView(btnDone, doneLp);
 
             Button btnCancel = makeActionButton(ctx, "취소", 0xFF455A64, Color.WHITE, d, opts.compact);
-            banner.addView(btnCancel);
+            LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 0f);
+            banner.addView(btnCancel, cancelLp);
 
             WindowManager.LayoutParams bLp = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
@@ -937,12 +944,16 @@ public final class UserGuideOverlay {
         b.setTextSize(compact ? 14f : 14.5f);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
+        b.setSingleLine(true);
+        b.setMaxLines(1);
+        b.setIncludeFontPadding(false);
+        b.setGravity(Gravity.CENTER);
+        b.setMinWidth(Math.round((compact ? 54f : 60f) * d));
+        b.setMinimumWidth(Math.round((compact ? 54f : 60f) * d));
         int minH = Math.round((compact ? 38f : 42f) * d);
         b.setMinHeight(minH);
         b.setMinimumHeight(minH);
-        int ph = Math.round((compact ? 14f : 16f) * d);
+        int ph = Math.round((compact ? 12f : 14f) * d);
         int pv = Math.round((compact ? 8f : 10f) * d);
         b.setPadding(ph, pv, ph, pv);
         GradientDrawable bg = new GradientDrawable();

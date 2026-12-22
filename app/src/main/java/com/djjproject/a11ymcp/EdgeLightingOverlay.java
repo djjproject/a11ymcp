@@ -561,6 +561,7 @@ public final class EdgeLightingOverlay {
         private float lastPillCx = -1f;
         private float lastPillCy = -1f;
         private int lastW = -1;
+        private float lastTl = -1f, lastTr = -1f, lastBr = -1f, lastBl = -1f;
         private int lastH = -1;
         private int navBottomInset = 0;
 
@@ -656,7 +657,7 @@ public final class EdgeLightingOverlay {
         @Override
         protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
-            rebuildOutline(w, h);
+            rebuildOutline(w, h, null);
         }
 
         @Override
@@ -668,38 +669,69 @@ public final class EdgeLightingOverlay {
                 } else {
                     navBottomInset = insets.getStableInsetBottom();
                 }
-                rebuildOutline(getWidth(), getHeight());
+                rebuildOutline(getWidth(), getHeight(), insets);
             }
             return super.onApplyWindowInsets(insets);
         }
 
-        private void rebuildOutline(int w, int h) {
-            if (w <= 0 || h <= 0) return;
-            if (w == lastW && h == lastH && sweepShader != null) return;
-            lastW = w;
-            lastH = h;
-
-            float defaultRadius = 32f * density;
-            float tl = defaultRadius;
-            float tr = defaultRadius;
-            float br = defaultRadius;
-            float bl = defaultRadius;
+        private float resolveCornerRadius(WindowInsets wi, android.view.Display disp, int pos, float fallback) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                WindowInsets wi = getRootWindowInsets();
                 if (wi != null) {
-                    RoundedCorner c0 = wi.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT);
-                    RoundedCorner c1 = wi.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT);
-                    RoundedCorner c2 = wi.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT);
-                    RoundedCorner c3 = wi.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT);
-                    if (c0 != null && c0.getRadius() > 0) tl = c0.getRadius();
-                    if (c1 != null && c1.getRadius() > 0) tr = c1.getRadius();
-                    if (c2 != null && c2.getRadius() > 0) br = c2.getRadius();
-                    if (c3 != null && c3.getRadius() > 0) bl = c3.getRadius();
+                    RoundedCorner rc = wi.getRoundedCorner(pos);
+                    if (rc != null) {
+                        return Math.max(0f, rc.getRadius());
+                    }
+                }
+                if (disp != null) {
+                    RoundedCorner rc = disp.getRoundedCorner(pos);
+                    if (rc != null) {
+                        return Math.max(0f, rc.getRadius());
+                    }
                 }
             }
+            return fallback;
+        }
+
+        private void rebuildOutline(int w, int h, WindowInsets latestInsets) {
+            if (w <= 0 || h <= 0) return;
+
+            float defaultRadius = 32f * density;
+            WindowInsets wi = latestInsets != null ? latestInsets : getRootWindowInsets();
+            android.view.Display disp = null;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    disp = getDisplay();
+                    if (disp == null) {
+                        android.hardware.display.DisplayManager dm =
+                                (android.hardware.display.DisplayManager) getContext().getSystemService(Context.DISPLAY_SERVICE);
+                        if (dm != null) disp = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            float tl = resolveCornerRadius(wi, disp, RoundedCorner.POSITION_TOP_LEFT, defaultRadius);
+            float tr = resolveCornerRadius(wi, disp, RoundedCorner.POSITION_TOP_RIGHT, defaultRadius);
+            float br = resolveCornerRadius(wi, disp, RoundedCorner.POSITION_BOTTOM_RIGHT, defaultRadius);
+            float bl = resolveCornerRadius(wi, disp, RoundedCorner.POSITION_BOTTOM_LEFT, defaultRadius);
+
+            if (w == lastW && h == lastH && sweepShader != null
+                    && tl == lastTl && tr == lastTr && br == lastBr && bl == lastBl) {
+                return;
+            }
+            lastW = w;
+            lastH = h;
+            lastTl = tl;
+            lastTr = tr;
+            lastBr = br;
+            lastBl = bl;
+
             float pad = 1.5f * density;
             RectF rect = new RectF(pad, pad, w - pad, h - pad);
-            float[] radii = {tl, tl, tr, tr, br, br, bl, bl};
+            float oTl = Math.max(0f, tl - pad);
+            float oTr = Math.max(0f, tr - pad);
+            float oBr = Math.max(0f, br - pad);
+            float oBl = Math.max(0f, bl - pad);
+            float[] radii = {oTl, oTl, oTr, oTr, oBr, oBr, oBl, oBl};
             outlinePath.reset();
             outlinePath.addRoundRect(rect, radii, Path.Direction.CW);
 
