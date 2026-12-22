@@ -130,8 +130,6 @@ public final class AutomationBackupHelper {
         root.put("format", FORMAT_BUNDLE);
         root.put("version", 1);
         root.put("type", type);
-        root.put("exported_at", formatExportedAt(now));
-        root.put("exported_at_ms", now);
         root.put("app_version", getAppVersionName(ctx));
 
         JSONArray rArr = new JSONArray();
@@ -152,9 +150,9 @@ public final class AutomationBackupHelper {
                 if (tr != null) trArr.put(cleanTriggerJson(tr));
             }
         }
-        root.put("routines", rArr);
-        root.put("scheduled_tasks", tArr);
-        root.put("notification_triggers", trArr);
+        if (rArr.length() > 0) root.put("routines", rArr);
+        if (tArr.length() > 0) root.put("scheduled_tasks", tArr);
+        if (trArr.length() > 0) root.put("notification_triggers", trArr);
         return root.toString(2);
     }
 
@@ -177,26 +175,39 @@ public final class AutomationBackupHelper {
     }
 
     private static JSONObject cleanRoutineJson(AutomationStore.Routine r) throws Exception {
-        JSONObject o = r.toJson(true);
-        o.put("last_run_ms", 0L);
-        o.put("last_duration_ms", 0L);
-        o.put("last_status", "대기 중");
-        o.put("last_logs", new JSONArray());
+        JSONObject o = new JSONObject();
+        o.put("id", r.id != null ? r.id : "");
+        o.put("name", r.name != null ? r.name : "");
+        if (r.description != null && !r.description.isEmpty()) {
+            o.put("description", r.description);
+        }
+        o.put("code", r.code != null ? r.code : "");
+        o.put("timeout_sec", r.timeoutSec);
+        o.put("display_mode", r.displayMode != null ? r.displayMode : "default");
+        if (r.tags != null && !r.tags.isEmpty()) {
+            JSONArray tArr = new JSONArray();
+            for (String tag : r.tags) {
+                if (tag != null && !tag.trim().isEmpty()) tArr.put(tag.trim());
+            }
+            if (tArr.length() > 0) o.put("tags", tArr);
+        }
         return o;
     }
 
     private static JSONObject cleanTaskJson(ScheduledTaskStore.Task t) throws Exception {
         JSONObject o = t.toJson();
-        o.put("last_run_ms", 0L);
-        o.put("last_status", "대기 중");
+        o.remove("next_run_ms");
+        o.remove("last_run_ms");
+        o.remove("last_status");
         return o;
     }
 
     private static JSONObject cleanTriggerJson(NotificationTriggerStore.Trigger tr) throws Exception {
         JSONObject o = tr.toJson();
-        o.put("last_triggered_ms", 0L);
-        o.put("last_triggered_date", "");
-        o.put("trigger_count", 0);
+        o.remove("created_ms");
+        o.remove("last_triggered_ms");
+        o.remove("last_triggered_date");
+        o.remove("trigger_count");
         return o;
     }
 
@@ -205,18 +216,14 @@ public final class AutomationBackupHelper {
         if (r == null) {
             throw new IllegalArgumentException("Routine not found: " + routineId);
         }
-        long now = System.currentTimeMillis();
         JSONObject root = new JSONObject();
         root.put("format", FORMAT_BUNDLE);
         root.put("version", 1);
         root.put("type", "routine");
-        root.put("exported_at", formatExportedAt(now));
-        root.put("exported_at_ms", now);
         root.put("app_version", getAppVersionName(ctx));
         JSONArray routines = new JSONArray();
         routines.put(cleanRoutineJson(r));
         root.put("routines", routines);
-        root.put("scheduled_tasks", new JSONArray());
         return root.toString(2);
     }
 
@@ -225,20 +232,14 @@ public final class AutomationBackupHelper {
         if (t == null) {
             throw new IllegalArgumentException("Scheduled task not found: " + taskId);
         }
-        long now = System.currentTimeMillis();
         JSONObject root = new JSONObject();
         root.put("format", FORMAT_BUNDLE);
         root.put("version", 1);
         root.put("type", "scheduled_task");
-        root.put("exported_at", formatExportedAt(now));
-        root.put("exported_at_ms", now);
         root.put("app_version", getAppVersionName(ctx));
-
-        root.put("routines", new JSONArray());
         JSONArray tasks = new JSONArray();
         tasks.put(cleanTaskJson(t));
         root.put("scheduled_tasks", tasks);
-        root.put("notification_triggers", new JSONArray());
         return root.toString(2);
     }
 
@@ -247,16 +248,11 @@ public final class AutomationBackupHelper {
         if (tr == null) {
             throw new IllegalArgumentException("Notification trigger not found: " + triggerId);
         }
-        long now = System.currentTimeMillis();
         JSONObject root = new JSONObject();
         root.put("format", FORMAT_BUNDLE);
         root.put("version", 1);
         root.put("type", "notification_trigger");
-        root.put("exported_at", formatExportedAt(now));
-        root.put("exported_at_ms", now);
         root.put("app_version", getAppVersionName(ctx));
-        root.put("routines", new JSONArray());
-        root.put("scheduled_tasks", new JSONArray());
         JSONArray triggers = new JSONArray();
         triggers.put(cleanTriggerJson(tr));
         root.put("notification_triggers", triggers);
