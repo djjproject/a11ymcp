@@ -64,7 +64,7 @@ import org.json.JSONObject;
  * Automate-inspired device, system, clipboard, media, TTS, location, calendar, SMS, and call-log helpers.
  */
 public class DeviceControlHelper {
-    private static final String ALERT_CHANNEL_ID = "a11ymcp_alerts";
+    private static final String ALERT_CHANNEL_ID = "a11ymcp_routine_alerts";
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final AtomicInteger notifyIdSeq = new AtomicInteger(2000);
     private static volatile TextToSpeech ttsInstance = null;
@@ -301,7 +301,11 @@ public class DeviceControlHelper {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
-                    ALERT_CHANNEL_ID, "a11ymcp Alerts", NotificationManager.IMPORTANCE_DEFAULT);
+                    ALERT_CHANNEL_ID, "A11y MCP 루틴 알림", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("루틴 및 작업 완료 알림을 팝업(헤드업)으로 표시합니다.");
+            ch.enableVibration(true);
+            ch.enableLights(true);
+            ch.setShowBadge(true);
             nm.createNotificationChannel(ch);
         }
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -311,6 +315,11 @@ public class DeviceControlHelper {
                 .setContentTitle(title != null && !title.isEmpty() ? title : "a11ymcp")
                 .setContentText(text != null ? text : "")
                 .setStyle(new Notification.BigTextStyle().bigText(text != null ? text : ""))
+                .setCategory(Notification.CATEGORY_MESSAGE)
+                .setPriority(Notification.PRIORITY_HIGH)
+                .setDefaults(Notification.DEFAULT_ALL)
+                .setShowWhen(true)
+                .setWhen(System.currentTimeMillis())
                 .setAutoCancel(true);
         int nid = id > 0 ? id : notifyIdSeq.incrementAndGet();
         nm.notify(nid, b.build());
