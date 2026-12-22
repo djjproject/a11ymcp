@@ -254,3 +254,6 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
   - `ShizukuBridge`: `invalidateVirtualDisplayCache()` 추가 및 `getVirtualDisplayId()` 캐시에 1초 TTL(`cachedVdVerifiedAtMs`) 적용.
 - **화면 리스(동시 접근 잠금) 설정 토글 (`v2026.12.23-03`)**:
   - `ScreenLeaseManager` + `MainActivity` (`제어/상태 → 디스플레이`): `화면 리스 (동시 접근 잠금)` 세그먼트(`잠금`/`허용`, `PREF_SCREEN_LEASE_ENABLED`, 기본 `잠금`) 추가 및 백업/복원 연동. `허용` 선택 시 즉시 리스를 해제하고 `acquire`/`acquireAutomation`/`isHeld`를 통과시켜 루틴 실행 중에도 AI가 `a11y_dump`·`a11y_screenshot` 등으로 실시간 동작 상태를 확인할 수 있도록 지원.
+- **공유 번들 정화 & 루틴 로그/스크립트 화면 분리 (`v2026.12.23-04`)**:
+  - `AutomationBackupHelper`: `.a11ymcp` 공유 시 루틴 `run_history`·`last_logs`·실행 시간/상태/즐겨찾기, 예약작업·트리거 실행 상태/통계, 빈 배열과 불필요 메타데이터를 제거해 순수 정의만 내보내도록 정리.
+  - `MainActivity` + `AutomationStore`: 루틴 `로그`·`스크립트` 진입 화면을 각각 단독 뷰로 분리하고(상단 36dp 원형 `✕` 닫기 버튼), 로그 뷰에 `비우기`(`AutomationStore.clearLogs`) 및 디버그용 `.txt` 파일 `공유` 버튼 추가.
