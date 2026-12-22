@@ -444,21 +444,37 @@ public class ShizukuControlService extends Binder {
             }
             baseCandidates.add(1 | 8);
 
-            java.util.List<Integer> candidates = new java.util.ArrayList<>();
+            java.util.LinkedHashSet<Integer> candidateSet = new java.util.LinkedHashSet<>();
             if (screenOffRun) {
+                // On Android 13 and below, baseCandidates omits flagTrusted when isolateFocus is true.
+                // DisplayManagerService requires VIRTUAL_DISPLAY_FLAG_TRUSTED (1024) for ALWAYS_UNLOCKED
+                // and OWN_DISPLAY_GROUP; without it, locked/screen-off VD loses its layer stack (-1).
+                int trustedBoth = flagTrusted | flagAlwaysUnlocked | flagOwnDisplayGroup;
+                int trustedUnlocked = flagTrusted | flagAlwaysUnlocked;
+                int trustedGroup = flagTrusted | flagOwnDisplayGroup;
                 int extraBoth = flagAlwaysUnlocked | flagOwnDisplayGroup;
                 // Always keep VIRTUAL_DISPLAY_FLAG_PUBLIC (1) so AccessibilityService can track VD windows.
                 for (int c : baseCandidates) {
-                    candidates.add(c | extraBoth);
+                    candidateSet.add(c | trustedBoth);
                 }
                 for (int c : baseCandidates) {
-                    candidates.add(c | flagAlwaysUnlocked);
+                    candidateSet.add(c | trustedUnlocked);
                 }
                 for (int c : baseCandidates) {
-                    candidates.add(c | flagOwnDisplayGroup);
+                    candidateSet.add(c | trustedGroup);
+                }
+                for (int c : baseCandidates) {
+                    candidateSet.add(c | extraBoth);
+                }
+                for (int c : baseCandidates) {
+                    candidateSet.add(c | flagAlwaysUnlocked);
+                }
+                for (int c : baseCandidates) {
+                    candidateSet.add(c | flagOwnDisplayGroup);
                 }
             }
-            candidates.addAll(baseCandidates);
+            candidateSet.addAll(baseCandidates);
+            java.util.List<Integer> candidates = new java.util.ArrayList<>(candidateSet);
 
             int usedFlags = 0;
             Exception lastErr = null;
