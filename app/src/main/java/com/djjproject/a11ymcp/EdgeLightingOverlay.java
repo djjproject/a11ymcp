@@ -70,6 +70,10 @@ public final class EdgeLightingOverlay {
     private static WindowManager.LayoutParams activeLp;
     private static View stopPillView;
     private static WindowManager.LayoutParams stopPillLp;
+    private static final int MOTION_EVENT_FLAG_IS_ACCESSIBILITY_EVENT = 0x800;
+    private static final java.util.concurrent.atomic.AtomicInteger passthroughDepth =
+            new java.util.concurrent.atomic.AtomicInteger(0);
+    private static volatile Context activeAppCtx;
     private static volatile long ignoreStopClickUntilMs = 0L;
     private static volatile boolean activeBlackMode = false;
     private static volatile boolean activeEdgeMode = true;
@@ -84,6 +88,16 @@ public final class EdgeLightingOverlay {
 
     private static final Runnable idleExpiryRunnable = EdgeLightingOverlay::beginFadeOut;
     private static final Runnable hardRemoveRunnable = EdgeLightingOverlay::removeViewImmediate;
+    private static final Runnable reattachStopPillRunnable = () -> {
+        if (activeView != null && wm != null && activeAppCtx != null
+                && !touchPassthrough && passthroughDepth.get() == 0 && !tempHidden && !fadingOut) {
+            if (stopPillView == null) {
+                attachStopPillOnMain(activeAppCtx, wm);
+            } else {
+                syncWindowParamsOnMain();
+            }
+        }
+    };
 
     private EdgeLightingOverlay() {
     }
@@ -194,34 +208,52 @@ public final class EdgeLightingOverlay {
     }
 
     public static void setTouchPassthrough(boolean passthrough) {
-        touchPassthrough = passthrough;
         if (passthrough) {
+            passthroughDepth.incrementAndGet();
+            touchPassthrough = true;
             ignoreStopClickUntilMs = Long.MAX_VALUE;
-        } else {
-            ignoreStopClickUntilMs = SystemClock.uptimeMillis() + 200L;
-        }
-        if (activeView == null && stopPillView == null) return;
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            syncWindowParamsOnMain();
-            return;
-        }
-        final boolean[] changedStopPill = new boolean[]{false};
-        CountDownLatch latch = new CountDownLatch(1);
-        mainHandler.post(() -> {
+            mainHandler.removeCallbacks(reattachStopPillRunnable);
+            if (activeView == null && stopPillView == null) return;
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                removeStopPillOnMain();
+                syncWindowParamsOnMain();
+                return;
+            }
+            final boolean[] neededSettle = new boolean[]{false};
+            CountDownLatch latch = new CountDownLatch(1);
+            mainHandler.post(() -> {
+                try {
+                    boolean hadStopPill = stopPillView != null;
+                    if (hadStopPill) {
+                        removeStopPillOnMain();
+                    }
+                    boolean changedEdge = syncWindowParamsOnMain();
+                    neededSettle[0] = hadStopPill || changedEdge;
+                } finally {
+                    latch.countDown();
+                }
+            });
             try {
-                changedStopPill[0] = syncWindowParamsOnMain();
-            } finally {
-                latch.countDown();
+                latch.await(200L, TimeUnit.MILLISECONDS);
+                // Wait for WMS -> SurfaceFlinger -> InputDispatcher to commit stop-pill removal
+                if (neededSettle[0]) {
+                    Thread.sleep(65L);
+                }
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
             }
-        });
-        try {
-            latch.await(150L, TimeUnit.MILLISECONDS);
-            // Allow 1 frame for InputDispatcher to apply FLAG_NOT_TOUCHABLE before synthetic tap fires
-            if (passthrough && changedStopPill[0]) {
-                Thread.sleep(24L);
+        } else {
+            int rem = passthroughDepth.decrementAndGet();
+            if (rem < 0) {
+                passthroughDepth.set(0);
+                rem = 0;
             }
-        } catch (InterruptedException ignored) {
-            Thread.currentThread().interrupt();
+            if (rem > 0) return;
+            touchPassthrough = false;
+            ignoreStopClickUntilMs = SystemClock.uptimeMillis() + 500L;
+            mainHandler.removeCallbacks(reattachStopPillRunnable);
+            mainHandler.post(() -> syncWindowParamsOnMain());
+            mainHandler.postDelayed(reattachStopPillRunnable, 120L);
         }
     }
 
@@ -333,18 +365,41 @@ public final class EdgeLightingOverlay {
                         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             }
             windowManager.addView(view, lp);
+            activeAppCtx = svc.getApplicationContext();
             activeLp = lp;
             activeView = view;
-            attachStopPillOnMain(svc, windowManager);
+            attachStopPillOnMain(activeAppCtx, windowManager);
             startAnimator(view);
         } catch (Throwable ignored) {
             activeView = null;
         }
     }
 
+    private static boolean isRealHumanTouch(MotionEvent ev) {
+        if (ev == null) return false;
+        if (touchPassthrough || passthroughDepth.get() > 0
+                || SystemClock.uptimeMillis() < ignoreStopClickUntilMs) {
+            return false;
+        }
+        // Reject Android framework accessibility-injected gestures
+        if ((ev.getFlags() & MOTION_EVENT_FLAG_IS_ACCESSIBILITY_EVENT) != 0) {
+            return false;
+        }
+        int devId = ev.getDeviceId();
+        if (devId <= 0) {
+            return false;
+        }
+        android.view.InputDevice dev = android.view.InputDevice.getDevice(devId);
+        if (dev == null || dev.isVirtual()) {
+            return false;
+        }
+        return true;
+    }
+
     private static void attachStopPillOnMain(Context ctx, WindowManager windowManager) {
         removeStopPillOnMain();
         if (ctx == null || windowManager == null) return;
+        if (touchPassthrough || passthroughDepth.get() > 0 || tempHidden) return;
         try {
             float d = ctx.getResources().getDisplayMetrics().density;
             android.widget.TextView chip = new android.widget.TextView(ctx);
@@ -352,6 +407,8 @@ public final class EdgeLightingOverlay {
             chip.setTextColor(Color.WHITE);
             chip.setTextSize(11.5f);
             chip.setTypeface(null, android.graphics.Typeface.BOLD);
+            chip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            chip.setClickable(false);
             int px = Math.round(10 * d);
             int py = Math.round(6 * d);
             chip.setPadding(px, py, px, py);
@@ -360,20 +417,39 @@ public final class EdgeLightingOverlay {
             bg.setCornerRadius(Math.round(16 * d));
             bg.setStroke(Math.max(1, Math.round(d)), Color.parseColor("#FCA5A5"));
             chip.setBackground(bg);
-            chip.setOnClickListener(v -> {
-                if (touchPassthrough || SystemClock.uptimeMillis() < ignoreStopClickUntilMs) {
-                    return;
+            final boolean[] humanDownAccepted = new boolean[]{false};
+            chip.setOnTouchListener((v, ev) -> {
+                int act = ev.getActionMasked();
+                if (act == MotionEvent.ACTION_DOWN) {
+                    humanDownAccepted[0] = isRealHumanTouch(ev);
+                    return humanDownAccepted[0];
                 }
-                McpBridgeService.setPaused(ctx, true);
-                hide();
-                try {
-                    DeviceControlHelper.vibrate(ctx, 180L);
-                } catch (Throwable ignored) {
+                if (act == MotionEvent.ACTION_CANCEL) {
+                    humanDownAccepted[0] = false;
+                    return false;
                 }
-                android.widget.Toast.makeText(
-                        ctx.getApplicationContext(),
-                        R.string.toast_overlay_emergency_stopped,
-                        android.widget.Toast.LENGTH_SHORT).show();
+                if (act == MotionEvent.ACTION_UP) {
+                    boolean accepted = humanDownAccepted[0] && isRealHumanTouch(ev);
+                    humanDownAccepted[0] = false;
+                    if (!accepted) return false;
+                    float x = ev.getX();
+                    float y = ev.getY();
+                    if (x < -12 * d || y < -12 * d || x > v.getWidth() + 12 * d || y > v.getHeight() + 12 * d) {
+                        return false;
+                    }
+                    McpBridgeService.setPaused(ctx, true);
+                    hide();
+                    try {
+                        DeviceControlHelper.vibrate(ctx, 180L);
+                    } catch (Throwable ignored) {
+                    }
+                    android.widget.Toast.makeText(
+                            ctx.getApplicationContext(),
+                            R.string.toast_overlay_emergency_stopped,
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+                return humanDownAccepted[0];
             });
             int stopFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -445,6 +521,8 @@ public final class EdgeLightingOverlay {
     private static void removeViewImmediate() {
         mainHandler.removeCallbacks(idleExpiryRunnable);
         mainHandler.removeCallbacks(hardRemoveRunnable);
+        mainHandler.removeCallbacks(reattachStopPillRunnable);
+        activeAppCtx = null;
         stopAnimator();
         fadingOut = false;
         removeStopPillOnMain();

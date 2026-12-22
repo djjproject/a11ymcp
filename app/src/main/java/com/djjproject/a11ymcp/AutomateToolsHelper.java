@@ -175,7 +175,12 @@ public class AutomateToolsHelper {
                     int yEnd = Math.max(50, (int) (dm.heightPixels * 0.22f));
                     McpAccessibilityService svc = McpAccessibilityService.getInstance();
                     if (shizukuOk) {
-                        ShizukuBridge.execShell(ctx, "input swipe " + cx + " " + yStart + " " + cx + " " + yEnd + " 300");
+                        EdgeLightingOverlay.setTouchPassthrough(true);
+                        try {
+                            ShizukuBridge.execShell(ctx, "input swipe " + cx + " " + yStart + " " + cx + " " + yEnd + " 300");
+                        } finally {
+                            EdgeLightingOverlay.setTouchPassthrough(false);
+                        }
                         dismissMethod = dismissMethod.isEmpty() ? "shizuku_swipe" : (dismissMethod + "+shizuku_swipe");
                     } else if (svc != null) {
                         svc.swipe(cx, yStart, cx, yEnd, 300L);
