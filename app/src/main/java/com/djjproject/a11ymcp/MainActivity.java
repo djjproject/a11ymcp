@@ -12284,6 +12284,13 @@ public class MainActivity extends Activity {
                 if (cfg.has("apply_guards_to_routines")) {
                     RiskGuard.setApplyGuardsToRoutines(appCtx, cfg.optBoolean("apply_guards_to_routines", false));
                 }
+                if (!isLite && cfg.has("shizuku_auth_token")) {
+                    String szTok = cfg.optString("shizuku_auth_token", "").trim();
+                    if (!szTok.isEmpty()) {
+                        ShizukuBridge.setShizukuAuthToken(appCtx, szTok);
+                        result.put("shizuku_token_saved", true);
+                    }
+                }
                 if (cfg.has("disconnect_alert")) {
                     McpBridgeService.setDisconnectAlertEnabled(appCtx, cfg.optBoolean("disconnect_alert", true));
                 }
