@@ -16,7 +16,7 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 /**
- * Compact glassmorphic pill widget for toggling Shizuku ON/OFF directly from the home screen.
+ * Full-cell 2x1 One UI squircle glass widget for toggling Shizuku ON/OFF directly from the home screen.
  * Automatically adapts to Light/Dark mode and stays in sync with Shizuku binder state.
  */
 public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
@@ -164,7 +164,7 @@ public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
         int cardBgRes;
         int discBgRes;
         int iconTint;
-        int titleCol = isDark ? 0xFFF1F5F9 : 0xFF0F172A;
+        int titleCol = isDark ? 0xFFF8FAFC : 0xFF0F172A;
         int subCol;
         int trackBgRes;
         boolean showOnThumb;
@@ -173,7 +173,7 @@ public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
         if (busy) {
             cardBgRes = isDark ? R.drawable.bg_widget_card_dark_off : R.drawable.bg_widget_card_light_off;
             discBgRes = R.drawable.bg_widget_disc_busy;
-            iconTint = 0xFFFFFFFF;
+            iconTint = isDark ? 0xFF60A5FA : 0xFF2563EB;
             subCol = isDark ? 0xFF93C5FD : 0xFF2563EB;
             trackBgRes = R.drawable.bg_widget_track_busy;
             showOnThumb = avail;
@@ -181,7 +181,7 @@ public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
         } else if (avail && perm) {
             cardBgRes = isDark ? R.drawable.bg_widget_card_dark_on : R.drawable.bg_widget_card_light_on;
             discBgRes = R.drawable.bg_widget_disc_on;
-            iconTint = 0xFFFFFFFF;
+            iconTint = isDark ? 0xFF34D399 : 0xFF059669;
             subCol = isDark ? 0xFF6EE7B7 : 0xFF059669;
             trackBgRes = R.drawable.bg_widget_track_on;
             showOnThumb = true;
@@ -189,7 +189,7 @@ public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
         } else if (avail) {
             cardBgRes = isDark ? R.drawable.bg_widget_card_dark_off : R.drawable.bg_widget_card_light_off;
             discBgRes = R.drawable.bg_widget_disc_warn;
-            iconTint = 0xFFFFFFFF;
+            iconTint = isDark ? 0xFFFBBF24 : 0xFFD97706;
             subCol = isDark ? 0xFFFCD34D : 0xFFD97706;
             trackBgRes = R.drawable.bg_widget_track_warn;
             showOnThumb = true;
@@ -197,7 +197,7 @@ public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
         } else {
             cardBgRes = isDark ? R.drawable.bg_widget_card_dark_off : R.drawable.bg_widget_card_light_off;
             discBgRes = isDark ? R.drawable.bg_widget_disc_off_dark : R.drawable.bg_widget_disc_off_light;
-            iconTint = isDark ? 0xFFCBD5E1 : 0xFF475569;
+            iconTint = isDark ? 0xFF94A3B8 : 0xFF64748B;
             subCol = isDark ? 0xFF94A3B8 : 0xFF64748B;
             trackBgRes = isDark ? R.drawable.bg_widget_track_off_dark : R.drawable.bg_widget_track_off_light;
             showOnThumb = false;

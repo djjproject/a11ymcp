@@ -2,29 +2,30 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="2dp">
+    android:padding="4dp">
 
     <LinearLayout
         android:id="@+id/widget_shizuku_root"
         android:layout_width="match_parent"
-        android:layout_height="58dp"
-        android:layout_gravity="center_vertical"
+        android:layout_height="match_parent"
         android:background="@drawable/bg_widget_card_dark_off"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="11dp"
-        android:paddingEnd="13dp">
+        android:paddingStart="14dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="8dp">
 
         <FrameLayout
             android:id="@+id/widget_shizuku_icon_box"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
             android:background="@drawable/bg_widget_disc_off_dark">
 
             <ImageView
                 android:id="@+id/widget_shizuku_icon"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
                 android:layout_gravity="center"
                 android:contentDescription="@string/header_shizuku_desc"
                 android:src="@drawable/ic_shizuku" />
@@ -33,8 +34,8 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="8dp"
+            android:layout_marginStart="11dp"
+            android:layout_marginEnd="10dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -46,40 +47,41 @@
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:text="@string/widget_shizuku_title"
-                android:textColor="#F1F5F9"
-                android:textSize="14sp" />
+                android:textColor="#F8FAFC"
+                android:textSize="15sp" />
 
             <TextView
                 android:id="@+id/widget_shizuku_status"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="@string/widget_shizuku_off"
                 android:textColor="#94A3B8"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Clean visual toggle switch (track + left/right thumb) -->
         <FrameLayout
             android:id="@+id/widget_shizuku_track"
-            android:layout_width="42dp"
-            android:layout_height="24dp"
+            android:layout_width="46dp"
+            android:layout_height="26dp"
             android:background="@drawable/bg_widget_track_off_dark"
             android:padding="3dp">
 
             <ImageView
                 android:id="@+id/widget_shizuku_thumb_off"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:layout_gravity="start|center_vertical"
                 android:importantForAccessibility="no"
                 android:src="@drawable/bg_widget_thumb_off_dark" />
 
             <ImageView
                 android:id="@+id/widget_shizuku_thumb_on"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:layout_gravity="end|center_vertical"
                 android:importantForAccessibility="no"
                 android:src="@drawable/bg_widget_thumb_on"
