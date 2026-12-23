@@ -342,6 +342,10 @@ public final class ScriptRunner {
     }
 
     public static JSONObject getScriptApiSpec() throws Exception {
+        return getScriptApiSpec(null);
+    }
+
+    public static JSONObject getScriptApiSpec(Context ctx) throws Exception {
         JSONObject api = new JSONObject();
         api.put("engine", "goja (ES5.1/ES6+ JavaScript)");
         api.put("timeout_sec", "default 0 (unlimited), or >= 5");
@@ -360,10 +364,9 @@ public final class ScriptRunner {
         globals.put(fnDoc("env", "읽기 전용 메타 객체: { flavor, run_id, source, display_mode, args }."));
         api.put("globals", globals);
 
-        JSONArray blocked = new JSONArray(Collections.unmodifiableList(java.util.Arrays.asList(
-                "a11y_script_run", "a11y_automation_run", "a11y_automation_save",
-                "a11y_automation_delete", "a11y_schedule_run_now", "a11y_schedule_create",
-                "a11y_schedule_delete")));
+        JSONArray blocked = new JSONArray(ctx != null
+                ? ScriptToolGuardConfig.getBlockedTools(ctx)
+                : ScriptToolGuardConfig.getDefaultBlockedTools());
         api.put("blocked_recursive_tools", blocked);
 
         JSONObject leasePolicy = new JSONObject();

@@ -43,15 +43,15 @@ public final class ScheduledTaskExecutor {
             }
 
             long now = System.currentTimeMillis();
+            final String beforeSchedSig = scheduleSignature(task);
             String taskLabel = (task.name != null && !task.name.isEmpty()) ? task.name : task.id;
             if (!manualRun && McpHttpServer.isPaused()) {
-                task.lastRunMs = now;
-                task.lastStatus = "일시정지됨 (건너뜀)";
-                updateNextRunAndSave(ctx, task, now, false);
+                String skipStatus = "일시정지됨 (건너뜀)";
+                updateNextRunAndSave(ctx, task.id, beforeSchedSig, now, skipStatus, false);
                 McpBridgeService.appendLog(ctx, "SCHED", "건너뜀: " + taskLabel + " — 일시정지 상태");
                 res.put("ok", false);
                 res.put("skipped", true);
-                res.put("status", task.lastStatus);
+                res.put("status", skipStatus);
                 return res;
             }
             McpBridgeService.appendLog(ctx, "SCHED",
@@ -115,21 +115,21 @@ public final class ScheduledTaskExecutor {
                 }
             }
 
-            task.lastRunMs = System.currentTimeMillis();
-            task.lastStatus = statusText;
-            updateNextRunAndSave(ctx, task, System.currentTimeMillis(), manualRun);
+            long finishMs = System.currentTimeMillis();
+            long savedNextRunMs = updateNextRunAndSave(
+                    ctx, task.id, beforeSchedSig, finishMs, statusText, manualRun);
             McpBridgeService.appendLog(ctx, "SCHED",
                     (ok ? "완료: " : "실패: ") + taskLabel + " — " + statusText);
             res.put("ok", ok);
             res.put("task_id", task.id);
             res.put("status", statusText);
-            res.put("next_run_ms", task.nextRunMs);
+            res.put("next_run_ms", savedNextRunMs);
         } catch (Throwable t) {
             try {
                 String taskLabel = (task.name != null && !task.name.isEmpty()) ? task.name : task.id;
-                task.lastRunMs = System.currentTimeMillis();
-                task.lastStatus = "오류: " + t.getMessage();
-                updateNextRunAndSave(ctx, task, System.currentTimeMillis(), manualRun);
+                long errMs = System.currentTimeMillis();
+                String errStatus = "오류: " + t.getMessage();
+                updateNextRunAndSave(ctx, task.id, scheduleSignature(task), errMs, errStatus, manualRun);
                 McpBridgeService.appendLog(ctx, "SCHED", "오류: " + taskLabel + " — " + t.getMessage());
                 res.put("ok", false);
                 res.put("error", t.toString());
@@ -146,19 +146,59 @@ public final class ScheduledTaskExecutor {
         return res;
     }
 
-    private static void updateNextRunAndSave(
-            Context ctx, ScheduledTaskStore.Task task, long now, boolean manualRun) {
-        if (!manualRun && "once".equals(task.scheduleType)) {
-            task.enabled = false;
-            task.nextRunMs = 0L;
-        } else if (task.enabled) {
-            if (!manualRun || task.nextRunMs <= now) {
-                task.nextRunMs = ScheduledTaskStore.computeNextRunMs(task, now);
+    private static String scheduleSignature(ScheduledTaskStore.Task t) {
+        if (t == null) return "";
+        return t.enabled + "|"
+                + (t.scheduleType != null ? t.scheduleType : "") + "|"
+                + t.hour + ":" + t.minute + "|"
+                + (t.daysOfWeek != null ? t.daysOfWeek.toString() : "[]") + "|"
+                + t.intervalMinutes + "|"
+                + t.runAtMs + "|"
+                + t.nextRunMs;
+    }
+
+    /**
+     * Reloads the latest persisted task so any in-flight updates (e.g. a routine calling
+     * {@code a11y_schedule_update} on itself) are never overwritten by the pre-run snapshot.
+     * Only {@code lastRunMs} and {@code lastStatus} are patched when the schedule config changed
+     * during execution; otherwise normal post-run rescheduling applies.
+     */
+    private static long updateNextRunAndSave(
+            Context ctx,
+            String taskId,
+            String beforeSchedSig,
+            long now,
+            String statusText,
+            boolean manualRun) {
+        ScheduledTaskStore.Task latest = ScheduledTaskStore.getById(ctx, taskId);
+        if (latest == null) {
+            // Task was deleted while running; do not recreate it.
+            return 0L;
+        }
+        latest.lastRunMs = now;
+        latest.lastStatus = statusText;
+
+        boolean scheduleModifiedDuringRun = beforeSchedSig != null
+                && !beforeSchedSig.equals(scheduleSignature(latest));
+        if (scheduleModifiedDuringRun) {
+            // Preserve the updated schedule (type, enabled, runAtMs, nextRunMs, alarm) intact.
+            ScheduledTaskStore.update(ctx, latest);
+            ScheduledTaskScheduler.schedule(ctx, latest);
+            return latest.nextRunMs;
+        }
+
+        if (!manualRun && "once".equals(latest.scheduleType)) {
+            latest.enabled = false;
+            latest.nextRunMs = 0L;
+        } else if (latest.enabled) {
+            if (!manualRun || latest.nextRunMs <= now) {
+                latest.nextRunMs = ScheduledTaskStore.computeNextRunMs(latest, now);
             }
         } else {
-            task.nextRunMs = 0L;
+            latest.nextRunMs = 0L;
         }
-        ScheduledTaskStore.update(ctx, task);
-        ScheduledTaskScheduler.schedule(ctx, task);
+        ScheduledTaskStore.update(ctx, latest);
+        ScheduledTaskScheduler.schedule(ctx, latest);
+        return latest.nextRunMs;
     }
 }

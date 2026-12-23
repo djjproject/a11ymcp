@@ -1346,7 +1346,7 @@ public class McpHttpServer {
             JSONObject item = new JSONObject();
             item.put("uri", uri);
             item.put("mimeType", "application/json");
-            item.put("text", ScriptRunner.getScriptApiSpec().toString());
+            item.put("text", ScriptRunner.getScriptApiSpec(ctx).toString());
             contents.put(item);
             result.put("contents", contents);
         } else if ("tools/list".equals(rpcMethod)) {
@@ -2702,16 +2702,6 @@ public class McpHttpServer {
         return o.toString();
     }
 
-    private static final Set<String> SCRIPT_BLOCKED_TOOLS = new HashSet<>(Arrays.asList(
-            "a11y_script_run",
-            "a11y_automation_run",
-            "a11y_automation_save",
-            "a11y_automation_delete",
-            "a11y_schedule_run_now",
-            "a11y_schedule_create",
-            "a11y_schedule_delete"
-    ));
-
     private JSONObject handleInternalScriptCall(String toolName, JSONObject args) throws Exception {
         JSONObject err = new JSONObject();
         if (toolName == null || toolName.trim().isEmpty()) {
@@ -2744,7 +2734,7 @@ public class McpHttpServer {
             }
             return out;
         }
-        if (SCRIPT_BLOCKED_TOOLS.contains(cleanTool)) {
+        if (ScriptToolGuardConfig.isToolBlockedInScript(ctx, cleanTool)) {
             err.put("ok", false);
             err.put("isError", true);
             err.put("error", "recursive_or_unsafe_tool_blocked: " + cleanTool);
@@ -4375,7 +4365,12 @@ public class McpHttpServer {
                 JSONObject wp = args.optJSONObject("webhook_payload");
                 if (wp != null) t.webhookPayload = wp;
             }
-            t.nextRunMs = ScheduledTaskStore.computeNextRunMs(t, System.currentTimeMillis());
+            long nowMs = System.currentTimeMillis();
+            if (args.has("enabled") && t.enabled && "once".equals(t.scheduleType)
+                    && !args.has("run_at_ms") && t.runAtMs <= nowMs) {
+                ScheduledTaskStore.rearmOnceRunAtMs(t, nowMs);
+            }
+            t.nextRunMs = ScheduledTaskStore.computeNextRunMs(t, nowMs);
             ScheduledTaskStore.update(ctx, t);
             ScheduledTaskScheduler.schedule(ctx, t);
             out.put("ok", true);
@@ -5014,7 +5009,7 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_script_api".equals(name)) {
-            JSONObject out = ScriptRunner.getScriptApiSpec();
+            JSONObject out = ScriptRunner.getScriptApiSpec(ctx);
             content.put(textContent(out.toString()));
             res.put("isError", false);
             res.put("content", content);

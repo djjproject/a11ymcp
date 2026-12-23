@@ -51,7 +51,7 @@ A11yMCP는 내장 **`goja` (ES5.1 / ES6+ JavaScript)** 엔진으로 AI 없이 �
 
 ## 3. 재귀 호출 차단 도구 (`blocked_recursive_tools`)
 
-루틴 내부 `call(...)`에서는 무한 재귀·데드락 방지를 위해 아래 도구 호출이 차단됩니다.
+루틴 내부 `call(...)`에서는 무한 재귀·데드락 방지를 위해 아래 도구 호출이 기본적으로 차단됩니다. 앱 **자동화 → 루틴 설정** 탭에서 도구별 허용/차단을 변경할 수 있습니다(기본값: `a11y_schedule_update`만 허용, 아래 7개 차단).
 
 - `a11y_script_run`
 - `a11y_automation_run` *(다른 루틴 호출은 반드시 `runRoutine()` 사용)*

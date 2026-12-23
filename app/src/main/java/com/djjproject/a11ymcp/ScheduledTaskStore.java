@@ -257,6 +257,35 @@ public final class ScheduledTaskStore {
         return removed;
     }
 
+    /**
+     * Re-arms a completed/past {@code once} task for its next upcoming occurrence
+     * of the same clock time (today if still ahead, otherwise tomorrow).
+     */
+    public static long rearmOnceRunAtMs(Task t, long nowMs) {
+        if (t == null) return 0L;
+        int targetHour = t.hour;
+        int targetMinute = t.minute;
+        if (t.runAtMs > 0L) {
+            Calendar prev = Calendar.getInstance();
+            prev.setTimeInMillis(t.runAtMs);
+            targetHour = prev.get(Calendar.HOUR_OF_DAY);
+            targetMinute = prev.get(Calendar.MINUTE);
+            t.hour = targetHour;
+            t.minute = targetMinute;
+        }
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(nowMs);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        cal.set(Calendar.HOUR_OF_DAY, targetHour);
+        cal.set(Calendar.MINUTE, targetMinute);
+        if (cal.getTimeInMillis() <= nowMs) {
+            cal.add(Calendar.DAY_OF_YEAR, 1);
+        }
+        t.runAtMs = cal.getTimeInMillis();
+        return t.runAtMs;
+    }
+
     public static long computeNextRunMs(Task t, long nowMs) {
         if (t == null || !t.enabled) return 0L;
         if ("once".equals(t.scheduleType)) {
