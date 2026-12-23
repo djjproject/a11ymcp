@@ -46,9 +46,39 @@ var (
 	httpSrv      *http.Server
 	cancelFn     context.CancelFunc
 	curStatus    = bridgeStatus{State: "Stopped"}
-	sysDnsMu     sync.RWMutex
-	sysDnsAddrs  []string
+	sysDnsMu       sync.RWMutex
+	sysDnsAddrs    []string
+	funnelCertMu   sync.RWMutex
+	funnelCertMap  = map[string]cachedTLSCert{}
 )
+
+type cachedTLSCert struct {
+	cert      *tls.Certificate
+	fetchedAt time.Time
+}
+
+func loadCachedFunnelCert(ctx context.Context, domain string, lb *ipnlocal.LocalBackend) (*tls.Certificate, error) {
+	funnelCertMu.RLock()
+	if entry, ok := funnelCertMap[domain]; ok && entry.cert != nil && time.Since(entry.fetchedAt) < 6*time.Hour {
+		funnelCertMu.RUnlock()
+		return entry.cert, nil
+	}
+	funnelCertMu.RUnlock()
+
+	pair, err := lb.GetCertPEM(ctx, domain)
+	if err != nil {
+		return nil, err
+	}
+	c, err := tls.X509KeyPair(pair.CertPEM, pair.KeyPEM)
+	if err != nil {
+		return nil, err
+	}
+	certPtr := &c
+	funnelCertMu.Lock()
+	funnelCertMap[domain] = cachedTLSCert{cert: certPtr, fetchedAt: time.Now()}
+	funnelCertMu.Unlock()
+	return certPtr, nil
+}
 
 func alog(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
@@ -337,13 +367,13 @@ func tsnetStart(cStateDir, cHostname, cAuthKey, cTargetUrl *C.char, useFunnel C.
 					mu.Unlock()
 					if funnel && !certWarmed && st.BackendState == "Running" && dns != "" {
 						certWarmed = true
-						// Pre-warm/cache TLS cert once in background so first external HTTPS call is instant.
+						// Pre-warm and cache parsed TLS cert in memory so external HTTPS handshakes are instant.
 						v := reflect.ValueOf(localSrv).Elem().FieldByName("lb")
 						if v.IsValid() {
 							lb := reflect.NewAt(v.Type(), unsafe.Pointer(v.UnsafeAddr())).Elem().Interface().(*ipnlocal.LocalBackend)
 							if lb != nil {
 								go func(domain string) {
-									if _, perr := lb.GetCertPEM(ctx, domain); perr != nil {
+									if _, perr := loadCachedFunnelCert(ctx, domain, lb); perr != nil {
 										alog("cert prewarm(%s): %v", domain, perr)
 									} else {
 										alog("cert cached/ready for %s", domain)
@@ -365,13 +395,9 @@ func tsnetStart(cStateDir, cHostname, cAuthKey, cTargetUrl *C.char, useFunnel C.
 						if v.IsValid() {
 							lb := reflect.NewAt(v.Type(), unsafe.Pointer(v.UnsafeAddr())).Elem().Interface().(*ipnlocal.LocalBackend)
 							if lb != nil {
-								pair, err := lb.GetCertPEM(context.Background(), chi.ServerName)
+								c, err := loadCachedFunnelCert(context.Background(), chi.ServerName, lb)
 								if err == nil {
-									c, kerr := tls.X509KeyPair(pair.CertPEM, pair.KeyPEM)
-									if kerr == nil {
-										return &c, nil
-									}
-									err = kerr
+									return c, nil
 								}
 								setErrFor(myGen, fmt.Errorf("GetCertPEM(%s): %w", chi.ServerName, err))
 								return nil, err
@@ -403,7 +429,11 @@ func tsnetStart(cStateDir, cHostname, cAuthKey, cTargetUrl *C.char, useFunnel C.
 			DisableCompression:  true,
 			ForceAttemptHTTP2:   false,
 		}
-		hs := &http.Server{Handler: proxy}
+		hs := &http.Server{
+			Handler:           proxy,
+			ReadHeaderTimeout: 15 * time.Second,
+			IdleTimeout:       120 * time.Second,
+		}
 		mu.Lock()
 		if curGen != myGen {
 			mu.Unlock()

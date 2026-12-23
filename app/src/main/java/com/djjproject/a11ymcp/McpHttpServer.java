@@ -3770,6 +3770,868 @@ public class McpHttpServer {
         if (needsVirtualDisplayAwake(name)) {
             ShellBackendRegistry.get().ensureDisplayAwakeForVd(ctx);
         }
+        JSONObject sysRes = executeSystemAndScheduleTools(name, args, authCtx, res, content);
+        if (sysRes != null) {
+            return sysRes;
+        }
+        JSONObject devRes = executeDeviceAndAutomationTools(name, args, authCtx, res, content);
+        if (devRes != null) {
+            return devRes;
+        }
+        if ("a11y_launch_app".equals(name)) {
+            String pkg = args.optString("package_name", "").trim();
+            if (pkg.isEmpty()) {
+                pkg = args.optString("package", "").trim();
+            }
+            if (pkg.isEmpty()) {
+                pkg = args.optString("pkg", "").trim();
+            }
+            String act = args.optString("activity", "");
+            if (pkg.isEmpty()) {
+                JSONObject errOut = new JSONObject();
+                errOut.put("ok", false);
+                errOut.put("error", "missing_package_name");
+                errOut.put("hint", "package_name 파라미터가 비어 있습니다. 예: {\"package_name\":\"com.example.app\"}");
+                content.put(textContent(errOut.toString()));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
+            if (!AppAccessConfig.isAppAllowed(ctx, pkg)) {
+                content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, pkg.trim(), false)));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
+            String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
+            boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
+            int timeoutMs = Math.max(500, Math.min(10_000, args.optInt("timeout_ms", 3000)));
+            Boolean showOverride = (useVd && args.has("show_window") && !args.isNull("show_window"))
+                    ? Boolean.valueOf(args.optBoolean("show_window"))
+                    : null;
+            boolean effectiveShowWindow = showOverride != null ? showOverride : ShizukuBridge.isVdShowWindow(ctx);
+            int userId = (args.has("user_id") && !args.isNull("user_id")) ? args.optInt("user_id", -1) : -1;
+            long beforeSeq = McpAccessibilityService.getUiEventSeq();
+            boolean ok = launchOnConfiguredDisplay(pkg, act, showOverride, userId);
+            McpAccessibilityService a11y = McpAccessibilityService.getInstance();
+            if (ok) {
+                McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
+                if (a11y != null && !useVd) {
+                    EdgeLightingOverlay.pulse(a11y, true, authCtx != null ? authCtx.clientName : null);
+                } else if (useVd && !pkg.trim().isEmpty()) {
+                    VirtualDisplayOverlay.notifyTargetApp(ctx, pkg.trim());
+                }
+            }
+            int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
+            JSONObject out = new JSONObject();
+            out.put("ok", ok);
+            out.put("display_id", targetDid);
+            out.put("mode", mode);
+            out.put("show_window", effectiveShowWindow);
+            if (useVd && !ok) {
+                out.put("error", targetDid > 0 ? "launch_failed_on_vd" : "virtual_display_unavailable");
+                String vdDetail = ShizukuBridge.getLastVdFailureReason();
+                if (vdDetail != null && !vdDetail.isEmpty()) {
+                    out.put("vd_error_detail", vdDetail);
+                }
+                out.put("hint", targetDid > 0
+                        ? "가상 디스플레이는 활성 상태이나 앱/URL 실행에 실패했습니다."
+                        : "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
+            }
+            boolean isAsync = args.optBoolean("async", false);
+            if (isAsync) {
+                out.put("async", true);
+                out.put("package_name", pkg.trim());
+                out.put("launched", ok);
+                out.put("status", ok ? "launching" : "failed");
+                if (ok && a11y != null && args.optBoolean("include_diff", false)) {
+                    attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 150L, false);
+                }
+            } else {
+                if (ok && !pkg.trim().isEmpty()) {
+                    JSONObject wRes = waitForPackageArrival(a11y, pkg.trim(), timeoutMs);
+                    boolean arrived = wRes.optBoolean("launched", false);
+                    if (!arrived && useVd && ShizukuBridge.getVirtualDisplayId() > 0) {
+                        ShizukuBridge.launchOnVirtualDisplay(ctx, pkg.trim(), act, userId);
+                        wRes = waitForPackageArrival(a11y, pkg.trim(), Math.min(2000, timeoutMs));
+                        arrived = wRes.optBoolean("launched", false);
+                    }
+                    out.put("launched", arrived);
+                    out.put("foreground_package", wRes.optString("foreground_package", ""));
+                    out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
+                    if (!arrived && useVd) {
+                        boolean vdAlive = ShizukuBridge.getVirtualDisplayId() > 0;
+                        out.put("vd_alive", vdAlive);
+                        out.put("hint", vdAlive
+                                ? "VD는 활성 상태지만 대상 앱이 포그라운드에 도달하지 못했습니다. 런처 액티비티 또는 보안폴더 user_id를 확인하세요."
+                                : "가상 디스플레이가 실행 직후 종료되었습니다. a11y_launch_app을 다시 호출하세요.");
+                    }
+                }
+                if (ok && a11y != null && args.optBoolean("wait_settled", true)) {
+                    int splashCap = McpToolConfig.isPhoneUseFastModeActive(ctx) ? 600 : 1500;
+                    String splashSt = a11y.waitForSplashPass(pkg.trim(), Math.min(splashCap, timeoutMs));
+                    if (!"not_splash".equals(splashSt)) {
+                        out.put("splash_status", splashSt);
+                    }
+                }
+                if (ok && a11y != null && args.optBoolean("wait_loading", false) && !shouldIncludeDiff(args, authCtx)) {
+                    String loadSt = a11y.waitForProgressBarClear(1500);
+                    if (!"none".equals(loadSt)) {
+                        out.put("loading_status", loadSt);
+                    }
+                }
+                if (ok && a11y != null) {
+                    attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 300L, true);
+                }
+            }
+            content.put(textContent(out.toString()));
+            res.put("isError", !ok);
+            res.put("content", content);
+            return res;
+        }
+
+        McpAccessibilityService svc = McpAccessibilityService.getInstance();
+        if (svc == null && ShizukuBridge.ensureAccessibilityEnabled(ctx)) {
+            svc = McpAccessibilityService.getInstance();
+        }
+        if (svc == null) {
+            res.put("isError", true);
+            content.put(textContent("AccessibilityService is not enabled on device."));
+            res.put("content", content);
+            return res;
+        }
+        boolean isLockScreen = "a11y_global_action".equals(name)
+                && "lock_screen".equalsIgnoreCase(args.optString("action", "").trim());
+        if (!isLockScreen && McpAccessibilityService.getTargetDisplayId() < 0) {
+            res.put("isError", true);
+            content.put(textContent("Virtual display is not active. Call a11y_launch_app first."));
+            res.put("content", content);
+            return res;
+        }
+        boolean isEscapeGlobal = "a11y_global_action".equals(name)
+                && isEscapeGlobalAction(args.optString("action", ""));
+        if (!isEscapeGlobal) {
+            String blockedPkg = AppAccessConfig.findBlockedPackage(ctx, svc.getActivePackagesOnTargetDisplay());
+            if (blockedPkg != null) {
+                res.put("isError", true);
+                content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, blockedPkg, true)));
+                res.put("content", content);
+                return res;
+            }
+        }
+
+        if (isLockScreen) {
+            EdgeLightingOverlay.hide();
+            McpBridgeService.clearControlling();
+        } else {
+            McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
+            boolean isActionCall = "a11y_tap".equals(name)
+                    || "a11y_double_tap".equals(name)
+                    || "a11y_multi_tap".equals(name)
+                    || "a11y_tap_sequence".equals(name)
+                    || "a11y_long_press".equals(name)
+                    || "a11y_swipe".equals(name)
+                    || "a11y_pinch_zoom".equals(name)
+                    || "a11y_click_node".equals(name)
+                    || "a11y_set_text".equals(name)
+                    || "a11y_global_action".equals(name);
+            EdgeLightingOverlay.pulse(svc, isActionCall, authCtx != null ? authCtx.clientName : null);
+        }
+
+        switch (name) {
+            case "a11y_dump": {
+                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+                boolean fastActive = McpToolConfig.isPhoneUseFastModeActive(ctx);
+                String format = args.has("format")
+                        ? args.optString("format", "json").toLowerCase(Locale.US)
+                        : (fastActive ? "compact" : "json");
+                boolean useDiff = args.optBoolean("diff", false) && !args.optBoolean("full", false);
+                boolean interactiveOnly = args.has("interactive_only")
+                        ? args.optBoolean("interactive_only", false)
+                        : fastActive;
+                String pkgFilter = args.optString("package_name", "").trim();
+                boolean excludeSystemUi = args.has("exclude_systemui")
+                        ? args.optBoolean("exclude_systemui", false)
+                        : fastActive;
+                int defaultCap = fastActive ? 60 : 0;
+                int maxNodes = Math.max(0, args.optInt("max_nodes", args.optInt("diff_max_nodes", defaultCap)));
+                if ("compact".equals(format) || useDiff || interactiveOnly) {
+                    ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(
+                            interactiveOnly, pkgFilter, excludeSystemUi, fastActive);
+                    JSONObject diffRes = ScreenDiffCache.getInstance().computeDiff(
+                            authCtx != null ? authCtx.clientId : "default", snap, useDiff, maxNodes);
+                    diffRes.put("display_id", McpAccessibilityService.getTargetDisplayId());
+                    diffRes.put("display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
+                    if (!pkgFilter.isEmpty()) {
+                        diffRes.put("package_filter", pkgFilter);
+                    }
+                    JSONObject diag = svc.captureLastDumpDiagnostics(diffRes.optBoolean("truncated", false));
+                    if (diag != null) {
+                        diffRes.put("diagnostics", diag);
+                    }
+                    JSONObject focus = svc.captureMinimalFocus();
+                    if (focus != null) {
+                        diffRes.put("focus", focus);
+                    }
+                    content.put(textContent(diffRes.toString()));
+                } else {
+                    JSONArray nodes = svc.dumpUiTree(pkgFilter, excludeSystemUi);
+                    if (maxNodes > 0 && nodes.length() > maxNodes) {
+                        JSONArray sliced = new JSONArray();
+                        for (int i = 0; i < maxNodes; i++) {
+                            sliced.put(nodes.get(i));
+                        }
+                        JSONObject wrapped = new JSONObject();
+                        wrapped.put("nodes", sliced);
+                        wrapped.put("truncated", true);
+                        wrapped.put("total_nodes", nodes.length());
+                        wrapped.put("shown_nodes", maxNodes);
+                        if (!pkgFilter.isEmpty()) wrapped.put("package_filter", pkgFilter);
+                        JSONObject diag = svc.captureLastDumpDiagnostics(true);
+                        if (diag != null) wrapped.put("diagnostics", diag);
+                        JSONObject focus = svc.captureMinimalFocus();
+                        if (focus != null) wrapped.put("focus", focus);
+                        content.put(textContent(wrapped.toString()));
+                    } else {
+                        content.put(textContent(nodes.toString()));
+                    }
+                }
+                break;
+            }
+            case "a11y_wait_for_node": {
+                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+                String wSk = args.optString("stable_key", "").trim();
+                JSONObject out;
+                if (!wSk.isEmpty()) {
+                    long t0 = android.os.SystemClock.uptimeMillis();
+                    long timeout = Math.max(0L, Math.min(30_000L, args.optLong("timeout_ms", 5000L)));
+                    long deadline = t0 + timeout;
+                    boolean foundSk = svc.hasNodeWithStableKey(wSk);
+                    while (!foundSk && android.os.SystemClock.uptimeMillis() < deadline) {
+                        long seq = McpAccessibilityService.getUiEventSeq();
+                        long rem = deadline - android.os.SystemClock.uptimeMillis();
+                        if (rem <= 0L) break;
+                        McpAccessibilityService.awaitUiEvent(seq, Math.min(250L, rem));
+                        if (Thread.currentThread().isInterrupted()) break;
+                        foundSk = svc.hasNodeWithStableKey(wSk);
+                    }
+                    out = new JSONObject();
+                    out.put("ok", foundSk);
+                    out.put("found", foundSk);
+                    out.put("stable_key", wSk);
+                    out.put("elapsed_ms", android.os.SystemClock.uptimeMillis() - t0);
+                } else {
+                    out = svc.waitForNode(
+                            args.optString("text", ""),
+                            args.optString("desc", ""),
+                            args.optString("resource_id", ""),
+                            args.optLong("timeout_ms", 5000L),
+                            args.optLong("interval_ms", 300L));
+                }
+                boolean found = out.optBoolean("found", false);
+                if (!found) {
+                    attachErrorScreenSummary(out, svc);
+                }
+                content.put(textContent(out.toString()));
+                res.put("isError", !found);
+                break;
+            }
+            case "a11y_scroll_to": {
+                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                JSONObject out = svc.scrollToNode(
+                        args.optString("text", ""),
+                        args.optString("desc", ""),
+                        args.optString("resource_id", ""),
+                        args.optString("direction", "down"),
+                        args.optInt("max_scrolls", 6));
+                boolean found = out.optBoolean("found", false);
+                if (found) {
+                    attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                } else {
+                    attachErrorScreenSummary(out, svc);
+                }
+                content.put(textContent(out.toString()));
+                res.put("isError", !found);
+                break;
+            }
+            case "a11y_scroll": {
+                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                JSONObject out = svc.scrollOnce(
+                        args.optString("direction", "down"),
+                        args.optString("resource_id", ""),
+                        args.optInt("node_id", -1),
+                        args.optString("stable_key", ""));
+                boolean ok = out.optBoolean("ok", false);
+                if (ok) {
+                    attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                } else {
+                    attachErrorScreenSummary(out, svc);
+                }
+                content.put(textContent(out.toString()));
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_tap": {
+                String ssId = args.optString("screenshot_id", "");
+                String cSpace = args.optString("coord_space", "screen");
+                ScreenshotHelper.CoordResult cr = ScreenshotHelper.resolveAndValidateCoords(
+                        svc, authCtx.clientId, args.optDouble("x", 0), args.optDouble("y", 0), ssId, cSpace);
+                if (!cr.ok) {
+                    content.put(textContent(coordErrJson(cr)));
+                    res.put("isError", true);
+                    break;
+                }
+                String riskHit = svc.checkRiskAtPoint(Math.round(cr.x), Math.round(cr.y));
+                if (riskHit != null) {
+                    content.put(textContent(riskBlockedJson(riskHit)));
+                    res.put("isError", true);
+                    break;
+                }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                boolean ok = svc.tap(cr.x, cr.y);
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
+                boolean settled = false;
+                if (ok) {
+                    scheduleVirtualDisplayPinCheck();
+                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                }
+                content.put(textContent(out.toString()));
+                if (ok && args.optBoolean("return_screenshot", false)) {
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
+                }
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_double_tap": {
+                String ssId = args.optString("screenshot_id", "");
+                String cSpace = args.optString("coord_space", "screen");
+                ScreenshotHelper.CoordResult cr = ScreenshotHelper.resolveAndValidateCoords(
+                        svc, authCtx.clientId, args.optDouble("x", 0), args.optDouble("y", 0), ssId, cSpace);
+                if (!cr.ok) {
+                    content.put(textContent(coordErrJson(cr)));
+                    res.put("isError", true);
+                    break;
+                }
+                String riskHit = svc.checkRiskAtPoint(Math.round(cr.x), Math.round(cr.y));
+                if (riskHit != null) {
+                    content.put(textContent(riskBlockedJson(riskHit)));
+                    res.put("isError", true);
+                    break;
+                }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                boolean ok = svc.doubleTap(cr.x, cr.y, args.optLong("interval_ms", 80L));
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
+                boolean settled = false;
+                if (ok) {
+                    scheduleVirtualDisplayPinCheck();
+                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                }
+                content.put(textContent(out.toString()));
+                if (ok && args.optBoolean("return_screenshot", false)) {
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
+                }
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_multi_tap": {
+                int reqCount = Math.max(1, Math.min(100, args.optInt("count", 3)));
+                int done = svc.multiTap(
+                        (float) args.optDouble("x", 0),
+                        (float) args.optDouble("y", 0),
+                        reqCount,
+                        args.optLong("interval_ms", 80L));
+                boolean ok = done > 0;
+                if (ok) {
+                    scheduleVirtualDisplayPinCheck();
+                }
+                content.put(textContent("{\"ok\":" + ok + ",\"count\":" + done + ",\"requested\":" + reqCount + "}"));
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_tap_sequence": {
+                JSONArray steps = args.optJSONArray("steps");
+                int total = steps != null ? Math.min(100, steps.length()) : 0;
+                int done = svc.tapSequence(steps);
+                boolean ok = total > 0 && done > 0;
+                if (ok) {
+                    scheduleVirtualDisplayPinCheck();
+                }
+                content.put(textContent("{\"ok\":" + ok + ",\"completed_steps\":" + done + ",\"total_steps\":" + total + "}"));
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_long_press": {
+                String ssId = args.optString("screenshot_id", "");
+                String cSpace = args.optString("coord_space", "screen");
+                ScreenshotHelper.CoordResult cr = ScreenshotHelper.resolveAndValidateCoords(
+                        svc, authCtx.clientId, args.optDouble("x", 0), args.optDouble("y", 0), ssId, cSpace);
+                if (!cr.ok) {
+                    content.put(textContent(coordErrJson(cr)));
+                    res.put("isError", true);
+                    break;
+                }
+                String riskHit = svc.checkRiskAtPoint(Math.round(cr.x), Math.round(cr.y));
+                if (riskHit != null) {
+                    content.put(textContent(riskBlockedJson(riskHit)));
+                    res.put("isError", true);
+                    break;
+                }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                boolean ok = svc.longPress(cr.x, cr.y, args.optLong("duration_ms", 700L));
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
+                boolean settled = false;
+                if (ok) {
+                    scheduleVirtualDisplayPinCheck();
+                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                }
+                content.put(textContent(out.toString()));
+                if (ok && args.optBoolean("return_screenshot", false)) {
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
+                }
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_swipe": {
+                String ssId = args.optString("screenshot_id", "");
+                String cSpace = args.optString("coord_space", "screen");
+                ScreenshotHelper.CoordResult cr1 = ScreenshotHelper.resolveAndValidateCoords(
+                        svc, authCtx.clientId, args.optDouble("x1", 0), args.optDouble("y1", 0), ssId, cSpace);
+                if (!cr1.ok) {
+                    content.put(textContent(coordErrJson(cr1)));
+                    res.put("isError", true);
+                    break;
+                }
+                ScreenshotHelper.CoordResult cr2 = ScreenshotHelper.resolveAndValidateCoords(
+                        svc, authCtx.clientId, args.optDouble("x2", 0), args.optDouble("y2", 0), ssId, cSpace);
+                if (!cr2.ok) {
+                    content.put(textContent(coordErrJson(cr2)));
+                    res.put("isError", true);
+                    break;
+                }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                boolean ok = svc.swipe(cr1.x, cr1.y, cr2.x, cr2.y, args.optLong("duration_ms", 300L));
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
+                boolean settled = false;
+                if (ok) {
+                    scheduleVirtualDisplayPinCheck();
+                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                }
+                content.put(textContent(out.toString()));
+                if (ok && args.optBoolean("return_screenshot", false)) {
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
+                }
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_pinch_zoom": {
+                String ssId = args.optString("screenshot_id", "");
+                String cSpace = args.optString("coord_space", "screen");
+                ScreenshotHelper.CoordResult cr = ScreenshotHelper.resolveAndValidateCoords(
+                        svc, authCtx.clientId, args.optDouble("cx", 540), args.optDouble("cy", 1000), ssId, cSpace);
+                if (!cr.ok) {
+                    content.put(textContent(coordErrJson(cr)));
+                    res.put("isError", true);
+                    break;
+                }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                boolean ok = svc.pinchZoom(
+                        cr.x,
+                        cr.y,
+                        (float) args.optDouble("scale", 1.5),
+                        (float) args.optDouble("distance_px", 260),
+                        args.optLong("duration_ms", 350L));
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
+                boolean settled = false;
+                if (ok) {
+                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                }
+                content.put(textContent(out.toString()));
+                if (ok && args.optBoolean("return_screenshot", false)) {
+                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
+                }
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_click_node": {
+                if (SensitiveActionGuard.isEnabled(ctx)) {
+                    String candidateLabel = args.optString("text", "");
+                    if (candidateLabel.isEmpty()) candidateLabel = args.optString("desc", "");
+                    if (candidateLabel.isEmpty() && args.has("node_id")) {
+                        candidateLabel = svc.getNodeLabelForConfirm(args.optInt("node_id", -1));
+                    }
+                    String sensKw = SensitiveActionGuard.matchSensitiveKeyword(candidateLabel);
+                    if (sensKw != null) {
+                        String cname = authCtx != null ? authCtx.clientName : "MCP AI";
+                        boolean approved = SensitiveActionGuard.requestUserApproval(ctx, candidateLabel, sensKw, cname);
+                        if (!approved) {
+                            JSONObject dec = new JSONObject();
+                            dec.put("ok", false);
+                            dec.put("error_code", "user_declined");
+                            dec.put("keyword", sensKw);
+                            dec.put("error", "User declined sensitive action confirmation.");
+                            content.put(textContent(dec.toString()));
+                            res.put("isError", true);
+                            break;
+                        }
+                    }
+                }
+                boolean fallbackTap = args.optBoolean("fallback_tap", true);
+                boolean returnClipboard = args.optBoolean("return_clipboard", false);
+                String prevClipboard = returnClipboard ? readClipboardTextSafe() : null;
+                if (args.has("node_id")) {
+                    int nodeId = args.optInt("node_id", -1);
+                    String riskHit = svc.checkRiskForNodeId(nodeId);
+                    if (riskHit != null) {
+                        content.put(textContent(riskBlockedJson(riskHit)));
+                        res.put("isError", true);
+                        break;
+                    }
+                    long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                    McpAccessibilityService.NodeActionResult nr = svc.clickNodeById(nodeId, fallbackTap);
+                    if (nr.ok) {
+                        scheduleVirtualDisplayPinCheck();
+                        JSONObject out = new JSONObject();
+                        out.put("ok", true);
+                        out.put("node_id", nodeId);
+                        boolean didDiff = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                        attachClipboardIfRequested(out, args, prevClipboard, didDiff);
+                        content.put(textContent(out.toString()));
+                    } else if (nr.stale) {
+                        JSONObject errObj = new JSONObject();
+                        errObj.put("ok", false);
+                        errObj.put("error_code", nr.errorCode);
+                        errObj.put("error", nr.errorMessage);
+                        ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
+                        errObj.put("latest_tree", ScreenDiffCache.getInstance().computeDiff(
+                                authCtx != null ? authCtx.clientId : "default", snap, false));
+                        content.put(textContent(errObj.toString()));
+                        res.put("isError", true);
+                    } else {
+                        content.put(textContent("{\"ok\":false,\"error\":\"" + nr.errorMessage + "\"}"));
+                        res.put("isError", true);
+                    }
+                    break;
+                }
+                String qSk = args.optString("stable_key", "").trim();
+                if (!qSk.isEmpty()) {
+                    long waitMs = Math.max(0L, Math.min(15_000L, args.optLong("wait_ms", 0L)));
+                    String riskHit = svc.checkRiskForStableKey(qSk);
+                    if (riskHit != null) {
+                        content.put(textContent(riskBlockedJson(riskHit)));
+                        res.put("isError", true);
+                        break;
+                    }
+                    long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                    McpAccessibilityService.NodeActionResult nr = svc.clickNodeByStableKey(qSk, fallbackTap);
+                    long waitedMs = 0L;
+                    if (!nr.ok && waitMs > 0L) {
+                        long w0 = android.os.SystemClock.uptimeMillis();
+                        long dl = w0 + waitMs;
+                        while (!nr.ok && android.os.SystemClock.uptimeMillis() < dl) {
+                            long sq = McpAccessibilityService.getUiEventSeq();
+                            long rem = dl - android.os.SystemClock.uptimeMillis();
+                            if (rem <= 0L) break;
+                            McpAccessibilityService.awaitUiEvent(sq, Math.min(250L, rem));
+                            if (Thread.currentThread().isInterrupted()) break;
+                            beforeSeq = McpAccessibilityService.getUiEventSeq();
+                            nr = svc.clickNodeByStableKey(qSk, fallbackTap);
+                        }
+                        waitedMs = android.os.SystemClock.uptimeMillis() - w0;
+                    }
+                    JSONObject out = new JSONObject();
+                    out.put("ok", nr.ok);
+                    out.put("stable_key", qSk);
+                    if (waitedMs > 0L) out.put("waited_ms", waitedMs);
+                    if (nr.ok) {
+                        scheduleVirtualDisplayPinCheck();
+                        boolean didDiff = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                        attachClipboardIfRequested(out, args, prevClipboard, didDiff);
+                    } else {
+                        out.put("error_code", nr.errorCode);
+                        out.put("error", nr.errorMessage);
+                        attachErrorScreenSummary(out, svc);
+                    }
+                    content.put(textContent(out.toString()));
+                    res.put("isError", !nr.ok);
+                    break;
+                }
+                String qText = args.optString("text", "");
+                String qDesc = args.optString("desc", "");
+                String qRes = args.optString("resource_id", "");
+                int matchIndex = args.optInt("match_index", 0);
+                long waitMs = Math.max(0L, Math.min(15_000L, args.optLong("wait_ms", 0L)));
+                String riskHit = svc.checkRiskForQuery(qText, qDesc, qRes);
+                if (riskHit != null) {
+                    content.put(textContent(riskBlockedJson(riskHit)));
+                    res.put("isError", true);
+                    break;
+                }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                McpAccessibilityService.ClickMatchResult cmr = svc.clickNodeWithIndex(qText, qDesc, qRes, fallbackTap, matchIndex);
+                boolean ok = cmr.ok;
+                long waitedMs = 0L;
+                if (!ok && !cmr.outOfRange && waitMs > 0L) {
+                    JSONObject wRes = svc.waitForNode(qText, qDesc, qRes, waitMs, 250L);
+                    waitedMs = wRes.optLong("elapsed_ms", 0L);
+                    if (wRes.optBoolean("found", false)) {
+                        String riskHit2 = svc.checkRiskForQuery(qText, qDesc, qRes);
+                        if (riskHit2 != null) {
+                            content.put(textContent(riskBlockedJson(riskHit2)));
+                            res.put("isError", true);
+                            break;
+                        }
+                        beforeSeq = McpAccessibilityService.getUiEventSeq();
+                        cmr = svc.clickNodeWithIndex(qText, qDesc, qRes, fallbackTap, matchIndex);
+                        ok = cmr.ok;
+                    }
+                }
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
+                out.put("matched_count", cmr.matchedCount);
+                if (matchIndex != 0 || cmr.matchedCount > 1) {
+                    out.put("match_index", cmr.matchIndex);
+                }
+                if (cmr.outOfRange) {
+                    out.put("error_code", "match_index_out_of_range");
+                    out.put("error", "match_index " + cmr.matchIndex + " is out of range for " + cmr.matchedCount + " matches.");
+                    if (cmr.candidates != null) {
+                        out.put("candidates", cmr.candidates);
+                    }
+                }
+                if (waitedMs > 0L) {
+                    out.put("waited_ms", waitedMs);
+                }
+                if (ok) {
+                    scheduleVirtualDisplayPinCheck();
+                    boolean didDiff = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                    attachClipboardIfRequested(out, args, prevClipboard, didDiff);
+                } else {
+                    attachErrorScreenSummary(out, svc);
+                }
+                content.put(textContent(out.toString()));
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_set_text": {
+                boolean submit = args.optBoolean("submit", false);
+                String inputText = args.optString("text", "");
+                if (RiskGuard.isEnabled(ctx)) {
+                    String hit = RiskGuard.classifyText(inputText);
+                    if (hit != null) {
+                        content.put(textContent(riskBlockedJson(hit)));
+                        res.put("isError", true);
+                        break;
+                    }
+                }
+                if (args.has("node_id")) {
+                    int nodeId = args.optInt("node_id", -1);
+                    String riskHit = svc.checkRiskForNodeId(nodeId);
+                    if (riskHit != null) {
+                        content.put(textContent(riskBlockedJson(riskHit)));
+                        res.put("isError", true);
+                        break;
+                    }
+                    long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                    McpAccessibilityService.NodeActionResult nr = svc.setTextById(
+                            nodeId, args.optString("text", ""), submit);
+                    if (nr.ok) {
+                        if (submit) scheduleVirtualDisplayPinCheck();
+                        JSONObject out = new JSONObject();
+                        out.put("ok", true);
+                        out.put("node_id", nodeId);
+                        long[] seqRef = new long[] { beforeSeq };
+                        boolean finalOk = true;
+                        if (hasThenClickArgs(args)) {
+                            finalOk = executeThenClick(svc, args, out, seqRef);
+                        }
+                        if (finalOk) {
+                            attachPiggybackUiDiff(out, svc, args, authCtx, seqRef[0]);
+                        }
+                        content.put(textContent(out.toString()));
+                        res.put("isError", !finalOk);
+                    } else if (nr.stale) {
+                        JSONObject errObj = new JSONObject();
+                        errObj.put("ok", false);
+                        errObj.put("error_code", nr.errorCode);
+                        errObj.put("error", nr.errorMessage);
+                        ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
+                        errObj.put("latest_tree", ScreenDiffCache.getInstance().computeDiff(
+                                authCtx != null ? authCtx.clientId : "default", snap, false));
+                        content.put(textContent(errObj.toString()));
+                        res.put("isError", true);
+                    } else {
+                        content.put(textContent("{\"ok\":false,\"error\":\"" + nr.errorMessage + "\"}"));
+                        res.put("isError", true);
+                    }
+                    break;
+                }
+                String stSk = args.optString("stable_key", "").trim();
+                if (!stSk.isEmpty()) {
+                    String riskHit = svc.checkRiskForStableKey(stSk);
+                    if (riskHit != null) {
+                        content.put(textContent(riskBlockedJson(riskHit)));
+                        res.put("isError", true);
+                        break;
+                    }
+                    long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                    McpAccessibilityService.NodeActionResult nr = svc.setTextByStableKey(stSk, inputText, submit);
+                    JSONObject out = new JSONObject();
+                    out.put("ok", nr.ok);
+                    out.put("stable_key", stSk);
+                    boolean finalOk = nr.ok;
+                    if (nr.ok) {
+                        if (submit) scheduleVirtualDisplayPinCheck();
+                        long[] seqRef = new long[] { beforeSeq };
+                        if (hasThenClickArgs(args)) {
+                            finalOk = executeThenClick(svc, args, out, seqRef);
+                        }
+                        if (finalOk) {
+                            attachPiggybackUiDiff(out, svc, args, authCtx, seqRef[0]);
+                        } else {
+                            attachErrorScreenSummary(out, svc);
+                        }
+                    } else {
+                        out.put("error_code", nr.errorCode);
+                        out.put("error", nr.errorMessage);
+                        attachErrorScreenSummary(out, svc);
+                    }
+                    content.put(textContent(out.toString()));
+                    res.put("isError", !finalOk);
+                    break;
+                }
+                boolean imeFallback = args.optBoolean("ime_fallback", false);
+                boolean append = args.optBoolean("append", false);
+                String targetResId = args.optString("resource_id", "");
+                long waitMs = Math.max(0L, Math.min(15_000L, args.optLong("wait_ms", 0L)));
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                JSONObject stOut = svc.setTextWithFallback(
+                        inputText, targetResId, submit, imeFallback, append);
+                boolean ok = stOut.optBoolean("ok", false);
+                if (!ok && waitMs > 0L) {
+                    long wStart = android.os.SystemClock.uptimeMillis();
+                    long wDeadline = wStart + waitMs;
+                    while (!ok && android.os.SystemClock.uptimeMillis() < wDeadline) {
+                        long seqBefore = McpAccessibilityService.getUiEventSeq();
+                        long rem = wDeadline - android.os.SystemClock.uptimeMillis();
+                        if (rem <= 0L) break;
+                        McpAccessibilityService.awaitUiEvent(seqBefore, Math.min(300L, rem));
+                        if (Thread.currentThread().isInterrupted()) break;
+                        beforeSeq = McpAccessibilityService.getUiEventSeq();
+                        stOut = svc.setTextWithFallback(inputText, targetResId, submit, imeFallback, append);
+                        ok = stOut.optBoolean("ok", false);
+                    }
+                    stOut.put("waited_ms", android.os.SystemClock.uptimeMillis() - wStart);
+                }
+                if (ok) {
+                    if (submit) scheduleVirtualDisplayPinCheck();
+                    long[] seqRef = new long[] { beforeSeq };
+                    if (hasThenClickArgs(args)) {
+                        ok = executeThenClick(svc, args, stOut, seqRef);
+                    }
+                    if (ok) {
+                        attachPiggybackUiDiff(stOut, svc, args, authCtx, seqRef[0]);
+                    }
+                }
+                if (!ok) {
+                    attachErrorScreenSummary(stOut, svc);
+                }
+                content.put(textContent(stOut.toString()));
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_read_list": {
+                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
+                JSONObject out = svc.readList(args);
+                content.put(textContent(out.toString()));
+                res.put("isError", !out.optBoolean("ok", false));
+                break;
+            }
+            case "a11y_global_action": {
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                boolean ok = svc.performGlobal(args.optString("action", ""));
+                JSONObject out = new JSONObject();
+                out.put("ok", ok);
+                if (ok) {
+                    scheduleVirtualDisplayPinCheck();
+                    attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
+                }
+                content.put(textContent(out.toString()));
+                res.put("isError", !ok);
+                break;
+            }
+            case "a11y_pixel_color": {
+                JSONObject pxOut = ScreenshotHelper.samplePixelColors(ctx, svc, args);
+                res.put("isError", !pxOut.optBoolean("ok", false));
+                content.put(textContent(pxOut.toString()));
+                break;
+            }
+            case "a11y_screenshot": {
+                ScreenshotHelper.CaptureResult cap = ScreenshotHelper.captureAndProcess(
+                        ctx, svc, authCtx.clientId, args);
+                if (!cap.ok) {
+                    res.put("isError", true);
+                    JSONObject err = new JSONObject();
+                    err.put("ok", false);
+                    err.put("error_code", cap.errorCode);
+                    err.put("error", cap.errorMessage);
+                    content.put(textContent(err.toString()));
+                } else {
+                    boolean wantReturnImage = args == null || args.optBoolean("return_image", true);
+                    if (wantReturnImage && cap.base64 != null && !cap.base64.isEmpty()) {
+                        JSONObject img = new JSONObject();
+                        img.put("type", "image");
+                        img.put("data", cap.base64);
+                        img.put("mimeType", cap.mimeType);
+                        content.put(img);
+                    }
+                    JSONObject meta = screenshotMetaJson(cap.context);
+                    meta.put("ok", true);
+                    if (cap.savedPath != null && !cap.savedPath.isEmpty()) {
+                        meta.put("saved_path", cap.savedPath);
+                        meta.put("width", cap.savedWidth);
+                        meta.put("height", cap.savedHeight);
+                        meta.put("bytes", cap.savedBytes);
+                        meta.put("format", cap.savedFormat);
+                    } else if (cap.saveError != null && !cap.saveError.isEmpty()) {
+                        meta.put("save_error", cap.saveError);
+                    }
+                    if (args != null && args.optBoolean("ocr", false)) {
+                        String ocrLang = args.optString("ocr_lang", "kor+eng");
+                        JSONObject ocrRes;
+                        if (cap.savedPath != null && !cap.savedPath.isEmpty()) {
+                            ocrRes = VisionAndMediaToolsHelper.runOcrIfAvailable(ctx, cap.savedPath, false, ocrLang, null, cap.context);
+                        } else if (cap.base64 != null && !cap.base64.isEmpty()) {
+                            byte[] rawBytes = android.util.Base64.decode(cap.base64, android.util.Base64.DEFAULT);
+                            ocrRes = VisionAndMediaToolsHelper.runOcrOnBytes(ctx, rawBytes, ocrLang, cap.context);
+                        } else {
+                            ocrRes = new JSONObject();
+                            ocrRes.put("ok", false);
+                            ocrRes.put("error", "No captured image bytes available for OCR");
+                        }
+                        meta.put("ocr", ocrRes);
+                    }
+                    content.put(textContent(meta.toString()));
+                }
+                break;
+            }
+            default:
+                res.put("isError", true);
+                content.put(textContent("Unknown tool: " + name));
+                break;
+        }
+        res.put("content", content);
+        return res;
+    }
+
+    private JSONObject executeSystemAndScheduleTools(
+            String name, JSONObject args, AuthContext authCtx, JSONObject res, JSONArray content) throws Exception {
         if ("a11y_get_notifications".equals(name)) {
             McpNotificationListenerService nSvc = McpNotificationListenerService.getInstance();
             if (nSvc == null) {
@@ -4519,6 +5381,11 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
+        return null;
+    }
+
+    private JSONObject executeDeviceAndAutomationTools(
+            String name, JSONObject args, AuthContext authCtx, JSONObject res, JSONArray content) throws Exception {
         if ("a11y_set_volume".equals(name)) {
             JSONObject out = DeviceControlHelper.setVolume(
                     ctx,
@@ -5416,7 +6283,20 @@ public class McpHttpServer {
         }
 
         if ("shizuku_exec".equals(name)) {
-            String out = ShizukuBridge.execShell(ctx, args.optString("cmd", ""));
+            String cmd = args.optString("cmd", "").trim();
+            if (cmd.isEmpty()) {
+                cmd = args.optString("command", "").trim();
+            }
+            if (cmd.isEmpty()) {
+                JSONObject errOut = new JSONObject();
+                errOut.put("exit", -1);
+                errOut.put("stderr", "missing_cmd: provide 'cmd' parameter (e.g. {\"cmd\":\"id\"})");
+                content.put(textContent(errOut.toString()));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
+            String out = ShizukuBridge.execShell(ctx, cmd);
             content.put(textContent(out));
             res.put("content", content);
             return res;
@@ -5456,856 +6336,7 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
-        if ("a11y_launch_app".equals(name)) {
-            String pkg = args.optString("package_name", "").trim();
-            if (pkg.isEmpty()) {
-                pkg = args.optString("package", "").trim();
-            }
-            if (pkg.isEmpty()) {
-                pkg = args.optString("pkg", "").trim();
-            }
-            String act = args.optString("activity", "");
-            if (pkg.isEmpty()) {
-                JSONObject errOut = new JSONObject();
-                errOut.put("ok", false);
-                errOut.put("error", "missing_package_name");
-                errOut.put("hint", "package_name 파라미터가 비어 있습니다. 예: {\"package_name\":\"com.example.app\"}");
-                content.put(textContent(errOut.toString()));
-                res.put("isError", true);
-                res.put("content", content);
-                return res;
-            }
-            if (!AppAccessConfig.isAppAllowed(ctx, pkg)) {
-                content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, pkg.trim(), false)));
-                res.put("isError", true);
-                res.put("content", content);
-                return res;
-            }
-            String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
-            boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
-            int timeoutMs = Math.max(500, Math.min(10_000, args.optInt("timeout_ms", 3000)));
-            Boolean showOverride = (useVd && args.has("show_window") && !args.isNull("show_window"))
-                    ? Boolean.valueOf(args.optBoolean("show_window"))
-                    : null;
-            boolean effectiveShowWindow = showOverride != null ? showOverride : ShizukuBridge.isVdShowWindow(ctx);
-            int userId = (args.has("user_id") && !args.isNull("user_id")) ? args.optInt("user_id", -1) : -1;
-            long beforeSeq = McpAccessibilityService.getUiEventSeq();
-            boolean ok = launchOnConfiguredDisplay(pkg, act, showOverride, userId);
-            McpAccessibilityService a11y = McpAccessibilityService.getInstance();
-            if (ok) {
-                McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
-                if (a11y != null && !useVd) {
-                    EdgeLightingOverlay.pulse(a11y, true, authCtx != null ? authCtx.clientName : null);
-                } else if (useVd && !pkg.trim().isEmpty()) {
-                    VirtualDisplayOverlay.notifyTargetApp(ctx, pkg.trim());
-                }
-            }
-            int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
-            JSONObject out = new JSONObject();
-            out.put("ok", ok);
-            out.put("display_id", targetDid);
-            out.put("mode", mode);
-            out.put("show_window", effectiveShowWindow);
-            if (useVd && !ok) {
-                out.put("error", targetDid > 0 ? "launch_failed_on_vd" : "virtual_display_unavailable");
-                String vdDetail = ShizukuBridge.getLastVdFailureReason();
-                if (vdDetail != null && !vdDetail.isEmpty()) {
-                    out.put("vd_error_detail", vdDetail);
-                }
-                out.put("hint", targetDid > 0
-                        ? "가상 디스플레이는 활성 상태이나 앱/URL 실행에 실패했습니다."
-                        : "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
-            }
-            boolean isAsync = args.optBoolean("async", false);
-            if (isAsync) {
-                out.put("async", true);
-                out.put("package_name", pkg.trim());
-                out.put("launched", ok);
-                out.put("status", ok ? "launching" : "failed");
-                if (ok && a11y != null && args.optBoolean("include_diff", false)) {
-                    attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 150L, false);
-                }
-            } else {
-                if (ok && !pkg.trim().isEmpty()) {
-                    JSONObject wRes = waitForPackageArrival(a11y, pkg.trim(), timeoutMs);
-                    boolean arrived = wRes.optBoolean("launched", false);
-                    if (!arrived && useVd && ShizukuBridge.getVirtualDisplayId() > 0) {
-                        ShizukuBridge.launchOnVirtualDisplay(ctx, pkg.trim(), act, userId);
-                        wRes = waitForPackageArrival(a11y, pkg.trim(), Math.min(2000, timeoutMs));
-                        arrived = wRes.optBoolean("launched", false);
-                    }
-                    out.put("launched", arrived);
-                    out.put("foreground_package", wRes.optString("foreground_package", ""));
-                    out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
-                    if (!arrived && useVd) {
-                        boolean vdAlive = ShizukuBridge.getVirtualDisplayId() > 0;
-                        out.put("vd_alive", vdAlive);
-                        out.put("hint", vdAlive
-                                ? "VD는 활성 상태지만 대상 앱이 포그라운드에 도달하지 못했습니다. 런처 액티비티 또는 보안폴더 user_id를 확인하세요."
-                                : "가상 디스플레이가 실행 직후 종료되었습니다. a11y_launch_app을 다시 호출하세요.");
-                    }
-                }
-                if (ok && a11y != null && args.optBoolean("wait_settled", true)) {
-                    int splashCap = McpToolConfig.isPhoneUseFastModeActive(ctx) ? 600 : 1500;
-                    String splashSt = a11y.waitForSplashPass(pkg.trim(), Math.min(splashCap, timeoutMs));
-                    if (!"not_splash".equals(splashSt)) {
-                        out.put("splash_status", splashSt);
-                    }
-                }
-                if (ok && a11y != null && args.optBoolean("wait_loading", false) && !shouldIncludeDiff(args, authCtx)) {
-                    String loadSt = a11y.waitForProgressBarClear(1500);
-                    if (!"none".equals(loadSt)) {
-                        out.put("loading_status", loadSt);
-                    }
-                }
-                if (ok && a11y != null) {
-                    attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 300L, true);
-                }
-            }
-            content.put(textContent(out.toString()));
-            res.put("isError", !ok);
-            res.put("content", content);
-            return res;
-        }
-
-        McpAccessibilityService svc = McpAccessibilityService.getInstance();
-        if (svc == null && ShizukuBridge.ensureAccessibilityEnabled(ctx)) {
-            svc = McpAccessibilityService.getInstance();
-        }
-        if (svc == null) {
-            res.put("isError", true);
-            content.put(textContent("AccessibilityService is not enabled on device."));
-            res.put("content", content);
-            return res;
-        }
-        boolean isLockScreen = "a11y_global_action".equals(name)
-                && "lock_screen".equalsIgnoreCase(args.optString("action", "").trim());
-        if (!isLockScreen && McpAccessibilityService.getTargetDisplayId() < 0) {
-            res.put("isError", true);
-            content.put(textContent("Virtual display is not active. Call a11y_launch_app first."));
-            res.put("content", content);
-            return res;
-        }
-        boolean isEscapeGlobal = "a11y_global_action".equals(name)
-                && isEscapeGlobalAction(args.optString("action", ""));
-        if (!isEscapeGlobal) {
-            String blockedPkg = AppAccessConfig.findBlockedPackage(ctx, svc.getActivePackagesOnTargetDisplay());
-            if (blockedPkg != null) {
-                res.put("isError", true);
-                content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, blockedPkg, true)));
-                res.put("content", content);
-                return res;
-            }
-        }
-
-        if (isLockScreen) {
-            EdgeLightingOverlay.hide();
-            McpBridgeService.clearControlling();
-        } else {
-            McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
-            boolean isActionCall = "a11y_tap".equals(name)
-                    || "a11y_double_tap".equals(name)
-                    || "a11y_multi_tap".equals(name)
-                    || "a11y_tap_sequence".equals(name)
-                    || "a11y_long_press".equals(name)
-                    || "a11y_swipe".equals(name)
-                    || "a11y_pinch_zoom".equals(name)
-                    || "a11y_click_node".equals(name)
-                    || "a11y_set_text".equals(name)
-                    || "a11y_global_action".equals(name);
-            EdgeLightingOverlay.pulse(svc, isActionCall, authCtx != null ? authCtx.clientName : null);
-        }
-
-        switch (name) {
-            case "a11y_dump": {
-                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
-                boolean fastActive = McpToolConfig.isPhoneUseFastModeActive(ctx);
-                String format = args.has("format")
-                        ? args.optString("format", "json").toLowerCase(Locale.US)
-                        : (fastActive ? "compact" : "json");
-                boolean useDiff = args.optBoolean("diff", false) && !args.optBoolean("full", false);
-                boolean interactiveOnly = args.has("interactive_only")
-                        ? args.optBoolean("interactive_only", false)
-                        : fastActive;
-                String pkgFilter = args.optString("package_name", "").trim();
-                boolean excludeSystemUi = args.has("exclude_systemui")
-                        ? args.optBoolean("exclude_systemui", false)
-                        : fastActive;
-                int defaultCap = fastActive ? 60 : 0;
-                int maxNodes = Math.max(0, args.optInt("max_nodes", args.optInt("diff_max_nodes", defaultCap)));
-                if ("compact".equals(format) || useDiff || interactiveOnly) {
-                    ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot(
-                            interactiveOnly, pkgFilter, excludeSystemUi, fastActive);
-                    JSONObject diffRes = ScreenDiffCache.getInstance().computeDiff(
-                            authCtx != null ? authCtx.clientId : "default", snap, useDiff, maxNodes);
-                    diffRes.put("display_id", McpAccessibilityService.getTargetDisplayId());
-                    diffRes.put("display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
-                    if (!pkgFilter.isEmpty()) {
-                        diffRes.put("package_filter", pkgFilter);
-                    }
-                    JSONObject diag = svc.captureLastDumpDiagnostics(diffRes.optBoolean("truncated", false));
-                    if (diag != null) {
-                        diffRes.put("diagnostics", diag);
-                    }
-                    JSONObject focus = svc.captureMinimalFocus();
-                    if (focus != null) {
-                        diffRes.put("focus", focus);
-                    }
-                    content.put(textContent(diffRes.toString()));
-                } else {
-                    JSONArray nodes = svc.dumpUiTree(pkgFilter, excludeSystemUi);
-                    if (maxNodes > 0 && nodes.length() > maxNodes) {
-                        JSONArray sliced = new JSONArray();
-                        for (int i = 0; i < maxNodes; i++) {
-                            sliced.put(nodes.get(i));
-                        }
-                        JSONObject wrapped = new JSONObject();
-                        wrapped.put("nodes", sliced);
-                        wrapped.put("truncated", true);
-                        wrapped.put("total_nodes", nodes.length());
-                        wrapped.put("shown_nodes", maxNodes);
-                        if (!pkgFilter.isEmpty()) wrapped.put("package_filter", pkgFilter);
-                        JSONObject diag = svc.captureLastDumpDiagnostics(true);
-                        if (diag != null) wrapped.put("diagnostics", diag);
-                        JSONObject focus = svc.captureMinimalFocus();
-                        if (focus != null) wrapped.put("focus", focus);
-                        content.put(textContent(wrapped.toString()));
-                    } else {
-                        content.put(textContent(nodes.toString()));
-                    }
-                }
-                break;
-            }
-            case "a11y_wait_for_node": {
-                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
-                String wSk = args.optString("stable_key", "").trim();
-                JSONObject out;
-                if (!wSk.isEmpty()) {
-                    long t0 = android.os.SystemClock.uptimeMillis();
-                    long timeout = Math.max(0L, Math.min(30_000L, args.optLong("timeout_ms", 5000L)));
-                    long deadline = t0 + timeout;
-                    boolean foundSk = svc.hasNodeWithStableKey(wSk);
-                    while (!foundSk && android.os.SystemClock.uptimeMillis() < deadline) {
-                        long seq = McpAccessibilityService.getUiEventSeq();
-                        long rem = deadline - android.os.SystemClock.uptimeMillis();
-                        if (rem <= 0L) break;
-                        McpAccessibilityService.awaitUiEvent(seq, Math.min(250L, rem));
-                        if (Thread.currentThread().isInterrupted()) break;
-                        foundSk = svc.hasNodeWithStableKey(wSk);
-                    }
-                    out = new JSONObject();
-                    out.put("ok", foundSk);
-                    out.put("found", foundSk);
-                    out.put("stable_key", wSk);
-                    out.put("elapsed_ms", android.os.SystemClock.uptimeMillis() - t0);
-                } else {
-                    out = svc.waitForNode(
-                            args.optString("text", ""),
-                            args.optString("desc", ""),
-                            args.optString("resource_id", ""),
-                            args.optLong("timeout_ms", 5000L),
-                            args.optLong("interval_ms", 300L));
-                }
-                boolean found = out.optBoolean("found", false);
-                if (!found) {
-                    attachErrorScreenSummary(out, svc);
-                }
-                content.put(textContent(out.toString()));
-                res.put("isError", !found);
-                break;
-            }
-            case "a11y_scroll_to": {
-                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
-                long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                JSONObject out = svc.scrollToNode(
-                        args.optString("text", ""),
-                        args.optString("desc", ""),
-                        args.optString("resource_id", ""),
-                        args.optString("direction", "down"),
-                        args.optInt("max_scrolls", 6));
-                boolean found = out.optBoolean("found", false);
-                if (found) {
-                    attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
-                } else {
-                    attachErrorScreenSummary(out, svc);
-                }
-                content.put(textContent(out.toString()));
-                res.put("isError", !found);
-                break;
-            }
-            case "a11y_scroll": {
-                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
-                long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                JSONObject out = svc.scrollOnce(
-                        args.optString("direction", "down"),
-                        args.optString("resource_id", ""),
-                        args.optInt("node_id", -1),
-                        args.optString("stable_key", ""));
-                boolean ok = out.optBoolean("ok", false);
-                if (ok) {
-                    attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
-                } else {
-                    attachErrorScreenSummary(out, svc);
-                }
-                content.put(textContent(out.toString()));
-                res.put("isError", !ok);
-                break;
-            }
-            case "a11y_tap": {
-                String ssId = args.optString("screenshot_id", "");
-                String cSpace = args.optString("coord_space", "screen");
-                ScreenshotHelper.CoordResult cr = ScreenshotHelper.resolveAndValidateCoords(
-                        svc, authCtx.clientId, args.optDouble("x", 0), args.optDouble("y", 0), ssId, cSpace);
-                if (!cr.ok) {
-                    content.put(textContent(coordErrJson(cr)));
-                    res.put("isError", true);
-                    break;
-                }
-                String riskHit = svc.checkRiskAtPoint(Math.round(cr.x), Math.round(cr.y));
-                if (riskHit != null) {
-                    content.put(textContent(riskBlockedJson(riskHit)));
-                    res.put("isError", true);
-                    break;
-                }
-                long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                boolean ok = svc.tap(cr.x, cr.y);
-                JSONObject out = new JSONObject();
-                out.put("ok", ok);
-                boolean settled = false;
-                if (ok) {
-                    scheduleVirtualDisplayPinCheck();
-                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
-                }
-                content.put(textContent(out.toString()));
-                if (ok && args.optBoolean("return_screenshot", false)) {
-                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
-                }
-                res.put("isError", !ok);
-                break;
-            }
-            case "a11y_double_tap": {
-                String ssId = args.optString("screenshot_id", "");
-                String cSpace = args.optString("coord_space", "screen");
-                ScreenshotHelper.CoordResult cr = ScreenshotHelper.resolveAndValidateCoords(
-                        svc, authCtx.clientId, args.optDouble("x", 0), args.optDouble("y", 0), ssId, cSpace);
-                if (!cr.ok) {
-                    content.put(textContent(coordErrJson(cr)));
-                    res.put("isError", true);
-                    break;
-                }
-                String riskHit = svc.checkRiskAtPoint(Math.round(cr.x), Math.round(cr.y));
-                if (riskHit != null) {
-                    content.put(textContent(riskBlockedJson(riskHit)));
-                    res.put("isError", true);
-                    break;
-                }
-                long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                boolean ok = svc.doubleTap(cr.x, cr.y, args.optLong("interval_ms", 80L));
-                JSONObject out = new JSONObject();
-                out.put("ok", ok);
-                boolean settled = false;
-                if (ok) {
-                    scheduleVirtualDisplayPinCheck();
-                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
-                }
-                content.put(textContent(out.toString()));
-                if (ok && args.optBoolean("return_screenshot", false)) {
-                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
-                }
-                res.put("isError", !ok);
-                break;
-            }
-            case "a11y_multi_tap": {
-                int reqCount = Math.max(1, Math.min(100, args.optInt("count", 3)));
-                int done = svc.multiTap(
-                        (float) args.optDouble("x", 0),
-                        (float) args.optDouble("y", 0),
-                        reqCount,
-                        args.optLong("interval_ms", 80L));
-                boolean ok = done > 0;
-                if (ok) {
-                    scheduleVirtualDisplayPinCheck();
-                }
-                content.put(textContent("{\"ok\":" + ok + ",\"count\":" + done + ",\"requested\":" + reqCount + "}"));
-                res.put("isError", !ok);
-                break;
-            }
-            case "a11y_tap_sequence": {
-                JSONArray steps = args.optJSONArray("steps");
-                int total = steps != null ? Math.min(100, steps.length()) : 0;
-                int done = svc.tapSequence(steps);
-                boolean ok = total > 0 && done > 0;
-                if (ok) {
-                    scheduleVirtualDisplayPinCheck();
-                }
-                content.put(textContent("{\"ok\":" + ok + ",\"completed_steps\":" + done + ",\"total_steps\":" + total + "}"));
-                res.put("isError", !ok);
-                break;
-            }
-            case "a11y_long_press": {
-                String ssId = args.optString("screenshot_id", "");
-                String cSpace = args.optString("coord_space", "screen");
-                ScreenshotHelper.CoordResult cr = ScreenshotHelper.resolveAndValidateCoords(
-                        svc, authCtx.clientId, args.optDouble("x", 0), args.optDouble("y", 0), ssId, cSpace);
-                if (!cr.ok) {
-                    content.put(textContent(coordErrJson(cr)));
-                    res.put("isError", true);
-                    break;
-                }
-                String riskHit = svc.checkRiskAtPoint(Math.round(cr.x), Math.round(cr.y));
-                if (riskHit != null) {
-                    content.put(textContent(riskBlockedJson(riskHit)));
-                    res.put("isError", true);
-                    break;
-                }
-                long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                boolean ok = svc.longPress(cr.x, cr.y, args.optLong("duration_ms", 700L));
-                JSONObject out = new JSONObject();
-                out.put("ok", ok);
-                boolean settled = false;
-                if (ok) {
-                    scheduleVirtualDisplayPinCheck();
-                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
-                }
-                content.put(textContent(out.toString()));
-                if (ok && args.optBoolean("return_screenshot", false)) {
-                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
-                }
-                res.put("isError", !ok);
-                break;
-            }
-            case "a11y_swipe": {
-                String ssId = args.optString("screenshot_id", "");
-                String cSpace = args.optString("coord_space", "screen");
-                ScreenshotHelper.CoordResult cr1 = ScreenshotHelper.resolveAndValidateCoords(
-                        svc, authCtx.clientId, args.optDouble("x1", 0), args.optDouble("y1", 0), ssId, cSpace);
-                if (!cr1.ok) {
-                    content.put(textContent(coordErrJson(cr1)));
-                    res.put("isError", true);
-                    break;
-                }
-                ScreenshotHelper.CoordResult cr2 = ScreenshotHelper.resolveAndValidateCoords(
-                        svc, authCtx.clientId, args.optDouble("x2", 0), args.optDouble("y2", 0), ssId, cSpace);
-                if (!cr2.ok) {
-                    content.put(textContent(coordErrJson(cr2)));
-                    res.put("isError", true);
-                    break;
-                }
-                long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                boolean ok = svc.swipe(cr1.x, cr1.y, cr2.x, cr2.y, args.optLong("duration_ms", 300L));
-                JSONObject out = new JSONObject();
-                out.put("ok", ok);
-                boolean settled = false;
-                if (ok) {
-                    scheduleVirtualDisplayPinCheck();
-                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
-                }
-                content.put(textContent(out.toString()));
-                if (ok && args.optBoolean("return_screenshot", false)) {
-                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
-                }
-                res.put("isError", !ok);
-                break;
-            }
-            case "a11y_pinch_zoom": {
-                String ssId = args.optString("screenshot_id", "");
-                String cSpace = args.optString("coord_space", "screen");
-                ScreenshotHelper.CoordResult cr = ScreenshotHelper.resolveAndValidateCoords(
-                        svc, authCtx.clientId, args.optDouble("cx", 540), args.optDouble("cy", 1000), ssId, cSpace);
-                if (!cr.ok) {
-                    content.put(textContent(coordErrJson(cr)));
-                    res.put("isError", true);
-                    break;
-                }
-                long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                boolean ok = svc.pinchZoom(
-                        cr.x,
-                        cr.y,
-                        (float) args.optDouble("scale", 1.5),
-                        (float) args.optDouble("distance_px", 260),
-                        args.optLong("duration_ms", 350L));
-                JSONObject out = new JSONObject();
-                out.put("ok", ok);
-                boolean settled = false;
-                if (ok) {
-                    settled = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
-                }
-                content.put(textContent(out.toString()));
-                if (ok && args.optBoolean("return_screenshot", false)) {
-                    appendReturnScreenshot(svc, authCtx.clientId, args, content, beforeSeq, settled);
-                }
-                res.put("isError", !ok);
-                break;
-            }
-            case "a11y_click_node": {
-                if (SensitiveActionGuard.isEnabled(ctx)) {
-                    String candidateLabel = args.optString("text", "");
-                    if (candidateLabel.isEmpty()) candidateLabel = args.optString("desc", "");
-                    if (candidateLabel.isEmpty() && args.has("node_id")) {
-                        candidateLabel = svc.getNodeLabelForConfirm(args.optInt("node_id", -1));
-                    }
-                    String sensKw = SensitiveActionGuard.matchSensitiveKeyword(candidateLabel);
-                    if (sensKw != null) {
-                        String cname = authCtx != null ? authCtx.clientName : "MCP AI";
-                        boolean approved = SensitiveActionGuard.requestUserApproval(ctx, candidateLabel, sensKw, cname);
-                        if (!approved) {
-                            JSONObject dec = new JSONObject();
-                            dec.put("ok", false);
-                            dec.put("error_code", "user_declined");
-                            dec.put("keyword", sensKw);
-                            dec.put("error", "User declined sensitive action confirmation.");
-                            content.put(textContent(dec.toString()));
-                            res.put("isError", true);
-                            break;
-                        }
-                    }
-                }
-                boolean fallbackTap = args.optBoolean("fallback_tap", true);
-                boolean returnClipboard = args.optBoolean("return_clipboard", false);
-                String prevClipboard = returnClipboard ? readClipboardTextSafe() : null;
-                if (args.has("node_id")) {
-                    int nodeId = args.optInt("node_id", -1);
-                    String riskHit = svc.checkRiskForNodeId(nodeId);
-                    if (riskHit != null) {
-                        content.put(textContent(riskBlockedJson(riskHit)));
-                        res.put("isError", true);
-                        break;
-                    }
-                    long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                    McpAccessibilityService.NodeActionResult nr = svc.clickNodeById(nodeId, fallbackTap);
-                    if (nr.ok) {
-                        scheduleVirtualDisplayPinCheck();
-                        JSONObject out = new JSONObject();
-                        out.put("ok", true);
-                        out.put("node_id", nodeId);
-                        boolean didDiff = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
-                        attachClipboardIfRequested(out, args, prevClipboard, didDiff);
-                        content.put(textContent(out.toString()));
-                    } else if (nr.stale) {
-                        JSONObject errObj = new JSONObject();
-                        errObj.put("ok", false);
-                        errObj.put("error_code", nr.errorCode);
-                        errObj.put("error", nr.errorMessage);
-                        ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
-                        errObj.put("latest_tree", ScreenDiffCache.getInstance().computeDiff(
-                                authCtx != null ? authCtx.clientId : "default", snap, false));
-                        content.put(textContent(errObj.toString()));
-                        res.put("isError", true);
-                    } else {
-                        content.put(textContent("{\"ok\":false,\"error\":\"" + nr.errorMessage + "\"}"));
-                        res.put("isError", true);
-                    }
-                    break;
-                }
-                String qSk = args.optString("stable_key", "").trim();
-                if (!qSk.isEmpty()) {
-                    long waitMs = Math.max(0L, Math.min(15_000L, args.optLong("wait_ms", 0L)));
-                    String riskHit = svc.checkRiskForStableKey(qSk);
-                    if (riskHit != null) {
-                        content.put(textContent(riskBlockedJson(riskHit)));
-                        res.put("isError", true);
-                        break;
-                    }
-                    long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                    McpAccessibilityService.NodeActionResult nr = svc.clickNodeByStableKey(qSk, fallbackTap);
-                    long waitedMs = 0L;
-                    if (!nr.ok && waitMs > 0L) {
-                        long w0 = android.os.SystemClock.uptimeMillis();
-                        long dl = w0 + waitMs;
-                        while (!nr.ok && android.os.SystemClock.uptimeMillis() < dl) {
-                            long sq = McpAccessibilityService.getUiEventSeq();
-                            long rem = dl - android.os.SystemClock.uptimeMillis();
-                            if (rem <= 0L) break;
-                            McpAccessibilityService.awaitUiEvent(sq, Math.min(250L, rem));
-                            if (Thread.currentThread().isInterrupted()) break;
-                            beforeSeq = McpAccessibilityService.getUiEventSeq();
-                            nr = svc.clickNodeByStableKey(qSk, fallbackTap);
-                        }
-                        waitedMs = android.os.SystemClock.uptimeMillis() - w0;
-                    }
-                    JSONObject out = new JSONObject();
-                    out.put("ok", nr.ok);
-                    out.put("stable_key", qSk);
-                    if (waitedMs > 0L) out.put("waited_ms", waitedMs);
-                    if (nr.ok) {
-                        scheduleVirtualDisplayPinCheck();
-                        boolean didDiff = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
-                        attachClipboardIfRequested(out, args, prevClipboard, didDiff);
-                    } else {
-                        out.put("error_code", nr.errorCode);
-                        out.put("error", nr.errorMessage);
-                        attachErrorScreenSummary(out, svc);
-                    }
-                    content.put(textContent(out.toString()));
-                    res.put("isError", !nr.ok);
-                    break;
-                }
-                String qText = args.optString("text", "");
-                String qDesc = args.optString("desc", "");
-                String qRes = args.optString("resource_id", "");
-                int matchIndex = args.optInt("match_index", 0);
-                long waitMs = Math.max(0L, Math.min(15_000L, args.optLong("wait_ms", 0L)));
-                String riskHit = svc.checkRiskForQuery(qText, qDesc, qRes);
-                if (riskHit != null) {
-                    content.put(textContent(riskBlockedJson(riskHit)));
-                    res.put("isError", true);
-                    break;
-                }
-                long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                McpAccessibilityService.ClickMatchResult cmr = svc.clickNodeWithIndex(qText, qDesc, qRes, fallbackTap, matchIndex);
-                boolean ok = cmr.ok;
-                long waitedMs = 0L;
-                if (!ok && !cmr.outOfRange && waitMs > 0L) {
-                    JSONObject wRes = svc.waitForNode(qText, qDesc, qRes, waitMs, 250L);
-                    waitedMs = wRes.optLong("elapsed_ms", 0L);
-                    if (wRes.optBoolean("found", false)) {
-                        String riskHit2 = svc.checkRiskForQuery(qText, qDesc, qRes);
-                        if (riskHit2 != null) {
-                            content.put(textContent(riskBlockedJson(riskHit2)));
-                            res.put("isError", true);
-                            break;
-                        }
-                        beforeSeq = McpAccessibilityService.getUiEventSeq();
-                        cmr = svc.clickNodeWithIndex(qText, qDesc, qRes, fallbackTap, matchIndex);
-                        ok = cmr.ok;
-                    }
-                }
-                JSONObject out = new JSONObject();
-                out.put("ok", ok);
-                out.put("matched_count", cmr.matchedCount);
-                if (matchIndex != 0 || cmr.matchedCount > 1) {
-                    out.put("match_index", cmr.matchIndex);
-                }
-                if (cmr.outOfRange) {
-                    out.put("error_code", "match_index_out_of_range");
-                    out.put("error", "match_index " + cmr.matchIndex + " is out of range for " + cmr.matchedCount + " matches.");
-                    if (cmr.candidates != null) {
-                        out.put("candidates", cmr.candidates);
-                    }
-                }
-                if (waitedMs > 0L) {
-                    out.put("waited_ms", waitedMs);
-                }
-                if (ok) {
-                    scheduleVirtualDisplayPinCheck();
-                    boolean didDiff = attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
-                    attachClipboardIfRequested(out, args, prevClipboard, didDiff);
-                } else {
-                    attachErrorScreenSummary(out, svc);
-                }
-                content.put(textContent(out.toString()));
-                res.put("isError", !ok);
-                break;
-            }
-            case "a11y_set_text": {
-                boolean submit = args.optBoolean("submit", false);
-                String inputText = args.optString("text", "");
-                if (RiskGuard.isEnabled(ctx)) {
-                    String hit = RiskGuard.classifyText(inputText);
-                    if (hit != null) {
-                        content.put(textContent(riskBlockedJson(hit)));
-                        res.put("isError", true);
-                        break;
-                    }
-                }
-                if (args.has("node_id")) {
-                    int nodeId = args.optInt("node_id", -1);
-                    String riskHit = svc.checkRiskForNodeId(nodeId);
-                    if (riskHit != null) {
-                        content.put(textContent(riskBlockedJson(riskHit)));
-                        res.put("isError", true);
-                        break;
-                    }
-                    long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                    McpAccessibilityService.NodeActionResult nr = svc.setTextById(
-                            nodeId, args.optString("text", ""), submit);
-                    if (nr.ok) {
-                        if (submit) scheduleVirtualDisplayPinCheck();
-                        JSONObject out = new JSONObject();
-                        out.put("ok", true);
-                        out.put("node_id", nodeId);
-                        long[] seqRef = new long[] { beforeSeq };
-                        boolean finalOk = true;
-                        if (hasThenClickArgs(args)) {
-                            finalOk = executeThenClick(svc, args, out, seqRef);
-                        }
-                        if (finalOk) {
-                            attachPiggybackUiDiff(out, svc, args, authCtx, seqRef[0]);
-                        }
-                        content.put(textContent(out.toString()));
-                        res.put("isError", !finalOk);
-                    } else if (nr.stale) {
-                        JSONObject errObj = new JSONObject();
-                        errObj.put("ok", false);
-                        errObj.put("error_code", nr.errorCode);
-                        errObj.put("error", nr.errorMessage);
-                        ScreenDiffCache.ScreenSnapshot snap = svc.dumpUiCompactSnapshot();
-                        errObj.put("latest_tree", ScreenDiffCache.getInstance().computeDiff(
-                                authCtx != null ? authCtx.clientId : "default", snap, false));
-                        content.put(textContent(errObj.toString()));
-                        res.put("isError", true);
-                    } else {
-                        content.put(textContent("{\"ok\":false,\"error\":\"" + nr.errorMessage + "\"}"));
-                        res.put("isError", true);
-                    }
-                    break;
-                }
-                String stSk = args.optString("stable_key", "").trim();
-                if (!stSk.isEmpty()) {
-                    String riskHit = svc.checkRiskForStableKey(stSk);
-                    if (riskHit != null) {
-                        content.put(textContent(riskBlockedJson(riskHit)));
-                        res.put("isError", true);
-                        break;
-                    }
-                    long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                    McpAccessibilityService.NodeActionResult nr = svc.setTextByStableKey(stSk, inputText, submit);
-                    JSONObject out = new JSONObject();
-                    out.put("ok", nr.ok);
-                    out.put("stable_key", stSk);
-                    boolean finalOk = nr.ok;
-                    if (nr.ok) {
-                        if (submit) scheduleVirtualDisplayPinCheck();
-                        long[] seqRef = new long[] { beforeSeq };
-                        if (hasThenClickArgs(args)) {
-                            finalOk = executeThenClick(svc, args, out, seqRef);
-                        }
-                        if (finalOk) {
-                            attachPiggybackUiDiff(out, svc, args, authCtx, seqRef[0]);
-                        } else {
-                            attachErrorScreenSummary(out, svc);
-                        }
-                    } else {
-                        out.put("error_code", nr.errorCode);
-                        out.put("error", nr.errorMessage);
-                        attachErrorScreenSummary(out, svc);
-                    }
-                    content.put(textContent(out.toString()));
-                    res.put("isError", !finalOk);
-                    break;
-                }
-                boolean imeFallback = args.optBoolean("ime_fallback", false);
-                boolean append = args.optBoolean("append", false);
-                String targetResId = args.optString("resource_id", "");
-                long waitMs = Math.max(0L, Math.min(15_000L, args.optLong("wait_ms", 0L)));
-                long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                JSONObject stOut = svc.setTextWithFallback(
-                        inputText, targetResId, submit, imeFallback, append);
-                boolean ok = stOut.optBoolean("ok", false);
-                if (!ok && waitMs > 0L) {
-                    long wStart = android.os.SystemClock.uptimeMillis();
-                    long wDeadline = wStart + waitMs;
-                    while (!ok && android.os.SystemClock.uptimeMillis() < wDeadline) {
-                        long seqBefore = McpAccessibilityService.getUiEventSeq();
-                        long rem = wDeadline - android.os.SystemClock.uptimeMillis();
-                        if (rem <= 0L) break;
-                        McpAccessibilityService.awaitUiEvent(seqBefore, Math.min(300L, rem));
-                        if (Thread.currentThread().isInterrupted()) break;
-                        beforeSeq = McpAccessibilityService.getUiEventSeq();
-                        stOut = svc.setTextWithFallback(inputText, targetResId, submit, imeFallback, append);
-                        ok = stOut.optBoolean("ok", false);
-                    }
-                    stOut.put("waited_ms", android.os.SystemClock.uptimeMillis() - wStart);
-                }
-                if (ok) {
-                    if (submit) scheduleVirtualDisplayPinCheck();
-                    long[] seqRef = new long[] { beforeSeq };
-                    if (hasThenClickArgs(args)) {
-                        ok = executeThenClick(svc, args, stOut, seqRef);
-                    }
-                    if (ok) {
-                        attachPiggybackUiDiff(stOut, svc, args, authCtx, seqRef[0]);
-                    }
-                }
-                if (!ok) {
-                    attachErrorScreenSummary(stOut, svc);
-                }
-                content.put(textContent(stOut.toString()));
-                res.put("isError", !ok);
-                break;
-            }
-            case "a11y_read_list": {
-                ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);
-                JSONObject out = svc.readList(args);
-                content.put(textContent(out.toString()));
-                res.put("isError", !out.optBoolean("ok", false));
-                break;
-            }
-            case "a11y_global_action": {
-                long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                boolean ok = svc.performGlobal(args.optString("action", ""));
-                JSONObject out = new JSONObject();
-                out.put("ok", ok);
-                if (ok) {
-                    scheduleVirtualDisplayPinCheck();
-                    attachPiggybackUiDiff(out, svc, args, authCtx, beforeSeq);
-                }
-                content.put(textContent(out.toString()));
-                res.put("isError", !ok);
-                break;
-            }
-            case "a11y_pixel_color": {
-                JSONObject pxOut = ScreenshotHelper.samplePixelColors(ctx, svc, args);
-                res.put("isError", !pxOut.optBoolean("ok", false));
-                content.put(textContent(pxOut.toString()));
-                break;
-            }
-            case "a11y_screenshot": {
-                ScreenshotHelper.CaptureResult cap = ScreenshotHelper.captureAndProcess(
-                        ctx, svc, authCtx.clientId, args);
-                if (!cap.ok) {
-                    res.put("isError", true);
-                    JSONObject err = new JSONObject();
-                    err.put("ok", false);
-                    err.put("error_code", cap.errorCode);
-                    err.put("error", cap.errorMessage);
-                    content.put(textContent(err.toString()));
-                } else {
-                    boolean wantReturnImage = args == null || args.optBoolean("return_image", true);
-                    if (wantReturnImage && cap.base64 != null && !cap.base64.isEmpty()) {
-                        JSONObject img = new JSONObject();
-                        img.put("type", "image");
-                        img.put("data", cap.base64);
-                        img.put("mimeType", cap.mimeType);
-                        content.put(img);
-                    }
-                    JSONObject meta = screenshotMetaJson(cap.context);
-                    meta.put("ok", true);
-                    if (cap.savedPath != null && !cap.savedPath.isEmpty()) {
-                        meta.put("saved_path", cap.savedPath);
-                        meta.put("width", cap.savedWidth);
-                        meta.put("height", cap.savedHeight);
-                        meta.put("bytes", cap.savedBytes);
-                        meta.put("format", cap.savedFormat);
-                    } else if (cap.saveError != null && !cap.saveError.isEmpty()) {
-                        meta.put("save_error", cap.saveError);
-                    }
-                    if (args != null && args.optBoolean("ocr", false)) {
-                        String ocrLang = args.optString("ocr_lang", "kor+eng");
-                        JSONObject ocrRes;
-                        if (cap.savedPath != null && !cap.savedPath.isEmpty()) {
-                            ocrRes = VisionAndMediaToolsHelper.runOcrIfAvailable(ctx, cap.savedPath, false, ocrLang, null, cap.context);
-                        } else if (cap.base64 != null && !cap.base64.isEmpty()) {
-                            byte[] rawBytes = android.util.Base64.decode(cap.base64, android.util.Base64.DEFAULT);
-                            ocrRes = VisionAndMediaToolsHelper.runOcrOnBytes(ctx, rawBytes, ocrLang, cap.context);
-                        } else {
-                            ocrRes = new JSONObject();
-                            ocrRes.put("ok", false);
-                            ocrRes.put("error", "No captured image bytes available for OCR");
-                        }
-                        meta.put("ocr", ocrRes);
-                    }
-                    content.put(textContent(meta.toString()));
-                }
-                break;
-            }
-            default:
-                res.put("isError", true);
-                content.put(textContent("Unknown tool: " + name));
-                break;
-        }
-        res.put("content", content);
-        return res;
+        return null;
     }
 
     private static JSONObject textContent(String text) throws Exception {
