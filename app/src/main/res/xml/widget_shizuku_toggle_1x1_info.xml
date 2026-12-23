@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_shizuku_desc"
+    android:initialLayout="@layout/widget_shizuku_toggle_1x1"
+    android:minHeight="48dp"
+    android:minWidth="48dp"
+    android:previewLayout="@layout/widget_shizuku_toggle_1x1"
+    android:resizeMode="none"
+    android:targetCellHeight="1"
+    android:targetCellWidth="1"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

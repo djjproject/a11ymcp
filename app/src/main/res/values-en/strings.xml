@@ -543,7 +543,8 @@
     <string name="tool_a11y_screenshot_label">Capture screenshot</string>
     <string name="tool_a11y_pixel_color_label">Read Pixel Colors</string>
     <string name="tool_a11y_pixel_color_desc">Samples hex, RGB, and luminance at one or up to 512 coordinates in a single capture without image encoding.</string>
-    <string name="widget_shizuku_label">Shizuku ON/OFF</string>
+    <string name="widget_shizuku_label">Shizuku ON/OFF (2×1)</string>
+    <string name="widget_shizuku_mini_label">Shizuku ON/OFF (1×1)</string>
     <string name="widget_shizuku_desc">Check Shizuku status and toggle it ON/OFF from your home screen.</string>
     <string name="widget_shizuku_title">Shizuku</string>
     <string name="widget_shizuku_on">Connected</string>

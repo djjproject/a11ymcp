@@ -1,75 +1,89 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_shizuku_root"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_widget_card_dark"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingStart="12dp"
-    android:paddingTop="10dp"
-    android:paddingEnd="12dp"
-    android:paddingBottom="10dp">
-
-    <FrameLayout
-        android:id="@+id/widget_shizuku_icon_box"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
-        android:background="@drawable/bg_widget_icon_off_dark">
-
-        <ImageView
-            android:id="@+id/widget_shizuku_icon"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:layout_gravity="center"
-            android:contentDescription="@string/header_shizuku_desc"
-            android:src="@drawable/ic_shizuku" />
-    </FrameLayout>
+    android:padding="2dp">
 
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:layout_marginEnd="8dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:id="@+id/widget_shizuku_root"
+        android:layout_width="match_parent"
+        android:layout_height="58dp"
+        android:layout_gravity="center_vertical"
+        android:background="@drawable/bg_widget_card_dark_off"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="11dp"
+        android:paddingEnd="13dp">
 
-        <TextView
-            android:id="@+id/widget_shizuku_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/widget_shizuku_title"
-            android:textColor="#E3E2E6"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+        <FrameLayout
+            android:id="@+id/widget_shizuku_icon_box"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_widget_disc_off_dark">
 
-        <TextView
-            android:id="@+id/widget_shizuku_status"
-            android:layout_width="match_parent"
+            <ImageView
+                android:id="@+id/widget_shizuku_icon"
+                android:layout_width="19dp"
+                android:layout_height="19dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/header_shizuku_desc"
+                android:src="@drawable/ic_shizuku" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/widget_shizuku_off"
-            android:textColor="#AAB0BC"
-            android:textSize="11.5sp" />
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_shizuku_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:text="@string/widget_shizuku_title"
+                android:textColor="#F1F5F9"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/widget_shizuku_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/widget_shizuku_off"
+                android:textColor="#94A3B8"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Clean visual toggle switch (track + left/right thumb) -->
+        <FrameLayout
+            android:id="@+id/widget_shizuku_track"
+            android:layout_width="42dp"
+            android:layout_height="24dp"
+            android:background="@drawable/bg_widget_track_off_dark"
+            android:padding="3dp">
+
+            <ImageView
+                android:id="@+id/widget_shizuku_thumb_off"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="start|center_vertical"
+                android:importantForAccessibility="no"
+                android:src="@drawable/bg_widget_thumb_off_dark" />
+
+            <ImageView
+                android:id="@+id/widget_shizuku_thumb_on"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="end|center_vertical"
+                android:importantForAccessibility="no"
+                android:src="@drawable/bg_widget_thumb_on"
+                android:visibility="gone" />
+        </FrameLayout>
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/widget_shizuku_pill"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_widget_pill_off_dark"
-        android:gravity="center"
-        android:minWidth="42dp"
-        android:paddingStart="10dp"
-        android:paddingTop="5dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="5dp"
-        android:text="@string/widget_shizuku_pill_off"
-        android:textColor="#F87171"
-        android:textSize="11.5sp"
-        android:textStyle="bold" />
-</LinearLayout>
+</FrameLayout>

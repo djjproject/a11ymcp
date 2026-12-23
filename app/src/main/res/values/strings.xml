@@ -543,7 +543,8 @@
     <string name="tool_a11y_screenshot_label">스크린샷 캡처</string>
     <string name="tool_a11y_pixel_color_label">픽셀 색상 읽기</string>
     <string name="tool_a11y_pixel_color_desc">지정 좌표(단일 또는 최대 512개 배치)의 픽셀 색상(hex·RGB·휘도)을 이미지 인코딩 없이 빠르게 읽습니다.</string>
-    <string name="widget_shizuku_label">Shizuku ON/OFF</string>
+    <string name="widget_shizuku_label">Shizuku ON/OFF (2×1)</string>
+    <string name="widget_shizuku_mini_label">Shizuku ON/OFF (1×1)</string>
     <string name="widget_shizuku_desc">홈 화면에서 Shizuku 상태를 확인하고 원터치로 켜거나 끕니다.</string>
     <string name="widget_shizuku_title">Shizuku</string>
     <string name="widget_shizuku_on">연결됨</string>

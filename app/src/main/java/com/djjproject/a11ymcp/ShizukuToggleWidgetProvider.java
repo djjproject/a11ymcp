@@ -9,14 +9,15 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.widget.RemoteViews;
 import android.widget.Toast;
 
 import org.json.JSONObject;
 
 /**
- * Home-screen widget that displays live Shizuku status and toggles Shizuku ON/OFF
- * using the A11yMCP Material 3 surface & status color language.
+ * Compact glassmorphic pill widget for toggling Shizuku ON/OFF directly from the home screen.
+ * Automatically adapts to Light/Dark mode and stays in sync with Shizuku binder state.
  */
 public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
 
@@ -25,9 +26,13 @@ public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
 
     private static volatile boolean toggling = false;
 
+    static boolean isToggling() {
+        return toggling;
+    }
+
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-        updateWidgets(context, appWidgetManager, appWidgetIds, toggling);
+        updateWidgets(context, appWidgetManager, appWidgetIds, toggling, null);
     }
 
     @Override
@@ -43,6 +48,10 @@ public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
     }
 
     public static void requestUpdateAll(Context rawCtx) {
+        requestUpdateAll(rawCtx, null);
+    }
+
+    private static void requestUpdateAll(Context rawCtx, Boolean expectedRunning) {
         if (rawCtx == null) return;
         Context ctx = rawCtx.getApplicationContext();
         if (McpToolConfig.isLiteFlavor(ctx)) return;
@@ -52,8 +61,9 @@ public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
             ComponentName cn = new ComponentName(ctx, ShizukuToggleWidgetProvider.class);
             int[] ids = mgr.getAppWidgetIds(cn);
             if (ids != null && ids.length > 0) {
-                updateWidgets(ctx, mgr, ids, toggling);
+                updateWidgets(ctx, mgr, ids, toggling, expectedRunning);
             }
+            ShizukuToggleMiniWidgetProvider.requestUpdateMiniAll(ctx, toggling, expectedRunning);
         } catch (Throwable ignored) {
         }
     }
@@ -78,12 +88,12 @@ public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
         }
         if (toggling) return;
 
-        final boolean isRunning = ShizukuBridge.isAvailable();
-        final String act = isRunning ? "stop" : "start";
-        final String actLabel = ctx.getString(isRunning ? R.string.btn_stop : R.string.btn_run);
+        final boolean wasRunning = ShizukuBridge.isAvailable();
+        final String act = wasRunning ? "stop" : "start";
+        final String actLabel = ctx.getString(wasRunning ? R.string.btn_stop : R.string.btn_run);
 
         toggling = true;
-        requestUpdateAll(ctx);
+        requestUpdateAll(ctx, null);
         mainHandler.post(() -> Toast.makeText(
                 ctx, ctx.getString(R.string.toast_shizuku_toggling, actLabel), Toast.LENGTH_SHORT).show());
 
@@ -93,14 +103,30 @@ public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
             String err = "unknown";
             try {
                 JSONObject out = ShizukuBridge.controlShizuku(
-                        ctx, act, isRunning ? 0 : 5000, !isRunning, "");
+                        ctx, act, wasRunning ? 0 : 5000, !wasRunning, "");
                 ok = out != null && out.optBoolean("ok", false);
                 err = out != null ? out.optString("error", "") : "unknown";
+
+                // Wait briefly for Shizuku binder teardown on stop so isAvailable() settles
+                if (ok && wasRunning) {
+                    long deadline = System.currentTimeMillis() + 1500L;
+                    while (System.currentTimeMillis() < deadline && ShizukuBridge.isAvailable()) {
+                        try {
+                            Thread.sleep(150L);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
+                    }
+                }
             } catch (Exception e) {
                 err = e.getMessage() != null ? e.getMessage() : "error";
             } finally {
                 toggling = false;
-                requestUpdateAll(ctx);
+                Boolean expected = ok ? Boolean.valueOf(!wasRunning) : null;
+                requestUpdateAll(ctx, expected);
+                // Safety delayed sync with actual live binder state
+                mainHandler.postDelayed(() -> requestUpdateAll(ctx, null), 1200L);
                 final boolean finalOk = ok;
                 final String finalErr = err;
                 mainHandler.post(() -> {
@@ -122,50 +148,63 @@ public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
     }
 
     private static void updateWidgets(
-            Context ctx, AppWidgetManager mgr, int[] appWidgetIds, boolean busy) {
+            Context ctx,
+            AppWidgetManager mgr,
+            int[] appWidgetIds,
+            boolean busy,
+            Boolean expectedRunning) {
         if (ctx == null || mgr == null || appWidgetIds == null || appWidgetIds.length == 0) return;
 
         int nightFlags = ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         boolean isDark = (nightFlags == Configuration.UI_MODE_NIGHT_YES);
 
-        boolean avail = ShizukuBridge.isAvailable();
-        boolean perm = avail && ShizukuBridge.hasPermission();
+        boolean avail = (expectedRunning != null) ? expectedRunning.booleanValue() : ShizukuBridge.isAvailable();
+        boolean perm = avail && (expectedRunning != null || ShizukuBridge.hasPermission());
 
-        int cardBgRes = isDark ? R.drawable.bg_widget_card_dark : R.drawable.bg_widget_card_light;
-        int titleCol = isDark ? 0xFFE3E2E6 : 0xFF1F1F1F;
-        int subCol = isDark ? 0xFFAAB0BC : 0xFF5E6368;
-
-        int iconBgRes;
-        int pillBgRes;
-        int accentCol;
+        int cardBgRes;
+        int discBgRes;
+        int iconTint;
+        int titleCol = isDark ? 0xFFF1F5F9 : 0xFF0F172A;
+        int subCol;
+        int trackBgRes;
+        boolean showOnThumb;
         String statusText;
-        String pillText;
 
         if (busy) {
-            iconBgRes = isDark ? R.drawable.bg_widget_icon_busy_dark : R.drawable.bg_widget_icon_busy_light;
-            pillBgRes = isDark ? R.drawable.bg_widget_pill_busy_dark : R.drawable.bg_widget_pill_busy_light;
-            accentCol = isDark ? 0xFFA8C7FA : 0xFF1A73E8;
+            cardBgRes = isDark ? R.drawable.bg_widget_card_dark_off : R.drawable.bg_widget_card_light_off;
+            discBgRes = R.drawable.bg_widget_disc_busy;
+            iconTint = 0xFFFFFFFF;
+            subCol = isDark ? 0xFF93C5FD : 0xFF2563EB;
+            trackBgRes = R.drawable.bg_widget_track_busy;
+            showOnThumb = avail;
             statusText = ctx.getString(R.string.widget_shizuku_toggling);
-            pillText = "...";
         } else if (avail && perm) {
-            iconBgRes = isDark ? R.drawable.bg_widget_icon_on_dark : R.drawable.bg_widget_icon_on_light;
-            pillBgRes = isDark ? R.drawable.bg_widget_pill_on_dark : R.drawable.bg_widget_pill_on_light;
-            accentCol = isDark ? 0xFF34D399 : 0xFF059669;
+            cardBgRes = isDark ? R.drawable.bg_widget_card_dark_on : R.drawable.bg_widget_card_light_on;
+            discBgRes = R.drawable.bg_widget_disc_on;
+            iconTint = 0xFFFFFFFF;
+            subCol = isDark ? 0xFF6EE7B7 : 0xFF059669;
+            trackBgRes = R.drawable.bg_widget_track_on;
+            showOnThumb = true;
             statusText = ctx.getString(R.string.widget_shizuku_on);
-            pillText = ctx.getString(R.string.widget_shizuku_pill_on);
         } else if (avail) {
-            iconBgRes = isDark ? R.drawable.bg_widget_icon_warn_dark : R.drawable.bg_widget_icon_warn_light;
-            pillBgRes = isDark ? R.drawable.bg_widget_pill_warn_dark : R.drawable.bg_widget_pill_warn_light;
-            accentCol = isDark ? 0xFFFBBF24 : 0xFFD97706;
+            cardBgRes = isDark ? R.drawable.bg_widget_card_dark_off : R.drawable.bg_widget_card_light_off;
+            discBgRes = R.drawable.bg_widget_disc_warn;
+            iconTint = 0xFFFFFFFF;
+            subCol = isDark ? 0xFFFCD34D : 0xFFD97706;
+            trackBgRes = R.drawable.bg_widget_track_warn;
+            showOnThumb = true;
             statusText = ctx.getString(R.string.widget_shizuku_perm_needed);
-            pillText = ctx.getString(R.string.widget_shizuku_pill_on);
         } else {
-            iconBgRes = isDark ? R.drawable.bg_widget_icon_off_dark : R.drawable.bg_widget_icon_off_light;
-            pillBgRes = isDark ? R.drawable.bg_widget_pill_off_dark : R.drawable.bg_widget_pill_off_light;
-            accentCol = isDark ? 0xFFF87171 : 0xFFDC2626;
+            cardBgRes = isDark ? R.drawable.bg_widget_card_dark_off : R.drawable.bg_widget_card_light_off;
+            discBgRes = isDark ? R.drawable.bg_widget_disc_off_dark : R.drawable.bg_widget_disc_off_light;
+            iconTint = isDark ? 0xFFCBD5E1 : 0xFF475569;
+            subCol = isDark ? 0xFF94A3B8 : 0xFF64748B;
+            trackBgRes = isDark ? R.drawable.bg_widget_track_off_dark : R.drawable.bg_widget_track_off_light;
+            showOnThumb = false;
             statusText = ctx.getString(R.string.widget_shizuku_off);
-            pillText = ctx.getString(R.string.widget_shizuku_pill_off);
         }
+
+        int offThumbRes = isDark ? R.drawable.bg_widget_thumb_off_dark : R.drawable.bg_widget_thumb_off_light;
 
         Intent toggleIntent = new Intent(ctx, ShizukuToggleWidgetProvider.class);
         toggleIntent.setAction(ACTION_TOGGLE);
@@ -175,14 +214,15 @@ public class ShizukuToggleWidgetProvider extends AppWidgetProvider {
         for (int id : appWidgetIds) {
             RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_shizuku_toggle);
             rv.setInt(R.id.widget_shizuku_root, "setBackgroundResource", cardBgRes);
-            rv.setInt(R.id.widget_shizuku_icon_box, "setBackgroundResource", iconBgRes);
-            rv.setInt(R.id.widget_shizuku_icon, "setColorFilter", accentCol);
+            rv.setInt(R.id.widget_shizuku_icon_box, "setBackgroundResource", discBgRes);
+            rv.setInt(R.id.widget_shizuku_icon, "setColorFilter", iconTint);
             rv.setTextColor(R.id.widget_shizuku_title, titleCol);
             rv.setTextColor(R.id.widget_shizuku_status, subCol);
             rv.setTextViewText(R.id.widget_shizuku_status, statusText);
-            rv.setInt(R.id.widget_shizuku_pill, "setBackgroundResource", pillBgRes);
-            rv.setTextColor(R.id.widget_shizuku_pill, accentCol);
-            rv.setTextViewText(R.id.widget_shizuku_pill, pillText);
+            rv.setInt(R.id.widget_shizuku_track, "setBackgroundResource", trackBgRes);
+            rv.setImageViewResource(R.id.widget_shizuku_thumb_off, offThumbRes);
+            rv.setViewVisibility(R.id.widget_shizuku_thumb_off, showOnThumb ? View.GONE : View.VISIBLE);
+            rv.setViewVisibility(R.id.widget_shizuku_thumb_on, showOnThumb ? View.VISIBLE : View.GONE);
             rv.setOnClickPendingIntent(R.id.widget_shizuku_root, togglePi);
             mgr.updateAppWidget(id, rv);
         }
