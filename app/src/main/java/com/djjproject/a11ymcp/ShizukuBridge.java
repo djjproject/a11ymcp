@@ -371,6 +371,8 @@ public class ShizukuBridge {
         public void onServiceConnected(ComponentName name, IBinder service) {
             remoteBinder = service;
             everConnected = true;
+            lastBindAttemptMs = 0L;
+            ShellBackendRegistry.preferShizukuIfAvailable();
             CountDownLatch l = bindLatch;
             if (l != null) l.countDown();
             synchronized (READY_WAIT_LOCK) {
@@ -385,6 +387,9 @@ public class ShizukuBridge {
         @Override
         public void onServiceDisconnected(ComponentName name) {
             remoteBinder = null;
+            lastBindAttemptMs = 0L;
+            invalidateVirtualDisplayCache();
+            VirtualDisplayOverlay.onShizukuDisconnected();
             ShellListener sl = shellListener;
             if (sl != null) {
                 sl.onShizukuDisconnected();
@@ -398,7 +403,9 @@ public class ShizukuBridge {
             if (initialized) return;
             initialized = true;
             Shizuku.addBinderReceivedListener(() -> {
+                lastBindAttemptMs = 0L;
                 if (hasPermission()) {
+                    ShellBackendRegistry.preferShizukuIfAvailable();
                     ShellListener sl = shellListener;
                     if (sl != null) {
                         sl.onShizukuConnected();
@@ -407,6 +414,9 @@ public class ShizukuBridge {
             });
             Shizuku.addBinderDeadListener(() -> {
                 remoteBinder = null;
+                lastBindAttemptMs = 0L;
+                invalidateVirtualDisplayCache();
+                VirtualDisplayOverlay.onShizukuDisconnected();
                 ShellListener sl = shellListener;
                 if (sl != null) {
                     sl.onShizukuDisconnected();
@@ -685,6 +695,10 @@ public class ShizukuBridge {
         if (!hasPermission()) return null;
         synchronized (BIND_LOCK) {
             if (isUserServiceBound()) return remoteBinder;
+            if (remoteBinder != null) {
+                remoteBinder = null;
+                invalidateVirtualDisplayCache();
+            }
             if (!hasPermission()) return null;
             bindLatch = new CountDownLatch(1);
             try {
@@ -722,59 +736,79 @@ public class ShizukuBridge {
     }
 
     public static String createVirtualDisplay(Context ctx, int width, int height, int dpi, Surface surface) {
-        IBinder b = ensureService(ctx);
-        if (b == null) {
-            setLastVdFailureReason("createVirtualDisplay: ensureService returned null (avail="
-                    + isAvailable() + ", perm=" + hasPermission() + ")");
-            return "{\"ok\":false,\"error\":\"Shizuku unavailable or permission denied\"}";
+        if (surface == null || !surface.isValid()) {
+            setLastVdFailureReason("createVirtualDisplay: surface is null or invalid");
+            return "{\"ok\":false,\"error\":\"VirtualDisplay surface invalid\"}";
         }
-        Parcel data = Parcel.obtain();
-        Parcel reply = Parcel.obtain();
-        try {
-            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
-            data.writeInt(width);
-            data.writeInt(height);
-            data.writeInt(dpi);
-            if (surface != null) {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            IBinder b = ensureService(ctx);
+            if (b == null) {
+                setLastVdFailureReason("createVirtualDisplay: ensureService returned null (avail="
+                        + isAvailable() + ", perm=" + hasPermission() + ", attempt=" + attempt + ")");
+                return "{\"ok\":false,\"error\":\"Shizuku unavailable or permission denied\"}";
+            }
+            Parcel data = Parcel.obtain();
+            Parcel reply = Parcel.obtain();
+            try {
+                data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+                data.writeInt(width);
+                data.writeInt(height);
+                data.writeInt(dpi);
                 data.writeInt(1);
                 surface.writeToParcel(data, 0);
-            } else {
-                data.writeInt(0);
-            }
-            data.writeInt(isVdIsolateFocus(ctx) ? 1 : 0);
-            data.writeInt(isVdScreenOffRun(ctx) ? 1 : 0);
-            data.writeString(getVdBackendMode(ctx));
-            b.transact(ShizukuControlService.TX_CREATE_VD, data, reply, 0);
-            reply.readException();
-            String res = reply.readString();
-            try {
-                JSONObject jo = new JSONObject(res);
-                String bName = jo.optString("backend", "");
-                if (!bName.isEmpty()) {
-                    lastVdBackendActive = bName;
-                }
-                if (jo.optBoolean("ok", false)) {
-                    int did = jo.optInt("display_id", -1);
-                    if (did > 0) {
-                        cachedVirtualDisplayId = did;
-                        cachedVdBinder = b;
-                        cachedVdVerifiedAtMs = android.os.SystemClock.uptimeMillis();
-                        lastVdFailureReason = "";
+                data.writeInt(isVdIsolateFocus(ctx) ? 1 : 0);
+                data.writeInt(isVdScreenOffRun(ctx) ? 1 : 0);
+                data.writeString(getVdBackendMode(ctx));
+                b.transact(ShizukuControlService.TX_CREATE_VD, data, reply, 0);
+                reply.readException();
+                String res = reply.readString();
+                try {
+                    JSONObject jo = new JSONObject(res);
+                    String bName = jo.optString("backend", "");
+                    if (!bName.isEmpty()) {
+                        lastVdBackendActive = bName;
                     }
-                    notifyVirtualDisplayReady();
-                } else {
-                    setLastVdFailureReason("createVirtualDisplay failed: " + jo.optString("error", res));
+                    if (jo.optBoolean("ok", false)) {
+                        int did = jo.optInt("display_id", -1);
+                        if (did > 0) {
+                            cachedVirtualDisplayId = did;
+                            cachedVdBinder = b;
+                            cachedVdVerifiedAtMs = android.os.SystemClock.uptimeMillis();
+                            lastVdFailureReason = "";
+                        }
+                        notifyVirtualDisplayReady();
+                    } else {
+                        setLastVdFailureReason("createVirtualDisplay failed: " + jo.optString("error", res));
+                    }
+                } catch (Exception ignored) {
                 }
-            } catch (Exception ignored) {
+                return res;
+            } catch (android.os.DeadObjectException doe) {
+                remoteBinder = null;
+                lastBindAttemptMs = 0L;
+                invalidateVirtualDisplayCache();
+                if (attempt == 0) {
+                    continue;
+                }
+                setLastVdFailureReason("createVirtualDisplay DeadObjectException after retry: " + doe);
+                return "{\"ok\":false,\"error\":\"" + doe.toString().replace("\"", "'") + "\"}";
+            } catch (Exception e) {
+                if (!b.pingBinder()) {
+                    remoteBinder = null;
+                    lastBindAttemptMs = 0L;
+                    invalidateVirtualDisplayCache();
+                    if (attempt == 0) {
+                        continue;
+                    }
+                }
+                setLastVdFailureReason("createVirtualDisplay exception: " + e);
+                return "{\"ok\":false,\"error\":\"" + e.toString().replace("\"", "'") + "\"}";
+            } finally {
+                data.recycle();
+                reply.recycle();
             }
-            return res;
-        } catch (Exception e) {
-            setLastVdFailureReason("createVirtualDisplay exception: " + e);
-            return "{\"ok\":false,\"error\":\"" + e.toString().replace("\"", "'") + "\"}";
-        } finally {
-            data.recycle();
-            reply.recycle();
         }
+        return "{\"ok\":false,\"error\":\"createVirtualDisplay retry exhausted\"}";
     }
 
     public static boolean setSurface(Context ctx, Surface surface) {
@@ -840,7 +874,16 @@ public class ShizukuBridge {
             cachedVdBinder = b;
             cachedVdVerifiedAtMs = now;
             return id;
+        } catch (android.os.DeadObjectException doe) {
+            remoteBinder = null;
+            lastBindAttemptMs = 0L;
+            invalidateVirtualDisplayCache();
+            return -1;
         } catch (Exception e) {
+            if (!b.pingBinder()) {
+                remoteBinder = null;
+                lastBindAttemptMs = 0L;
+            }
             invalidateVirtualDisplayCache();
             return -1;
         } finally {

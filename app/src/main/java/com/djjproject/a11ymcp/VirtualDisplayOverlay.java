@@ -58,7 +58,13 @@ import org.json.JSONObject;
  */
 public class VirtualDisplayOverlay {
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private static final ExecutorService exec = Executors.newSingleThreadExecutor();
+    // Bounded multi-thread daemon pool so a stalled shell/binder call never blocks future VD open/create calls.
+    private static final ExecutorService exec = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "a11ymcp-vd-worker");
+        t.setDaemon(true);
+        return t;
+    });
+    private static volatile String lastOpenStage = "idle";
 
     private static WindowManager wm;
     private static WindowManager.LayoutParams lp;
@@ -128,6 +134,33 @@ public class VirtualDisplayOverlay {
             }).start();
         }
     };
+
+    public static String getDebugState() {
+        android.os.IBinder ob = ownerBinder;
+        android.os.IBinder cur = ShizukuBridge.getRemoteBinder();
+        return "stage=" + lastOpenStage
+                + ", root=" + (rootView != null)
+                + ", headless=" + headlessActive
+                + ", surface=" + (vdSurface != null && vdSurface.isValid())
+                + ", ownerMatch=" + (ob != null && ob == cur)
+                + ", gen=" + vdLifecycleGen.get();
+    }
+
+    public static void onShizukuDisconnected() {
+        final long gen = vdLifecycleGen.incrementAndGet();
+        lastOpenStage = "shizuku_disconnected";
+        ownerBinder = null;
+        closeHeadlessReader();
+        final Context appCtx = appContextRef;
+        mainHandler.post(() -> {
+            if (vdLifecycleGen.get() != gen) {
+                return;
+            }
+            if (rootView != null || vdSurface != null) {
+                removeOverlayOnMain(appCtx, false);
+            }
+        });
+    }
 
     public static boolean isOpen() {
         return rootView != null || headlessActive;
@@ -398,10 +431,12 @@ public class VirtualDisplayOverlay {
         final Context appCtx = rawCtx.getApplicationContext();
         appContextRef = appCtx;
         final long openGen = vdLifecycleGen.incrementAndGet();
+        lastOpenStage = "open_headless_queued";
         exec.execute(() -> {
             if (vdLifecycleGen.get() != openGen) {
                 return;
             }
+            lastOpenStage = "open_headless_running";
             if (headlessActive && curDesktop == desktopMode && isVirtualDisplayAlive(appCtx)) {
                 if (launchPkg != null && !launchPkg.isEmpty()) {
                     ShizukuBridge.launchOnVirtualDisplay(appCtx, launchPkg, "");
@@ -471,7 +506,9 @@ public class VirtualDisplayOverlay {
                 return;
             }
             headlessReader = reader;
+            lastOpenStage = "headless_create_vd";
             String res = ShizukuBridge.createVirtualDisplay(appCtx, vdWidth, vdHeight, vdDpi, reader.getSurface());
+            lastOpenStage = "headless_create_vd_done";
             try {
                 JSONObject obj = new JSONObject(res);
                 boolean ok = obj.optBoolean("ok", false);
@@ -503,7 +540,9 @@ public class VirtualDisplayOverlay {
 
     public static void open(Context rawCtx, String launchPkg, boolean desktopMode, Boolean showWindowOverride) {
         final Context appCtx = rawCtx.getApplicationContext();
+        appContextRef = appCtx;
         final long openGen = vdLifecycleGen.incrementAndGet();
+        lastOpenStage = "open_start";
         boolean wantOffHeadless = (showWindowOverride == null || Boolean.FALSE.equals(showWindowOverride))
                 && ShizukuBridge.VD_WIN_OFF.equals(ShizukuBridge.getVdWindowMode(appCtx));
         if (wantOffHeadless || isScreenOffOrLocked(appCtx)) {
@@ -520,6 +559,7 @@ public class VirtualDisplayOverlay {
             if (vdLifecycleGen.get() != openGen) {
                 return;
             }
+            lastOpenStage = "open_check_overlay_perm";
             if (!Settings.canDrawOverlays(appCtx) && ShizukuBridge.hasPermission()) {
                 ShizukuBridge.execShell(appCtx, "appops set " + appCtx.getPackageName() + " SYSTEM_ALERT_WINDOW allow");
                 try {
@@ -540,7 +580,7 @@ public class VirtualDisplayOverlay {
                     openHeadless(appCtx, launchPkg, desktopMode);
                     return;
                 }
-                openOverlayOnMain(appCtx, launchPkg, desktopMode, showWindowOverride);
+                openOverlayOnMain(appCtx, launchPkg, desktopMode, showWindowOverride, openGen);
             });
         });
     }
@@ -717,7 +757,8 @@ public class VirtualDisplayOverlay {
         }
     }
 
-    private static void openOverlayOnMain(Context appCtx, String launchPkg, boolean desktopMode, Boolean showWindowOverride) {
+    private static void openOverlayOnMain(Context appCtx, String launchPkg, boolean desktopMode, Boolean showWindowOverride, final long openGen) {
+        lastOpenStage = "open_overlay_main";
         dismissReturnPipPillOnMain();
         boolean wantVisible = showWindowOverride != null ? showWindowOverride : ShizukuBridge.isVdShowWindow(appCtx);
         appContextRef = appCtx;
@@ -729,7 +770,9 @@ public class VirtualDisplayOverlay {
                 }
                 return;
             }
-            removeOverlayOnMain(appCtx, true);
+            android.os.IBinder curBinder = ShizukuBridge.getRemoteBinder();
+            boolean sameLiveBinder = ownerBinder != null && curBinder != null && ownerBinder == curBinder && curBinder.pingBinder();
+            removeOverlayOnMain(appCtx, sameLiveBinder);
         }
 
         wm = (WindowManager) appCtx.getSystemService(Context.WINDOW_SERVICE);
@@ -1010,10 +1053,17 @@ public class VirtualDisplayOverlay {
         textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override
             public void onSurfaceTextureAvailable(SurfaceTexture surfaceTexture, int width, int height) {
+                lastOpenStage = "surface_available";
                 surfaceTexture.setDefaultBufferSize(vdWidth, vdHeight);
-                vdSurface = new Surface(surfaceTexture);
+                final Surface targetSurface = new Surface(surfaceTexture);
+                vdSurface = targetSurface;
                 exec.execute(() -> {
-                    String res = ShizukuBridge.createVirtualDisplay(appCtx, vdWidth, vdHeight, vdDpi, vdSurface);
+                    if (vdLifecycleGen.get() != openGen) {
+                        return;
+                    }
+                    lastOpenStage = "overlay_create_vd";
+                    String res = ShizukuBridge.createVirtualDisplay(appCtx, vdWidth, vdHeight, vdDpi, targetSurface);
+                    lastOpenStage = "overlay_create_vd_done";
                     try {
                         JSONObject obj = new JSONObject(res);
                         boolean ok = obj.optBoolean("ok", false);
@@ -1038,7 +1088,9 @@ public class VirtualDisplayOverlay {
                                 removeOverlayOnMain(appCtx, false);
                             });
                         }
-                    } catch (Exception ignored) {
+                    } catch (Exception e) {
+                        ShizukuBridge.setLastVdFailureReason("overlay createVirtualDisplay parse error: " + e + " raw=" + res);
+                        mainHandler.post(() -> removeOverlayOnMain(appCtx, false));
                     }
                 });
             }

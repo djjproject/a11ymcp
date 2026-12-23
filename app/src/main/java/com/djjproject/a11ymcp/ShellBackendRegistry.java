@@ -84,7 +84,16 @@ public final class ShellBackendRegistry {
     }
 
     public static ShellBackend get() {
+        if (!liteMode && activeBackend != SHIZUKU_BACKEND && ShizukuBridge.hasPermission()) {
+            activeBackend = SHIZUKU_BACKEND;
+        }
         return activeBackend;
+    }
+
+    public static void preferShizukuIfAvailable() {
+        if (!liteMode && ShizukuBridge.hasPermission()) {
+            activeBackend = SHIZUKU_BACKEND;
+        }
     }
 
     public static void set(ShellBackend backend) {

@@ -6602,7 +6602,8 @@ public class McpHttpServer {
                 ShizukuBridge.setLastVdFailureReason("await_vd_ready_timeout(5000ms): canOverlay="
                         + android.provider.Settings.canDrawOverlays(ctx)
                         + ", backend=" + sb.getName()
-                        + ", binder=" + ShizukuBridge.isUserServiceBound());
+                        + ", binder=" + ShizukuBridge.isUserServiceBound()
+                        + ", vdState=(" + VirtualDisplayOverlay.getDebugState() + ")");
             }
             return false;
         }
@@ -6648,7 +6649,8 @@ public class McpHttpServer {
                 ShizukuBridge.setLastVdFailureReason("await_vd_ready_timeout(5000ms): canOverlay="
                         + android.provider.Settings.canDrawOverlays(ctx)
                         + ", backend=" + sb.getName()
-                        + ", binder=" + ShizukuBridge.isUserServiceBound());
+                        + ", binder=" + ShizukuBridge.isUserServiceBound()
+                        + ", vdState=(" + VirtualDisplayOverlay.getDebugState() + ")");
             }
             return false;
         }
