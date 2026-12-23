@@ -23,18 +23,32 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
   <style>
     body {
-      background-color: #070b14;
+      background-color: #060913;
       background-image:
-        radial-gradient(ellipse 80% 45% at 50% -10%, rgba(16, 185, 129, 0.10), transparent 65%),
-        radial-gradient(ellipse 60% 40% at 85% 15%, rgba(6, 182, 212, 0.07), transparent 60%);
+        radial-gradient(ellipse 85% 45% at 50% -12%, rgba(16, 185, 129, 0.12), transparent 65%),
+        radial-gradient(ellipse 60% 40% at 88% 12%, rgba(6, 182, 212, 0.08), transparent 60%),
+        radial-gradient(rgba(148, 163, 184, 0.055) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 28px 28px;
       color: #e2e8f0;
-      line-height: 1.65;
+      line-height: 1.7;
+      letter-spacing: -0.01em;
     }
     .glass-card {
-      background: linear-gradient(180deg, rgba(17, 24, 39, 0.78) 0%, rgba(12, 18, 32, 0.72) 100%);
-      border: 1px solid rgba(148, 163, 184, 0.15);
-      box-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-      backdrop-filter: blur(14px);
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.78) 0%, rgba(10, 15, 28, 0.72) 100%);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow: 0 24px 60px -28px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(16px);
+    }
+    .section-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
     }
     .code-block {
       background: #050810;
@@ -183,7 +197,7 @@
     </div>
 
     <!-- Stepper Indicator -->
-    <div class="mb-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3">
+    <div class="mb-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
       <button type="button" data-step="1" class="step-tab flex items-center gap-2.5 rounded-xl border border-emerald-500/60 bg-emerald-500/15 p-3 text-left transition">
         <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500 font-mono text-xs font-bold text-slate-950">1</span>
         <div class="min-w-0">
@@ -253,19 +267,19 @@
           </div>
 
           <!-- Action Buttons -->
-          <div class="grid gap-3 sm:grid-cols-2">
-            <button id="btn-usb-connect" type="button" class="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400 transition shadow-lg shadow-emerald-500/20">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <button id="btn-usb-connect" type="button" class="flex items-center justify-center gap-2.5 rounded-2xl bg-emerald-500 px-5 py-3.5 text-sm font-bold text-slate-950 hover:bg-emerald-400 transition shadow-lg shadow-emerald-500/20">
               <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
               <span>1. USB 기기 연결하기</span>
             </button>
-            <button id="btn-install-full" type="button" disabled class="flex items-center justify-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-4 py-3 text-sm font-bold text-cyan-300 hover:bg-cyan-500/25 disabled:opacity-40 disabled:cursor-not-allowed transition">
+            <button id="btn-install-full" type="button" disabled class="flex items-center justify-center gap-2.5 rounded-2xl border border-cyan-500/40 bg-cyan-500/15 px-5 py-3.5 text-sm font-bold text-cyan-300 hover:bg-cyan-500/25 disabled:opacity-40 disabled:cursor-not-allowed transition">
               <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
               <span>2. 최신 FULL 버전 설치</span>
             </button>
           </div>
 
           <!-- Latest Release Info & Manual APK Fallback -->
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-3 text-xs">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-800/90 bg-slate-900/55 px-5 py-4 text-xs">
             <div class="space-y-0.5">
               <div class="font-semibold text-slate-200">최신 릴리즈 소스: <span id="release-source-label" class="text-emerald-400">GitHub 최신 확인 대기</span></div>
               <div class="text-slate-400">자동 다운로드가 막히면 로컬 APK 파일을 직접 선택해 설치할 수도 있습니다.</div>
@@ -278,7 +292,7 @@
         </div>
 
         <!-- Right: Progress & Live Console -->
-        <div class="lg:col-span-5 flex flex-col justify-between rounded-xl border border-slate-800 bg-[#05080f] p-4 space-y-3">
+        <div class="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-[#050810] p-5 sm:p-6 space-y-4">
           <div class="space-y-2">
             <div class="flex items-center justify-between text-xs">
               <span class="font-semibold text-slate-300">전송 및 설치 진행률</span>
@@ -293,7 +307,7 @@
               <span>WebADB Console</span>
               <button id="btn-clear-log" type="button" class="hover:text-slate-300">지우기</button>
             </div>
-            <pre id="usb-log" class="h-44 overflow-y-auto rounded-lg bg-black/50 p-3 font-mono text-[11px] text-slate-300 leading-relaxed whitespace-pre-wrap">[준비] "1. USB 기기 연결하기"를 누른 뒤, 스마트폰 화면에 뜨는 "USB 디버깅 허용" 팝업에서 확인을 눌러주세요.</pre>
+            <pre id="usb-log" class="h-52 overflow-y-auto rounded-xl bg-black/55 p-4 font-mono text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">[준비] "1. USB 기기 연결하기"를 누른 뒤, 스마트폰 화면에 뜨는 "USB 디버깅 허용" 팝업에서 확인을 눌러주세요.</pre>
           </div>
           <div class="flex justify-end">
             <button type="button" data-goto="2" class="goto-step-btn inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-slate-700 transition">
@@ -1050,49 +1064,53 @@
       <p class="text-sm sm:text-base text-slate-400">두 버전을 한 기기에 설치해 함께 실행하려면 서로 다른 포트를 지정하세요. 기본 포트 8765가 사용 중이면 서버가 중지된 상태에서 <strong>제어/상태 → 서버 제어 → MCP 포트 변경</strong>을 열고 빈 포트(예: 8766)를 입력한 뒤 <strong>저장 후 시작</strong>을 누르세요. 시스템 포트(0~1023)와 주요 서비스 포트(3306, 5432, 8080 등)는 선택할 수 없습니다.</p>
     </div>
 
-    <div class="grid gap-6 md:grid-cols-2">
-      <div class="glass-card rounded-2xl p-6 border-emerald-500/30">
-        <div class="mb-4 flex items-center justify-between">
-          <div>
-            <span class="inline-block rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-300 mb-2">일반 설치 · 최소 권한</span>
-            <h3 class="text-xl font-bold text-white">A11yMCP Lite</h3>
-            <p class="font-mono text-xs text-slate-400 mt-0.5">com.djjproject.a11ymcplite</p>
+    <div class="grid gap-8 md:grid-cols-2">
+      <div class="glass-card rounded-3xl p-7 sm:p-9 border-emerald-500/30 flex flex-col justify-between gap-7 hover:border-emerald-400/50 transition">
+        <div class="space-y-6">
+          <div class="flex items-start justify-between gap-4 border-b border-slate-800/80 pb-5">
+            <div>
+              <span class="inline-block rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300 mb-3">일반 설치 · 최소 권한</span>
+              <h3 class="text-2xl font-extrabold text-white">A11yMCP Lite</h3>
+              <p class="font-mono text-xs text-slate-400 mt-1">com.djjproject.a11ymcplite</p>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-3xl font-extrabold text-emerald-400">90개</div>
+              <div class="text-xs text-slate-400 mt-0.5">제공 도구</div>
+            </div>
           </div>
-          <div class="text-right">
-            <div class="text-2xl font-extrabold text-emerald-400">90개</div>
-            <div class="text-xs text-slate-400">제공 도구</div>
-          </div>
+          <ul class="space-y-3.5 text-sm text-slate-300 leading-relaxed">
+            <li class="flex items-start gap-3"><span class="text-emerald-400 font-bold mt-0.5">✓</span> <span><strong>APK 파일:</strong> <code class="font-mono text-xs text-slate-200">a11ymcp-lite.apk</code></span></li>
+            <li class="flex items-start gap-3"><span class="text-emerald-400 font-bold mt-0.5">✓</span> <span><strong>구성:</strong> 접근성 · 알림 중심 핵심 제어</span></li>
+            <li class="flex items-start gap-3"><span class="text-emerald-400 font-bold mt-0.5">✓</span> <span><strong>Shizuku / 가상 디스플레이:</strong> 불필요 (자체 디스플레이 전용)</span></li>
+            <li class="flex items-start gap-3"><span class="text-emerald-400 font-bold mt-0.5">✓</span> <span><strong>특징:</strong> 민감 권한 제거로 Play 프로텍트 오탐 최소화</span></li>
+          </ul>
         </div>
-        <ul class="space-y-2.5 text-sm text-slate-300 mb-5">
-          <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span> <span><strong>APK 파일:</strong> <code class="font-mono text-xs text-slate-200">a11ymcp-lite.apk</code></span></li>
-          <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span> <span><strong>구성:</strong> 접근성 · 알림 중심 핵심 제어</span></li>
-          <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span> <span><strong>Shizuku / 가상 디스플레이:</strong> 불필요 (자체 디스플레이 전용)</span></li>
-          <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">✓</span> <span><strong>특징:</strong> 민감 권한 제거로 Play 프로텍트 오탐 최소화</span></li>
-        </ul>
-        <a href="https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk" target="_blank" rel="noopener noreferrer" class="inline-flex w-full items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/40 px-4 py-2.5 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/25 transition">
+        <a href="https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-lite.apk" target="_blank" rel="noopener noreferrer" class="inline-flex w-full items-center justify-center rounded-2xl bg-emerald-500/15 border border-emerald-500/40 px-5 py-3.5 text-sm font-bold text-emerald-300 hover:bg-emerald-500/25 transition">
           a11ymcp-lite.apk 다운로드 (GitHub Release)
         </a>
       </div>
 
-      <div class="glass-card rounded-2xl p-6 border-cyan-500/30">
-        <div class="mb-4 flex items-center justify-between">
-          <div>
-            <span class="inline-block rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-bold text-cyan-300 mb-2">WebUSB 설치 대상 · Shizuku</span>
-            <h3 class="text-xl font-bold text-white">A11yMCP (Full)</h3>
-            <p class="font-mono text-xs text-slate-400 mt-0.5">com.djjproject.a11ymcp</p>
+      <div class="glass-card rounded-3xl p-7 sm:p-9 border-cyan-500/35 flex flex-col justify-between gap-7 hover:border-cyan-400/55 transition">
+        <div class="space-y-6">
+          <div class="flex items-start justify-between gap-4 border-b border-slate-800/80 pb-5">
+            <div>
+              <span class="inline-block rounded-full border border-cyan-500/30 bg-cyan-500/15 px-3 py-1 text-xs font-bold text-cyan-300 mb-3">WebUSB 설치 대상 · Shizuku</span>
+              <h3 class="text-2xl font-extrabold text-white">A11yMCP (Full)</h3>
+              <p class="font-mono text-xs text-slate-400 mt-1">com.djjproject.a11ymcp</p>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-3xl font-extrabold text-cyan-400">129개</div>
+              <div class="text-xs text-slate-400 mt-0.5">전체 도구</div>
+            </div>
           </div>
-          <div class="text-right">
-            <div class="text-2xl font-extrabold text-cyan-400">129개</div>
-            <div class="text-xs text-slate-400">전체 도구</div>
-          </div>
+          <ul class="space-y-3.5 text-sm text-slate-300 leading-relaxed">
+            <li class="flex items-start gap-3"><span class="text-cyan-400 font-bold mt-0.5">✓</span> <span><strong>APK 파일:</strong> <code class="font-mono text-xs text-slate-200">a11ymcp-full.apk</code></span></li>
+            <li class="flex items-start gap-3"><span class="text-cyan-400 font-bold mt-0.5">✓</span> <span><strong>구성:</strong> Shizuku · 확장 권한 포함 전체 기기 제어</span></li>
+            <li class="flex items-start gap-3"><span class="text-cyan-400 font-bold mt-0.5">✓</span> <span><strong>Shizuku / 가상 디스플레이:</strong> 지원 (PiP · 알약 · 버블 · 포커스/키보드 격리)</span></li>
+            <li class="flex items-start gap-3"><span class="text-cyan-400 font-bold mt-0.5">✓</span> <span><strong>특징:</strong> 전체 기기 제어 + 백그라운드/화면 꺼짐 가상 실행</span></li>
+          </ul>
         </div>
-        <ul class="space-y-2.5 text-sm text-slate-300 mb-5">
-          <li class="flex items-start gap-2"><span class="text-cyan-400 font-bold">✓</span> <span><strong>APK 파일:</strong> <code class="font-mono text-xs text-slate-200">a11ymcp-full.apk</code></span></li>
-          <li class="flex items-start gap-2"><span class="text-cyan-400 font-bold">✓</span> <span><strong>구성:</strong> Shizuku · 확장 권한 포함 전체 기기 제어</span></li>
-          <li class="flex items-start gap-2"><span class="text-cyan-400 font-bold">✓</span> <span><strong>Shizuku / 가상 디스플레이:</strong> 지원 (PiP · 52dp 버블 · 포커스/키보드 격리)</span></li>
-          <li class="flex items-start gap-2"><span class="text-cyan-400 font-bold">✓</span> <span><strong>특징:</strong> 전체 기기 제어 + 백그라운드/화면 꺼짐 가상 실행</span></li>
-        </ul>
-        <a href="https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk" target="_blank" rel="noopener noreferrer" class="inline-flex w-full items-center justify-center rounded-xl bg-cyan-500/15 border border-cyan-500/40 px-4 py-2.5 text-sm font-semibold text-cyan-300 hover:bg-cyan-500/25 transition">
+        <a href="https://github.com/djjproject/a11ymcp/releases/latest/download/a11ymcp-full.apk" target="_blank" rel="noopener noreferrer" class="inline-flex w-full items-center justify-center rounded-2xl bg-cyan-500/15 border border-cyan-500/40 px-5 py-3.5 text-sm font-bold text-cyan-300 hover:bg-cyan-500/25 transition">
           a11ymcp-full.apk 다운로드 (GitHub Release)
         </a>
       </div>
@@ -1102,45 +1120,45 @@
   <!-- Security & Virtual Display PiP -->
   <section id="security" class="border-y border-slate-800/70 bg-slate-900/30">
     <div class="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24">
-      <div class="grid gap-8 lg:grid-cols-2">
-        <div class="space-y-5">
-          <div>
+      <div class="grid gap-10 lg:grid-cols-2 lg:gap-12">
+        <div class="space-y-6">
+          <div class="space-y-2">
             <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Security &amp; Auth</span>
-            <h2 class="text-2xl font-bold text-white mt-1">인증 및 보안 아키텍처</h2>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-white">인증 및 보안 아키텍처</h2>
           </div>
-          <div class="space-y-3">
-            <div class="glass-card rounded-xl p-4">
+          <div class="space-y-4">
+            <div class="glass-card rounded-2xl p-6">
               <h3 class="font-semibold text-white text-sm">OAuth 2.0 (PKCE S256 · Device Flow)</h3>
-              <p class="text-xs sm:text-sm text-slate-400 mt-1">원격 MCP 커넥터(Claude/ChatGPT) 및 CLI를 위해 <code class="text-emerald-300 font-mono">/register</code>, <code class="text-emerald-300 font-mono">/authorize</code>, <code class="text-emerald-300 font-mono">/token</code>, <code class="text-emerald-300 font-mono">/oauth/device</code>를 지원하며 <code class="font-mono text-slate-200">phone:read</code>/<code class="font-mono text-slate-200">phone:control</code> 스코프와 만료 프리셋(기본 24시간/90일)을 제공합니다.</p>
+              <p class="text-xs sm:text-sm text-slate-400 mt-2 leading-relaxed">원격 MCP 커넥터(Claude/ChatGPT) 및 CLI를 위해 <code class="text-emerald-300 font-mono">/register</code>, <code class="text-emerald-300 font-mono">/authorize</code>, <code class="text-emerald-300 font-mono">/token</code>, <code class="text-emerald-300 font-mono">/oauth/device</code>를 지원하며 <code class="font-mono text-slate-200">phone:read</code>/<code class="font-mono text-slate-200">phone:control</code> 스코프와 만료 프리셋(기본 24시간/90일)을 제공합니다.</p>
             </div>
-            <div class="glass-card rounded-xl p-4">
+            <div class="glass-card rounded-2xl p-6">
               <h3 class="font-semibold text-white text-sm">1회용 페어링 OTP &amp; 지수 백오프 방어</h3>
-              <p class="text-xs sm:text-sm text-slate-400 mt-1">인증 탭에서 5분 유효 8자리 코드를 생성합니다(1회 사용 시 즉시 폐기). 검증 5회 연속 실패 시 지수 백오프(30초→최대 15분, <code class="text-rose-300 font-mono">HTTP 429</code>)로 자동 잠금되며 새 OTP 생성 시 즉시 해제됩니다.</p>
+              <p class="text-xs sm:text-sm text-slate-400 mt-2 leading-relaxed">인증 탭에서 5분 유효 8자리 코드를 생성합니다(1회 사용 시 즉시 폐기). 검증 5회 연속 실패 시 지수 백오프(30초→최대 15분, <code class="text-rose-300 font-mono">HTTP 429</code>)로 자동 잠금되며 새 OTP 생성 시 즉시 해제됩니다.</p>
             </div>
-            <div class="glass-card rounded-xl p-4">
+            <div class="glass-card rounded-2xl p-6">
               <h3 class="font-semibold text-white text-sm">Screen Lease · RiskGuard · 킬스위치 · 한국 금융앱 프리셋</h3>
-              <p class="text-xs sm:text-sm text-slate-400 mt-1">멀티 에이전트 화면 점유 락(읽기 10초/제어 30초 + <code class="text-cyan-300 font-mono">a11y_release</code> · <code class="font-mono text-cyan-300">finish: true</code>, 디스플레이 설정에서 잠금/허용 전환), 보이지 않는 유니코드 제거 및 송금/이체 차단(<code class="font-mono text-slate-200">RiskGuard</code>), 한국 금융·인증 앱 26종 일괄 차단 프리셋, 앱 화면 캡처 방지(<code class="font-mono text-slate-200">FLAG_SECURE</code> 기본 OFF), 볼륨 다운 3연타 긴급 일시정지, 완료 알림음·햅틱, 무제한 스크립트 실행 및 부팅 자동 복구, 루틴·예약작업·알림 트리거 전체 <code class="font-mono text-slate-200">.zip</code> 백업·복구/전체 초기화, 항목별 <code class="font-mono text-slate-200">.a11ymcp</code> 개별 공유·가져오기, 예약작업 대상 루틴 바로가기를 지원합니다.</p>
+              <p class="text-xs sm:text-sm text-slate-400 mt-2 leading-relaxed">멀티 에이전트 화면 점유 락(읽기 10초/제어 30초 + <code class="text-cyan-300 font-mono">a11y_release</code> · <code class="font-mono text-cyan-300">finish: true</code>, 디스플레이 설정에서 잠금/허용 전환), 보이지 않는 유니코드 제거 및 송금/이체 차단(<code class="font-mono text-slate-200">RiskGuard</code>), 한국 금융·인증 앱 26종 일괄 차단 프리셋, 앱 화면 캡처 방지(<code class="font-mono text-slate-200">FLAG_SECURE</code> 기본 OFF), 볼륨 다운 3연타 긴급 일시정지, 완료 알림음·햅틱, 무제한 스크립트 실행 및 부팅 자동 복구, 루틴·예약작업·알림 트리거 전체 <code class="font-mono text-slate-200">.zip</code> 백업·복구/전체 초기화, 항목별 <code class="font-mono text-slate-200">.a11ymcp</code> 개별 공유·가져오기, 예약작업 대상 루틴 바로가기를 지원합니다.</p>
             </div>
           </div>
         </div>
 
-        <div class="space-y-5">
-          <div>
+        <div class="space-y-6">
+          <div class="space-y-2">
             <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">Virtual Display PiP</span>
-            <h2 class="text-2xl font-bold text-white mt-1">가상 디스플레이 &amp; 포커스 격리 (Full)</h2>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-white">가상 디스플레이 &amp; 포커스 격리 (Full)</h2>
           </div>
-          <div class="space-y-3">
-            <div class="glass-card rounded-xl p-4">
+          <div class="space-y-4">
+            <div class="glass-card rounded-2xl p-6">
               <h3 class="font-semibold text-white text-sm">3가지 디스플레이 모드 · VDM 백엔드 · 이탈 복구 · 자동 음소거</h3>
-              <p class="text-xs sm:text-sm text-slate-400 mt-1"><strong>자체</strong> · <strong>가상 (1440×3120 PiP)</strong> · <strong>데스크탑 (1920×1080 PiP)</strong> 중 선택하며, Android 14+ VDM/Legacy 백엔드 선택(<code class="font-mono text-slate-200">자동</code> 기본), 3초 주기 Display 0 이탈 자동 복구, VD 앱 전용 <code class="font-mono text-slate-200">PLAY_AUDIO</code> 자동 음소거(기본 OFF)를 지원합니다.</p>
+              <p class="text-xs sm:text-sm text-slate-400 mt-2 leading-relaxed"><strong>자체</strong> · <strong>가상 (1440×3120 PiP)</strong> · <strong>데스크탑 (1920×1080 PiP)</strong> 중 선택하며, Android 14+ VDM/Legacy 백엔드 선택(<code class="font-mono text-slate-200">자동</code> 기본), 3초 주기 Display 0 이탈 자동 복구, VD 앱 전용 <code class="font-mono text-slate-200">PLAY_AUDIO</code> 자동 음소거(기본 OFF)를 지원합니다.</p>
             </div>
-            <div class="glass-card rounded-xl p-4">
+            <div class="glass-card rounded-2xl p-6">
               <h3 class="font-semibold text-white text-sm">가상 포커스 격리 · Dynamic Island 알약 · 검은 프레임 필터링</h3>
-              <p class="text-xs sm:text-sm text-slate-400 mt-1"><code class="font-mono text-xs text-cyan-300">VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED</code>와 <code class="font-mono text-xs text-cyan-300">IWindowManager</code> 플래그로 메인 화면 포커스와 키보드를 보호합니다. PiP 상단 <code class="font-mono">—</code> 버튼으로 <strong>Dynamic Island Gemini 글로우 알약</strong>(단계·앱 표시, 완료 시 3회 점멸)으로 최소화하며, 전환 중 400ms 검은 프레임 프리즈 커버 및 VD 생성 실패 시 Display 0 폴백 차단을 지원합니다.</p>
+              <p class="text-xs sm:text-sm text-slate-400 mt-2 leading-relaxed"><code class="font-mono text-xs text-cyan-300">VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED</code>와 <code class="font-mono text-xs text-cyan-300">IWindowManager</code> 플래그로 메인 화면 포커스와 키보드를 보호합니다. PiP 상단 <code class="font-mono">—</code> 버튼으로 <strong>Dynamic Island Gemini 글로우 알약</strong>(단계·앱 표시, 완료 시 3회 점멸)으로 최소화하며, 전환 중 400ms 검은 프레임 프리즈 커버 및 VD 생성 실패 시 Display 0 폴백 차단을 지원합니다.</p>
             </div>
-            <div class="glass-card rounded-xl p-4">
+            <div class="glass-card rounded-2xl p-6">
               <h3 class="font-semibold text-white text-sm">화면 꺼짐/잠금 시 가상 실행</h3>
-              <p class="text-xs sm:text-sm text-slate-400 mt-1">헤드리스 <code class="font-mono text-xs text-slate-200">ImageReader Surface</code> + <code class="font-mono text-xs text-slate-200">PARTIAL_WAKE_LOCK</code> 및 Shizuku <code class="font-mono text-xs text-emerald-300">KEYCODE_WAKEUP(224)</code>로 잠금을 풀지 않은 채 <code class="font-mono text-xs text-slate-200">a11y_dump</code> · <code class="font-mono text-xs text-slate-200">a11y_click_node</code>를 수행합니다.</p>
+              <p class="text-xs sm:text-sm text-slate-400 mt-2 leading-relaxed">헤드리스 <code class="font-mono text-xs text-slate-200">ImageReader Surface</code> + <code class="font-mono text-xs text-slate-200">PARTIAL_WAKE_LOCK</code> 및 Shizuku <code class="font-mono text-xs text-emerald-300">KEYCODE_WAKEUP(224)</code>로 잠금을 풀지 않은 채 <code class="font-mono text-xs text-slate-200">a11y_dump</code> · <code class="font-mono text-xs text-slate-200">a11y_click_node</code>를 수행합니다.</p>
             </div>
           </div>
         </div>
@@ -1150,7 +1168,7 @@
 
   <!-- 129 MCP Tools Explorer -->
   <section id="gallery" class="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24">
-    <div class="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+    <div class="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">App Screenshots</span>
         <h2 class="text-2xl sm:text-3xl font-bold text-white mt-1">주요 화면 미리보기</h2>
@@ -1162,38 +1180,38 @@
         <a href="https://github.com/djjproject/a11ymcp/blob/master/docs/ROUTINES.md" target="_blank" rel="noopener" class="rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-semibold text-amber-300 hover:bg-amber-500/20">루틴 제작 가이드 (ROUTINES.md)</a>
       </div>
     </div>
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-      <figure class="glass-card rounded-2xl p-2.5 text-center">
-        <img src="./screenshots/01_status_control.png" alt="제어 탭" class="w-full aspect-[456/943] object-cover rounded-xl" loading="lazy" />
-        <figcaption class="mt-2 text-xs font-medium text-slate-300">제어 · 상태 대시보드</figcaption>
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5 sm:gap-6">
+      <figure class="glass-card rounded-3xl p-3.5 text-center hover:border-cyan-500/40 hover:-translate-y-1 transition duration-200">
+        <img src="./screenshots/01_status_control.png" alt="제어 탭" class="zoomable-shot w-full aspect-[456/943] object-cover rounded-2xl cursor-zoom-in" loading="lazy" />
+        <figcaption class="mt-3 text-xs sm:text-sm font-semibold text-slate-200">제어 · 상태 대시보드</figcaption>
       </figure>
-      <figure class="glass-card rounded-2xl p-2.5 text-center">
-        <img src="./screenshots/02_display_settings.png" alt="디스플레이 설정" class="w-full aspect-[456/943] object-cover rounded-xl" loading="lazy" />
-        <figcaption class="mt-2 text-xs font-medium text-slate-300">디스플레이 · 포커스 격리</figcaption>
+      <figure class="glass-card rounded-3xl p-3.5 text-center hover:border-cyan-500/40 hover:-translate-y-1 transition duration-200">
+        <img src="./screenshots/02_display_settings.png" alt="디스플레이 설정" class="zoomable-shot w-full aspect-[456/943] object-cover rounded-2xl cursor-zoom-in" loading="lazy" />
+        <figcaption class="mt-3 text-xs sm:text-sm font-semibold text-slate-200">디스플레이 · 포커스 격리</figcaption>
       </figure>
-      <figure class="glass-card rounded-2xl p-2.5 text-center">
-        <img src="./screenshots/62_dynamic_island_pill.png" alt="다이나믹 아일랜드 알약" class="w-full aspect-[456/943] object-cover rounded-xl" loading="lazy" />
-        <figcaption class="mt-2 text-xs font-medium text-slate-300">다이나믹 아일랜드 알약</figcaption>
+      <figure class="glass-card rounded-3xl p-3.5 text-center hover:border-cyan-500/40 hover:-translate-y-1 transition duration-200">
+        <img src="./screenshots/62_dynamic_island_pill.png" alt="다이나믹 아일랜드 알약" class="zoomable-shot w-full aspect-[456/943] object-cover rounded-2xl cursor-zoom-in" loading="lazy" />
+        <figcaption class="mt-3 text-xs sm:text-sm font-semibold text-slate-200">다이나믹 아일랜드 알약</figcaption>
       </figure>
-      <figure class="glass-card rounded-2xl p-2.5 text-center">
-        <img src="./screenshots/61_edge_lighting_active.png" alt="엣지라이팅 동작" class="w-full aspect-[456/943] object-cover rounded-xl" loading="lazy" />
-        <figcaption class="mt-2 text-xs font-medium text-slate-300">제어 중 엣지라이팅</figcaption>
+      <figure class="glass-card rounded-3xl p-3.5 text-center hover:border-cyan-500/40 hover:-translate-y-1 transition duration-200">
+        <img src="./screenshots/61_edge_lighting_active.png" alt="엣지라이팅 동작" class="zoomable-shot w-full aspect-[456/943] object-cover rounded-2xl cursor-zoom-in" loading="lazy" />
+        <figcaption class="mt-3 text-xs sm:text-sm font-semibold text-slate-200">제어 중 엣지라이팅</figcaption>
       </figure>
-      <figure class="glass-card rounded-2xl p-2.5 text-center">
-        <img src="./screenshots/02_auth_pairing.png" alt="OAuth 2.0 인증" class="w-full aspect-[456/943] object-cover rounded-xl" loading="lazy" />
-        <figcaption class="mt-2 text-xs font-medium text-slate-300">공통 인증 게이트 · OAuth</figcaption>
+      <figure class="glass-card rounded-3xl p-3.5 text-center hover:border-cyan-500/40 hover:-translate-y-1 transition duration-200">
+        <img src="./screenshots/02_auth_pairing.png" alt="OAuth 2.0 인증" class="zoomable-shot w-full aspect-[456/943] object-cover rounded-2xl cursor-zoom-in" loading="lazy" />
+        <figcaption class="mt-3 text-xs sm:text-sm font-semibold text-slate-200">공통 인증 게이트 · OAuth</figcaption>
       </figure>
-      <figure class="glass-card rounded-2xl p-2.5 text-center">
-        <img src="./screenshots/03_tailscale_funnel.png" alt="Tailscale Funnel" class="w-full aspect-[456/943] object-cover rounded-xl" loading="lazy" />
-        <figcaption class="mt-2 text-xs font-medium text-slate-300">내장 Tailscale Funnel</figcaption>
+      <figure class="glass-card rounded-3xl p-3.5 text-center hover:border-cyan-500/40 hover:-translate-y-1 transition duration-200">
+        <img src="./screenshots/03_tailscale_funnel.png" alt="Tailscale Funnel" class="zoomable-shot w-full aspect-[456/943] object-cover rounded-2xl cursor-zoom-in" loading="lazy" />
+        <figcaption class="mt-3 text-xs sm:text-sm font-semibold text-slate-200">내장 Tailscale Funnel</figcaption>
       </figure>
-      <figure class="glass-card rounded-2xl p-2.5 text-center">
-        <img src="./screenshots/12b_trigger_editor.png" alt="트리거 편집" class="w-full aspect-[456/943] object-cover rounded-xl" loading="lazy" />
-        <figcaption class="mt-2 text-xs font-medium text-slate-300">트리거 (언제/조건/실행)</figcaption>
+      <figure class="glass-card rounded-3xl p-3.5 text-center hover:border-cyan-500/40 hover:-translate-y-1 transition duration-200">
+        <img src="./screenshots/12b_trigger_editor.png" alt="트리거 편집" class="zoomable-shot w-full aspect-[456/943] object-cover rounded-2xl cursor-zoom-in" loading="lazy" />
+        <figcaption class="mt-3 text-xs sm:text-sm font-semibold text-slate-200">트리거 (언제/조건/실행)</figcaption>
       </figure>
-      <figure class="glass-card rounded-2xl p-2.5 text-center">
-        <img src="./screenshots/04c_webhook_settings.png" alt="알림 Webhook" class="w-full aspect-[456/943] object-cover rounded-xl" loading="lazy" />
-        <figcaption class="mt-2 text-xs font-medium text-slate-300">알림 Webhook · Push</figcaption>
+      <figure class="glass-card rounded-3xl p-3.5 text-center hover:border-cyan-500/40 hover:-translate-y-1 transition duration-200">
+        <img src="./screenshots/04c_webhook_settings.png" alt="알림 Webhook" class="zoomable-shot w-full aspect-[456/943] object-cover rounded-2xl cursor-zoom-in" loading="lazy" />
+        <figcaption class="mt-3 text-xs sm:text-sm font-semibold text-slate-200">알림 Webhook · Push</figcaption>
       </figure>
     </div>
   </section>
@@ -1210,25 +1228,25 @@
       </div>
     </div>
 
-    <div class="glass-card rounded-2xl p-4 mb-6 space-y-4">
-      <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <div class="glass-card rounded-3xl p-6 sm:p-7 mb-8 space-y-5">
+      <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div class="relative flex-1">
-          <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0118 0z"/></svg>
-          <input id="tool-search" type="text" placeholder="도구명 또는 기능 검색 (예: a11y_dump, shizuku, 캘린더, 블루투스...)" class="w-full rounded-xl border border-slate-700 bg-slate-900/90 py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none" />
+          <svg class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0118 0z"/></svg>
+          <input id="tool-search" type="text" placeholder="도구명 또는 기능 검색 (예: a11y_dump, shizuku, 캘린더, 블루투스...)" class="w-full rounded-2xl border border-slate-700/90 bg-slate-950/90 py-3.5 pl-11 pr-4 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none" />
         </div>
-        <div class="flex items-center gap-1.5 rounded-xl bg-slate-900/90 p-1 border border-slate-800 shrink-0">
-          <button type="button" data-edition="all" class="edition-btn rounded-lg px-3 py-1.5 text-xs font-semibold bg-emerald-500 text-slate-950 transition">전체 (76)</button>
-          <button type="button" data-edition="lite" class="edition-btn rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition">Lite 지원 (45)</button>
-          <button type="button" data-edition="full" class="edition-btn rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition">Full 전용 (27)</button>
+        <div class="flex items-center gap-1.5 rounded-2xl bg-slate-950/90 p-1.5 border border-slate-800 shrink-0">
+          <button type="button" data-edition="all" class="edition-btn rounded-xl px-3.5 py-2 text-xs font-semibold bg-emerald-500 text-slate-950 transition">전체</button>
+          <button type="button" data-edition="lite" class="edition-btn rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-300 hover:text-white transition">Lite 지원</button>
+          <button type="button" data-edition="full" class="edition-btn rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-300 hover:text-white transition">Full 전용</button>
         </div>
       </div>
 
-      <div class="flex flex-wrap gap-2" id="category-tabs">
-        <button type="button" data-cat="all" class="cat-btn rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition">전체</button>
-        <button type="button" data-cat="ui" class="cat-btn rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition">UI 조작 · 앱 실행 (21)</button>
-        <button type="button" data-cat="hitl" class="cat-btn rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition">알림 · HITL · 클립보드 (10)</button>
-        <button type="button" data-cat="device" class="cat-btn rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition">기기 제어 · 미디어 · 카메라 (22)</button>
-        <button type="button" data-cat="data" class="cat-btn rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition">개인정보 · 통신 · 파일 · 고급 (23)</button>
+      <div class="flex flex-wrap gap-2.5" id="category-tabs">
+        <button type="button" data-cat="all" class="cat-btn rounded-xl border border-emerald-500/50 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition">전체</button>
+        <button type="button" data-cat="ui" class="cat-btn rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white transition">UI 조작 · 앱 실행</button>
+        <button type="button" data-cat="hitl" class="cat-btn rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white transition">알림 · HITL · 클립보드</button>
+        <button type="button" data-cat="device" class="cat-btn rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white transition">기기 제어 · 미디어 · 카메라</button>
+        <button type="button" data-cat="data" class="cat-btn rounded-xl border border-slate-700 bg-slate-900/70 px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white transition">개인정보 · 통신 · 파일 · 고급</button>
       </div>
     </div>
 
@@ -1247,27 +1265,27 @@
         <p class="text-sm sm:text-base text-slate-400">본인의 Tailscale Funnel URL과 OTP를 입력하면 Cursor, Claude, 메타뮤즈(Meta Muse), 피클(Pickle), curl용 설정이 즉시 생성됩니다.</p>
       </div>
 
-      <div class="glass-card rounded-2xl p-5 sm:p-6 space-y-6">
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="glass-card rounded-3xl p-6 sm:p-10 space-y-8">
+        <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label for="cfg-url" class="block text-xs font-semibold text-slate-300 mb-1.5">Funnel Base URL</label>
-            <input id="cfg-url" type="text" value="https://a11y-mcp.tailnet.ts.net" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-emerald-300 focus:border-emerald-500 focus:outline-none" />
+            <label for="cfg-url" class="block text-xs sm:text-sm font-semibold text-slate-200 mb-2">Funnel Base URL</label>
+            <input id="cfg-url" type="text" value="https://a11y-mcp.tailnet.ts.net" class="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 px-4 py-3 font-mono text-xs sm:text-sm text-emerald-300 focus:border-emerald-500 focus:outline-none" />
           </div>
           <div>
-            <label for="cfg-otp" class="block text-xs font-semibold text-slate-300 mb-1.5">페어링 OTP (8자리)</label>
-            <input id="cfg-otp" type="text" value="12345678" maxlength="8" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none" />
+            <label for="cfg-otp" class="block text-xs sm:text-sm font-semibold text-slate-200 mb-2">페어링 OTP (8자리)</label>
+            <input id="cfg-otp" type="text" value="12345678" maxlength="8" class="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 px-4 py-3 font-mono text-xs sm:text-sm text-white focus:border-emerald-500 focus:outline-none" />
           </div>
           <div>
-            <label for="cfg-client" class="block text-xs font-semibold text-slate-300 mb-1.5">클라이언트 이름</label>
-            <input id="cfg-client" type="text" value="MetaMuse" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none" />
+            <label for="cfg-client" class="block text-xs sm:text-sm font-semibold text-slate-200 mb-2">클라이언트 이름</label>
+            <input id="cfg-client" type="text" value="MetaMuse" class="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 px-4 py-3 font-mono text-xs sm:text-sm text-white focus:border-emerald-500 focus:outline-none" />
           </div>
           <div>
-            <label for="cfg-token" class="block text-xs font-semibold text-slate-300 mb-1.5">Bearer 토큰 (선택)</label>
-            <input id="cfg-token" type="text" value="<bearer_token>" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-cyan-300 focus:border-emerald-500 focus:outline-none" />
+            <label for="cfg-token" class="block text-xs sm:text-sm font-semibold text-slate-200 mb-2">Bearer 토큰 (선택)</label>
+            <input id="cfg-token" type="text" value="<bearer_token>" class="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 px-4 py-3 font-mono text-xs sm:text-sm text-cyan-300 focus:border-emerald-500 focus:outline-none" />
           </div>
         </div>
 
-        <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-3" id="connect-tabs">
+        <div class="flex flex-wrap gap-2.5 border-b border-slate-800/90 pb-4" id="connect-tabs">
           <button type="button" data-tab="http" class="conn-tab rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition">1. Remote HTTP MCP (권장)</button>
           <button type="button" data-tab="stdio" class="conn-tab rounded-lg bg-slate-800/80 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:text-white transition">2. Python stdio 브리지</button>
           <button type="button" data-tab="prompt" class="conn-tab rounded-lg bg-slate-800/80 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:text-white transition">3. AI 에이전트 프롬프트 (메타뮤즈·피클)</button>
@@ -1281,7 +1299,7 @@
               코드 복사
             </button>
           </div>
-          <pre id="conn-output" class="code-block overflow-x-auto rounded-xl p-4 font-mono text-xs text-slate-200 leading-relaxed whitespace-pre-wrap"></pre>
+          <pre id="conn-output" class="code-block overflow-x-auto rounded-2xl p-5 sm:p-6 font-mono text-xs sm:text-[13px] text-slate-200 leading-relaxed whitespace-pre-wrap"></pre>
         </div>
 
         <!-- Tailscale ACL Snippet -->
@@ -2135,6 +2153,27 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
       });
       document.getElementById('copy-conn-btn').addEventListener('click', () => {
         copyText(document.getElementById('conn-output').textContent, '연결 설정 코드를 복사했습니다.');
+      });
+
+      // Populate accurate live counts on edition & category filter buttons
+      const edCounts = {
+        all: TOOLS.length,
+        lite: TOOLS.filter(t => t.lite).length,
+        full: TOOLS.filter(t => !t.lite).length
+      };
+      const edLabels = { all: '전체', lite: 'Lite 지원', full: 'Full 전용' };
+      document.querySelectorAll('.edition-btn').forEach(btn => {
+        const k = btn.dataset.edition;
+        if (edLabels[k]) btn.textContent = `${edLabels[k]} (${edCounts[k]})`;
+      });
+      document.querySelectorAll('.cat-btn').forEach(btn => {
+        const c = btn.dataset.cat;
+        if (c === 'all') {
+          btn.textContent = `전체 (${TOOLS.length})`;
+        } else if (CAT_LABELS[c]) {
+          const cnt = TOOLS.filter(t => t.cat === c).length;
+          btn.textContent = `${CAT_LABELS[c]} (${cnt})`;
+        }
       });
 
       renderTools();
