@@ -263,7 +263,7 @@ public final class ScheduledTaskStore {
             return t.runAtMs > nowMs ? t.runAtMs : 0L;
         }
         if ("interval_min".equals(t.scheduleType)) {
-            int mins = Math.max(15, t.intervalMinutes);
+            int mins = Math.max(1, t.intervalMinutes);
             return nowMs + mins * 60_000L;
         }
         Calendar cal = Calendar.getInstance();

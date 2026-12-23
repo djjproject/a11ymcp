@@ -7801,7 +7801,7 @@ public class MainActivity extends Activity {
             if ("once".equals(t.scheduleType)) {
                 schedDesc = getString(R.string.sched_once_fmt, t.runAtMs > 0 ? sdf.format(new java.util.Date(t.runAtMs)) : "-");
             } else if ("interval_min".equals(t.scheduleType)) {
-                schedDesc = getString(R.string.sched_interval_fmt, Math.max(15, t.intervalMinutes));
+                schedDesc = getString(R.string.sched_interval_fmt, Math.max(1, t.intervalMinutes));
             } else if ("weekly".equals(t.scheduleType)) {
                 schedDesc = getString(R.string.sched_weekly_fmt, t.daysOfWeek.toString(), t.hour, t.minute);
             } else {

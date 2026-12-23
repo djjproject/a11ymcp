@@ -2332,7 +2332,7 @@ public class McpHttpServer {
         daysSchema.put("items", propDef("integer", "Day of week (1=Mon..7=Sun)"));
         daysSchema.put("description", "Days of week for weekly schedule (1=Mon..7=Sun)");
         schedCreateProps.put("days_of_week", daysSchema);
-        schedCreateProps.put("interval_minutes", propDef("integer", "Repeat interval in minutes (>= 15, for interval_min)"));
+        schedCreateProps.put("interval_minutes", propDef("integer", "Repeat interval in minutes (>= 1, for interval_min)"));
         schedCreateProps.put("run_at_ms", propDef("integer", "Epoch millis for once schedule"));
         JSONObject batchStepsSchema = new JSONObject();
         batchStepsSchema.put("type", "array");
@@ -2356,7 +2356,7 @@ public class McpHttpServer {
         schedUpdateProps.put("hour", propDef("integer", "Hour 0..23"));
         schedUpdateProps.put("minute", propDef("integer", "Minute 0..59"));
         schedUpdateProps.put("days_of_week", daysSchema);
-        schedUpdateProps.put("interval_minutes", propDef("integer", "Repeat interval in minutes (>= 15)"));
+        schedUpdateProps.put("interval_minutes", propDef("integer", "Repeat interval in minutes (>= 1)"));
         schedUpdateProps.put("run_at_ms", propDef("integer", "Epoch millis for once schedule"));
         schedUpdateProps.put("batch_steps", batchStepsSchema);
         schedUpdateProps.put("stop_on_error", propDef("boolean", "Stop batch on first error"));
@@ -4265,7 +4265,7 @@ public class McpHttpServer {
                 }
             }
             t.intervalMinutes = "interval_min".equals(t.scheduleType)
-                    ? Math.max(15, args.optInt("interval_minutes", 15)) : 0;
+                    ? Math.max(1, args.optInt("interval_minutes", 15)) : 0;
             t.runAtMs = Math.max(0L, args.optLong("run_at_ms", 0L));
             JSONArray steps = args.optJSONArray("batch_steps");
             if ("automation".equals(t.mode) && t.automationId.isEmpty()) {
@@ -4362,7 +4362,7 @@ public class McpHttpServer {
                 }
             }
             if (args.has("interval_minutes")) {
-                t.intervalMinutes = Math.max(15, args.optInt("interval_minutes", 15));
+                t.intervalMinutes = Math.max(1, args.optInt("interval_minutes", 15));
             }
             if (args.has("run_at_ms")) t.runAtMs = Math.max(0L, args.optLong("run_at_ms", t.runAtMs));
             if (args.has("batch_steps")) {
