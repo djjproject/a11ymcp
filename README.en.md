@@ -38,7 +38,7 @@
 - **3-Way User Interaction (`a11y_dialog_*` · `a11y_handover` · `a11y_guide_user`)**  
   In-place overlay choice/confirm/input dialogs without switching apps, non-blocking CAPTCHA/OTP handover banner, and touch-passthrough pointer with multiline guide banner (`watch_gone`/`watch_text` auto-finish).
 - **Safety Guards & Screen Lease Toggle**  
-  Volume-Down triple-press killswitch, transfer/withdrawal guard (`RiskGuard`), 26 Korean finance/auth app block preset, and a **Screen Lease (`Lock` / `Allow`)** toggle under `Control/Status → Display` (allowing live AI inspection while routines run).
+  Volume-Down triple-press killswitch, **3 MCP Security Guards** (`RiskGuard`, sensitive action confirmation sheet, and app screenshot block) with an **Apply to routines** toggle (default: bypass for local/scheduled routines), 26 Korean finance/auth app block preset, **Screen Lease (`Lock` / `Allow`)** toggle under `Control/Status → Display`, and Full-only **Shizuku ON/OFF glass widgets (2×1 & 1×1)**.
 
 <table>
   <tr>

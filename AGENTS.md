@@ -48,3 +48,7 @@
 - **화면 리스 & 수동 루틴 안정화**: 비화면 루틴 리스 우회, 트리거 즉시 스킵, 예약 60초 대기, 수동(`user`) 실행 시 유휴 AI 리스 즉시 선점 + `inFlight` 3초 대기 + `TsnetBridge.ensureLoaded()` + `McpBridgeService` 서버 자동 기동/실패 토스트.
 - **고속 모드 26종 전면 개편**: 전 디스플레이 모드 지원, 초경량 스키마·초압축 덤프(클릭 카드 하위 텍스트 자동 병합), 멀티라인 `UserGuideOverlay`, `tsnet` 프록시 플러시 튜닝, `a11y_set_tool_mode` 자율 전환.
 - **UI/UX·완료음**: 가상 디스플레이 4단 창 표시(`ON/알약/버블/OFF`), `PiP로` 복귀 데드락 수정 및 `✕` 제거(길게 누르기 숨김), 스테레오 완료음 3종(`글래스`/`벨벳`/`펄스`/`OFF`, 출력 `0.30`) + 확장된 진동 패턴.
+
+### v2026.12.23-06 ~ v2026.12.24-01 업데이트 요약
+- **자동화·도구**: `ScriptToolGuardConfig` (`자동화 → 루틴 설정` 8종 토글), `a11y_pixel_color` (Full **129개** / Lite **90개**), `a11y_dialog_input` 입력 형식(`input_type`, `multiline` 자동 확장, `min_lines`/`max_lines`).
+- **위젯·안정화·보안**: Full 전용 Shizuku 글래스 위젯(2×1 필 + 1×1 스쿼클), Shizuku 재시작 후 VD 자동 복구(`VirtualDisplayOverlay` 다중 풀 + `ShellBackendRegistry` 자동 복귀), `안전` 탭 MCP 보안 보호 3종 서브 박스 + `루틴에서도 위 설정 따르기` 토글(기본 OFF=루틴 자동 통과).

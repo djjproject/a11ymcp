@@ -2039,6 +2039,10 @@ public class McpHttpServer {
         dlgInputProps.put("message", propDef("string", "Optional prompt message"));
         dlgInputProps.put("hint", propDef("string", "Input field hint"));
         dlgInputProps.put("default_text", propDef("string", "Initial input text"));
+        dlgInputProps.put("input_type", propDef("string", "Input mode: 'text' (single-line, default), 'multiline', 'number', 'decimal', 'phone', 'password', 'pin', 'email', 'url'"));
+        dlgInputProps.put("multiline", propDef("boolean", "Shorthand for input_type='multiline' when input_type is omitted"));
+        dlgInputProps.put("min_lines", propDef("integer", "Optional min visible lines for multiline mode (auto-grows from 1 line by default)"));
+        dlgInputProps.put("max_lines", propDef("integer", "Optional max visible lines for multiline mode (unlimited auto-grow by default)"));
         dlgInputProps.put("timeout_ms", propDef("integer", "Max wait in ms (default 60000)"));
         dlgInputProps.put("bring_to_front", propDef("boolean", "Bring A11yMCP to front before showing dialog (default false)"));
         tools.put(toolDef("a11y_dialog_input", "Show an on-screen text input popup and return the user's input.", dlgInputProps));
@@ -2600,7 +2604,7 @@ public class McpHttpServer {
         m.put("a11y_guide_user", new HashSet<>(Arrays.asList("title", "message", "action", "async", "watch_gone", "watch_text", "compact", "timeout_sec")));
         m.put("a11y_dialog_confirm", new HashSet<>(Arrays.asList("title", "message", "positive_label", "negative_label", "timeout_ms")));
         m.put("a11y_dialog_choice", new HashSet<>(Arrays.asList("title", "items", "timeout_ms")));
-        m.put("a11y_dialog_input", new HashSet<>(Arrays.asList("title", "message", "hint", "default_text", "timeout_ms")));
+        m.put("a11y_dialog_input", new HashSet<>(Arrays.asList("title", "message", "hint", "default_text", "input_type", "multiline", "min_lines", "max_lines", "timeout_ms", "bring_to_front")));
         m.put("a11y_handover", new HashSet<>(Arrays.asList("reason", "timeout_sec")));
         m.put("a11y_return_to", new HashSet<>(Arrays.asList("tab")));
         m.put("a11y_set_tool_mode", new HashSet<>(Arrays.asList("mode")));
@@ -4710,6 +4714,10 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_dialog_input".equals(name)) {
+            String inputType = args.optString("input_type", "").trim();
+            if (inputType.isEmpty() && args.optBoolean("multiline", false)) {
+                inputType = "multiline";
+            }
             JSONObject out = AutomateToolsHelper.dialogInput(
                     ctx,
                     args.optString("title", "입력"),
@@ -4717,7 +4725,10 @@ public class McpHttpServer {
                     args.optString("hint", ""),
                     args.optString("default_text", ""),
                     args.optLong("timeout_ms", 60_000L),
-                    args.optBoolean("bring_to_front", false));
+                    args.optBoolean("bring_to_front", false),
+                    inputType,
+                    args.optInt("min_lines", 0),
+                    args.optInt("max_lines", 0));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);

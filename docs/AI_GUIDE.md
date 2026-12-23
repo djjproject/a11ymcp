@@ -80,7 +80,7 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 3. 안정 키(@xxxxxxxx)·온디바이스 OCR 우선·1액션 폼·조건부 배치: 화면 갱신에도 유지되는 stable_key(@xxxxxxxx)나 resource_id/text를 우선 사용하고, 에러 응답에 자동 동봉되는 screen_summary로 별도 dump를 생략하세요. dump에 텍스트가 없는 이미지 배너·쿠폰 팝업·WebView는 a11y_screenshot으로 이미지 토큰을 쓰기 전에 a11y_ocr(from_screen=true, lang="kor"|"eng"|"jpn"|"chi"|"hin", 필요 시 crop={...})로 텍스트와 화면 탭 좌표(lines[].cx, cy)만 받아 바로 a11y_tap하고, 글자 없는 아이콘·색상·캡차 등 시각 판단이 꼭 필요할 때만 a11y_screenshot을 호출하세요. 입력+클릭은 a11y_set_text(then_click_*), 복사 버튼 값 수집은 a11y_click_node(return_clipboard=true), 다중 조작·연속 복사는 a11y_batch(최대 50스텝, if_text/if_not_text/optional/errors_only=true, a11y_clipboard_get 및 clipboards[] 지원), 바텀시트 1회 스크롤은 a11y_scroll(direction="down"|"up")을 사용하세요.
 4. 단독 조회(패키지 필터·unchanged 요약) 및 1턴 종료·루틴 제안: 처음 화면 조회는 a11y_dump(format="compact", diff=true, package_name="foreground" 또는 대상 패키지명, 필요 시 max_nodes)로 systemui/Edge 패널을 빼고 받으세요(unchanged여도 summary 포함). 마지막 제어 호출에는 finish=true(VD도 닫을 때는 close_vd=true 추가)를 전달하고, 응답에 routine_suggestion이 오면 a11y_ai_traces(suggest_routines=true)로 반복 패턴을 루틴 저장하세요.
 5. 고속 모드 사용자 인터랙션 3종 구분, 모드 전환 및 복귀 규칙:
-   - 값·선택·승인 받기(메뉴 고르기·예/아니오·짧은 텍스트): 채팅으로 되묻지 말고 a11y_dialog_choice / a11y_dialog_confirm / a11y_dialog_input 호출 (bring_to_front 생략=false → 현재 앱 위에 오버레이 팝업으로 바로 뜨고 A11yMCP로 화면 전환 안 됨, Shizuku 불필요).
+   - 값·선택·승인 받기(메뉴 고르기·예/아니오·텍스트/숫자 입력): 채팅으로 되묻지 말고 a11y_dialog_choice / a11y_dialog_confirm / a11y_dialog_input 호출 (`input_type`: `text`(기본 한 줄)·`multiline`(줄 수 자동 확장)·`number`·`decimal`·`phone`·`password`·`pin`·`email`·`url` 지원, `bring_to_front` 생략=false → 현재 앱 위에 오버레이 팝업으로 바로 뜨고 A11yMCP로 화면 전환 안 됨, Shizuku 불필요).
    - 화면 조작 일시 위임(캡차·OTP·보안키패드·로그인): a11y_handover(reason="...", timeout_sec=120) 호출 (사용자가 [완료] 누르면 최신 ui_diff와 함께 즉시 제어권 복귀).
    - 특정 위치 포인터 안내·자동 전환 감지·다단계 안내: a11y_guide_user(title, message, watch_gone/watch_text, 긴 대기 시 async=true + action="status") 사용.
    - 전체 도구 필요 시 즉시 전환: 고속 모드(26종)에 없는 도구(루틴·예약·파일·셸·문자 등)가 필요하면 a11y_set_tool_mode(mode="default") 호출 후 tools/list를 다시 조회하고, 끝나면 mode="fast"로 복귀.
@@ -100,7 +100,7 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 - **비로그인 웹 조회는 `a11y_webview` 우선**: 크롬 콜드스타트(3~5초) 대신 `a11y_webview(action="open", url="...")`로 1초 내외에 본문 텍스트(`text`)와 주요 링크(`links`)를 바로 추출하세요. `click` / `eval` / `show_popup` / `close`도 지원합니다. (로그인 세션이 필요한 사이트는 기존 `a11y_open_url` + 크롬 VD 사용)
 - **스플래시·로딩 대기**: `a11y_launch_app`·`a11y_open_url`은 기본으로 `wait_settled=true`(스플래시/게이트웨이 자동 통과)가 켜져 있습니다. 스피너가 끝날 때까지 기다려야 하면 `wait_loading=true`를 추가하세요(`a11y_click_node` 포함).
 - **진단 플래그 & 포커스 요약**: `a11y_dump(format="compact")` 응답에 이상이 있을 때만 `diagnostics`(`active_application_unreadable`, `roots_empty`, `window_off_display`, `hierarchy_truncated`)가, 입력창 포커스가 있을 때만 `focus`(`editable`, `password`, `resource_id`, `text`)가 포함됩니다. `a11y_screenshot` 실패 시 `secure_window` / `rate_limited` / `invalid_display` / `timeout` 코드를 보고 불필요한 재시도를 피하세요.
-- **민감 액션 승인**: 사용자가 민감 액션 사전 승인을 켠 경우 `a11y_click_node`가 `error_code: "user_declined"`를 반환할 수 있습니다.
+- **MCP 보안 보호 3종 & 루틴 우회**: `안전` 탭의 위험 액션 가드·민감 액션 사전 승인·앱 화면 캡처 방지는 기본적으로 MCP 호출에만 적용되며, 로컬·예약 루틴은 기본 우회됩니다(사용자가 `루틴에서도 위 설정 따르기`를 켠 경우에만 루틴에도 동일 적용). 민감 액션 사전 승인이 켜진 경우 `a11y_click_node`가 `error_code: "user_declined"`를 반환할 수 있습니다.
 
 - **작업 결과 요약 시트 (`a11y_result_sheet`)**: 긴 요약·쿠폰 코드 목록·루틴 완료 리포트를 사용자 화면 하단에 비블로킹 카드(우측 상단 `✕` 닫기 버튼, 오버레이 불가 시 알림 폴백)로 띄울 때 사용하세요. (고속 모드 26개에는 미포함)
 

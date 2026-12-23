@@ -111,7 +111,7 @@
 - **`a11y_dialog_confirm`** (`Lite` · `Full`)  
   사용자 확인 팝업 표시 (예/아니오 승인)
 - **`a11y_dialog_input`** (`Lite` · `Full`)  
-  사용자 텍스트 입력 팝업 표시
+  사용자 텍스트 입력 팝업 표시 (`input_type`: `text`(기본 한 줄) · `multiline` · `number` · `decimal` · `phone` · `password` · `pin` · `email` · `url`, `multiline` · `min_lines` · `max_lines` 지원)
 - **`a11y_dialog_choice`** (`Lite` · `Full`)  
   사용자 선택 목록 팝업 표시
 - **`a11y_clipboard_get`** (`Lite` · `Full`)  

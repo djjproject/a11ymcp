@@ -27,7 +27,9 @@ import android.provider.ContactsContract;
 import android.provider.Settings;
 import android.telecom.TelecomManager;
 import android.telephony.SmsManager;
+import android.text.InputType;
 import android.view.ContextThemeWrapper;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.Window;
 import android.view.WindowManager;
@@ -340,6 +342,20 @@ public class AutomateToolsHelper {
 
     public static JSONObject dialogInput(
             Context ctx, String title, String message, String hint, String defaultText, long timeoutMs, boolean bringToFront) throws Exception {
+        return dialogInput(ctx, title, message, hint, defaultText, timeoutMs, bringToFront, "text", 0, 0);
+    }
+
+    public static JSONObject dialogInput(
+            Context ctx,
+            String title,
+            String message,
+            String hint,
+            String defaultText,
+            long timeoutMs,
+            boolean bringToFront,
+            String inputType,
+            int minLines,
+            int maxLines) throws Exception {
         JSONObject res = new JSONObject();
         if (!ensureOverlayPermission(ctx)) {
             res.put("ok", false);
@@ -347,6 +363,7 @@ public class AutomateToolsHelper {
             return res;
         }
         maybeBringToFront(ctx, bringToFront);
+        final String normType = inputType != null ? inputType.trim().toLowerCase(Locale.ROOT) : "text";
         long waitMs = Math.max(5_000L, Math.min(120_000L, timeoutMs > 0 ? timeoutMs : 60_000L));
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<String> statusRef = new AtomicReference<>("timeout");
@@ -360,6 +377,67 @@ public class AutomateToolsHelper {
                 int pad = Math.round(20 * themed.getResources().getDisplayMetrics().density);
                 box.setPadding(pad, pad / 2, pad, 0);
                 EditText et = new EditText(themed);
+                switch (normType) {
+                    case "multiline":
+                    case "textarea": {
+                        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+                        et.setSingleLine(false);
+                        if (minLines > 0) {
+                            et.setMinLines(Math.max(1, Math.min(20, minLines)));
+                        }
+                        if (maxLines > 0) {
+                            et.setMaxLines(Math.max(minLines > 0 ? minLines : 1, maxLines));
+                        } else {
+                            et.setMaxLines(Integer.MAX_VALUE);
+                        }
+                        et.setGravity(Gravity.TOP | Gravity.START);
+                        et.setVerticalScrollBarEnabled(true);
+                        break;
+                    }
+                    case "number":
+                    case "integer":
+                    case "digits":
+                        et.setInputType(InputType.TYPE_CLASS_NUMBER);
+                        et.setSingleLine(true);
+                        break;
+                    case "decimal":
+                    case "float":
+                    case "signed_number":
+                        et.setInputType(InputType.TYPE_CLASS_NUMBER
+                                | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                                | InputType.TYPE_NUMBER_FLAG_SIGNED);
+                        et.setSingleLine(true);
+                        break;
+                    case "phone":
+                        et.setInputType(InputType.TYPE_CLASS_PHONE);
+                        et.setSingleLine(true);
+                        break;
+                    case "password":
+                        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                        et.setSingleLine(true);
+                        break;
+                    case "number_password":
+                    case "pin":
+                        et.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+                        et.setSingleLine(true);
+                        break;
+                    case "email":
+                        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+                        et.setSingleLine(true);
+                        break;
+                    case "uri":
+                    case "url":
+                        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+                        et.setSingleLine(true);
+                        break;
+                    case "text":
+                    case "single_line":
+                    default:
+                        et.setInputType(InputType.TYPE_CLASS_TEXT);
+                        et.setSingleLine(true);
+                        et.setMaxLines(1);
+                        break;
+                }
                 if (hint != null && !hint.isEmpty()) et.setHint(hint);
                 if (defaultText != null && !defaultText.isEmpty()) {
                     et.setText(defaultText);
