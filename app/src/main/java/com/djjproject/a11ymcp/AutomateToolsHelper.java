@@ -41,7 +41,9 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -832,12 +834,36 @@ public class AutomateToolsHelper {
         return res;
     }
 
-    @SuppressWarnings("deprecation")
     public static JSONObject sendSms(Context ctx, String address, String message) throws Exception {
+        return sendSms(ctx, address, message, null, null, false, null, true);
+    }
+
+    @SuppressWarnings("deprecation")
+    public static JSONObject sendSms(
+            Context ctx,
+            String address,
+            String message,
+            List<String> attachmentPaths,
+            String subject,
+            boolean forceMms,
+            String mimeTypeOverride,
+            boolean compressImage) throws Exception {
         JSONObject res = new JSONObject();
-        if (address == null || address.trim().isEmpty() || message == null || message.isEmpty()) {
+        String addr = address != null ? address.trim() : "";
+        String msg = message != null ? message : "";
+        String subj = subject != null ? subject.trim() : "";
+        List<String> cleanAttachments = new ArrayList<>();
+        if (attachmentPaths != null) {
+            for (String p : attachmentPaths) {
+                if (p != null && !p.trim().isEmpty()) {
+                    cleanAttachments.add(p.trim());
+                }
+            }
+        }
+        boolean useMms = forceMms || !cleanAttachments.isEmpty() || !subj.isEmpty();
+        if (addr.isEmpty() || (!useMms && msg.isEmpty()) || (useMms && msg.isEmpty() && cleanAttachments.isEmpty())) {
             res.put("ok", false);
-            res.put("error", "address and message are required");
+            res.put("error", useMms ? "address and either message or attachments are required" : "address and message are required");
             return res;
         }
         ensurePermission(ctx, Manifest.permission.SEND_SMS);
@@ -854,16 +880,382 @@ public class AutomateToolsHelper {
             res.put("error", "SmsManager unavailable");
             return res;
         }
-        ArrayList<String> parts = sm.divideMessage(message);
-        if (parts.size() > 1) {
-            sm.sendMultipartTextMessage(address.trim(), null, parts, null, null);
-        } else {
-            sm.sendTextMessage(address.trim(), null, message, null, null);
+        if (!useMms) {
+            ArrayList<String> parts = sm.divideMessage(msg);
+            if (parts.size() > 1) {
+                sm.sendMultipartTextMessage(addr, null, parts, null, null);
+            } else {
+                sm.sendTextMessage(addr, null, msg, null, null);
+            }
+            res.put("ok", true);
+            res.put("mode", "sms");
+            res.put("address", addr);
+            res.put("parts", parts.size());
+            return res;
         }
-        res.put("ok", true);
-        res.put("address", address.trim());
-        res.put("parts", parts.size());
-        return res;
+        return sendMmsInternal(ctx, sm, addr, msg, cleanAttachments, subj, mimeTypeOverride, compressImage);
+    }
+
+    private static final class MmsPart {
+        final String mimeType;
+        final String fileName;
+        final byte[] data;
+        final boolean isUtf8Text;
+
+        MmsPart(String mimeType, String fileName, byte[] data, boolean isUtf8Text) {
+            this.mimeType = mimeType;
+            this.fileName = fileName;
+            this.data = data;
+            this.isUtf8Text = isUtf8Text;
+        }
+    }
+
+    private static JSONObject sendMmsInternal(
+            Context ctx,
+            SmsManager sm,
+            String addressRaw,
+            String message,
+            List<String> attachmentPaths,
+            String subject,
+            String mimeTypeOverride,
+            boolean compressImage) throws Exception {
+        JSONObject res = new JSONObject();
+        List<String> recipients = new ArrayList<>();
+        for (String r : addressRaw.split("[,;]")) {
+            String t = r.trim();
+            if (!t.isEmpty()) recipients.add(t);
+        }
+        if (recipients.isEmpty()) {
+            res.put("ok", false);
+            res.put("error", "invalid_address");
+            return res;
+        }
+
+        List<MmsPart> parts = new ArrayList<>();
+        if (message != null && !message.isEmpty()) {
+            parts.add(new MmsPart("text/plain", "text_0.txt", message.getBytes(java.nio.charset.StandardCharsets.UTF_8), true));
+        }
+
+        JSONArray attachedInfo = new JSONArray();
+        final int maxSingleImageBytes = 600 * 1024;
+        for (int i = 0; i < attachmentPaths.size(); i++) {
+            String spec = attachmentPaths.get(i);
+            byte[] rawBytes;
+            String fileName;
+            String mime = null;
+            if (spec.startsWith("content://")) {
+                Uri u = Uri.parse(spec);
+                mime = ctx.getContentResolver().getType(u);
+                fileName = "attachment_" + i;
+                try (Cursor c = ctx.getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        String dn = c.getString(0);
+                        if (dn != null && !dn.trim().isEmpty()) fileName = dn.trim();
+                    }
+                } catch (Throwable ignored) {}
+                try (InputStream is = ctx.getContentResolver().openInputStream(u)) {
+                    if (is == null) {
+                        res.put("ok", false);
+                        res.put("error", "cannot_open_attachment: " + spec);
+                        return res;
+                    }
+                    rawBytes = readAllBytesCapped(is, 10 * 1024 * 1024);
+                }
+            } else {
+                File f = new File(spec);
+                if (!f.exists() || !f.isFile() || !f.canRead()) {
+                    res.put("ok", false);
+                    res.put("error", "attachment_not_found_or_unreadable: " + spec);
+                    return res;
+                }
+                fileName = f.getName();
+                try (InputStream is = new java.io.FileInputStream(f)) {
+                    rawBytes = readAllBytesCapped(is, 10 * 1024 * 1024);
+                }
+            }
+
+            if (attachmentPaths.size() == 1 && mimeTypeOverride != null && !mimeTypeOverride.trim().isEmpty()) {
+                mime = mimeTypeOverride.trim();
+            }
+            if (mime == null || mime.trim().isEmpty()) {
+                mime = guessMmsMimeType(fileName);
+            }
+
+            boolean compressed = false;
+            if (compressImage && mime.startsWith("image/") && !"image/gif".equalsIgnoreCase(mime) && rawBytes.length > maxSingleImageBytes) {
+                byte[] shrunk = compressMmsImage(rawBytes, maxSingleImageBytes);
+                if (shrunk != null && shrunk.length < rawBytes.length) {
+                    rawBytes = shrunk;
+                    mime = "image/jpeg";
+                    int dot = fileName.lastIndexOf('.');
+                    fileName = (dot > 0 ? fileName.substring(0, dot) : fileName) + ".jpg";
+                    compressed = true;
+                }
+            }
+
+            parts.add(new MmsPart(mime, fileName, rawBytes, false));
+            JSONObject info = new JSONObject();
+            info.put("name", fileName);
+            info.put("mime_type", mime);
+            info.put("bytes", rawBytes.length);
+            if (compressed) info.put("compressed", true);
+            attachedInfo.put(info);
+        }
+
+        byte[] pduBytes = buildMmsSendReqPdu(recipients, subject, parts);
+        String pduName = "mms_" + System.currentTimeMillis() + ".pdu";
+        File pduFile = ApkFileProvider.createExportFile(ctx, pduName);
+        try (FileOutputStream fos = new FileOutputStream(pduFile)) {
+            fos.write(pduBytes);
+            fos.flush();
+        }
+
+        Uri pduUri = ApkFileProvider.getExportUri(ctx, pduFile.getName());
+        for (String mmsPkg : new String[]{"com.android.mms.service", "com.android.phone"}) {
+            try {
+                ctx.grantUriPermission(mmsPkg, pduUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Throwable ignored) {}
+        }
+
+        String action = ctx.getPackageName() + ".ACTION_MMS_SENT_" + System.nanoTime();
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        final int[] resultCodeBox = new int[]{Integer.MIN_VALUE};
+        final int[] httpStatusBox = new int[]{0};
+        android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent intent) {
+                resultCodeBox[0] = getResultCode();
+                if (intent != null) {
+                    httpStatusBox[0] = intent.getIntExtra(SmsManager.EXTRA_MMS_HTTP_STATUS, 0);
+                }
+                latch.countDown();
+            }
+        };
+        android.content.IntentFilter filter = new android.content.IntentFilter(action);
+        Context appCtx = ctx.getApplicationContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            appCtx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            appCtx.registerReceiver(receiver, filter);
+        }
+
+        try {
+            Intent sentIntent = new Intent(action);
+            sentIntent.setPackage(appCtx.getPackageName());
+            int piFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                piFlags |= android.app.PendingIntent.FLAG_MUTABLE;
+            }
+            android.app.PendingIntent sentPi = android.app.PendingIntent.getBroadcast(appCtx, 0, sentIntent, piFlags);
+            sm.sendMultimediaMessage(appCtx, pduUri, null, null, sentPi);
+
+            boolean completed = latch.await(15, java.util.concurrent.TimeUnit.SECONDS);
+            res.put("mode", "mms");
+            res.put("address", addressRaw);
+            res.put("recipients", new JSONArray(recipients));
+            res.put("attachments_count", attachedInfo.length());
+            res.put("attachments", attachedInfo);
+            res.put("pdu_bytes", pduBytes.length);
+            if (!subject.isEmpty()) res.put("subject", subject);
+
+            if (!completed) {
+                res.put("ok", true);
+                res.put("status", "queued");
+                res.put("note", "MMS handed off to carrier MmsService (still transmitting in background)");
+                return res;
+            }
+            if (resultCodeBox[0] == android.app.Activity.RESULT_OK) {
+                res.put("ok", true);
+                res.put("status", "sent");
+                return res;
+            }
+            res.put("ok", false);
+            res.put("error", "mms_send_failed");
+            res.put("result_code", resultCodeBox[0]);
+            if (httpStatusBox[0] != 0) res.put("http_status", httpStatusBox[0]);
+            return res;
+        } finally {
+            try { appCtx.unregisterReceiver(receiver); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static byte[] readAllBytesCapped(InputStream is, int maxBytes) throws Exception {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        int total = 0;
+        while ((n = is.read(buf)) != -1) {
+            total += n;
+            if (total > maxBytes) {
+                throw new IllegalArgumentException("attachment exceeds 10MB limit");
+            }
+            bos.write(buf, 0, n);
+        }
+        return bos.toByteArray();
+    }
+
+    private static String guessMmsMimeType(String fileName) {
+        String lower = fileName != null ? fileName.toLowerCase(Locale.US) : "";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".mp4")) return "video/mp4";
+        if (lower.endsWith(".3gp")) return "video/3gpp";
+        if (lower.endsWith(".mp3")) return "audio/mpeg";
+        if (lower.endsWith(".m4a")) return "audio/mp4";
+        if (lower.endsWith(".amr")) return "audio/amr";
+        if (lower.endsWith(".wav")) return "audio/wav";
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        if (lower.endsWith(".vcf")) return "text/x-vcard";
+        if (lower.endsWith(".txt")) return "text/plain";
+        int dot = lower.lastIndexOf('.');
+        if (dot >= 0 && dot + 1 < lower.length()) {
+            String ext = lower.substring(dot + 1);
+            String guessed = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+            if (guessed != null && !guessed.isEmpty()) return guessed;
+        }
+        return "application/octet-stream";
+    }
+
+    private static byte[] compressMmsImage(byte[] rawBytes, int maxBytes) {
+        try {
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, opts);
+            if (opts.outWidth <= 0 || opts.outHeight <= 0) return null;
+
+            int sample = 1;
+            int maxDim = 1600;
+            while ((opts.outWidth / sample) > maxDim || (opts.outHeight / sample) > maxDim) {
+                sample *= 2;
+            }
+            opts.inJustDecodeBounds = false;
+            opts.inSampleSize = sample;
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, opts);
+            if (bmp == null) return null;
+            try {
+                for (int quality : new int[]{85, 72, 58, 42}) {
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, bos);
+                    byte[] out = bos.toByteArray();
+                    if (out.length <= maxBytes || quality == 42) {
+                        return out;
+                    }
+                }
+            } finally {
+                bmp.recycle();
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static byte[] buildMmsSendReqPdu(List<String> recipients, String subject, List<MmsPart> parts) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        // X-Mms-Message-Type: m-send-req (0x80)
+        out.write(0x8C);
+        out.write(0x80);
+        // X-Mms-Transaction-Id: text-string
+        out.write(0x98);
+        out.write(("T" + System.currentTimeMillis()).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        out.write(0x00);
+        // X-Mms-MMS-Version: 1.2 (0x92)
+        out.write(0x8D);
+        out.write(0x92);
+        // From: Insert-address-token (len=1, 0x81)
+        out.write(0x89);
+        out.write(0x01);
+        out.write(0x81);
+        // To: one header per recipient
+        for (String r : recipients) {
+            out.write(0x97);
+            String formatted = r.contains("@") ? r : (r.replaceAll("[\\s\\-()]", "") + "/TYPE=PLMN");
+            out.write(formatted.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.write(0x00);
+        }
+        // Subject (optional, UTF-8 Encoded-string-value)
+        if (subject != null && !subject.isEmpty()) {
+            out.write(0x96);
+            writeMmsEncodedUtf8String(out, subject);
+        }
+        // Content-Type: application/vnd.wap.multipart.mixed (0x23 | 0x80 = 0xA3) — must be last header
+        out.write(0x84);
+        out.write(0xA3);
+
+        // Multipart body: nEntries
+        writeUintvar(out, parts.size());
+        for (int i = 0; i < parts.size(); i++) {
+            MmsPart part = parts.get(i);
+            ByteArrayOutputStream ph = new ByteArrayOutputStream();
+            if (part.isUtf8Text) {
+                // Content-Type = text/plain; charset=utf-8
+                // Value-length = 3: 0x83 (text/plain), 0x81 (Charset param), 0xEA (UTF-8 = 106 | 0x80)
+                ph.write(0x03);
+                ph.write(0x83);
+                ph.write(0x81);
+                ph.write(0xEA);
+            } else {
+                byte[] mimeBytes = part.mimeType.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                byte[] nameBytes = part.fileName.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                // Content-Type with Name parameter (0x85)
+                ByteArrayOutputStream ct = new ByteArrayOutputStream();
+                ct.write(mimeBytes);
+                ct.write(0x00);
+                ct.write(0x85);
+                ct.write(nameBytes);
+                ct.write(0x00);
+                writeValueLength(ph, ct.size());
+                ph.write(ct.toByteArray());
+            }
+            // Content-Location (0x8E)
+            ph.write(0x8E);
+            ph.write(part.fileName.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            ph.write(0x00);
+            // Content-ID (0xC0) with WSP quoted-string marker (0x22)
+            ph.write(0xC0);
+            ph.write(0x22);
+            ph.write(("<part" + i + ">").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            ph.write(0x00);
+
+            byte[] headerBytes = ph.toByteArray();
+            writeUintvar(out, headerBytes.length);
+            writeUintvar(out, part.data.length);
+            out.write(headerBytes);
+            out.write(part.data);
+        }
+        return out.toByteArray();
+    }
+
+    private static void writeMmsEncodedUtf8String(ByteArrayOutputStream out, String text) throws Exception {
+        byte[] bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int valLen = 1 + bytes.length + 1; // charset(0xEA) + utf8 + NUL
+        writeValueLength(out, valLen);
+        out.write(0xEA); // UTF-8 MIBenum 106 | 0x80
+        out.write(bytes);
+        out.write(0x00);
+    }
+
+    private static void writeValueLength(ByteArrayOutputStream out, int len) {
+        if (len <= 30) {
+            out.write(len);
+        } else {
+            out.write(31);
+            writeUintvar(out, len);
+        }
+    }
+
+    private static void writeUintvar(ByteArrayOutputStream out, int value) {
+        int v = value;
+        byte[] tmp = new byte[5];
+        int idx = 4;
+        tmp[idx] = (byte) (v & 0x7F);
+        v >>>= 7;
+        while (v > 0 && idx > 0) {
+            idx--;
+            tmp[idx] = (byte) ((v & 0x7F) | 0x80);
+            v >>>= 7;
+        }
+        out.write(tmp, idx, 5 - idx);
     }
 
     public static JSONObject makeCall(Context ctx, String number) throws Exception {

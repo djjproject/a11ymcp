@@ -2064,9 +2064,15 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_search_contacts", "Search Android contacts by name or phone number.", contactProps));
 
         JSONObject sendSmsProps = new JSONObject();
-        sendSmsProps.put("address", propDef("string", "Recipient phone number"));
-        sendSmsProps.put("message", propDef("string", "SMS body text"));
-        tools.put(toolDef("a11y_send_sms", "Send an SMS text message directly.", sendSmsProps));
+        sendSmsProps.put("address", propDef("string", "Recipient phone number (comma-separated for multiple MMS recipients)"));
+        sendSmsProps.put("message", propDef("string", "SMS/MMS body text (optional when attachments are provided)"));
+        sendSmsProps.put("attachments", propDef("array", "Optional array of file paths or content:// URIs to send as MMS attachments (e.g. [\"/sdcard/Pictures/photo.jpg\"])"));
+        sendSmsProps.put("attachment", propDef("string", "Optional single file path alias for attachments"));
+        sendSmsProps.put("subject", propDef("string", "Optional MMS subject line (also switches to MMS mode)"));
+        sendSmsProps.put("mms", propDef("boolean", "Force MMS mode even without attachments (default false)"));
+        sendSmsProps.put("mime_type", propDef("string", "Optional MIME type override for a single attachment"));
+        sendSmsProps.put("compress_image", propDef("boolean", "Auto-resize/compress large image attachments to fit carrier MMS limits (default true)"));
+        tools.put(toolDef("a11y_send_sms", "Send an SMS or MMS (with file/image attachments) directly.", sendSmsProps));
 
         JSONObject makeCallProps = new JSONObject();
         makeCallProps.put("number", propDef("string", "Phone number to dial"));
@@ -5621,7 +5627,25 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_send_sms".equals(name)) {
-            JSONObject out = AutomateToolsHelper.sendSms(ctx, args.optString("address", ""), args.optString("message", ""));
+            List<String> attPaths = new ArrayList<>();
+            JSONArray attArr = args.optJSONArray("attachments");
+            if (attArr != null) {
+                for (int i = 0; i < attArr.length(); i++) {
+                    String s = attArr.optString(i, "").trim();
+                    if (!s.isEmpty()) attPaths.add(s);
+                }
+            }
+            String singleAtt = args.optString("attachment", args.optString("file_path", "")).trim();
+            if (!singleAtt.isEmpty()) attPaths.add(singleAtt);
+            JSONObject out = AutomateToolsHelper.sendSms(
+                    ctx,
+                    args.optString("address", ""),
+                    args.optString("message", ""),
+                    attPaths,
+                    args.optString("subject", ""),
+                    args.optBoolean("mms", false),
+                    args.optString("mime_type", ""),
+                    args.optBoolean("compress_image", true));
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);

@@ -36,7 +36,7 @@
 - **`a11y_global_action`** (`Lite` · `Full`)  
   시스템/키 액션 (`back`·`home`·`recents`·`notifications`·`quick_settings`·`lock_screen`·`enter`·`search`·`tab`·`del`, `include_diff` 지원)
 - **`a11y_launch_app`** (`Lite` · `Full`)  
-  패키지명으로 앱 실행 (`async: true` 웜스타트/직후 `wait_for_node`용 비블로킹 지원 · 무거운 콜드스타트는 `include_diff: false` 권장, `show_window`·`user_id` 선택 가능, 이벤트 기반 도착 대기 + `include_diff`/`diff_wait_ms`/`diff_max_nodes` 지원)
+  패키지명으로 앱 실행 (`package_name` 또는 `package`/`pkg` 별칭 허용 · 누락 시 `missing_package_name` 에러, `async: true` 웜스타트/직후 `wait_for_node`용 비블로킹 지원 · 무거운 콜드스타트는 `include_diff: false` 권장, `show_window`·`user_id` 선택 가능, 이벤트 기반 도착 대기 + `include_diff`/`diff_wait_ms`/`diff_max_nodes` 지원)
 - **`a11y_virtual_display_visibility`** (`Full`)  
   가상 디스플레이 PiP 창 표시/숨김 전환 (실행 중인 앱 유지)
 - **`a11y_virtual_display_close`** (`Full`)  
@@ -52,7 +52,7 @@
 - **`a11y_app_usage`** (`Full`)  
   앱 사용 시간 통계 조회
 - **`a11y_open_url`** (`Lite` · `Full`)  
-  URL 또는 앱 딥링크 열기 (`async: true` 웜스타트/직후 `wait_for_node`용 비블로킹 지원 · 크롬 콜드스타트는 `include_diff: false` + `diff_wait_until` 권장, `wait_package` 이벤트 기반 대기 + `include_diff`/`diff_wait_ms`/`diff_max_nodes` 지원)
+  URL 또는 앱 딥링크 열기 (`package_name`/`package` 별칭 허용 · URL 누락 시 `missing_url` 에러, `async: true` 웜스타트/직후 `wait_for_node`용 비블로킹 지원 · 크롬 콜드스타트는 `include_diff: false` + `diff_wait_until` 권장, `wait_package` 이벤트 기반 대기 + `include_diff`/`diff_wait_ms`/`diff_max_nodes` 지원)
 - **`a11y_inspect_deeplinks`** (`Full`)  
   현재 액티비티 Intent·딥링크·등록 스킴·최근 START 로그 추출
 - **`a11y_share_text`** (`Lite` · `Full`)  
@@ -195,7 +195,7 @@
 - **`a11y_get_mms_attachment`** (`Full`)  
   MMS 첨부파일(이미지·PDF·vCard 등) 읽기 / 저장 (`part_id` 기준)
 - **`a11y_send_sms`** (`Full`)  
-  SMS 문자 발송
+  SMS 문자 및 MMS(첨부파일 포함) 직접 발송 (`attachments` 파일 경로/`content://` URI 배열, `attachment` 단일 별칭, `subject`, `mms`, `mime_type`, `compress_image` 기본 `true`로 600KB 이하 이미지 자동 압축)
 - **`a11y_get_call_log`** (`Full`)  
   최근 통화 기록 조회
 - **`a11y_call`** (`Full`)  
@@ -213,7 +213,7 @@
 - **`a11y_send_broadcast`** (`Lite` · `Full`)  
   커스텀 브로드캐스트 인텐트 전송
 - **`shizuku_exec`** (`Full`)  
-  Shizuku(UID 2000) 쉘 명령 실행
+  Shizuku(UID 2000) 쉘 명령 실행 (`cmd` 또는 `command` 별칭 허용 · 누락 시 `missing_cmd` 에러)
 - **`a11y_shizuku_control`** (`Full`)  
   Shizuku 시작 · 중지 · 상태 확인 (설치된 Shizuku 리시버 자동 감지, `인증` 탭에 저장한 Shizuku Auth Token 전달, 중지 시 Lite 자동 폴백)
 - **`a11y_wol`** (`Lite` · `Full`)  

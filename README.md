@@ -148,4 +148,4 @@
 | **[llama.cpp (`ggml-org/llama.cpp`)](https://github.com/ggml-org/llama.cpp)** | [`llama_jni/`](./llama_jni) (`libllama_jni.so`) | MIT | 온디바이스 GGUF LLM 추론 (Vulkan → OpenCL → CPU 단계적 폴백) |
 | **Google Play Services ML Kit Text Recognition v2** | [`libs/`](./libs) (언번들 Play Services 모듈) | Apache-2.0 / Google APIs ToS | 5개 문자권(한·영·일·중·힌디) 온디바이스 OCR |
 
-> 참고: 앱 UI/안내에서 링크하는 [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) 및 [Tailscale](https://tailscale.com) 서비스·앱은 각 저작권자의 라이선스 및 이용약관을 따릅니다.
+> 참고: 앱 UI/안내에서 링크하는 [Shizuku (`v13.7.0-thedjchi`)](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi) 및 [Tailscale](https://tailscale.com) 서비스·앱은 각 저작권자의 라이선스 및 이용약관을 따릅니다.

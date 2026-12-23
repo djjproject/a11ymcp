@@ -146,4 +146,4 @@ This project bundles or depends on the following open-source components:
 | **[llama.cpp (`ggml-org/llama.cpp`)](https://github.com/ggml-org/llama.cpp)** | [`llama_jni/`](./llama_jni) (`libllama_jni.so`) | MIT | On-device GGUF LLM inference (Vulkan → OpenCL → CPU staged fallback) |
 | **Google Play Services ML Kit Text Recognition v2** | [`libs/`](./libs) (unbundled Play Services module) | Apache-2.0 / Google APIs ToS | 5-script on-device OCR (Korean/Latin/Japanese/Chinese/Devanagari) |
 
-> Note: External apps/services linked from the UI or docs (such as [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) and [Tailscale](https://tailscale.com)) are governed by their respective licenses and terms.
+> Note: External apps/services linked from the UI or docs (such as [Shizuku (`v13.7.0-thedjchi`)](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi) and [Tailscale](https://tailscale.com)) are governed by their respective licenses and terms.

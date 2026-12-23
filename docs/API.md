@@ -23,7 +23,7 @@
 {"otp": "12345678", "client_name": "n8n"}
 ```
 
-**앱 실행** · `POST /api/launch`
+**앱 실행** · `POST /api/launch` (`package_name` 또는 `package`/`pkg` 별칭 허용)
 ```json
 {"package_name": "com.example.app"}
 ```

@@ -119,6 +119,7 @@ public class ApkFileProvider extends ContentProvider {
             List<String> segs = uri.getPathSegments();
             if (segs != null && segs.size() == 2 && DIR_EXPORTS.equals(segs.get(0))) {
                 String name = segs.get(1).toLowerCase(Locale.US);
+                if (name.endsWith(".pdu")) return "application/vnd.wap.mms-message";
                 return name.endsWith(".zip") ? ZIP_MIME : OCTET_MIME;
             }
         }

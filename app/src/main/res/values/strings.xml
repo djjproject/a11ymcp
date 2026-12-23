@@ -760,8 +760,8 @@
     <string name="tool_a11y_get_sms_desc">최근 수신·발신 문자 메시지 내역을 조회합니다.</string>
     <string name="tool_a11y_get_mms_attachment_label">MMS 첨부파일(이미지·파일) 읽기</string>
     <string name="tool_a11y_get_mms_attachment_desc">MMS 메시지에 첨부된 이미지·파일 데이터를 추출합니다.</string>
-    <string name="tool_a11y_send_sms_label">SMS 문자 발송</string>
-    <string name="tool_a11y_send_sms_desc">지정한 번호로 SMS 문자를 실제로 발송합니다.</string>
+    <string name="tool_a11y_send_sms_label">SMS/MMS 문자 발송</string>
+    <string name="tool_a11y_send_sms_desc">지정한 번호로 SMS 문자 또는 첨부파일이 포함된 MMS를 실제로 발송합니다.</string>
     <string name="tool_a11y_get_call_log_label">통화 기록 읽기</string>
     <string name="tool_a11y_get_call_log_desc">최근 수신·발신·부재중 통화 기록을 조회합니다.</string>
     <string name="tool_a11y_call_label">전화 걸기</string>
