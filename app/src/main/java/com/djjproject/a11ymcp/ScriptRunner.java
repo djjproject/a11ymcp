@@ -363,7 +363,7 @@ public final class ScriptRunner {
         JSONArray blocked = new JSONArray(Collections.unmodifiableList(java.util.Arrays.asList(
                 "a11y_script_run", "a11y_automation_run", "a11y_automation_save",
                 "a11y_automation_delete", "a11y_schedule_run_now", "a11y_schedule_create",
-                "a11y_schedule_update", "a11y_schedule_delete")));
+                "a11y_schedule_delete")));
         api.put("blocked_recursive_tools", blocked);
 
         JSONObject leasePolicy = new JSONObject();

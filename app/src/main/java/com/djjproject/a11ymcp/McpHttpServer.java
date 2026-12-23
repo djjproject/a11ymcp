@@ -2709,7 +2709,6 @@ public class McpHttpServer {
             "a11y_automation_delete",
             "a11y_schedule_run_now",
             "a11y_schedule_create",
-            "a11y_schedule_update",
             "a11y_schedule_delete"
     ));
 

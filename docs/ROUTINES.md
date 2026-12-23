@@ -59,7 +59,6 @@ A11yMCP는 내장 **`goja` (ES5.1 / ES6+ JavaScript)** 엔진으로 AI 없이 �
 - `a11y_automation_delete`
 - `a11y_schedule_run_now`
 - `a11y_schedule_create`
-- `a11y_schedule_update`
 - `a11y_schedule_delete`
 
 ---
