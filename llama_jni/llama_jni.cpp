@@ -4,6 +4,7 @@
 #include "ggml-backend.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
@@ -44,6 +45,11 @@ std::string g_fallback_trace;
 int g_active_n_ctx = 0;
 int g_active_n_threads = 4;
 uint64_t g_native_mem_bytes = 0;
+std::atomic<bool> g_cancel_requested{false};
+
+bool llama_abort_cb(void *) {
+    return g_cancel_requested.load(std::memory_order_relaxed);
+}
 
 void llama_log_cb(enum ggml_log_level level, const char * text, void *) {
     if (!text || !*text) return;
@@ -243,6 +249,8 @@ bool try_load_locked(const std::string & path, int n_ctx, const std::string & ba
         cparams.n_threads = n_threads > 0 ? n_threads : 4;
         cparams.n_threads_batch = n_threads > 0 ? n_threads : 4;
         cparams.no_perf = true;
+        cparams.abort_callback = llama_abort_cb;
+        cparams.abort_callback_data = nullptr;
         if (!use_gpu) {
             cparams.offload_kqv = false;
             cparams.op_offload = false;
@@ -398,11 +406,19 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
 
     const int32_t chunk = 256;
     for (int32_t offset = 0; offset < actual; offset += chunk) {
+        if (g_cancel_requested.load(std::memory_order_relaxed)) {
+            llama_batch_ext_free(batch);
+            return "{\"ok\":false,\"cancelled\":true,\"error\":\"cancelled\"}";
+        }
         int32_t n_cur = actual - offset;
         if (n_cur > chunk) n_cur = chunk;
         bool is_last = (offset + n_cur >= actual);
         batch_set_tokens(batch, tokens.data() + offset, n_cur, (llama_pos) offset, is_last);
         int32_t rc = llama_process(g_ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
+        if (g_cancel_requested.load(std::memory_order_relaxed)) {
+            llama_batch_ext_free(batch);
+            return "{\"ok\":false,\"cancelled\":true,\"error\":\"cancelled\"}";
+        }
         if (rc != 0) {
             llama_batch_ext_free(batch);
             std::string detail = get_last_error();
@@ -433,7 +449,12 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
     int32_t n_gen = 0;
     int32_t max_pos = g_active_n_ctx - 1;
 
+    bool cancelled = false;
     while (n_gen < limit && n_pos < max_pos) {
+        if (g_cancel_requested.load(std::memory_order_relaxed)) {
+            cancelled = true;
+            break;
+        }
         llama_token next_tok = llama_sampler_sample(smpl, g_ctx, -1);
         if (llama_vocab_is_eog(vocab, next_tok)) {
             break;
@@ -447,12 +468,19 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
 
         batch_set_tokens(batch, &next_tok, 1, (llama_pos) n_pos++, true);
         if (llama_process(g_ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+            if (g_cancel_requested.load(std::memory_order_relaxed)) {
+                cancelled = true;
+            }
             break;
         }
     }
 
     llama_sampler_free(smpl);
     llama_batch_ext_free(batch);
+
+    if (cancelled || g_cancel_requested.load(std::memory_order_relaxed)) {
+        return "{\"ok\":false,\"cancelled\":true,\"error\":\"cancelled\"}";
+    }
 
     auto t1 = std::chrono::steady_clock::now();
     long long elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
@@ -485,9 +513,22 @@ std::string jstr_to_utf8(JNIEnv * env, jstring jstr) {
 
 extern "C" {
 
+JNIEXPORT void JNICALL
+Java_com_djjproject_a11ymcp_LocalLlmManager_nativeCancelGeneration(JNIEnv *, jclass) {
+    g_cancel_requested.store(true, std::memory_order_relaxed);
+}
+
+JNIEXPORT void JNICALL
+Java_com_djjproject_a11ymcp_LocalLlmManager_nativeResetCancel(JNIEnv *, jclass) {
+    g_cancel_requested.store(false, std::memory_order_relaxed);
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGetStatus(JNIEnv * env, jclass) {
-    std::lock_guard<std::mutex> lock(g_mutex);
+    std::unique_lock<std::mutex> lock(g_mutex, std::try_to_lock);
+    if (!lock.owns_lock()) {
+        return env->NewStringUTF("{\"native_loaded\":true,\"busy\":true}");
+    }
     ensure_backend_locked();
     std::ostringstream oss;
     oss << "{"

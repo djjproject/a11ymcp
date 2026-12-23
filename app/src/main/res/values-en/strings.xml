@@ -926,6 +926,7 @@
     <string name="card_oss_licenses">Open Source Licenses</string>
     <string name="oss_intro">A11yMCP includes and uses the open-source libraries listed below. Tap any item to open its repository, or tap a license pill to view the full license text.</string>
     <string name="card_oss_android">App · Android / Shizuku</string>
+    <string name="card_oss_ai">On-Device AI · OCR (llama.cpp / ML Kit)</string>
     <string name="card_oss_go">Embedded Tailscale · Go Native (libtsnet.so)</string>
     <string name="oss_license_text_title">%1$s License Text</string>
     <string name="ha_card_when">When (Triggers)</string>

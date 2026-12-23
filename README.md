@@ -142,10 +142,12 @@
 | 구성 요소 | 버전 / 경로 | 라이선스 | 용도 |
 | :--- | :--- | :--- | :--- |
 | **[Tailscale (`tailscale.com`)](https://github.com/tailscale/tailscale)** | `v1.106.6` ([`tsnet_jni/go.mod`](./tsnet_jni/go.mod)) | BSD-3-Clause | 내장 `tsnet` JNI(`libtsnet.so`), Tailscale / Funnel, ACME HTTPS 인증서 자동 발급 |
-| **[Shizuku API (`RikkaApps/Shizuku-API`)](https://github.com/RikkaApps/Shizuku-API)** | [`libs/`](./libs) (`shizuku-api`, `shizuku-provider`, `shizuku-aidl`, `rikka-refine-annotation`) | Apache-2.0 | Full 빌드 전용 가상 디스플레이·권한 확장·접근성 자동 복구 연동 |
-| **Go / `golang.org/x/*` / `wireguard-go` / `gvisor`** | [`tsnet_jni/go.mod`](./tsnet_jni/go.mod) | BSD-3-Clause / MIT / Apache-2.0 | `libtsnet.so` 네트워킹·암호화·유저스페이스 WireGuard 스택 |
-| **Android SDK (API 34)** | 표준 프레임워크 API | Apache-2.0 | UI · AccessibilityService · ForegroundService (`specialUse`) |
+| **[Shizuku API (`RikkaApps/Shizuku-API`)](https://github.com/RikkaApps/Shizuku-API)** & **[HiddenApiRefinePlugin](https://github.com/RikkaApps/HiddenApiRefinePlugin)** | [`libs/`](./libs) (`shizuku-api`, `shizuku-provider`, `shizuku-aidl`, `rikka-refine-annotation`) | MIT | Full 빌드 전용 가상 디스플레이·권한 확장·접근성 자동 복구 연동 |
 | **[llama.cpp (`ggml-org/llama.cpp`)](https://github.com/ggml-org/llama.cpp)** | [`llama_jni/`](./llama_jni) (`libllama_jni.so`) | MIT | 온디바이스 GGUF LLM 추론 (Vulkan → OpenCL → CPU 단계적 폴백) |
-| **Google Play Services ML Kit Text Recognition v2** | [`libs/`](./libs) (언번들 Play Services 모듈) | Apache-2.0 / Google APIs ToS | 5개 문자권(한·영·일·중·힌디) 온디바이스 OCR |
+| **Google Play Services ML Kit Text Recognition v2** | [`libs/`](./libs) (`play-services-mlkit-text-recognition-*`, `vision-common 17.3.0`, `common 18.11.0`) | Apache-2.0 / Google APIs ToS | 5개 문자권(한·영·일·중·힌디) 온디바이스 OCR |
+| **AndroidX · Play Services Core · Firebase Components / Datatransport** | [`libs/`](./libs) (`core 1.2.0`, `exifinterface 1.0.0`, `lifecycle 2.0.0`, `play-services-base 18.5.0`, `firebase-components/encoders`, `transport-runtime/cct`, `javax.inject`) | Apache-2.0 / Google APIs ToS | 안드로이드 호환성 유틸리티 및 ML Kit 런타임 의존성 |
+| **Go / `golang.org/x/*` / `wireguard-go` / `gVisor` / `goja` / `coder/websocket`** | [`tsnet_jni/go.mod`](./tsnet_jni/go.mod) | BSD-3-Clause / MIT / Apache-2.0 / ISC | `libtsnet.so` 네트워킹·암호화·유저스페이스 WireGuard·TCP/IP 스택 |
+| **Android SDK (API 34) & Material Symbols** | 표준 프레임워크 API | Apache-2.0 | UI · AccessibilityService · ForegroundService (`specialUse`) · 벡터 아이콘 |
+| **[webadb.js](https://github.com/webadb/webadb.js)** · **[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)** (`3.4.17`) · **[Pretendard](https://github.com/orioncactus/pretendard)** (`1.3.9`) | [`docs/index.html`](./docs/index.html) | MIT / SIL OFL 1.1 | 브라우저 기반 WebUSB 원클릭 설치·세팅 웹페이지 |
 
-> 참고: 앱 UI/안내에서 링크하는 [Shizuku (`v13.7.0-thedjchi`)](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi) 및 [Tailscale](https://tailscale.com) 서비스·앱은 각 저작권자의 라이선스 및 이용약관을 따릅니다.
+> 참고: 앱 UI/웹 설치기에서 링크·설치하는 [Shizuku (`v13.7.0-thedjchi`, Apache-2.0)](https://github.com/thedjchi/Shizuku/releases/tag/v13.7.0-thedjchi) 및 [Tailscale](https://tailscale.com) 서비스·앱은 각 저작권자의 라이선스 및 이용약관을 따릅니다.

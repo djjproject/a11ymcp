@@ -168,6 +168,7 @@ public final class LocalLlmAgent {
 
     public static void cancel() {
         cancelRequested.set(true);
+        LocalLlmManager.cancelGeneration();
     }
 
     public static JSONObject run(Context ctx, String userGoal, int maxSteps, float temperature, AgentListener listener) {
@@ -184,6 +185,7 @@ public final class LocalLlmAgent {
                 return out;
             }
             cancelRequested.set(false);
+            LocalLlmManager.clearCancelFlag();
             int limit = Math.max(1, Math.min(30, maxSteps <= 0 ? 6 : maxSteps));
             float temp = Math.max(0.0f, Math.min(1.0f, temperature <= 0f ? 0.1f : temperature));
             JSONArray stepsLog = new JSONArray();
@@ -260,6 +262,11 @@ public final class LocalLlmAgent {
 
                     emit(listener, step, limit, "로컬 LLM 판단 중...");
                     JSONObject gen = LocalLlmManager.generate(ctx, sysBuf.toString(), prompt.toString(), 512, temp, true);
+                    if (cancelRequested.get() || gen.optBoolean("cancelled", false)) {
+                        summary = "사용자가 에이전트를 중지했습니다.";
+                        emit(listener, step, limit, summary);
+                        break;
+                    }
                     if (!gen.optBoolean("ok", false)) {
                         String err = gen.optString("hint", gen.optString("error", "로컬 LLM 추론 실패"));
                         emit(listener, step, limit, "실패: " + err);

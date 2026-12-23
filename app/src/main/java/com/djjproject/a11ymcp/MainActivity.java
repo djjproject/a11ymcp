@@ -5350,6 +5350,8 @@ public class MainActivity extends Activity {
         boolean busy = LocalLlmAgent.isRunning() || LocalLlmManager.isInferenceBusy();
         if (LocalLlmAgent.isRunning()) {
             LocalLlmAgent.cancel();
+        } else if (LocalLlmManager.isInferenceBusy()) {
+            LocalLlmManager.cancelGeneration();
         }
         if (busy) {
             Toast.makeText(this, "진행 중인 추론이 끝나면 자동 적용됩니다...", Toast.LENGTH_SHORT).show();
@@ -5380,7 +5382,9 @@ public class MainActivity extends Activity {
 
     private void refreshLocalLlmUi() {
         if (tvLocalLlmStatus == null) return;
-        org.json.JSONObject st = LocalLlmManager.getStatusJson(this);
+        org.json.JSONObject st = (LocalLlmManager.isInferenceBusy() || LocalLlmAgent.isRunning())
+                ? LocalLlmManager.getLiveStatusJson(this)
+                : LocalLlmManager.getStatusJson(this);
         renderLocalLlmStatusText(st);
         String activeModel = st.optString("active_model", "");
 
@@ -5492,8 +5496,8 @@ public class MainActivity extends Activity {
                     btnUse.setLayoutParams(useLp);
                     btnUse.setOnClickListener(v -> {
                         LocalLlmManager.setActiveModelName(this, preset.fileName);
-                        refreshLocalLlmUi();
                         unloadLocalLlmSafely("활성 모델 변경: " + preset.displayName);
+                        refreshLocalLlmUi();
                     });
 
                     Button btnDel = makeMaterialButton(btns, "삭제", Style.OUTLINED);
@@ -5526,8 +5530,8 @@ public class MainActivity extends Activity {
                         bSel.setTextSize(11f);
                         bSel.setOnClickListener(v -> {
                             LocalLlmManager.setActiveModelName(this, f.getName());
-                            refreshLocalLlmUi();
                             unloadLocalLlmSafely("활성 모델 변경: " + f.getName());
+                            refreshLocalLlmUi();
                         });
                     }
                     Button bDel = makeMaterialButton(row, "삭제", Style.OUTLINED);
@@ -5853,12 +5857,24 @@ public class MainActivity extends Activity {
         LinearLayout cardAndroid = makeCard(root, getString(R.string.card_oss_android));
         String[][] androidLibs = new String[][]{
                 {"A11yMCP", "MIT", "This project — Accessibility & MCP Automation Bridge", "https://github.com/djjproject/a11ymcp"},
-                {"Shizuku (API / AIDL / Provider)", "MIT", "dev.rikka.shizuku — Privileged ADB/Shell binder bridge (libs/shizuku-*.jar)", "https://github.com/RikkaApps/Shizuku-API"},
+                {"Shizuku API / AIDL / Provider", "MIT", "dev.rikka.shizuku — Privileged ADB/Shell binder bridge (libs/shizuku-*.jar)", "https://github.com/RikkaApps/Shizuku-API"},
+                {"Shizuku Companion App (v13.7.0-thedjchi)", "Apache 2.0", "thedjchi/Shizuku — External companion app for wireless debugging & privileged shell", "https://github.com/thedjchi/Shizuku"},
                 {"Rikka Refine Annotation", "MIT", "dev.rikka.tools.refine — Hidden API annotation support (libs/rikka-refine-annotation.jar)", "https://github.com/RikkaApps/HiddenApiRefinePlugin"},
+                {"AndroidX Core / ExifInterface / Lifecycle", "Apache 2.0", "core 1.2.0, annotation 1.0.0, collection 1.0.0, exifinterface 1.0.0, lifecycle 2.0.0 (libs/)", "https://developer.android.com/jetpack/androidx"},
                 {"Android Open Source Project (AOSP) & Material Symbols", "Apache 2.0", "Android SDK Platform 34 APIs & Material vector icons", "https://source.android.com"}
         };
         for (String[] item : androidLibs) {
             addLicenseItemRow(cardAndroid, item[0], item[1], item[2], item[3]);
+        }
+
+        LinearLayout cardAi = makeCard(root, getString(R.string.card_oss_ai));
+        String[][] aiLibs = new String[][]{
+                {"llama.cpp (ggml-org/llama.cpp)", "MIT", "On-device GGUF LLM inference engine (llama_jni/libllama_jni.so — Vulkan / OpenCL / CPU)", "https://github.com/ggml-org/llama.cpp"},
+                {"Google Play Services ML Kit Text Recognition v2", "Apache 2.0", "5-script on-device OCR (Korean/Latin/Japanese/Chinese/Devanagari; libs/play-services-mlkit-text-recognition-*.jar, vision-common 17.3.0, common 18.11.0; subject to Google APIs ToS)", "https://developers.google.com/ml-kit/vision/text-recognition/v2"},
+                {"Google Play Services Core & Firebase Components / Datatransport", "Apache 2.0", "play-services-base 18.5.0, basement 18.4.0, tasks 18.2.0, firebase-components/encoders, transport-runtime/cct, javax.inject (libs/)", "https://github.com/firebase/firebase-android-sdk"}
+        };
+        for (String[] item : aiLibs) {
+            addLicenseItemRow(cardAi, item[0], item[1], item[2], item[3]);
         }
 
         LinearLayout cardGo = makeCard(root, getString(R.string.card_oss_go));

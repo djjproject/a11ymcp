@@ -223,10 +223,34 @@ public final class LocalLlmManager {
     private LocalLlmManager() {
     }
 
+    private static final AtomicBoolean generationCancelRequested = new AtomicBoolean(false);
+
     private static native String nativeGetStatus();
     private static native String nativeLoadModel(String modelPath, int nCtx, String backendMode, int nThreads);
     private static native void nativeUnload();
     private static native String nativeGenerate(String systemPrompt, String userPrompt, int maxTokens, float temperature);
+    private static native void nativeCancelGeneration();
+    private static native void nativeResetCancel();
+
+    public static void cancelGeneration() {
+        generationCancelRequested.set(true);
+        if (nativeLoaded) {
+            try {
+                nativeCancelGeneration();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    public static void clearCancelFlag() {
+        generationCancelRequested.set(false);
+        if (nativeLoaded) {
+            try {
+                nativeResetCancel();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
 
     public static synchronized boolean ensureNativeLoaded() {
         if (nativeChecked) {
@@ -849,6 +873,28 @@ public final class LocalLlmManager {
     }
 
     public static JSONObject getStatusJson(Context ctx) {
+        if (isInferenceBusy()) {
+            JSONObject out = getLiveStatusJson(ctx);
+            try {
+                String active = out.optString("active_model", "");
+                out.put("downloading", downloading.get());
+                if (downloading.get()) {
+                    out.put("downloading_file", activeDownloadFile);
+                    out.put("downloading_percent", activeDownloadPercent);
+                }
+                JSONArray models = new JSONArray();
+                for (File f : listInstalledModels(ctx)) {
+                    JSONObject m = new JSONObject();
+                    m.put("name", f.getName());
+                    m.put("size_mb", Math.round(f.length() / (1024.0 * 1024.0)));
+                    m.put("active", f.getName().equals(active));
+                    models.put(m);
+                }
+                out.put("installed_models", models);
+            } catch (Throwable ignored) {
+            }
+            return out;
+        }
         JSONObject out = new JSONObject();
         try {
             boolean hasNative = ensureNativeLoaded();
@@ -858,6 +904,9 @@ public final class LocalLlmManager {
                 out.put("native_error", nativeLoadError);
             } else {
                 JSONObject st = new JSONObject(nativeGetStatus());
+                if (st.optBoolean("busy", false)) {
+                    return getLiveStatusJson(ctx);
+                }
                 gpuAvailCached = st.optBoolean("gpu_available", false);
                 gpuNameCached = st.optString("gpu_name", "");
                 openclAvailCached = st.optBoolean("opencl_available", false);
@@ -987,7 +1036,19 @@ public final class LocalLlmManager {
             }
             int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() / 2));
 
+            if (generationCancelRequested.get()) {
+                out.put("ok", false);
+                out.put("cancelled", true);
+                out.put("error", "cancelled");
+                return out;
+            }
             synchronized (INFER_LOCK) {
+                if (generationCancelRequested.get()) {
+                    out.put("ok", false);
+                    out.put("cancelled", true);
+                    out.put("error", "cancelled");
+                    return out;
+                }
                 cancelScheduledUnloadLocked();
                 String absPath = modelFile.getAbsolutePath();
                 if (!absPath.equals(loadedModelPath) || loadedCtxSize != nCtx || !effectiveMode.equals(loadedGpuMode)) {
@@ -1029,6 +1090,13 @@ public final class LocalLlmManager {
                     lastFallbackTrace = loadRes.optString("fallback_trace", "");
                 }
 
+                if (generationCancelRequested.get()) {
+                    runtimeState = modelCurrentlyLoaded ? "loaded" : "unloaded";
+                    out.put("ok", false);
+                    out.put("cancelled", true);
+                    out.put("error", "cancelled");
+                    return out;
+                }
                 runtimeState = "generating";
                 int clampedMax = Math.max(16, Math.min(2048, maxTokens <= 0 ? 256 : maxTokens));
                 float clampedTemp = Math.max(0.0f, Math.min(2.0f, temperature));
@@ -1036,9 +1104,14 @@ public final class LocalLlmManager {
                 if (trackGpu) {
                     sp.edit().putString(PREF_GPU_IN_FLIGHT, effectiveMode).commit();
                 }
-                String genRaw = nativeGenerate(sys, userPrompt.trim(), clampedMax, clampedTemp);
-                if (trackGpu) {
-                    sp.edit().putString(PREF_GPU_IN_FLIGHT, "").commit();
+                String genRaw;
+                try {
+                    genRaw = nativeGenerate(sys, userPrompt.trim(), clampedMax, clampedTemp);
+                } finally {
+                    clearCancelFlag();
+                    if (trackGpu) {
+                        sp.edit().putString(PREF_GPU_IN_FLIGHT, "").commit();
+                    }
                 }
                 runtimeState = modelCurrentlyLoaded ? "loaded" : "unloaded";
                 if (modelCurrentlyLoaded) {
