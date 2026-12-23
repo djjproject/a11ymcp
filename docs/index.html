@@ -721,184 +721,320 @@
 
   <!-- ONE-CLICK PROVISIONING (Below 5-Step Installer) -->
   <section id="oneclick-provision" class="mx-auto max-w-7xl px-5 pb-20 sm:px-8 sm:pb-24">
-    <div class="glass-card rounded-3xl p-6 sm:p-9 lg:p-10 space-y-8 border border-emerald-500/30">
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-800 pb-4">
-        <div>
-          <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">One-Click Batch Setup</span>
-          <h2 class="text-xl sm:text-2xl font-bold text-white mt-0.5">원스텝 자동 세팅 (대량 기기 사전 설정)</h2>
-          <p class="text-xs sm:text-sm text-slate-400 mt-1">USB로 연결된 기기에 권한 일괄 승인, Shizuku 무선 디버깅·데몬 기동, 앱 기본 설정, Tailscale Auth Key 무인 로그인, 공통 루틴, <strong>OAuth 2.0 페어링 토큰 표시</strong>까지 한 번에 실행합니다.</p>
+    <div class="glass-card rounded-3xl p-6 sm:p-10 lg:p-12 space-y-10 border border-emerald-500/30">
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between border-b border-slate-800/90 pb-6">
+        <div class="space-y-2 max-w-3xl">
+          <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-300">One-Click Batch Setup</span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">원스텝 자동 세팅 (대량 기기 사전 설정)</h2>
+          <p class="text-sm text-slate-400 leading-relaxed">USB로 연결된 기기에 최신 APK 설치, 권한 일괄 승인, Shizuku 무선 디버깅·데몬 기동, 앱·보안·디스플레이 최신 설정, Tailscale Auth Key 무인 로그인, 공통 루틴, <strong>OAuth 2.0 페어링 토큰 발급</strong>까지 한 번에 실행합니다.</p>
         </div>
-        <div id="oc-status-badge" class="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300 shrink-0">
-          <span id="oc-status-dot" class="h-2 w-2 rounded-full bg-slate-500"></span>
+        <div id="oc-status-badge" class="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900/90 px-4 py-2 text-xs font-semibold text-slate-300 shrink-0">
+          <span id="oc-status-dot" class="h-2.5 w-2.5 rounded-full bg-slate-500"></span>
           <span id="oc-status-text">USB 연결 대기</span>
         </div>
       </div>
 
-      <div class="grid gap-7 lg:grid-cols-12 lg:gap-8">
-        <!-- Left: All Preset Options -->
-        <div class="lg:col-span-7 space-y-4">
-          <!-- Tailscale Unattended -->
-          <div class="rounded-2xl border border-cyan-500/25 bg-slate-900/65 p-5 sm:p-6 space-y-4">
-            <div class="flex items-center justify-between">
-              <div class="text-xs font-bold uppercase tracking-wider text-cyan-400">1. Tailscale 무인 연결 (별칭 + Auth Key)</div>
-              <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
-                <input id="oc-ts-start" type="checkbox" checked class="accent-emerald-500" />
-                자동 연결
-              </label>
+      <div class="space-y-8">
+        <!-- 1. Tailscale Unattended -->
+        <div class="rounded-2xl border border-cyan-500/25 bg-slate-900/60 p-6 sm:p-8 space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="text-xs font-bold uppercase tracking-wider text-cyan-400">STEP 1 · NETWORK</div>
+              <h3 class="text-base sm:text-lg font-bold text-white">Tailscale 무인 연결 (별칭 + Auth Key)</h3>
             </div>
-            <div class="grid gap-3 sm:grid-cols-2">
-              <label class="block space-y-1 text-xs">
-                <span class="text-slate-300 font-semibold">Hostname (별칭)</span>
-                <input id="oc-ts-host" type="text" value="a11y-{serial}" placeholder="예: a11y-{serial} 또는 phone-01" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none" />
-                <span class="text-[11px] text-slate-500"><code class="text-slate-400">{serial}</code> 입력 시 기기 시리얼 뒷자리로 자동 치환</span>
-              </label>
-              <label class="block space-y-1 text-xs">
-                <span class="text-slate-300 font-semibold">Auth Key (토큰)</span>
-                <input id="oc-ts-key" type="password" placeholder="tskey-auth-..." class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none" />
-                <span class="text-[11px] text-slate-500">브라우저 메모리에서만 사용 (서버 전송 없음)</span>
-              </label>
-            </div>
-            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-              <input id="oc-ts-funnel" type="checkbox" checked class="accent-emerald-500" />
-              Tailscale Funnel 활성화 (외부 HTTPS 엔드포인트 자동 오픈)
+            <label class="inline-flex items-center gap-2.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-xs sm:text-sm font-semibold text-cyan-200 cursor-pointer hover:bg-cyan-500/15 transition">
+              <input id="oc-ts-start" type="checkbox" checked class="h-4 w-4 accent-emerald-500" />
+              Tailscale 자동 연결
             </label>
-            <details class="rounded-lg border border-cyan-500/20 bg-slate-950/70 p-3 text-xs text-slate-300">
-              <summary class="cursor-pointer font-semibold text-cyan-300 hover:text-cyan-200">Tailscale Auth Key (토큰) 발급 방법 보기</summary>
-              <ol class="mt-2.5 space-y-1.5 pl-4 list-decimal text-[11px] sm:text-xs text-slate-300 leading-relaxed">
-                <li><a href="https://login.tailscale.com/admin/settings/keys" target="_blank" rel="noopener noreferrer" class="text-cyan-400 underline hover:text-cyan-300">Tailscale 관리 콘솔 → Settings → Keys</a> 페이지에 로그인합니다.</li>
-                <li><strong>Auth keys</strong> 영역에서 <strong>Generate auth key...</strong> 버튼을 누릅니다.</li>
-                <li>옵션 설정:
-                  <ul class="mt-1 space-y-0.5 pl-4 list-disc text-slate-400">
-                    <li><strong>Reusable</strong>: 여러 대의 기기를 연속 세팅할 때 <strong>ON 권장</strong> (1대만 세팅하면 OFF 가능)</li>
-                    <li><strong>Ephemeral</strong>: <strong>OFF 유지</strong> (ON이면 오프라인 시 노드가 자동 삭제됨)</li>
-                    <li><strong>Expiration</strong>: 원하는 만료 기간 선택 (예: 90일, 발급된 기기 세션은 만료 후에도 유지)</li>
-                    <li><em>(선택)</em> <strong>Tags</strong>를 쓰려면 ACL의 <code class="text-slate-300">tagOwners</code>와 Funnel 권한을 먼저 설정하세요.</li>
-                  </ul>
-                </li>
-                <li><strong>Generate key</strong>를 누르면 표시되는 <code class="rounded bg-slate-800 px-1 py-0.5 font-mono text-emerald-300">tskey-auth-...</code> 문자열을 복사해 위 <strong>Auth Key</strong> 입력창에 붙여넣습니다. (발급 직후 1회만 표시됨)</li>
-                <li><em>참고:</em> Funnel 외부 HTTPS를 쓰려면 <a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener noreferrer" class="text-cyan-400 underline hover:text-cyan-300">DNS 탭</a>에서 <strong>HTTPS Certificates</strong> 활성화와 <a href="https://login.tailscale.com/admin/acls/file" target="_blank" rel="noopener noreferrer" class="text-cyan-400 underline hover:text-cyan-300">Access Controls</a>의 <code class="text-slate-300">funnel</code> 권한(위 4단계 안내 참고)이 1회 설정되어 있어야 합니다.</li>
-              </ol>
-            </details>
           </div>
 
-          <!-- App Settings -->
-          <div class="rounded-2xl border border-slate-800/80 bg-slate-900/65 p-5 sm:p-6 space-y-4">
-            <div class="text-xs font-bold uppercase tracking-wider text-emerald-400">2. 앱 기본 사전 설정</div>
-            <div class="grid gap-3 sm:grid-cols-3">
-              <label class="block space-y-1 text-xs">
-                <span class="text-slate-300 font-semibold">MCP 포트</span>
-                <input id="oc-port" type="number" min="1024" max="65535" value="8765" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none" />
-              </label>
-              <label class="block space-y-1 text-xs">
-                <span class="text-slate-300 font-semibold">기본 디스플레이</span>
-                <select id="oc-display-mode" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none">
-                  <option value="virtual" selected>가상 (virtual)</option>
-                  <option value="desktop">데스크탑 (desktop)</option>
-                  <option value="main">자체 (main)</option>
-                </select>
-              </label>
-              <label class="block space-y-1 text-xs">
-                <span class="text-slate-300 font-semibold">OAuth 클라이언트명</span>
-                <input id="oc-client-name" type="text" value="WebUSB-OAuth2" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
-              </label>
-            </div>
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs sm:text-[13px] text-slate-300 pt-2">
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-start-server" type="checkbox" checked class="accent-emerald-500" />MCP 서버 자동 시작</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-auth-always" type="checkbox" class="accent-emerald-500" />신규 인증 상시 허용</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-sess-unlim" type="checkbox" checked class="accent-emerald-500" />세션 무제한</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-vd-isolate" type="checkbox" checked class="accent-emerald-500" />VD 포커스 격리</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-vd-screenoff" type="checkbox" class="accent-emerald-500" />화면 꺼짐 실행</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-vd-window" type="checkbox" checked class="accent-emerald-500" />VD PiP 창 표시</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-vd-drift" type="checkbox" checked class="accent-emerald-500" />VD 이탈 자동 복구</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-screen-lease" type="checkbox" checked class="accent-emerald-500" />화면 리스 (배타 제어)</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-disc-alert" type="checkbox" checked class="accent-emerald-500" />연결 끊김 알림</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-mint-token" type="checkbox" checked class="accent-emerald-500" />OAuth/Bearer 즉시 발급</label>
-            </div>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <label class="block space-y-2 text-xs sm:text-sm">
+              <span class="text-slate-200 font-semibold">Hostname (별칭)</span>
+              <input id="oc-ts-host" type="text" value="a11y-{serial}" placeholder="예: a11y-{serial} 또는 phone-01" class="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 px-4 py-3 font-mono text-sm text-white focus:border-emerald-500 focus:outline-none transition" />
+              <span class="block text-xs text-slate-500"><code class="text-slate-400">{serial}</code> 입력 시 기기 시리얼 뒷자리로 자동 치환됩니다.</span>
+            </label>
+            <label class="block space-y-2 text-xs sm:text-sm">
+              <span class="text-slate-200 font-semibold">Auth Key (토큰)</span>
+              <input id="oc-ts-key" type="password" placeholder="tskey-auth-..." class="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 px-4 py-3 font-mono text-sm text-white focus:border-emerald-500 focus:outline-none transition" />
+              <span class="block text-xs text-slate-500">브라우저 메모리에서만 사용되며 외부 서버로 전송되지 않습니다.</span>
+            </label>
           </div>
 
-          <!-- System Permissions & Shizuku Wireless Debugging -->
-          <div class="rounded-2xl border border-slate-800/80 bg-slate-900/65 p-5 sm:p-6 space-y-3.5">
-            <div class="text-xs font-bold uppercase tracking-wider text-amber-400">3. 시스템 권한 &amp; Shizuku 무선 디버깅 자동화</div>
-            <div class="grid gap-3 sm:grid-cols-2 text-xs sm:text-[13px] text-slate-300">
-              <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-emerald-300 sm:col-span-2"><input id="oc-install-apks" type="checkbox" checked class="accent-emerald-500" />A11yMCP Full + Shizuku (v13.7.0-thedjchi) 최신 APK 자동 설치 (미설치/구버전 자동 업데이트)</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-a11y" type="checkbox" checked class="accent-emerald-500" />접근성 서비스 자동 활성화</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-noti" type="checkbox" checked class="accent-emerald-500" />알림 리스너 자동 활성화</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-overlay" type="checkbox" checked class="accent-emerald-500" />다른 앱 위에 표시(PiP) 허용</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-battery" type="checkbox" checked class="accent-emerald-500" />배터리 최적화 제외</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-perm-runtime" type="checkbox" checked class="accent-emerald-500" />런타임 권한 일괄 승인</label>
-              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="oc-shizuku-auto" type="checkbox" checked class="accent-emerald-500" />무선 디버깅 ON + Shizuku 자동 기동</label>
-            </div>
-          </div>
+          <label class="flex items-start gap-3.5 rounded-xl border border-slate-800 bg-slate-950/60 p-4 cursor-pointer hover:border-cyan-500/40 transition">
+            <input id="oc-ts-funnel" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+            <span class="space-y-0.5">
+              <span class="block text-sm font-semibold text-slate-100">Tailscale Funnel 활성화</span>
+              <span class="block text-xs text-slate-400">외부 AI 에이전트가 접속할 수 있는 HTTPS 엔드포인트를 자동으로 엽니다.</span>
+            </span>
+          </label>
 
-          <!-- Optional Routines JSON -->
-          <details class="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-xs">
-            <summary class="cursor-pointer font-bold text-slate-300 hover:text-white">4. 공통 자동화 루틴 JSON 사전 주입 (선택)</summary>
-            <div class="mt-3 space-y-2">
-              <textarea id="oc-routines-json" rows="4" placeholder='[{"name":"배터리 체크","description":"20% 미만 절전","code":"const st=call("a11y_device_status",{}); log(st.battery_pct); return st;","display_mode":"default"}]' class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 font-mono text-[11px] text-slate-200 focus:border-emerald-500 focus:outline-none"></textarea>
-              <p class="text-[11px] text-slate-500">배열(<code class="text-slate-400">[...]</code>) 형식으로 넣으면 앱에 자동 등록됩니다.</p>
-            </div>
+          <details class="rounded-xl border border-cyan-500/20 bg-slate-950/75 p-4 sm:p-5 text-xs sm:text-sm text-slate-300">
+            <summary class="cursor-pointer font-semibold text-cyan-300 hover:text-cyan-200 select-none">Tailscale Auth Key (토큰) 발급 방법 보기</summary>
+            <ol class="mt-4 space-y-2.5 pl-5 list-decimal text-xs sm:text-sm text-slate-300 leading-relaxed">
+              <li><a href="https://login.tailscale.com/admin/settings/keys" target="_blank" rel="noopener noreferrer" class="text-cyan-400 underline hover:text-cyan-300">Tailscale 관리 콘솔 → Settings → Keys</a> 페이지에 로그인합니다.</li>
+              <li><strong>Auth keys</strong> 영역에서 <strong>Generate auth key...</strong> 버튼을 누릅니다.</li>
+              <li>옵션 설정:
+                <ul class="mt-1.5 space-y-1 pl-5 list-disc text-xs text-slate-400">
+                  <li><strong>Reusable</strong>: 여러 대의 기기를 연속 세팅할 때 <strong>ON 권장</strong> (1대만 세팅하면 OFF 가능)</li>
+                  <li><strong>Ephemeral</strong>: <strong>OFF 유지</strong> (ON이면 오프라인 시 노드가 자동 삭제됨)</li>
+                  <li><strong>Expiration</strong>: 원하는 만료 기간 선택 (예: 90일, 이미 로그인된 기기 세션은 만료 후에도 유지)</li>
+                  <li><em>(선택)</em> <strong>Tags</strong>를 쓰려면 ACL의 <code class="text-slate-300">tagOwners</code>와 Funnel 권한을 먼저 설정하세요.</li>
+                </ul>
+              </li>
+              <li><strong>Generate key</strong>를 누르면 표시되는 <code class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-emerald-300">tskey-auth-...</code> 문자열을 복사해 위 <strong>Auth Key</strong> 입력창에 붙여넣습니다. (발급 직후 1회만 표시됨)</li>
+              <li><em>참고:</em> Funnel 외부 HTTPS를 쓰려면 <a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener noreferrer" class="text-cyan-400 underline hover:text-cyan-300">DNS 탭</a>에서 <strong>HTTPS Certificates</strong> 활성화와 <a href="https://login.tailscale.com/admin/acls/file" target="_blank" rel="noopener noreferrer" class="text-cyan-400 underline hover:text-cyan-300">Access Controls</a>의 <code class="text-slate-300">funnel</code> 권한(위 4단계 안내 참고)이 1회 설정되어 있어야 합니다.</li>
+            </ol>
           </details>
+        </div>
 
-          <div class="grid gap-3 sm:grid-cols-2">
-            <button id="btn-oc-connect" type="button" class="flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm font-bold text-white hover:border-emerald-500/50 transition">
-              USB 기기 연결 (또는 위 1단계 재사용)
-            </button>
-            <button id="btn-oc-apply" type="button" class="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400 transition shadow-lg shadow-emerald-500/20">
-              원스텝 세팅 일괄 실행
-            </button>
+        <!-- 2. App, Display, Tool Mode & Security Settings -->
+        <div class="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-6 sm:p-8 space-y-8">
+          <div class="space-y-1">
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-400">STEP 2 · APP &amp; DISPLAY &amp; SECURITY</div>
+            <h3 class="text-base sm:text-lg font-bold text-white">앱 기본 · 디스플레이 · 도구 모드 · 보안 사전 설정</h3>
+          </div>
+
+          <!-- 2A. Core inputs & dropdowns -->
+          <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <label class="block space-y-2 text-xs sm:text-sm">
+              <span class="text-slate-200 font-semibold">MCP 포트</span>
+              <input id="oc-port" type="number" min="1024" max="65535" value="8765" class="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 px-4 py-3 font-mono text-sm text-white focus:border-emerald-500 focus:outline-none" />
+            </label>
+            <label class="block space-y-2 text-xs sm:text-sm">
+              <span class="text-slate-200 font-semibold">OAuth 클라이언트명</span>
+              <input id="oc-client-name" type="text" value="WebUSB-OAuth2" class="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 px-4 py-3 text-sm text-white focus:border-emerald-500 focus:outline-none" />
+            </label>
+            <label class="block space-y-2 text-xs sm:text-sm">
+              <span class="text-slate-200 font-semibold">기본 디스플레이</span>
+              <select id="oc-display-mode" class="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 px-4 py-3 text-sm text-white focus:border-emerald-500 focus:outline-none">
+                <option value="virtual" selected>가상 디스플레이 (virtual)</option>
+                <option value="desktop">데스크탑 (desktop)</option>
+                <option value="main">자체 메인 화면 (main)</option>
+              </select>
+            </label>
+            <label class="block space-y-2 text-xs sm:text-sm">
+              <span class="text-slate-200 font-semibold">VD 창 표시 모드 (4단)</span>
+              <select id="oc-vd-window-mode" class="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 px-4 py-3 text-sm text-white focus:border-emerald-500 focus:outline-none">
+                <option value="on" selected>PiP 창 표시 (ON)</option>
+                <option value="pill">상단 알약 표시 (Pill)</option>
+                <option value="bubble">플로팅 버블 (Bubble)</option>
+                <option value="off">완전 숨김 / 헤드리스 (OFF)</option>
+              </select>
+            </label>
+            <label class="block space-y-2 text-xs sm:text-sm">
+              <span class="text-slate-200 font-semibold">MCP 도구 노출 모드</span>
+              <select id="oc-tool-mode" class="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 px-4 py-3 text-sm text-white focus:border-emerald-500 focus:outline-none">
+                <option value="default" selected>전체 도구 (Full 129개)</option>
+                <option value="fast">Fast 모드 (핵심 21개 · 초경량)</option>
+                <option value="gateway">3-Tool 게이트웨이 (토큰 절감)</option>
+              </select>
+            </label>
+            <label class="block space-y-2 text-xs sm:text-sm">
+              <span class="text-slate-200 font-semibold">작업 완료음 스타일</span>
+              <select id="oc-completion-sound" class="w-full rounded-xl border border-slate-700/90 bg-slate-950/90 px-4 py-3 text-sm text-white focus:border-emerald-500 focus:outline-none">
+                <option value="glass" selected>글래스 (Glass · 기본)</option>
+                <option value="velvet">벨벳 (Velvet)</option>
+                <option value="pulse">펄스 (Pulse)</option>
+                <option value="off">끄기 (OFF)</option>
+              </select>
+            </label>
+          </div>
+
+          <!-- 2B. Server & Display Toggles -->
+          <div class="space-y-3.5 pt-2 border-t border-slate-800/80">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">서버 · 인증 · 가상 디스플레이 동작</div>
+            <div class="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
+                <input id="oc-start-server" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">MCP 서버 자동 시작</span><span class="block text-xs text-slate-400 mt-0.5">세팅 직후 로컬 HTTP/MCP 서버 기동</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
+                <input id="oc-sess-unlim" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">세션 무제한</span><span class="block text-xs text-slate-400 mt-0.5">Bearer 토큰 만료 없이 영구 유지</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
+                <input id="oc-mint-token" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">OAuth/Bearer 즉시 발급</span><span class="block text-xs text-slate-400 mt-0.5">완료 직후 페어링 토큰·프롬프트 출력</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
+                <input id="oc-auth-always" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">신규 인증 상시 허용</span><span class="block text-xs text-slate-400 mt-0.5">OTP/TOTP 신규 페어링 항상 열어둠</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
+                <input id="oc-vd-isolate" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">VD 포커스 격리</span><span class="block text-xs text-slate-400 mt-0.5">백그라운드 실행 시 메인 키보드 보호</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
+                <input id="oc-vd-screenoff" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">화면 꺼짐 실행</span><span class="block text-xs text-slate-400 mt-0.5">잠금/꺼짐 상태에서도 VD 작업 유지</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
+                <input id="oc-vd-drift" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">VD 이탈 자동 복구</span><span class="block text-xs text-slate-400 mt-0.5">메인 화면으로 튄 앱을 VD로 자동 복귀</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
+                <input id="oc-screen-lease" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">화면 리스 (배타 제어)</span><span class="block text-xs text-slate-400 mt-0.5">다중 에이전트 동시 터치 충돌 방지</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
+                <input id="oc-edge-lighting" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">엣지 라이팅 오버레이</span><span class="block text-xs text-slate-400 mt-0.5">AI 제어 중 화면 테두리 글로우 표시</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
+                <input id="oc-edge-black" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">엣지 라이팅 다크 모드</span><span class="block text-xs text-slate-400 mt-0.5">제어 중 화면을 어둡게 덮는 블랙 오버레이</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
+                <input id="oc-disc-alert" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">연결 끊김 알림</span><span class="block text-xs text-slate-400 mt-0.5">Tailscale 단선·복구 시 로컬 알림</span></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 2C. MCP Security Guards (3종) + Apply to Routines -->
+          <div class="rounded-2xl border border-rose-500/25 bg-rose-950/15 p-5 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-rose-300">MCP 보안 보호 (3종)</div>
+              <span class="text-xs text-slate-400">앱 내 제어/상태 → 안전 탭과 동일</span>
+            </div>
+            <div class="grid gap-3.5 sm:grid-cols-3">
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/60 p-4 cursor-pointer hover:border-rose-400/40 transition">
+                <input id="oc-risk-guard" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">위험 액션 가드</span><span class="block text-xs text-slate-400 mt-0.5">결제·송금·삭제 키워드 자동 차단</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/60 p-4 cursor-pointer hover:border-rose-400/40 transition">
+                <input id="oc-sensitive-guard" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">민감 액션 사전 승인</span><span class="block text-xs text-slate-400 mt-0.5">SMS·통화 등 실행 전 승인 시트 표시</span></span>
+              </label>
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/60 p-4 cursor-pointer hover:border-rose-400/40 transition">
+                <input id="oc-secure-screen" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span><span class="block text-sm font-semibold text-slate-100">앱 화면 캡처 방지</span><span class="block text-xs text-slate-400 mt-0.5">FLAG_SECURE로 A11yMCP 화면 보호</span></span>
+              </label>
+            </div>
+            <div class="border-t border-rose-500/20 pt-4">
+              <label class="flex items-start gap-3 rounded-xl border border-slate-800/80 bg-slate-950/50 p-4 cursor-pointer hover:border-rose-400/40 transition">
+                <input id="oc-apply-routines" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <span>
+                  <span class="block text-sm font-semibold text-slate-100">루틴에서도 위 보안 설정 따르기</span>
+                  <span class="block text-xs text-slate-400 mt-0.5">기본 OFF(무시·통과): 로컬·예약 자동화 루틴은 위 3종 가드를 우회해 무인 실행됩니다.</span>
+                </span>
+              </label>
+            </div>
           </div>
         </div>
 
-        <!-- Right: Live Log & OAuth 2.0 Result Card -->
-        <div class="lg:col-span-5 flex flex-col gap-4">
-          <div class="rounded-xl border border-slate-800 bg-[#05080f] p-4 flex-1 flex flex-col gap-2">
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-bold text-slate-300">원스텝 실행 로그</span>
-              <button type="button" onclick="document.getElementById('oc-log').textContent=''" class="text-[11px] text-slate-500 hover:text-slate-300">지우기</button>
-            </div>
-            <pre id="oc-log" class="h-72 overflow-y-auto rounded-xl bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-300 whitespace-pre-wrap">USB 기기를 연결한 뒤 [원스텝 세팅 일괄 실행]을 누르세요.</pre>
+        <!-- 3. System Permissions & Shizuku Wireless Debugging -->
+        <div class="rounded-2xl border border-amber-500/25 bg-slate-900/60 p-6 sm:p-8 space-y-5">
+          <div class="space-y-1">
+            <div class="text-xs font-bold uppercase tracking-wider text-amber-400">STEP 3 · SYSTEM PERMISSIONS &amp; SHIZUKU</div>
+            <h3 class="text-base sm:text-lg font-bold text-white">시스템 권한 &amp; Shizuku 무선 디버깅 자동화</h3>
           </div>
 
-          <!-- OAuth 2.0 Pairing Result -->
-          <div id="oc-result-card" class="hidden rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-3 text-xs">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-emerald-300">OAuth 2.0 · 페어링 정보 발급 완료</span>
-              <span id="oc-res-flavor" class="rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-200 uppercase">FULL</span>
+          <label class="flex items-start gap-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4 sm:p-5 cursor-pointer hover:bg-emerald-500/15 transition">
+            <input id="oc-install-apks" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+            <span>
+              <span class="block text-sm font-bold text-emerald-200">A11yMCP Full + Shizuku (v13.7.0-thedjchi) 최신 APK 자동 설치</span>
+              <span class="block text-xs text-emerald-200/75 mt-0.5">미설치 또는 구버전 기기에 두 APK를 브라우저에서 직접 다운로드해 자동 설치합니다.</span>
+            </span>
+          </label>
+
+          <div class="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-amber-400/40 transition">
+              <input id="oc-perm-a11y" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+              <span><span class="block text-sm font-semibold text-slate-100">접근성 서비스 활성화</span><span class="block text-xs text-slate-400 mt-0.5">McpAccessibilityService 자동 등록</span></span>
+            </label>
+            <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-amber-400/40 transition">
+              <input id="oc-perm-noti" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+              <span><span class="block text-sm font-semibold text-slate-100">알림 리스너 활성화</span><span class="block text-xs text-slate-400 mt-0.5">알림 읽기·액션·답장 권한 허용</span></span>
+            </label>
+            <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-amber-400/40 transition">
+              <input id="oc-perm-overlay" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+              <span><span class="block text-sm font-semibold text-slate-100">다른 앱 위에 표시(PiP)</span><span class="block text-xs text-slate-400 mt-0.5">가상 디스플레이·엣지 라이팅 오버레이</span></span>
+            </label>
+            <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-amber-400/40 transition">
+              <input id="oc-perm-battery" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+              <span><span class="block text-sm font-semibold text-slate-100">배터리 최적화 제외</span><span class="block text-xs text-slate-400 mt-0.5">백그라운드 MCP 서버 종료 방지</span></span>
+            </label>
+            <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-amber-400/40 transition">
+              <input id="oc-perm-runtime" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+              <span><span class="block text-sm font-semibold text-slate-100">런타임 권한 일괄 승인</span><span class="block text-xs text-slate-400 mt-0.5">알림·전화·위치·카메라·마이크 일괄 허용</span></span>
+            </label>
+            <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-amber-400/40 transition">
+              <input id="oc-shizuku-auto" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+              <span><span class="block text-sm font-semibold text-slate-100">무선 디버깅 + Shizuku 기동</span><span class="block text-xs text-slate-400 mt-0.5">A11yMCP 사전 허용 및 데몬 자동 시작</span></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 4. Optional Routines JSON -->
+        <details class="rounded-2xl border border-slate-800/90 bg-slate-900/50 p-5 sm:p-6 text-sm">
+          <summary class="cursor-pointer font-bold text-slate-200 hover:text-white select-none">STEP 4 · 공통 자동화 루틴 JSON 사전 주입 (선택)</summary>
+          <div class="mt-4 space-y-2.5">
+            <textarea id="oc-routines-json" rows="4" placeholder='[{"name":"배터리 체크","description":"20% 미만 절전","code":"const st=call("a11y_device_status",{}); log(st.battery_pct); return st;","display_mode":"default"}]' class="w-full rounded-xl border border-slate-700 bg-slate-950 p-3.5 font-mono text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"></textarea>
+            <p class="text-xs text-slate-500">배열(<code class="text-slate-400">[...]</code>) 형식으로 넣으면 앱에 자동 등록됩니다.</p>
+          </div>
+        </details>
+
+        <!-- Action Buttons -->
+        <div class="grid gap-4 sm:grid-cols-2 pt-2">
+          <button id="btn-oc-connect" type="button" class="flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800/90 px-6 py-4 text-sm sm:text-base font-bold text-white hover:border-emerald-500/50 hover:bg-slate-800 transition">
+            USB 기기 연결 (또는 위 1단계 재사용)
+          </button>
+          <button id="btn-oc-apply" type="button" class="flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-6 py-4 text-sm sm:text-base font-bold text-slate-950 hover:bg-emerald-400 transition shadow-lg shadow-emerald-500/20">
+            원스텝 세팅 일괄 실행
+          </button>
+        </div>
+
+        <!-- Live Log & OAuth 2.0 Result Card -->
+        <div class="grid gap-6 lg:grid-cols-12 pt-2">
+          <div class="lg:col-span-7 rounded-2xl border border-slate-800 bg-[#05080f] p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between text-xs sm:text-sm">
+              <span class="font-bold text-slate-200">원스텝 실행 로그</span>
+              <button type="button" onclick="document.getElementById('oc-log').textContent=''" class="text-xs text-slate-500 hover:text-slate-300">지우기</button>
             </div>
-            <div class="space-y-2">
-              <div>
-                <div class="text-[11px] text-slate-400">MCP 엔드포인트 URL</div>
-                <div class="flex items-center gap-1.5 mt-0.5">
-                  <input id="oc-res-mcp" readonly class="w-full rounded bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-cyan-300 border border-slate-700" />
-                  <button type="button" onclick="ocCopy('oc-res-mcp')" class="shrink-0 rounded bg-slate-800 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-700">복사</button>
-                </div>
+            <pre id="oc-log" class="h-64 overflow-y-auto rounded-xl bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-300 whitespace-pre-wrap">USB 기기를 연결한 뒤 [원스텝 세팅 일괄 실행]을 누르세요.</pre>
+          </div>
+
+          <div class="lg:col-span-5">
+            <div id="oc-result-card" class="hidden h-full rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-5 space-y-4 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-sm text-emerald-300">OAuth 2.0 · 페어링 정보 발급 완료</span>
+                <span id="oc-res-flavor" class="rounded-md bg-emerald-500/20 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-200 uppercase">FULL</span>
               </div>
-              <div class="grid grid-cols-2 gap-2">
+              <div class="space-y-3">
                 <div>
-                  <div class="text-[11px] text-slate-400">8자리 페어링 OTP</div>
-                  <div class="flex items-center gap-1 mt-0.5">
-                    <input id="oc-res-otp" readonly class="w-full rounded bg-slate-950 px-2.5 py-1.5 font-mono text-xs font-bold text-amber-300 border border-slate-700" />
-                    <button type="button" onclick="ocCopy('oc-res-otp')" class="shrink-0 rounded bg-slate-800 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-700">복사</button>
+                  <div class="text-xs text-slate-400">MCP 엔드포인트 URL</div>
+                  <div class="flex items-center gap-2 mt-1">
+                    <input id="oc-res-mcp" readonly class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-emerald-300" />
+                    <button type="button" onclick="ocCopy('oc-res-mcp')" class="shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 hover:border-emerald-400">복사</button>
                   </div>
                 </div>
                 <div>
-                  <div class="text-[11px] text-slate-400">OAuth Verify URL</div>
-                  <div class="flex items-center gap-1 mt-0.5">
-                    <input id="oc-res-verify" readonly class="w-full rounded bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 border border-slate-700" />
-                    <button type="button" onclick="ocCopy('oc-res-verify')" class="shrink-0 rounded bg-slate-800 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-700">복사</button>
+                  <div class="text-xs text-slate-400">OAuth 2.0 Bearer 토큰</div>
+                  <div class="flex items-center gap-2 mt-1">
+                    <input id="oc-res-token" readonly class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-cyan-300" />
+                    <button type="button" onclick="ocCopy('oc-res-token')" class="shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 hover:border-emerald-400">복사</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <div class="text-xs text-slate-400">예비 페어링 OTP</div>
+                    <input id="oc-res-otp" readonly class="w-full mt-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-amber-300" />
+                  </div>
+                  <div>
+                    <div class="text-xs text-slate-400">Device Verify URL</div>
+                    <input id="oc-res-verify" readonly class="w-full mt-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-300" />
                   </div>
                 </div>
               </div>
-              <div>
-                <div class="text-[11px] text-slate-400">발급된 Bearer / OAuth 2.0 토큰</div>
-                <div class="flex items-center gap-1.5 mt-0.5">
-                  <input id="oc-res-token" readonly class="w-full rounded bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-emerald-300 border border-slate-700" />
-                  <button type="button" onclick="ocCopy('oc-res-token')" class="shrink-0 rounded bg-slate-800 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-700">복사</button>
-                </div>
-              </div>
-              <button type="button" id="btn-oc-copy-prompt" class="w-full rounded-lg bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 transition">
+              <button id="btn-oc-copy-prompt" type="button" class="w-full rounded-xl bg-emerald-500/20 border border-emerald-500/40 px-4 py-2.5 text-xs font-bold text-emerald-200 hover:bg-emerald-500/30 transition">
                 AI 에이전트용 OAuth 2.0 페어링 프롬프트 전체 복사
               </button>
+            </div>
+            <div id="oc-result-placeholder" class="h-full min-h-[16rem] rounded-2xl border border-dashed border-slate-800 bg-slate-950/40 p-6 flex flex-col items-center justify-center text-center gap-2 text-xs text-slate-500">
+              <div class="text-sm font-semibold text-slate-400">OAuth 2.0 · 페어링 발급 결과</div>
+              <p class="max-w-xs leading-relaxed">원스텝 세팅이 완료되면 MCP 엔드포인트 URL, Bearer 토큰, 예비 OTP 및 AI 에이전트용 페어링 프롬프트가 이곳에 표시됩니다.</p>
             </div>
           </div>
         </div>
@@ -2247,17 +2383,27 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
           if (!Array.isArray(routinesArr)) throw new Error('루틴 JSON은 배열 [...] 형식이어야 합니다.');
         }
 
+        const vdWinMode = document.getElementById('oc-vd-window-mode').value || 'on';
         const preset = {
           port: parseInt(document.getElementById('oc-port').value || '8765', 10),
           display_mode: document.getElementById('oc-display-mode').value,
+          vd_window_mode: vdWinMode,
+          vd_show_window: vdWinMode === 'on',
+          tool_mode: document.getElementById('oc-tool-mode').value || 'default',
+          completion_sound: document.getElementById('oc-completion-sound').value || 'glass',
           start_server: document.getElementById('oc-start-server').checked,
           auth_always_enabled: document.getElementById('oc-auth-always').checked,
           session_unlimited: document.getElementById('oc-sess-unlim').checked,
           vd_isolate_focus: document.getElementById('oc-vd-isolate').checked,
           vd_screen_off_run: document.getElementById('oc-vd-screenoff').checked,
-          vd_show_window: document.getElementById('oc-vd-window').checked,
           vd_drift_recovery: document.getElementById('oc-vd-drift').checked,
           screen_lease_enabled: document.getElementById('oc-screen-lease').checked,
+          edge_lighting_enabled: document.getElementById('oc-edge-lighting').checked,
+          edge_lighting_black: document.getElementById('oc-edge-black').checked,
+          risk_guard_enabled: document.getElementById('oc-risk-guard').checked,
+          sensitive_action_guard: document.getElementById('oc-sensitive-guard').checked,
+          secure_screen_enabled: document.getElementById('oc-secure-screen').checked,
+          apply_guards_to_routines: document.getElementById('oc-apply-routines').checked,
           disconnect_alert: document.getElementById('oc-disc-alert').checked,
           tsnet_hostname: tsHost,
           tsnet_auth_key: tsKey,
@@ -2305,6 +2451,7 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<도구명
           ocLog('Tailscale 상태: ' + String(result.tsnet_status_raw || '연결 중').slice(0, 180));
           if (result.tsnet_auth_url) ocLog('Tailscale 로그인 URL: ' + result.tsnet_auth_url);
         }
+        document.getElementById('oc-result-placeholder')?.classList.add('hidden');
         document.getElementById('oc-result-card').classList.remove('hidden');
         document.getElementById('oc-res-flavor').textContent = (result.flavor || 'full').toUpperCase();
         document.getElementById('oc-res-mcp').value = result.mcp_url || '';

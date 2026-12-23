@@ -12237,7 +12237,9 @@ public class MainActivity extends Activity {
                 if (!isLite && cfg.has("vd_screen_off_run")) {
                     ShizukuBridge.setVdScreenOffRun(appCtx, cfg.optBoolean("vd_screen_off_run", false));
                 }
-                if (!isLite && cfg.has("vd_show_window")) {
+                if (!isLite && cfg.has("vd_window_mode")) {
+                    ShizukuBridge.setVdWindowMode(appCtx, cfg.optString("vd_window_mode", ShizukuBridge.VD_WIN_ON).trim().toLowerCase(Locale.US));
+                } else if (!isLite && cfg.has("vd_show_window")) {
                     ShizukuBridge.setVdShowWindow(appCtx, cfg.optBoolean("vd_show_window", true));
                 }
                 if (!isLite && cfg.has("vd_drift_recovery")) {
@@ -12246,8 +12248,42 @@ public class MainActivity extends Activity {
                 if (cfg.has("screen_lease_enabled")) {
                     ScreenLeaseManager.setEnabled(appCtx, cfg.optBoolean("screen_lease_enabled", true));
                 }
+                if (cfg.has("edge_lighting_enabled")) {
+                    EdgeLightingOverlay.setEnabled(appCtx, cfg.optBoolean("edge_lighting_enabled", true));
+                }
+                if (cfg.has("edge_lighting_black")) {
+                    EdgeLightingOverlay.setBlackModeEnabled(appCtx, cfg.optBoolean("edge_lighting_black", false));
+                }
+                if (cfg.has("completion_sound")) {
+                    CompletionCueHelper.setSoundStyle(appCtx, cfg.optString("completion_sound", CompletionCueHelper.STYLE_GLASS).trim().toLowerCase(Locale.US));
+                }
+                if (cfg.has("tool_mode")) {
+                    String tm = cfg.optString("tool_mode", "default").trim().toLowerCase(Locale.US);
+                    if ("gateway".equals(tm)) {
+                        McpToolConfig.setGatewayModeEnabled(appCtx, true);
+                    } else if ("fast".equals(tm) || "phone_use".equals(tm)) {
+                        McpToolConfig.setGatewayModeEnabled(appCtx, false);
+                        McpToolConfig.setPhoneUseFastModeEnabled(appCtx, true);
+                    } else {
+                        McpToolConfig.setGatewayModeEnabled(appCtx, false);
+                        McpToolConfig.setPhoneUseFastModeEnabled(appCtx, false);
+                    }
+                    result.put("tool_mode", tm);
+                }
 
                 // 2) Safety & Auth settings
+                if (cfg.has("risk_guard_enabled")) {
+                    RiskGuard.setEnabled(appCtx, cfg.optBoolean("risk_guard_enabled", true));
+                }
+                if (cfg.has("sensitive_action_guard")) {
+                    SensitiveActionGuard.setEnabled(appCtx, cfg.optBoolean("sensitive_action_guard", false));
+                }
+                if (cfg.has("secure_screen_enabled")) {
+                    ed.putBoolean(PREF_SECURE_SCREEN, cfg.optBoolean("secure_screen_enabled", false));
+                }
+                if (cfg.has("apply_guards_to_routines")) {
+                    RiskGuard.setApplyGuardsToRoutines(appCtx, cfg.optBoolean("apply_guards_to_routines", false));
+                }
                 if (cfg.has("disconnect_alert")) {
                     McpBridgeService.setDisconnectAlertEnabled(appCtx, cfg.optBoolean("disconnect_alert", true));
                 }
