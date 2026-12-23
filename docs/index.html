@@ -2493,41 +2493,98 @@
             }
 
             if (wantSzToken) {
-              ocLog('Shizuku 자동화 인증 토큰(View intents) 추출 시도 중...');
+              ocLog('Shizuku 자동화 인증 토큰(의도 보기 / View intents) 추출 시도 중...');
+              // Exact localized strings for resource 0x7f11009d ("View intents") across all 36 languages in shizuku-v13.7.0-thedjchi.apk
+              const VIEW_INTENTS_LABELS = [
+                '의도 보기', 'view intents', '인텐트 보기', 'インテントを表示', '查看意图', '查看意圖',
+                'tingnan ang mga layunin', 'مشاهده اهداف', 'ხედვის განზრახვები', 'நோக்கங்களைக் காண்க',
+                'lihat maksud', 'absichten anzeigen', 'bekyk voornemens', 'ดูความตั้งใจ',
+                'näytä aikomukset', 'xem ý định', 'переглянути наміри', 'προβολή προθέσεων',
+                'bekijk intenties', 'wyświetl intencje', 'ogled namenov', 'vis intensjoner',
+                'vizualizați intențiile', 'عرض النوايا', 'afficher les intentions', 'прикажи намере',
+                'görünüm amaçları', 'zobrazit záměry', 'ver intenciones', 'lihat niat',
+                'visualizza intenti', 'visualizar intenções', 'szándékok megtekintése',
+                'просмотр намерений', 'visa avsikter', 'դիտել մտադրությունները', 'niyyətlərə baxın'
+              ];
+              const isViewIntentsNode = (n) => {
+                const txt = (n.getAttribute('text') || '').trim().toLowerCase();
+                const desc = (n.getAttribute('content-desc') || '').trim().toLowerCase();
+                return VIEW_INTENTS_LABELS.some(lbl => txt === lbl || desc === lbl || txt.includes(lbl));
+              };
               let foundBtn = null;
-              for (let attempt = 0; attempt < 5; attempt++) {
+              for (let attempt = 0; attempt < 6; attempt++) {
                 const doc = await dumpUiDoc();
                 const nodes = getNodes(doc);
-                foundBtn = nodes.find(n => /View intents|인텐트 보기/i.test(n.getAttribute('text') || '') || /View intents|인텐트 보기/i.test(n.getAttribute('content-desc') || ''));
+                foundBtn = nodes.find(isViewIntentsNode);
+                // Language-independent fallback: find the automation card mentioning Tasker/MacroDroid and its clickable Button
+                if (!foundBtn) {
+                  const taskerNode = nodes.find(n => /tasker|macrodroid/i.test(n.getAttribute('text') || ''));
+                  if (taskerNode) {
+                    let card = taskerNode.parentElement;
+                    for (let d = 0; d < 4 && card; d++) {
+                      const btns = Array.from(card.querySelectorAll('node')).filter(c =>
+                        c.getAttribute('clickable') === 'true' && /button/i.test(c.getAttribute('class') || '')
+                      );
+                      if (btns.length > 0) {
+                        foundBtn = btns[btns.length - 1];
+                        break;
+                      }
+                      card = card.parentElement;
+                    }
+                  }
+                }
                 if (foundBtn) break;
-                await ocShell('input swipe 540 1650 540 480 280').catch(() => {});
+                await ocShell('input swipe 540 1650 540 480 260').catch(() => {});
                 await new Promise(r => setTimeout(r, 550));
               }
               const btnBounds = foundBtn ? parseBounds(foundBtn.getAttribute('bounds')) : null;
               if (btnBounds) {
                 await ocShell(`input tap ${btnBounds.cx} ${btnBounds.cy}`);
-                await new Promise(r => setTimeout(r, 850));
+                await new Promise(r => setTimeout(r, 950));
                 const dlgDoc = await dumpUiDoc();
-                const texts = getNodes(dlgDoc).map(n => (n.getAttribute('text') || '').trim()).filter(Boolean);
-                const joined = texts.join('\n');
-                let tokMatch =
-                  joined.match(/(?:auth|token)\s*[:=]\s*([A-Za-z0-9_\-]{12,128})/i) ||
-                  joined.match(/"auth"\s*:\s*"([A-Za-z0-9_\-]{12,128})"/i);
-                if (tokMatch) {
-                  extractedShizukuToken = tokMatch[1].trim();
-                } else {
-                  const cand = texts.find(s => /^[A-Za-z0-9_\-]{16,128}$/.test(s) && !/shizuku|android|START|STOP|Broadcast|Action|Package|Extra/i.test(s));
-                  if (cand) extractedShizukuToken = cand.trim();
+                const dlgNodes = getNodes(dlgDoc);
+                // Layer 1 (Exact res/QY.xml structure): Intents bottom sheet has 4 EditTexts (Action, Package, Target, Extras[auth:]) -> LAST EditText is the auth token
+                const editTexts = dlgNodes
+                  .filter(n => /EditText/i.test(n.getAttribute('class') || ''))
+                  .map(n => (n.getAttribute('text') || '').trim())
+                  .filter(Boolean);
+                if (editTexts.length > 0) {
+                  const lastVal = editTexts[editTexts.length - 1].replace(/^auth\s*:\s*/i, '').trim();
+                  if (/^[A-Za-z0-9_\-]{8,128}$/.test(lastVal) && !/shizuku|broadcast|receiver|START|STOP/i.test(lastVal)) {
+                    extractedShizukuToken = lastVal;
+                  }
+                }
+                // Layer 2: Look for sibling after "auth:" prefix TextView
+                if (!extractedShizukuToken) {
+                  const allTexts = dlgNodes.map(n => (n.getAttribute('text') || '').trim()).filter(Boolean);
+                  const authIdx = allTexts.findIndex(s => /^auth\s*:?$/i.test(s));
+                  if (authIdx >= 0 && authIdx + 1 < allTexts.length) {
+                    const nextVal = allTexts[authIdx + 1].trim();
+                    if (/^[A-Za-z0-9_\-]{8,128}$/.test(nextVal)) extractedShizukuToken = nextVal;
+                  }
+                  // Layer 3: Joined regex or standalone token fallback
+                  if (!extractedShizukuToken) {
+                    const joined = allTexts.join('\n');
+                    const m = joined.match(/auth\s*[:=]\s*([A-Za-z0-9_\-]{8,128})/i);
+                    if (m) {
+                      extractedShizukuToken = m[1].trim();
+                    } else {
+                      const cand = [...allTexts].reverse().find(s =>
+                        /^[A-Za-z0-9_\-]{14,128}$/.test(s) && !/shizuku|android|START|STOP|Broadcast|Receiver|Action|Package|Extras/i.test(s)
+                      );
+                      if (cand) extractedShizukuToken = cand.trim();
+                    }
+                  }
                 }
                 if (extractedShizukuToken) {
                   ocLog(`Shizuku 자동화 토큰 추출 완료 (${extractedShizukuToken.length}자) → A11yMCP에 자동 주입 예정`);
                 } else {
-                  ocLog('안내: View intents 다이얼로그에서 토큰 문자열을 찾지 못했습니다.');
+                  ocLog('안내: Intents 시트에서 토큰 문자열을 찾지 못했습니다.');
                 }
                 await ocShell('input keyevent 4').catch(() => {});
                 await new Promise(r => setTimeout(r, 400));
               } else {
-                ocLog('안내: Shizuku 홈에서 View intents 버튼을 찾지 못했습니다.');
+                ocLog('안내: Shizuku 홈에서 의도 보기(View intents) 버튼을 찾지 못했습니다.');
               }
             }
           } catch (szUiErr) {
