@@ -3948,7 +3948,17 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_open_url".equals(name)) {
-            String url = args.optString("url", "");
+            String url = args.optString("url", "").trim();
+            if (url.isEmpty()) {
+                JSONObject errOut = new JSONObject();
+                errOut.put("ok", false);
+                errOut.put("error", "missing_url");
+                errOut.put("hint", "url 파라미터가 비어 있습니다.");
+                content.put(textContent(errOut.toString()));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
             if (RiskGuard.isEnabled(ctx)) {
                 String hit = RiskGuard.classifyUrl(url);
                 if (hit != null) {
@@ -3958,7 +3968,10 @@ public class McpHttpServer {
                     return res;
                 }
             }
-            String pkg = args.optString("package_name", "");
+            String pkg = args.optString("package_name", "").trim();
+            if (pkg.isEmpty()) {
+                pkg = args.optString("package", "").trim();
+            }
             String waitPkg = args.optString("wait_package", "").trim();
             int timeoutMs = Math.max(500, Math.min(10_000, args.optInt("timeout_ms", 3000)));
             if (!waitPkg.isEmpty() && !AppAccessConfig.isAppAllowed(ctx, waitPkg)) {
@@ -5420,9 +5433,25 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_launch_app".equals(name)) {
-            String pkg = args.optString("package_name", "");
+            String pkg = args.optString("package_name", "").trim();
+            if (pkg.isEmpty()) {
+                pkg = args.optString("package", "").trim();
+            }
+            if (pkg.isEmpty()) {
+                pkg = args.optString("pkg", "").trim();
+            }
             String act = args.optString("activity", "");
-            if (!pkg.trim().isEmpty() && !AppAccessConfig.isAppAllowed(ctx, pkg)) {
+            if (pkg.isEmpty()) {
+                JSONObject errOut = new JSONObject();
+                errOut.put("ok", false);
+                errOut.put("error", "missing_package_name");
+                errOut.put("hint", "package_name 파라미터가 비어 있습니다. 예: {\"package_name\":\"com.example.app\"}");
+                content.put(textContent(errOut.toString()));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
+            if (!AppAccessConfig.isAppAllowed(ctx, pkg)) {
                 content.put(textContent(AppAccessConfig.buildBlockedMessage(ctx, pkg.trim(), false)));
                 res.put("isError", true);
                 res.put("content", content);
