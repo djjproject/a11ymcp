@@ -8,7 +8,7 @@
 ## 1. 연결 · 인증 요약
 
 - **MCP 엔드포인트 (Streamable HTTP `2025-03-26` · `2024-11-05` 호환)**: `POST /mcp` · `GET /mcp` · `DELETE /mcp` (JSON-RPC 2.0) — 3도구 게이트웨이 모드는 `POST /mcp?mode=gateway` (또는 앱 설정 **MCP 3-도구 게이트웨이 모드** ON)
-  - **토큰·초기 응답(TTFT) 절감**: 128개 전체 스키마 대신 3개 도구만 노출해 매 턴 프롬프트 토큰과 응답 지연을 크게 줄입니다.
+  - **토큰·초기 응답(TTFT) 절감**: 129개 전체 스키마 대신 3개 도구만 노출해 매 턴 프롬프트 토큰과 응답 지연을 크게 줄입니다.
 - **Streamable HTTP 세션 · `Last-Event-ID` SSE 재전송 · 진행률 스트리밍**:
   - `initialize` 응답에 발급되는 `Mcp-Session-Id`를 후속 요청 헤더에 포함하면 세션(유휴 30분 만료, 최대 32세션)이 유지되며, 종료 시 `DELETE /mcp`를 호출합니다. (만료된 세션 ID 전송 시 `404` 반환 → 재초기화)
   - `GET /mcp` (`Accept: text/event-stream`)으로 서버→클라이언트 SSE 스트림(25초 keepalive, 동시 최대 12개)을 열 수 있으며, 연결이 끊긴 뒤 **`Last-Event-ID`** 헤더로 재접속하면 세션별 링버퍼(최근 200건)에서 놓친 이벤트부터 순서대로 재전송합니다. `a11y_set_tool_mode`로 모드가 바뀌면 연결된 세션에 `notifications/tools/list_changed`가 자동 푸시됩니다.
@@ -59,7 +59,7 @@
   - **화면 변화 자동 완료**: `watch_gone`(예: `"지문을 입력하세요"`) 또는 `watch_text`(예: `"캐시충전결과"`)를 넘기면 사용자가 `[완료]`를 따로 누르지 않아도 화면 전환 즉시 `completed` (`completed_by: "watch_gone" | "watch_text"`)로 자동 종료됩니다(가상 디스플레이 실행 중 Display 0 시스템 지문 다이얼로그 포함).
   - **슬림 배너 · 인플레이스 갱신 · 비동기 실행**: 간단한 안내는 `compact: true`, 다단계(`1/3 → 2/3`) 흐름은 `keep_open: true` + `action: "update"`/`"close"`로 깜빡임 없이 갱신합니다. HTTP/루틴 타임아웃을 피하려면 **`async: true`** (또는 `action: "start"`)로 배너만 즉시 띄워 반환받고 **`action: "status"`** 로 완료 여부(`showing` / `completed` / `cancelled` / `timeout`)를 비동기 조회하세요.
   - **비전 토큰 절약 — 온디바이스 OCR 우선 (`a11y_dump` → `a11y_ocr(from_screen=true)` → `a11y_screenshot`)**: `a11y_dump`에 텍스트가 비어 있는 이미지 배너·쿠폰 팝업·커스텀 뷰·WebView 화면을 만났을 때 바로 `a11y_screenshot`을 찍지 말고 **`a11y_ocr(from_screen=true)`**를 먼저 호출하세요. Google Play 서비스 ML Kit v2 온디바이스 OCR(한국어 `kor` 기본 / `eng`·`latin` / `jpn` / `chi` / `hin`·`devanagari` 5개 문자권)이 이미지를 LLM으로 전송하지 않고 텍스트와 **실제 화면 탭 좌표(`lines[].bounds`, `lines[].cx`, `lines[].cy`)**만 짧은 JSON으로 반환하므로 바로 `a11y_tap(cx, cy)`로 이어갈 수 있습니다. (첫 호출 시 언어 모델 자동 다운로드 중이면 `ocr_module_downloading`이 반환될 수 있으며 5~10초 후 재호출하면 됩니다.)
-  - `a11y_screenshot`은 기본 `mask_passwords: true`로 비밀번호 필드를 검정 마스킹하며, 텍스트 없는 아이콘 버튼(`✕`·화살표 등)·색상/체크 상태·사진·캡차처럼 시각적 판단이 꼭 필요할 때만 사용하세요. 영역 OCR만 필요하면 `a11y_ocr(from_screen=true, crop={...})` 또는 `a11y_screenshot(crop={...}, ocr=true, return_image=false)`를, 원본 해상도 크롭 저장 시에는 `save_path`와 `return_image: false`를 함께 전달하세요.
+  - `a11y_screenshot`은 기본 `mask_passwords: true`로 비밀번호 필드를 검정 마스킹하며, 텍스트 없는 아이콘 버튼(`✕`·화살표 등)·색상/체크 상태·사진·캡차처럼 시각적 판단이 꼭 필요할 때만 사용하세요. 버튼 활성 색상·배지·경계선(벽) 등 특정 좌표의 색상/밝기만 확인하면 될 때는 이미지 토큰이 0인 초경량 **`a11y_pixel_color`**(`points` 최대 512좌표 배치, `radius` 평균 + `luma`/`min_luma`)를 우선 사용하세요. 영역 OCR만 필요하면 `a11y_ocr(from_screen=true, crop={...})` 또는 `a11y_screenshot(crop={...}, ocr=true, return_image=false)`를, 원본 해상도 크롭 저장 시에는 `save_path`와 `return_image: false`를 함께 전달하세요.
 - **안전 가드 준수**: `RiskGuard`(송금·이체·민감 금융 작업 차단)나 앱 차단 정책에 걸린 작업은 우회하지 말고 사용자에게 안내합니다. 사용자가 볼륨 다운 3연타 킬스위치로 일시정지하면 즉시 중단합니다.
 - **단독 실행 루틴 (`goja` JS) & 화면 리스 정책**: 반복 작업을 루틴으로 저장할 때는 로컬 스크립트에서 `include_diff`가 기본 `false`로 동작합니다. 화면을 쓰지 않는 루틴(`display_mode: "default"`)은 화면 리스 없이 즉시 실행되며, 화면 루틴은 **트리거(`trigger:*`) 충돌 시 즉시 건너뜀(`one_shot`/쿨다운 미소모)**, **예약 작업(`schedule`) 충돌 시 최대 60초 대기**합니다. 상세 스키마·리스 규칙·변환 가이드는 [`docs/ROUTINES.md`](./ROUTINES.md)를 따릅니다.
 - **온디바이스 로컬 LLM (`a11y_local_llm` · `llama.cpp` Vulkan → OpenCL → CPU)**: 앱의 **`[설정 → 로컬 LLM]`**에서 추천 GGUF 모델 9종(Hammer 2.1 1.5B/3B, mcp-dispatch Qwen3 1.7B, Qwen 3 1.7B/4B, Qwen 2.5 1.5B, EXAONE 3.5 2.4B, Gemma 4 E2B/E4B 또는 사용자 GGUF)을 내려받으면 외부 API 키나 토큰 소모 없이 기기 내에서 추론할 수 있습니다(Vulkan → OpenCL → CPU 단계적 폴백, 첫 호출 시 지연 로드 및 유휴 자동 언로드). MCP 직접 호출과 `goja` 단독 루틴 안에서 **`call("a11y_local_llm", { action: "generate", system, prompt, max_tokens, temperature, json })`**로 알림 분류·JSON 추출·예외 팝업 판단을 자동화할 수 있으며, **`action: "agent"`(`prompt`, `max_steps`, 1~30·기본 6)**를 사용하면 로컬 LLM이 등록된 **전체 `a11y_*` MCP 툴**(핵심 15종 상세 스키마 + 전체 이름 카탈로그 + `a11y_find_tools` 온디맨드 스키마 조회, 필요 시에만 `a11y_dump` 수집, 자기 재귀 `a11y_local_llm` 제외)을 단계별로 직접 호출하는 온디바이스 에이전트 루프도 실행할 수 있습니다(상태 확인 `action: "status"`, 수동 해제 `action: "unload"`).
@@ -92,7 +92,7 @@ A11yMCP로 안드로이드 기기를 제어할 때는 아래 규칙을 따르세
 
 ## 5. 세부 문서 바로가기
 
-- **[128개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)** — Full 128개 / Lite 89개 전체 도구 및 파라미터
+- **[129개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)** — Full 129개 / Lite 90개 전체 도구 및 파라미터
 - **[REST API / 알림 Webhook (`docs/API.md`)](./API.md)** — `/api/*` HTTP 엔드포인트 및 HMAC 서명 Webhook 규격
 - **[자동화 루틴 제작·변환 가이드 (`docs/ROUTINES.md`)](./ROUTINES.md)** — `goja` JS 런타임 API, 번들 JSON 가져오기, `.flo` 변환 규칙
 

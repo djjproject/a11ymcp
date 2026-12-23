@@ -105,6 +105,7 @@ public class McpToolConfig {
         int catUi = R.string.cat_screen_ui;
         list.add(new ToolInfo("a11y_dump", R.string.tool_a11y_dump_label, catUi, R.string.tool_a11y_dump_desc));
         list.add(new ToolInfo("a11y_screenshot", R.string.tool_a11y_screenshot_label, catUi, R.string.tool_a11y_screenshot_desc));
+        list.add(new ToolInfo("a11y_pixel_color", R.string.tool_a11y_pixel_color_label, catUi, R.string.tool_a11y_pixel_color_desc));
         list.add(new ToolInfo("a11y_read_list", R.string.tool_a11y_read_list_label, catUi, R.string.tool_a11y_read_list_desc));
         list.add(new ToolInfo("a11y_tap", R.string.tool_a11y_tap_label, catUi, R.string.tool_a11y_tap_desc));
         list.add(new ToolInfo("a11y_double_tap", R.string.tool_a11y_double_tap_label, catUi, R.string.tool_a11y_double_tap_desc));

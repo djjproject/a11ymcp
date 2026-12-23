@@ -541,6 +541,17 @@
     <string name="tool_a11y_dump_label">Dump UI tree</string>
     <string name="tool_a11y_dump_desc">Reads buttons and text structure on the current screen for AI inspection.</string>
     <string name="tool_a11y_screenshot_label">Capture screenshot</string>
+    <string name="tool_a11y_pixel_color_label">Read Pixel Colors</string>
+    <string name="tool_a11y_pixel_color_desc">Samples hex, RGB, and luminance at one or up to 512 coordinates in a single capture without image encoding.</string>
+    <string name="widget_shizuku_label">Shizuku ON/OFF</string>
+    <string name="widget_shizuku_desc">Check Shizuku status and toggle it ON/OFF from your home screen.</string>
+    <string name="widget_shizuku_title">Shizuku</string>
+    <string name="widget_shizuku_on">Connected</string>
+    <string name="widget_shizuku_perm_needed">Permission needed</string>
+    <string name="widget_shizuku_off">Stopped</string>
+    <string name="widget_shizuku_toggling">Toggling…</string>
+    <string name="widget_shizuku_pill_on">ON</string>
+    <string name="widget_shizuku_pill_off">OFF</string>
     <string name="tool_a11y_screenshot_desc">Captures the current screen image with optional coordinate grid and crop.</string>
     <string name="tool_a11y_read_list_label">Collect scrollable list</string>
     <string name="tool_a11y_read_list_desc">Automatically scrolls long lists and collects deduplicated items.</string>

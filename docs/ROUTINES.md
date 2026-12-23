@@ -69,7 +69,7 @@ A11yMCP는 외부 AI 에이전트와 로컬 루틴이 동시에 화면을 조작
 
 #### 화면 사용 루틴 자동 판별 기준
 아래 조건 중 하나라도 해당하면 **화면 사용 루틴**으로 분류되어 실행 시 화면 리스를 점유합니다.
-1. 코드에 화면 읽기·제어 MCP 도구명이 포함된 경우 (`a11y_dump`, `a11y_screenshot`, `a11y_wait_for_node`, `a11y_ocr`, `a11y_tap`, `a11y_double_tap`, `a11y_multi_tap`, `a11y_tap_sequence`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_scroll`, `a11y_scroll_to`, `a11y_global_action`, `a11y_launch_app`, `a11y_open_url`, `a11y_force_stop_app`, `a11y_set_display_mode`, `a11y_virtual_display_visibility`, `a11y_virtual_display_close`, `a11y_handover`, `a11y_guide_user`, `a11y_batch`, `a11y_wake_screen`, `a11y_read_list`, `a11y_return_to`, `a11y_notification_click`)
+1. 코드에 화면 읽기·제어 MCP 도구명이 포함된 경우 (`a11y_dump`, `a11y_screenshot`, `a11y_pixel_color`, `a11y_wait_for_node`, `a11y_ocr`, `a11y_tap`, `a11y_double_tap`, `a11y_multi_tap`, `a11y_tap_sequence`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_scroll`, `a11y_scroll_to`, `a11y_global_action`, `a11y_launch_app`, `a11y_open_url`, `a11y_force_stop_app`, `a11y_set_display_mode`, `a11y_virtual_display_visibility`, `a11y_virtual_display_close`, `a11y_handover`, `a11y_guide_user`, `a11y_batch`, `a11y_wake_screen`, `a11y_read_list`, `a11y_return_to`, `a11y_notification_click`)
 2. `waitForText(...)` 또는 `runRoutine(...)` 호출이 포함된 경우 *(서브루틴이 화면을 사용할 수 있으므로 보수적으로 화면 루틴으로 취급)*
 3. 루틴의 `display_mode`가 `"default"`가 아닌 값(`"virtual"`, `"desktop"`, `"main"`)으로 명시된 경우
 
@@ -383,7 +383,7 @@ function unwrapNodes(res) {
 ---
 
 ## 11. 관련 문서
-- [128개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)
+- [129개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)
 - [REST API / Webhook 가이드 (`docs/API.md`)](./API.md)
 
 ## 온디바이스 로컬 LLM 호출 (`a11y_local_llm`)

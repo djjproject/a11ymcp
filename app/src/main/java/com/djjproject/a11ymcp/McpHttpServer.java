@@ -2248,6 +2248,13 @@ public class McpHttpServer {
         ssProps.put("ocr_lang", propDef("string", "OCR language when ocr=true (default kor+eng)"));
         tools.put(toolDef("a11y_screenshot", "Take screenshot (Android 11+) with optional grid, crop, zoom, password masking, direct full-res save_path, and screenshot_id tracking.", ssProps));
 
+        JSONObject pxProps = new JSONObject();
+        pxProps.put("points", propDef("array", "Batch coordinates [{x, y}, ...] or [[x, y], ...] to sample in a single capture (up to 512 points)"));
+        pxProps.put("x", propDef("integer", "Single-point X coordinate in pixels (alternative to points)"));
+        pxProps.put("y", propDef("integer", "Single-point Y coordinate in pixels (alternative to points)"));
+        pxProps.put("radius", propDef("integer", "Optional neighborhood sampling radius 0..10 (default 0 = 1x1 exact pixel; 1 = 3x3 average + min/max luma)"));
+        tools.put(toolDef("a11y_pixel_color", "Fast lightweight pixel color sampler (hex, r/g/b, luma) at one or up to 512 coordinates in a single capture without image encoding.", pxProps));
+
         JSONObject guideProps = new JSONObject();
         guideProps.put("action", propDef("string", "show (default, wait) | start (non-blocking async show, poll with status) | status (check async guide state) | update (in-place update without blocking) | close (dismiss open guide)"));
         guideProps.put("async", propDef("boolean", "When true (same as action='start'), show overlay and return immediately without blocking; poll completion via action='status' (default false)"));
@@ -6184,6 +6191,12 @@ public class McpHttpServer {
                 res.put("isError", !ok);
                 break;
             }
+            case "a11y_pixel_color": {
+                JSONObject pxOut = ScreenshotHelper.samplePixelColors(ctx, svc, args);
+                res.put("isError", !pxOut.optBoolean("ok", false));
+                content.put(textContent(pxOut.toString()));
+                break;
+            }
             case "a11y_screenshot": {
                 ScreenshotHelper.CaptureResult cap = ScreenshotHelper.captureAndProcess(
                         ctx, svc, authCtx.clientId, args);
@@ -6533,6 +6546,7 @@ public class McpHttpServer {
             case "a11y_set_text":
             case "a11y_global_action":
             case "a11y_screenshot":
+            case "a11y_pixel_color":
             case "a11y_launch_app":
             case "a11y_open_url":
             case "a11y_wait_for_node":

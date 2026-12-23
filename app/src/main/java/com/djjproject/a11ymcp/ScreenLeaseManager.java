@@ -102,6 +102,7 @@ public final class ScreenLeaseManager {
     public static final String[] SCREEN_TOOL_NAMES = new String[]{
             "a11y_dump",
             "a11y_screenshot",
+            "a11y_pixel_color",
             "a11y_wait_for_node",
             "a11y_ocr",
             "a11y_tap",
@@ -151,6 +152,7 @@ public final class ScreenLeaseManager {
         switch (toolName) {
             case "a11y_dump":
             case "a11y_screenshot":
+            case "a11y_pixel_color":
             case "a11y_wait_for_node":
             case "a11y_ocr":
                 return ScreenUse.READ;

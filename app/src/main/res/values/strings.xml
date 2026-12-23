@@ -541,6 +541,17 @@
     <string name="tool_a11y_dump_label">UI 트리 덤프</string>
     <string name="tool_a11y_dump_desc">현재 화면의 버튼·텍스트 구조를 읽어 AI가 화면을 파악합니다.</string>
     <string name="tool_a11y_screenshot_label">스크린샷 캡처</string>
+    <string name="tool_a11y_pixel_color_label">픽셀 색상 읽기</string>
+    <string name="tool_a11y_pixel_color_desc">지정 좌표(단일 또는 최대 512개 배치)의 픽셀 색상(hex·RGB·휘도)을 이미지 인코딩 없이 빠르게 읽습니다.</string>
+    <string name="widget_shizuku_label">Shizuku ON/OFF</string>
+    <string name="widget_shizuku_desc">홈 화면에서 Shizuku 상태를 확인하고 원터치로 켜거나 끕니다.</string>
+    <string name="widget_shizuku_title">Shizuku</string>
+    <string name="widget_shizuku_on">연결됨</string>
+    <string name="widget_shizuku_perm_needed">권한 필요</string>
+    <string name="widget_shizuku_off">중지됨</string>
+    <string name="widget_shizuku_toggling">전환 중…</string>
+    <string name="widget_shizuku_pill_on">ON</string>
+    <string name="widget_shizuku_pill_off">OFF</string>
     <string name="tool_a11y_screenshot_desc">현재 화면 이미지를 캡처해 좌표 그리드·크롭과 함께 반환합니다.</string>
     <string name="tool_a11y_read_list_label">스크롤 목록 자동 수집</string>
     <string name="tool_a11y_read_list_desc">긴 목록을 자동 스크롤하며 중복 없는 항목 데이터를 수집합니다.</string>

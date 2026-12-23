@@ -6027,6 +6027,7 @@ public class MainActivity extends Activity {
                 shBg.setStroke(dp(1), strokeCol);
                 btnHeaderShizuku.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), shBg, shBg));
                 btnHeaderShizuku.setColorFilter(iconCol);
+                ShizukuToggleWidgetProvider.requestUpdateAll(this);
             }
         }
         boolean overlayOk = Settings.canDrawOverlays(this);
@@ -8928,6 +8929,7 @@ public class MainActivity extends Activity {
                             ? getString(R.string.toast_shizuku_token_invalid, actLabel)
                             : getString(R.string.toast_shizuku_toggle_fail, actLabel, finalErr));
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                ShizukuToggleWidgetProvider.requestUpdateAll(this);
                 refreshUi();
             });
         }, "header-shizuku-toggle").start();

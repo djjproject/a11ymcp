@@ -4,7 +4,7 @@
 > MCP 엔드포인트: `POST /mcp` (`Authorization: Bearer <token>` 또는 `X-OTP: <8자리>`)  
 > **고속 제어 팁 (`include_diff` · `diff_wait_ms`)**: UI 조작 및 앱 실행 도구(`a11y_tap`·`a11y_click_node`·`a11y_set_text`·`a11y_swipe`·`a11y_global_action`·`a11y_scroll_to`·`a11y_launch_app`·`a11y_open_url` 등)는 외부 MCP 호출 시 기본 `include_diff: true`로 동작해 이벤트 기반 안정화 대기(`settle_ms`) 후 **`ui_diff`**(변경 diff 또는 전환된 화면의 전체 compact 트리)를 함께 반환합니다. 액션·앱 실행 직후 별도 `a11y_dump`를 호출하지 말고 `ui_diff`로 바로 다음 단계를 이어가세요. 기본 `diff_interactive_only: true` 및 단축 안정화 대기(일반 `250ms`/앱 실행 `300ms`)로 경량·고속 반환하며, 느린 WebView/네트워크 로딩은 `diff_wait_until`(목표 텍스트 등장 즉시 반환) 또는 `diff_wait_gone`(로딩 문구 소멸 즉시 반환, `diff_wait_ms` 최대 10000ms)으로 조기 종료할 수 있습니다. 정적 텍스트가 필요하면 `diff_interactive_only: false`를 지정하고, 연타 등 생략이 필요하면 `include_diff: false`를 전달하세요(`goja` 루틴·`a11y_batch` 중간 스텝은 기본 `false`).  
 > 마지막 제어 도구 호출 시 **`finish: true`** 를 전달하면 화면 락 해제 · 엣지라이팅 종료 · 완료 햅틱/알림음이 한 번에 처리됩니다.  
-> **Full**: 128개 전체 · **Lite**: 89개 (Shizuku 불필요)
+> **Full**: 129개 전체 · **Lite**: 90개 (Shizuku 불필요)
 
 ## UI 조작 · 앱 실행 (26개)
 - **`a11y_dump`** (`Lite` · `Full`)  
@@ -59,6 +59,11 @@
   다른 앱으로 텍스트 공유 인텐트 전송
 - **`a11y_screenshot`** (`Lite` · `Full`)  
   현재 화면 스크린샷 캡처 (`grid`, `crop`, `zoom`, `format: jpeg|webp|png`, `quality`, `mask_passwords`, `ocr: true`/`ocr_lang` 영역 OCR 1회 통합, `save_path` 원본 해상도 원자적 저장·MediaStore 스캔, `return_image: false` 이미지 생략, `screenshot_id` 화면 변경 가드 지원; `return_screenshot`은 기본 720px JPEG q=70)
+
+- **`a11y_pixel_color`** (`Lite` · `Full`)  
+  현재 활성 디스플레이(가상 디스플레이 또는 Android 11+ 메인 화면)에서 이미지 인코딩/Base64 변환 없이 지정 좌표의 픽셀 색상을 고속 샘플링합니다.  
+  파라미터: `points` (`[{x, y}, ...]` 또는 `[[x, y], ...]`, 1회 캡처당 최대 512개), `x`·`y` (단일 좌표 편의 입력), `radius` (`0~10`, 기본 `0`=1×1 정확 픽셀, `1`=3×3 평균 + `min_luma`/`max_luma`).  
+  반환: `width`, `height`, `display_id`, `count`, `pixels[]` (`x`, `y`, `hex`, `r`, `g`, `b`, `luma`, `radius>0` 시 `min_luma`/`max_luma`/`samples`).
 - **`a11y_guide_user`** (`Lite` · `Full`)  
   캡차·2FA·지문 등 수동 조작 위치(`x`, `y`, `pointer_label`)와 안내 배너(`title`, `message`, `banner_x`, `banner_y`, `banner_position`, `compact` 슬림 배너, 자유 드래그 이동)를 표시 (`watch_gone`/`watch_text` 화면 변화 자동 완료, `keep_open`·`action: update|close` 무깜빡임 인플레이스 갱신, `async: true`/`action: start|status` 비동기 실행·상태 조회, `timeout_sec`)
 - **`a11y_release`** (`Lite` · `Full`)  

@@ -178,6 +178,162 @@ public final class ScreenshotHelper {
         return id != null ? CONTEXTS.get(id) : null;
     }
 
+    /**
+     * Lightweight pixel-color sampler for routines and agents.
+     * Captures the active display Bitmap once (Virtual Display or Android 11+ main display)
+     * without PNG/Base64 encoding and reads up to 512 coordinates (with optional radius averaging).
+     */
+    public static JSONObject samplePixelColors(
+            Context ctx, McpAccessibilityService svc, JSONObject args) throws Exception {
+        JSONObject out = new JSONObject();
+        if (svc == null) {
+            out.put("ok", false);
+            out.put("error_code", "service_unavailable");
+            out.put("error", "AccessibilityService is not enabled.");
+            return out;
+        }
+        String fgPkg = svc.getForegroundPackage();
+        if (fgPkg != null && !fgPkg.isEmpty() && !AppAccessConfig.isAppAllowed(ctx, fgPkg)) {
+            clearAll();
+            out.put("ok", false);
+            out.put("error_code", "app_blocked");
+            out.put("error", AppAccessConfig.buildBlockedMessage(ctx, fgPkg, true));
+            return out;
+        }
+
+        java.util.List<int[]> pts = new java.util.ArrayList<>();
+        boolean singlePointMode = false;
+        if (args != null && args.has("points") && !args.isNull("points")) {
+            org.json.JSONArray arr = args.optJSONArray("points");
+            if (arr != null) {
+                int maxPts = Math.min(arr.length(), 512);
+                for (int i = 0; i < maxPts; i++) {
+                    JSONObject item = arr.optJSONObject(i);
+                    if (item != null && item.has("x") && item.has("y")) {
+                        pts.add(new int[]{
+                                (int) Math.round(item.optDouble("x", -1)),
+                                (int) Math.round(item.optDouble("y", -1))
+                        });
+                    } else {
+                        org.json.JSONArray pair = arr.optJSONArray(i);
+                        if (pair != null && pair.length() >= 2) {
+                            pts.add(new int[]{
+                                    (int) Math.round(pair.optDouble(0, -1)),
+                                    (int) Math.round(pair.optDouble(1, -1))
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        if (pts.isEmpty() && args != null && args.has("x") && args.has("y")) {
+            singlePointMode = true;
+            pts.add(new int[]{
+                    (int) Math.round(args.optDouble("x", -1)),
+                    (int) Math.round(args.optDouble("y", -1))
+            });
+        }
+        if (pts.isEmpty()) {
+            out.put("ok", false);
+            out.put("error_code", "invalid_arguments");
+            out.put("error", "Specify points: [{x, y}, ...] or x and y.");
+            return out;
+        }
+
+        int radius = args != null ? Math.max(0, Math.min(10, args.optInt("radius", 0))) : 0;
+        int displayId = McpAccessibilityService.getTargetDisplayId();
+        Bitmap bmp = svc.takeScreenshotBitmap();
+        if (bmp == null) {
+            String errCode = svc.getLastScreenshotErrorCode();
+            String errMsg = svc.getLastScreenshotErrorMessage();
+            out.put("ok", false);
+            out.put("error_code", (errCode != null && !errCode.isEmpty()) ? errCode : "screenshot_failed");
+            out.put("error", (errMsg != null && !errMsg.isEmpty()) ? errMsg : "Failed to capture screenshot bitmap.");
+            return out;
+        }
+
+        try {
+            int w = bmp.getWidth();
+            int h = bmp.getHeight();
+            org.json.JSONArray pixels = new org.json.JSONArray();
+            for (int[] pt : pts) {
+                int px = pt[0];
+                int py = pt[1];
+                JSONObject po = new JSONObject();
+                po.put("x", px);
+                po.put("y", py);
+                if (px < 0 || py < 0 || px >= w || py >= h) {
+                    po.put("out_of_bounds", true);
+                    pixels.put(po);
+                    continue;
+                }
+                if (radius == 0) {
+                    int c = bmp.getPixel(px, py);
+                    int r = Color.red(c);
+                    int g = Color.green(c);
+                    int b = Color.blue(c);
+                    int luma = (299 * r + 587 * g + 114 * b + 500) / 1000;
+                    po.put("hex", String.format(Locale.US, "#%02X%02X%02X", r, g, b));
+                    po.put("r", r);
+                    po.put("g", g);
+                    po.put("b", b);
+                    po.put("luma", luma);
+                } else {
+                    int x0 = Math.max(0, px - radius);
+                    int x1 = Math.min(w - 1, px + radius);
+                    int y0 = Math.max(0, py - radius);
+                    int y1 = Math.min(h - 1, py + radius);
+                    long sumR = 0, sumG = 0, sumB = 0;
+                    int minLuma = 255, maxLuma = 0, cnt = 0;
+                    for (int sy = y0; sy <= y1; sy++) {
+                        for (int sx = x0; sx <= x1; sx++) {
+                            int c = bmp.getPixel(sx, sy);
+                            int r = Color.red(c);
+                            int g = Color.green(c);
+                            int b = Color.blue(c);
+                            int luma = (299 * r + 587 * g + 114 * b + 500) / 1000;
+                            sumR += r;
+                            sumG += g;
+                            sumB += b;
+                            if (luma < minLuma) minLuma = luma;
+                            if (luma > maxLuma) maxLuma = luma;
+                            cnt++;
+                        }
+                    }
+                    int avgR = cnt > 0 ? (int) ((sumR + cnt / 2) / cnt) : 0;
+                    int avgG = cnt > 0 ? (int) ((sumG + cnt / 2) / cnt) : 0;
+                    int avgB = cnt > 0 ? (int) ((sumB + cnt / 2) / cnt) : 0;
+                    int avgLuma = (299 * avgR + 587 * avgG + 114 * avgB + 500) / 1000;
+                    po.put("hex", String.format(Locale.US, "#%02X%02X%02X", avgR, avgG, avgB));
+                    po.put("r", avgR);
+                    po.put("g", avgG);
+                    po.put("b", avgB);
+                    po.put("luma", avgLuma);
+                    po.put("min_luma", minLuma);
+                    po.put("max_luma", maxLuma);
+                    po.put("samples", cnt);
+                }
+                pixels.put(po);
+            }
+            out.put("ok", true);
+            out.put("display_id", displayId);
+            out.put("width", w);
+            out.put("height", h);
+            out.put("radius", radius);
+            out.put("count", pixels.length());
+            out.put("pixels", pixels);
+            if (singlePointMode && pixels.length() == 1) {
+                out.put("pixel", pixels.getJSONObject(0));
+            }
+            return out;
+        } finally {
+            try {
+                bmp.recycle();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     public static CaptureResult captureAndProcess(
             Context ctx, McpAccessibilityService svc, String clientId, JSONObject args) {
         if (svc == null) {

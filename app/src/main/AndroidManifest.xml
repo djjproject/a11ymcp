@@ -277,5 +277,19 @@
             android:name="libOpenCL.so"
             android:required="false" />
 
+        <receiver
+            android:name=".ShizukuToggleWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_shizuku_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.djjproject.a11ymcp.action.WIDGET_TOGGLE_SHIZUKU" />
+                <action android:name="com.djjproject.a11ymcp.action.WIDGET_REFRESH_SHIZUKU" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_shizuku_toggle_info" />
+        </receiver>
+
     </application>
 </manifest>
