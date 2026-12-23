@@ -257,3 +257,4 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 - **공유 번들 정화 & 루틴 로그/스크립트 화면 분리 (`v2026.12.23-04`)**:
   - `AutomationBackupHelper`: `.a11ymcp` 공유 시 루틴 `run_history`·`last_logs`·실행 시간/상태/즐겨찾기, 예약작업·트리거 실행 상태/통계, 빈 배열과 불필요 메타데이터를 제거해 순수 정의만 내보내도록 정리.
   - `MainActivity` + `AutomationStore`: 루틴 `로그`·`스크립트` 진입 화면을 각각 단독 뷰로 분리하고(상단 36dp 원형 `✕` 닫기 버튼), 로그 뷰에 `비우기`(`AutomationStore.clearLogs`) 및 디버그용 `.txt` 파일 `공유` 버튼 추가.
+- **예약작업 최소 반복 간격 1분 완화 (`v2026.12.23-05`)**: `ScheduledTaskStore.computeNextRunMs`, `MainActivity` 카드 표시, `McpHttpServer` 스키마·검증의 `interval_min` 하한선을 15분에서 1분으로 완화.
