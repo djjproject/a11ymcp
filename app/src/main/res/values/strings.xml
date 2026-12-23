@@ -216,6 +216,14 @@
     <string name="opt_secure_on">ON (차단)</string>
     <string name="opt_secure_off">OFF (허용)</string>
     <string name="toast_secure_screen">앱 화면 캡처 방지: %1$s</string>
+    <string name="label_mcp_guard_group">MCP 보안 보호 (3종)</string>
+    <string name="label_routine_follow_guards">루틴에서도 위 설정 따르기</string>
+    <string name="opt_routine_guards_bypass">무시 · 통과 (기본)</string>
+    <string name="opt_routine_guards_follow">위 설정 따르기</string>
+    <string name="desc_routine_guards_bypass">MCP 호출에만 적용되며, 로컬·예약 루틴 실행 시 위 3가지는 모두 통과합니다.</string>
+    <string name="desc_routine_guards_follow">로컬·예약 루틴 실행 중에도 위 3가지 보안 설정을 MCP와 동일하게 적용합니다.</string>
+    <string name="toast_routine_guards_bypass">루틴 보안 가드: 무시·통과 (MCP만 적용)</string>
+    <string name="toast_routine_guards_follow">루틴 보안 가드: 위 3가지 설정 동일 적용</string>
     <string name="label_disconnect_alert">연결 끊김 로컬 알림 (30초 이상 오프라인 시)</string>
     <string name="toast_disconnect_alert">연결 끊김 알림: %1$s</string>
     <string name="status_connected_on">연결됨 (ON)</string>

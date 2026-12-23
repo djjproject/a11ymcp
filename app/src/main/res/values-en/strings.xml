@@ -216,6 +216,14 @@
     <string name="opt_secure_on">ON (Blocked)</string>
     <string name="opt_secure_off">OFF (Allowed)</string>
     <string name="toast_secure_screen">App screenshot block: %1$s</string>
+    <string name="label_mcp_guard_group">MCP Security Guards (3)</string>
+    <string name="label_routine_follow_guards">Apply the settings above to routines too</string>
+    <string name="opt_routine_guards_bypass">Bypass (Default)</string>
+    <string name="opt_routine_guards_follow">Follow Above</string>
+    <string name="desc_routine_guards_bypass">Applied to MCP calls only; local &amp; scheduled routines bypass all 3 guards above.</string>
+    <string name="desc_routine_guards_follow">Applies the same 3 security guards above during local &amp; scheduled routine runs.</string>
+    <string name="toast_routine_guards_bypass">Routine security guards: Bypass (MCP only)</string>
+    <string name="toast_routine_guards_follow">Routine security guards: Follow settings above</string>
     <string name="label_disconnect_alert">Disconnect local alert (after 30s offline)</string>
     <string name="toast_disconnect_alert">Disconnect alert: %1$s</string>
     <string name="status_connected_on">Connected (ON)</string>

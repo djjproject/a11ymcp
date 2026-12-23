@@ -34,7 +34,22 @@ public final class SensitiveActionGuard {
     private SensitiveActionGuard() {
     }
 
+    private static final ThreadLocal<Boolean> ROUTINE_BYPASS = new ThreadLocal<>();
+
+    public static void setRoutineBypass(boolean bypass) {
+        if (bypass) {
+            ROUTINE_BYPASS.set(Boolean.TRUE);
+        } else {
+            ROUTINE_BYPASS.remove();
+        }
+    }
+
+    public static boolean isRoutineBypassed() {
+        return Boolean.TRUE.equals(ROUTINE_BYPASS.get());
+    }
+
     public static boolean isEnabled(Context ctx) {
+        if (isRoutineBypassed()) return false;
         if (ctx == null) return false;
         SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         return sp.getBoolean(KEY_SENSITIVE_CONFIRM, false);

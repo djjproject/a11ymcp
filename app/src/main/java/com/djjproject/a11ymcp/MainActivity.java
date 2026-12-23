@@ -47,6 +47,21 @@ public class MainActivity extends Activity {
     public static final String EXTRA_RETURN_TAB = "a11ymcp_return_tab";
     private static final String UI_PREFS = "a11y_mcp_ui";
     private static final String PREF_SECURE_SCREEN = "secure_screen_enabled";
+    private static volatile java.lang.ref.WeakReference<MainActivity> activeMainRef = null;
+    private static volatile boolean routineSecureBypass = false;
+
+    public static void setRoutineSecureScreenBypass(boolean bypass) {
+        routineSecureBypass = bypass;
+        java.lang.ref.WeakReference<MainActivity> ref = activeMainRef;
+        MainActivity act = ref != null ? ref.get() : null;
+        if (act != null && !act.isFinishing() && !act.isDestroyed()) {
+            act.runOnUiThread(() -> {
+                if (!act.isFinishing() && !act.isDestroyed()) {
+                    act.applySecureScreenFlag(act.isSecureScreenEnabled());
+                }
+            });
+        }
+    }
     private static final String PREF_MASK_TAILSCALE_URL = "mask_tailscale_url";
     private static final String PREF_MASK_SIMPLIFY_LOGS = "mask_simplify_logs";
     private static final java.util.regex.Pattern PAT_TS_URL =
@@ -245,6 +260,8 @@ public class MainActivity extends Activity {
     private LinearLayout segSensitiveConfirm;
     private Button btnBatteryOpt;
     private LinearLayout segSecureScreen;
+    private LinearLayout segRoutineSecurityGuards;
+    private TextView tvRoutineSecurityGuardsHint;
     private LinearLayout segDisconnectAlert;
     private TextView tvWebhookStatus;
     private TextView tvAutomationsSummary;
@@ -562,6 +579,7 @@ public class MainActivity extends Activity {
                 decor.setSystemUiVisibility(flags);
             }
         }
+        activeMainRef = new java.lang.ref.WeakReference<>(this);
         applySecureScreenFlag(isSecureScreenEnabled());
         if (Build.VERSION.SDK_INT >= 33) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -1890,8 +1908,32 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
+        LinearLayout guardGroupBox = new LinearLayout(this);
+        guardGroupBox.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable guardBoxBg = new GradientDrawable();
+        guardBoxBg.setColor(colSurfaceAlt);
+        guardBoxBg.setCornerRadius(dp(12));
+        guardBoxBg.setStroke(dp(1), colOutline);
+        guardGroupBox.setBackground(guardBoxBg);
+        guardGroupBox.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams guardBoxLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        guardBoxLp.topMargin = dp(6);
+        guardBoxLp.bottomMargin = dp(10);
+        cardSafety.addView(guardGroupBox, guardBoxLp);
+
+        TextView tvGuardGroupTitle = new TextView(this);
+        tvGuardGroupTitle.setText(getString(R.string.label_mcp_guard_group));
+        tvGuardGroupTitle.setTextSize(11.5f);
+        tvGuardGroupTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tvGuardGroupTitle.setTextColor(colPrimary);
+        LinearLayout.LayoutParams gTitleLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        gTitleLp.bottomMargin = dp(4);
+        guardGroupBox.addView(tvGuardGroupTitle, gTitleLp);
+
         segRiskGuard = makeSegmentedSection(
-                cardSafety,
+                guardGroupBox,
                 getString(R.string.label_risk_guard),
                 new String[]{getString(R.string.opt_guard_on), getString(R.string.opt_off)},
                 new String[]{"on", "off"},
@@ -1905,7 +1947,7 @@ public class MainActivity extends Activity {
                 });
 
         segSensitiveConfirm = makeSegmentedSection(
-                cardSafety,
+                guardGroupBox,
                 getString(R.string.label_sensitive_confirm),
                 new String[]{getString(R.string.opt_on), getString(R.string.opt_off)},
                 new String[]{"on", "off"},
@@ -1919,7 +1961,7 @@ public class MainActivity extends Activity {
                 });
 
         segSecureScreen = makeSegmentedSection(
-                cardSafety,
+                guardGroupBox,
                 getString(R.string.label_secure_screen),
                 new String[]{getString(R.string.opt_secure_on), getString(R.string.opt_secure_off)},
                 new String[]{"on", "off"},
@@ -1932,6 +1974,39 @@ public class MainActivity extends Activity {
                             Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
+
+        View guardDivider = new View(this);
+        guardDivider.setBackgroundColor(colOutline);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+        divLp.topMargin = dp(8);
+        divLp.bottomMargin = dp(6);
+        guardGroupBox.addView(guardDivider, divLp);
+
+        segRoutineSecurityGuards = makeSegmentedSection(
+                guardGroupBox,
+                getString(R.string.label_routine_follow_guards),
+                new String[]{getString(R.string.opt_routine_guards_bypass), getString(R.string.opt_routine_guards_follow)},
+                new String[]{"off", "on"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    RiskGuard.setApplyGuardsToRoutines(this, next);
+                    if (ScriptRunner.isRunning()) {
+                        setRoutineSecureScreenBypass(!next);
+                    }
+                    Toast.makeText(this,
+                            getString(next ? R.string.toast_routine_guards_follow : R.string.toast_routine_guards_bypass),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        tvRoutineSecurityGuardsHint = new TextView(this);
+        tvRoutineSecurityGuardsHint.setTextSize(11.5f);
+        tvRoutineSecurityGuardsHint.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams rHintLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rHintLp.topMargin = dp(2);
+        guardGroupBox.addView(tvRoutineSecurityGuardsHint, rHintLp);
 
         segDisconnectAlert = makeSegmentedSection(
                 cardSafety,
@@ -5968,6 +6043,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        activeMainRef = new java.lang.ref.WeakReference<>(this);
+        applySecureScreenFlag(isSecureScreenEnabled());
         if (pager != null) {
             pager.snapImmediately();
         }
@@ -6215,6 +6292,14 @@ public class MainActivity extends Activity {
         if (segSecureScreen != null) {
             setSelectedSegmentByTag(segSecureScreen,
                     isSecureScreenEnabled() ? "on" : "off");
+        }
+        if (segRoutineSecurityGuards != null) {
+            boolean followGuards = RiskGuard.isApplyGuardsToRoutines(this);
+            setSelectedSegmentByTag(segRoutineSecurityGuards, followGuards ? "on" : "off");
+            if (tvRoutineSecurityGuardsHint != null) {
+                setTextIfChanged(tvRoutineSecurityGuardsHint, getString(
+                        followGuards ? R.string.desc_routine_guards_follow : R.string.desc_routine_guards_bypass));
+            }
         }
         if (segDisconnectAlert != null) {
             setSelectedSegmentByTag(segDisconnectAlert,
@@ -7883,16 +7968,17 @@ public class MainActivity extends Activity {
     }
 
     private void applySecureScreenFlag(boolean secure) {
+        boolean effective = secure && !routineSecureBypass;
         Window win = getWindow();
         if (win != null) {
-            if (secure) {
+            if (effective) {
                 win.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
             } else {
                 win.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
             }
         }
         if (Build.VERSION.SDK_INT >= 33) {
-            setRecentsScreenshotEnabled(!secure);
+            setRecentsScreenshotEnabled(!effective);
         }
     }
 

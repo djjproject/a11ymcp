@@ -292,6 +292,10 @@ public final class ScriptRunner {
                 activeLeaseLabel = leaseLabel;
                 activeCallerClientId = callerClientId;
                 activeScreenLeaseHeld = preAcquiredLease;
+                boolean bypassSecureScreen = !RiskGuard.isApplyGuardsToRoutines(ctx);
+                if (bypassSecureScreen) {
+                    MainActivity.setRoutineSecureScreenBypass(true);
+                }
                 try {
                     JSONObject env = new JSONObject();
                     env.put("flavor", McpToolConfig.isLiteFlavor(ctx) ? "lite" : "full");
@@ -318,6 +322,9 @@ public final class ScriptRunner {
                     appendRecentLogs(out.optJSONArray("logs"));
                     return out;
                 } finally {
+                    if (bypassSecureScreen) {
+                        MainActivity.setRoutineSecureScreenBypass(false);
+                    }
                     if (switchedMode && prevMode != null) {
                         ShizukuBridge.setLaunchMode(ctx, prevMode);
                         if (!ShizukuBridge.MODE_MAIN.equals(prevMode)) {

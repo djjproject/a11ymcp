@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
  */
 public final class RiskGuard {
     public static final String KEY_RISK_GUARD_ENABLED = "risk_guard_enabled";
+    public static final String KEY_APPLY_GUARDS_TO_ROUTINES = "apply_security_guards_to_routines";
 
     private static final Pattern FORMAT_CHARS = Pattern.compile(
             "[\\p{Cf}\\u034f\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u3164\\ufe00-\\ufe0f\\uffa0]|\\uDB40[\\uDC00-\\uDC7F]");
@@ -40,7 +41,22 @@ public final class RiskGuard {
     private RiskGuard() {
     }
 
+    private static final ThreadLocal<Boolean> ROUTINE_BYPASS = new ThreadLocal<>();
+
+    public static void setRoutineBypass(boolean bypass) {
+        if (bypass) {
+            ROUTINE_BYPASS.set(Boolean.TRUE);
+        } else {
+            ROUTINE_BYPASS.remove();
+        }
+    }
+
+    public static boolean isRoutineBypassed() {
+        return Boolean.TRUE.equals(ROUTINE_BYPASS.get());
+    }
+
     public static boolean isEnabled(Context ctx) {
+        if (isRoutineBypassed()) return false;
         if (ctx == null) return true;
         return ctx.getApplicationContext()
                 .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
@@ -53,6 +69,26 @@ public final class RiskGuard {
                 .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_RISK_GUARD_ENABLED, enabled)
+                .apply();
+    }
+
+    /**
+     * When false (default), routines bypass RiskGuard, SensitiveActionGuard, and FLAG_SECURE.
+     * When true, routines follow the same 3 security guard toggles as MCP calls.
+     */
+    public static boolean isApplyGuardsToRoutines(Context ctx) {
+        if (ctx == null) return false;
+        return ctx.getApplicationContext()
+                .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_APPLY_GUARDS_TO_ROUTINES, false);
+    }
+
+    public static void setApplyGuardsToRoutines(Context ctx, boolean apply) {
+        if (ctx == null) return;
+        ctx.getApplicationContext()
+                .getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_APPLY_GUARDS_TO_ROUTINES, apply)
                 .apply();
     }
 

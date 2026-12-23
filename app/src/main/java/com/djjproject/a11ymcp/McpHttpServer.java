@@ -2780,7 +2780,20 @@ public class McpHttpServer {
             ScriptRunner.markActiveScreenLeaseHeld();
         }
         leaseManager.touchAutomation(activeRunId, cleanTool);
-        JSONObject toolRes = executeTool(cleanTool, toolArgs, scriptAuth);
+        boolean bypassGuards = !RiskGuard.isApplyGuardsToRoutines(ctx);
+        if (bypassGuards) {
+            RiskGuard.setRoutineBypass(true);
+            SensitiveActionGuard.setRoutineBypass(true);
+        }
+        JSONObject toolRes;
+        try {
+            toolRes = executeTool(cleanTool, toolArgs, scriptAuth);
+        } finally {
+            if (bypassGuards) {
+                RiskGuard.setRoutineBypass(false);
+                SensitiveActionGuard.setRoutineBypass(false);
+            }
+        }
         boolean isErr = toolRes != null && toolRes.optBoolean("isError", false);
         JSONArray cArr = toolRes != null ? toolRes.optJSONArray("content") : null;
         if (cArr != null && cArr.length() > 0) {
