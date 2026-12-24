@@ -1745,6 +1745,11 @@ public class McpAccessibilityService extends AccessibilityService {
                     return false;
                 }
             }
+            // Prefer direct InputManagerGlobal.injectInputEvent over Shizuku Binder (zero shell-process overhead,
+            // avoids synchronous WAIT_FOR_FINISH backlog on WebView onDraw loops).
+            if (ShizukuBridge.sendTouchToDisplay(this, displayId, x1, y1, x2, y2, durationMs)) {
+                return true;
+            }
             int ix1 = Math.round(x1);
             int iy1 = Math.round(y1);
             int ix2 = Math.round(x2);
@@ -1903,6 +1908,59 @@ public class McpAccessibilityService extends AccessibilityService {
         }
     }
 
+    private static boolean isInsideWebView(AccessibilityNodeInfo node) {
+        if (node == null) return false;
+        CharSequence cls = node.getClassName();
+        if (cls != null && cls.toString().contains("WebView")) {
+            return true;
+        }
+        AccessibilityNodeInfo cur = node.getParent();
+        for (int depth = 0; depth < 24 && cur != null; depth++) {
+            try {
+                CharSequence pCls = cur.getClassName();
+                if (pCls != null && pCls.toString().contains("WebView")) {
+                    return true;
+                }
+                AccessibilityNodeInfo next = cur.getParent();
+                cur.recycle();
+                cur = next;
+            } catch (Throwable ignored) {
+                try { cur.recycle(); } catch (Throwable ignored2) {}
+                return false;
+            }
+        }
+        if (cur != null) {
+            try { cur.recycle(); } catch (Throwable ignored) {}
+        }
+        return false;
+    }
+
+    private boolean performSmartNodeClick(AccessibilityNodeInfo target, Rect fallbackBounds, boolean fallbackTap) {
+        if (target == null) return false;
+        int displayId = getTargetDisplayId();
+        Rect r = fallbackBounds;
+        if (r == null || r.width() <= 0 || r.height() <= 0) {
+            r = new Rect();
+            target.getBoundsInScreen(r);
+        }
+        // On Virtual Display, Chromium WebView's ACTION_CLICK often returns true while only shifting focus
+        // without granting sticky UserActivation (blocking window.open / custom schemes / SPA touchend).
+        // Prefer direct coordinate touch injection on VD WebView nodes when bounds are valid.
+        if (displayId > 0 && fallbackTap && r.width() > 0 && r.height() > 0 && isInsideWebView(target)) {
+            if (tap(r.centerX(), r.centerY())) {
+                return true;
+            }
+        }
+        AccessibilityNodeInfo clickable = findClickableAncestor(target);
+        if (clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            return true;
+        }
+        if (fallbackTap && r.width() > 0 && r.height() > 0) {
+            return tap(r.centerX(), r.centerY());
+        }
+        return false;
+    }
+
     public ClickMatchResult clickNodeWithIndex(String text, String desc, String resourceId, boolean fallbackTap, int matchIndex) {
         markUiMutated();
         int displayId = getTargetDisplayId();
@@ -1940,17 +1998,7 @@ public class McpAccessibilityService extends AccessibilityService {
                 return new ClickMatchResult(false, count, matchIndex, true, cands);
             }
             AccessibilityNodeInfo target = matches.get(matchIndex);
-            boolean clicked = false;
-            AccessibilityNodeInfo clickable = findClickableAncestor(target);
-            if (clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                clicked = true;
-            } else if (fallbackTap) {
-                Rect r = new Rect();
-                target.getBoundsInScreen(r);
-                if (r.width() > 0 && r.height() > 0) {
-                    clicked = tap(r.centerX(), r.centerY());
-                }
-            }
+            boolean clicked = performSmartNodeClick(target, null, fallbackTap);
             return new ClickMatchResult(clicked, count, matchIndex, false, null);
         } finally {
             for (AccessibilityNodeInfo m : matches) {
@@ -2006,16 +2054,8 @@ public class McpAccessibilityService extends AccessibilityService {
                 AccessibilityNodeInfo target = findMatchingNode(root, text, desc, resourceId);
                 if (target != null) {
                     try {
-                        AccessibilityNodeInfo clickable = findClickableAncestor(target);
-                        if (clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        if (performSmartNodeClick(target, null, fallbackTap)) {
                             return true;
-                        }
-                        if (fallbackTap) {
-                            Rect r = new Rect();
-                            target.getBoundsInScreen(r);
-                            if (r.width() > 0 && r.height() > 0) {
-                                return tap(r.centerX(), r.centerY());
-                            }
                         }
                     } finally {
                         target.recycle();
@@ -2493,16 +2533,10 @@ public class McpAccessibilityService extends AccessibilityService {
         try {
             Rect rect = new Rect();
             target.getBoundsInScreen(rect);
-            AccessibilityNodeInfo clickable = findClickableAncestor(target);
-            if (clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            if (performSmartNodeClick(target, rect, fallbackTap)) {
                 return NodeActionResult.ok();
             }
-            if (fallbackTap && rect.width() > 0 && rect.height() > 0) {
-                boolean tapped = tap(rect.centerX(), rect.centerY());
-                return tapped ? NodeActionResult.ok()
-                        : NodeActionResult.fail("tap_failed", "Tap on node bounds failed for stable_key=" + stableKey);
-            }
-            return NodeActionResult.fail("click_failed", "ACTION_CLICK failed for stable_key=" + stableKey);
+            return NodeActionResult.fail("click_failed", "Click failed for stable_key=" + stableKey);
         } finally {
             target.recycle();
         }
@@ -2691,16 +2725,10 @@ public class McpAccessibilityService extends AccessibilityService {
                 AccessibilityNodeInfo target = findNodeByRef(root, ref);
                 if (target != null) {
                     try {
-                        AccessibilityNodeInfo clickable = findClickableAncestor(target);
-                        if (clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        if (performSmartNodeClick(target, ref.bounds, fallbackTap)) {
                             return NodeActionResult.ok();
                         }
-                        if (fallbackTap && ref.bounds.width() > 0 && ref.bounds.height() > 0) {
-                            boolean tapped = tap(ref.bounds.centerX(), ref.bounds.centerY());
-                            return tapped ? NodeActionResult.ok()
-                                    : NodeActionResult.fail("tap_failed", "Tap on node bounds failed");
-                        }
-                        return NodeActionResult.fail("click_failed", "ACTION_CLICK returned false");
+                        return NodeActionResult.fail("click_failed", "Click failed for node_id=" + nodeId);
                     } finally {
                         target.recycle();
                     }

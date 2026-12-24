@@ -41,6 +41,7 @@ public class ShizukuControlService extends Binder {
     public static final int TX_GET_PLAY_AUDIO_OP = IBinder.FIRST_CALL_TRANSACTION + 11;
     public static final int TX_GET_CLIPBOARD = IBinder.FIRST_CALL_TRANSACTION + 12;
     public static final int TX_SET_CLIPBOARD = IBinder.FIRST_CALL_TRANSACTION + 13;
+    public static final int TX_TOUCH_DISPLAY = IBinder.FIRST_CALL_TRANSACTION + 14;
     // Shizuku UserService official destroy transaction (rikka.shizuku.ShizukuProvider.USER_SERVICE_TRANSACTION_destroy)
     public static final int TX_SHIZUKU_DESTROY = 16777114;
 
@@ -168,6 +169,19 @@ public class ShizukuControlService extends Binder {
                 float endHalf = data.readFloat();
                 long durMs = data.readLong();
                 boolean ok = sendPinchToDisplay(dispId, cx, cy, startHalf, endHalf, durMs);
+                reply.writeNoException();
+                reply.writeInt(ok ? 1 : 0);
+                return true;
+            }
+            case TX_TOUCH_DISPLAY: {
+                data.enforceInterface(DESCRIPTOR);
+                int dispId = data.readInt();
+                float x1 = data.readFloat();
+                float y1 = data.readFloat();
+                float x2 = data.readFloat();
+                float y2 = data.readFloat();
+                long durMs = data.readLong();
+                boolean ok = sendTouchToDisplay(dispId, x1, y1, x2, y2, durMs);
                 reply.writeNoException();
                 reply.writeInt(ok ? 1 : 0);
                 return true;
@@ -542,6 +556,79 @@ public class ShizukuControlService extends Binder {
             }
         }
         return obj.toString();
+    }
+
+    private boolean sendTouchToDisplay(int displayId, float x1, float y1, float x2, float y2, long durationMs) {
+        int targetDisplay = displayId >= 0 ? displayId : virtualDisplayId;
+        if (targetDisplay < 0) return false;
+        try {
+            Object im = null;
+            try {
+                Class<?> img = Class.forName("android.hardware.input.InputManagerGlobal");
+                im = img.getMethod("getInstance").invoke(null);
+            } catch (Throwable ignored) {
+                im = ctx.getSystemService(Context.INPUT_SERVICE);
+            }
+            if (im == null) return false;
+            java.lang.reflect.Method inject = im.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
+            java.lang.reflect.Method setDisplay = InputEvent.class.getMethod("setDisplayId", int.class);
+
+            MotionEvent.PointerProperties p0 = new MotionEvent.PointerProperties();
+            p0.id = 0;
+            p0.toolType = MotionEvent.TOOL_TYPE_FINGER;
+            MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[] { p0 };
+
+            MotionEvent.PointerCoords c0 = new MotionEvent.PointerCoords();
+            c0.x = x1;
+            c0.y = y1;
+            c0.pressure = 1.0f;
+            c0.size = 1.0f;
+            MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[] { c0 };
+
+            long downTime = SystemClock.uptimeMillis();
+            MotionEvent evDown = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN,
+                    1, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+            setDisplay.invoke(evDown, targetDisplay);
+            boolean okDown = Boolean.TRUE.equals(inject.invoke(im, evDown, 0));
+            evDown.recycle();
+            if (!okDown) return false;
+
+            boolean isTap = (Math.abs(x2 - x1) < 1f && Math.abs(y2 - y1) < 1f);
+            long dur = isTap
+                    ? Math.max(20L, Math.min(2000L, durationMs > 0 ? durationMs : 40L))
+                    : Math.max(50L, Math.min(4000L, durationMs > 0 ? durationMs : 250L));
+            if (isTap) {
+                try { Thread.sleep(dur); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            } else {
+                int steps = Math.max(4, Math.min(60, (int) (dur / 16L)));
+                long stepSleep = Math.max(8L, dur / steps);
+                for (int i = 1; i <= steps; i++) {
+                    float t = i / (float) steps;
+                    c0.x = x1 + (x2 - x1) * t;
+                    c0.y = y1 + (y2 - y1) * t;
+                    long now = SystemClock.uptimeMillis();
+                    MotionEvent evMove = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_MOVE,
+                            1, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+                    setDisplay.invoke(evMove, targetDisplay);
+                    inject.invoke(im, evMove, 0);
+                    evMove.recycle();
+                    try { Thread.sleep(stepSleep); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                }
+            }
+
+            c0.x = x2;
+            c0.y = y2;
+            c0.pressure = 0.0f;
+            long upTime = SystemClock.uptimeMillis();
+            MotionEvent evUp = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP,
+                    1, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+            setDisplay.invoke(evUp, targetDisplay);
+            boolean okUp = Boolean.TRUE.equals(inject.invoke(im, evUp, 0));
+            evUp.recycle();
+            return okUp;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private boolean sendPinchToDisplay(int displayId, float cx, float cy, float startHalf, float endHalf, long durationMs) {
@@ -1043,6 +1130,12 @@ public class ShizukuControlService extends Binder {
             if (!ok) {
                 JSONObject mv = new JSONObject(execShell("am display move-stack " + target.stackId + " " + targetDisplayId));
                 ok = mv.optInt("exit", -1) == 0;
+            }
+            if (ok) {
+                // Ensure the newly moved stack is brought to the top and focused on the Virtual Display
+                // instead of sitting behind an older task (e.g. WebViewActivity self-launch / scheme redirect).
+                boolean fronted = bringTaskToFront(target.taskId, target.stackId);
+                obj.put("fronted", fronted);
             }
             obj.put("ok", ok);
             obj.put("task_id", target.taskId);

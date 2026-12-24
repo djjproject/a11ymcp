@@ -1042,6 +1042,30 @@ public class ShizukuBridge {
         }
     }
 
+    public static boolean sendTouchToDisplay(Context ctx, int displayId, float x1, float y1, float x2, float y2, long durationMs) {
+        IBinder b = ensureService(ctx);
+        if (b == null) return false;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeInt(displayId);
+            data.writeFloat(x1);
+            data.writeFloat(y1);
+            data.writeFloat(x2);
+            data.writeFloat(y2);
+            data.writeLong(durationMs);
+            b.transact(ShizukuControlService.TX_TOUCH_DISPLAY, data, reply, 0);
+            reply.readException();
+            return reply.readInt() == 1;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
     public static boolean sendPinchToDisplay(Context ctx, int displayId, float cx, float cy, float startHalf, float endHalf, long durationMs) {
         IBinder b = ensureService(ctx);
         if (b == null) return false;
@@ -1426,11 +1450,29 @@ public class ShizukuBridge {
                     try { Thread.sleep(500L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
                 }
             }
-            for (int stackId : toMove) {
+            // Sort ascending so the newest (highest id) escaped stack is moved last and ends up on top of VD.
+            java.util.List<Integer> sortedStacks = new java.util.ArrayList<>(toMove);
+            java.util.Collections.sort(sortedStacks);
+            if (!sortedStacks.isEmpty() && targetDisplayId > 0) {
+                // Prefer Binder moveTaskToVirtualDisplay (moveRootTaskToDisplay + bringTaskToFront) first.
+                try {
+                    String binderRes = moveTaskToVirtualDisplay(ctx, pkg, targetDisplayId);
+                    if (new JSONObject(binderRes).optBoolean("ok", false)) {
+                        movedAny = true;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            int lastMovedStack = -1;
+            for (int stackId : sortedStacks) {
                 String mvOut = execShell(ctx, "am display move-stack " + stackId + " " + targetDisplayId);
                 if (new JSONObject(mvOut).optInt("exit", -1) == 0) {
                     movedAny = true;
+                    lastMovedStack = stackId;
                 }
+            }
+            if (lastMovedStack > 0 && targetDisplayId > 0) {
+                execShell(ctx, "am task focus " + lastMovedStack + " >/dev/null 2>&1 || true");
             }
             return movedAny || alreadyOnTarget;
         } catch (Exception e) {
