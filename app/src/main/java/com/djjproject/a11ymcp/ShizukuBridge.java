@@ -1450,19 +1450,21 @@ public class ShizukuBridge {
                     try { Thread.sleep(500L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
                 }
             }
-            // Sort ascending so the newest (highest id) escaped stack is moved last and ends up on top of VD.
-            java.util.List<Integer> sortedStacks = new java.util.ArrayList<>(toMove);
-            java.util.Collections.sort(sortedStacks);
-            if (!sortedStacks.isEmpty() && targetDisplayId > 0) {
-                // Prefer Binder moveTaskToVirtualDisplay (moveRootTaskToDisplay + bringTaskToFront) first.
+            if (targetDisplayId > 0) {
+                // Always try Binder IActivityTaskManager.getAllRootTaskInfosOnDisplay(0) + moveRootTaskToDisplay
+                // first (strictly filtered to `pkg`), because `am stack list` may miss tasks or `am display move-stack`
+                // may fail on Android 14-16.
                 try {
                     String binderRes = moveTaskToVirtualDisplay(ctx, pkg, targetDisplayId);
                     if (new JSONObject(binderRes).optBoolean("ok", false)) {
-                        movedAny = true;
+                        return true;
                     }
                 } catch (Exception ignored) {
                 }
             }
+            // Fallback: sort ascending so the newest escaped stack is moved last and ends up on top.
+            java.util.List<Integer> sortedStacks = new java.util.ArrayList<>(toMove);
+            java.util.Collections.sort(sortedStacks);
             int lastMovedStack = -1;
             for (int stackId : sortedStacks) {
                 String mvOut = execShell(ctx, "am display move-stack " + stackId + " " + targetDisplayId);

@@ -1100,6 +1100,84 @@ public class ShizukuControlService extends Binder {
         ensureMainDisplayIme();
     }
 
+    private static java.util.List<StackTarget> findMatchingRootTasksOnDisplayViaBinder(int displayId, String pkgFilter) {
+        java.util.List<StackTarget> out = new java.util.ArrayList<>();
+        boolean hasFilter = pkgFilter != null && !pkgFilter.isEmpty();
+        try {
+            Class<?> atmCls = Class.forName("android.app.ActivityTaskManager");
+            Object iatm = atmCls.getMethod("getService").invoke(null);
+            if (iatm == null) return out;
+            Object rawList = null;
+            try {
+                rawList = iatm.getClass().getMethod("getAllRootTaskInfosOnDisplay", int.class).invoke(iatm, displayId);
+            } catch (Throwable ignored) {
+            }
+            if (!(rawList instanceof java.util.List)) return out;
+            for (Object info : (java.util.List<?>) rawList) {
+                if (info == null) continue;
+                int taskId = -1;
+                try {
+                    taskId = info.getClass().getField("taskId").getInt(info);
+                } catch (Throwable ignored) {
+                    try {
+                        taskId = info.getClass().getField("stackId").getInt(info);
+                    } catch (Throwable ignored2) {
+                    }
+                }
+                if (taskId <= 0) continue;
+                boolean visible = false;
+                try {
+                    visible = info.getClass().getField("visible").getBoolean(info);
+                } catch (Throwable ignored) {
+                }
+                String topComp = "";
+                boolean matched = !hasFilter;
+                String[] compFields = new String[] { "topActivity", "baseActivity", "realActivity" };
+                for (String cf : compFields) {
+                    try {
+                        Object cn = info.getClass().getField(cf).get(info);
+                        if (cn instanceof android.content.ComponentName) {
+                            android.content.ComponentName c = (android.content.ComponentName) cn;
+                            if (topComp.isEmpty()) {
+                                topComp = c.flattenToShortString();
+                            }
+                            if (hasFilter && pkgFilter.equals(c.getPackageName())) {
+                                matched = true;
+                                topComp = c.flattenToShortString();
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (hasFilter && !matched) {
+                    try {
+                        Object namesObj = info.getClass().getField("childTaskNames").get(info);
+                        if (namesObj instanceof String[]) {
+                            String prefix = pkgFilter + "/";
+                            for (String n : (String[]) namesObj) {
+                                if (n != null && (n.startsWith(prefix) || n.equals(pkgFilter))) {
+                                    matched = true;
+                                    if (topComp.isEmpty()) topComp = n;
+                                    break;
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (!matched) continue;
+                if (!hasFilter && !visible) continue;
+                StackTarget st = new StackTarget();
+                st.stackId = taskId;
+                st.taskId = taskId;
+                st.topComponent = topComp;
+                out.add(st);
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
     private String moveTaskToDisplay(String pkgFilter, int targetDisplayId) {
         JSONObject obj = new JSONObject();
         try {
@@ -1108,37 +1186,65 @@ public class ShizukuControlService extends Binder {
                 obj.put("error", "Invalid target display id");
                 return obj.toString();
             }
-            String stacks = new JSONObject(execShell("am stack list")).optString("stdout", "");
-            boolean includeInvisible = pkgFilter != null && !pkgFilter.isEmpty();
-            StackTarget target = findStackOnDisplay(stacks, 0, pkgFilter, includeInvisible);
-            if (target == null || target.stackId <= 0) {
+            boolean hasFilter = pkgFilter != null && !pkgFilter.isEmpty();
+            java.util.List<StackTarget> targets = findMatchingRootTasksOnDisplayViaBinder(0, pkgFilter);
+            if (targets.isEmpty()) {
+                String stacks = new JSONObject(execShell("am stack list")).optString("stdout", "");
+                StackTarget fallback = findStackOnDisplay(stacks, 0, pkgFilter, hasFilter);
+                if (fallback != null && fallback.stackId > 0) {
+                    targets.add(fallback);
+                }
+            }
+            if (targets.isEmpty()) {
                 obj.put("ok", false);
-                obj.put("error", "No task found on Display 0");
+                obj.put("error", hasFilter
+                        ? ("No task found on Display 0 for " + pkgFilter)
+                        : "No task found on Display 0");
                 return obj.toString();
             }
-            boolean ok = false;
+            // Sort ascending by stackId so the newest task (e.g. newly launched WebViewActivity)
+            // is moved last and lands at the top of targetDisplayId.
+            java.util.Collections.sort(targets, (a, b) -> Integer.compare(a.stackId, b.stackId));
+            Object iatm = null;
+            java.lang.reflect.Method moveMethod = null;
             try {
                 Class<?> atmCls = Class.forName("android.app.ActivityTaskManager");
-                Object iatm = atmCls.getMethod("getService").invoke(null);
+                iatm = atmCls.getMethod("getService").invoke(null);
                 if (iatm != null) {
-                    iatm.getClass().getMethod("moveRootTaskToDisplay", int.class, int.class)
-                            .invoke(iatm, target.stackId, targetDisplayId);
-                    ok = true;
+                    moveMethod = iatm.getClass().getMethod("moveRootTaskToDisplay", int.class, int.class);
                 }
             } catch (Throwable ignored) {
             }
-            if (!ok) {
-                JSONObject mv = new JSONObject(execShell("am display move-stack " + target.stackId + " " + targetDisplayId));
-                ok = mv.optInt("exit", -1) == 0;
+            boolean anyOk = false;
+            StackTarget lastMoved = null;
+            int movedCount = 0;
+            for (StackTarget target : targets) {
+                boolean ok = false;
+                if (iatm != null && moveMethod != null) {
+                    try {
+                        moveMethod.invoke(iatm, target.stackId, targetDisplayId);
+                        ok = true;
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (!ok) {
+                    JSONObject mv = new JSONObject(execShell("am display move-stack " + target.stackId + " " + targetDisplayId));
+                    ok = mv.optInt("exit", -1) == 0;
+                }
+                if (ok) {
+                    anyOk = true;
+                    lastMoved = target;
+                    movedCount++;
+                }
             }
-            if (ok) {
-                // Ensure the newly moved stack is brought to the top and focused on the Virtual Display
-                // instead of sitting behind an older task (e.g. WebViewActivity self-launch / scheme redirect).
-                boolean fronted = bringTaskToFront(target.taskId, target.stackId);
+            if (anyOk && lastMoved != null) {
+                boolean fronted = bringTaskToFront(lastMoved.taskId, lastMoved.stackId);
                 obj.put("fronted", fronted);
+                obj.put("task_id", lastMoved.taskId);
+                obj.put("top_component", lastMoved.topComponent);
+                obj.put("moved_count", movedCount);
             }
-            obj.put("ok", ok);
-            obj.put("task_id", target.taskId);
+            obj.put("ok", anyOk);
             obj.put("from_display", 0);
             obj.put("to_display", targetDisplayId);
         } catch (Exception e) {
@@ -1275,7 +1381,7 @@ public class ShizukuControlService extends Binder {
 
     private static StackTarget findStackOnDisplay(String stackDump, int displayId, String pkgFilter, boolean includeInvisible) {
         Pattern rootPat = Pattern.compile("RootTask id=(\\d+).*displayId=(\\d+)");
-        Pattern taskPat = Pattern.compile("taskId=(\\d+):\\s*([^/\\s]+)/([^\\s]+)");
+        Pattern taskPat = Pattern.compile("taskId=(\\d+):\\s*([^\\s]+)");
         Pattern topPat = Pattern.compile("topActivity=ComponentInfo\\{([^}]+)\\}");
         boolean hasFilter = pkgFilter != null && !pkgFilter.isEmpty();
         int curStack = -1;
@@ -1300,8 +1406,10 @@ public class ShizukuControlService extends Binder {
                     StackTarget st = new StackTarget();
                     st.stackId = curStack;
                     st.taskId = Integer.parseInt(tm.group(1));
-                    String pkg = tm.group(2);
-                    st.topComponent = pkg + "/" + tm.group(3);
+                    String rawComp = tm.group(2);
+                    int rawSlash = rawComp.indexOf('/');
+                    String pkg = rawSlash > 0 ? rawComp.substring(0, rawSlash) : rawComp;
+                    st.topComponent = rawComp;
                     Matcher topM = topPat.matcher(line);
                     if (topM.find()) {
                         st.topComponent = topM.group(1);
@@ -1333,12 +1441,15 @@ public class ShizukuControlService extends Binder {
                 }
             }
         }
-        if (visiblePkgMatch != null) return visiblePkgMatch;
-        if (includeInvisible && invisiblePkgMatch != null) return invisiblePkgMatch;
+        if (hasFilter) {
+            // Strictly honor pkgFilter: NEVER fall back to an unrelated foreground app (e.g. chat/launcher on Display 0).
+            if (visiblePkgMatch != null) return visiblePkgMatch;
+            if (includeInvisible || displayId > 0) return invisiblePkgMatch;
+            return null;
+        }
         if (visibleExplicit != null) return visibleExplicit;
         if (visibleAny != null) return visibleAny;
         if (displayId > 0 || includeInvisible) {
-            if (invisiblePkgMatch != null) return invisiblePkgMatch;
             return invisibleFallback;
         }
         return null;
