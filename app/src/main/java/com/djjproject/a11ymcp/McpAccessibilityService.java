@@ -3229,10 +3229,37 @@ public class McpAccessibilityService extends AccessibilityService {
         try {
             Intent intent;
             if (activityName != null && !activityName.trim().isEmpty()) {
-                intent = new Intent();
-                intent.setComponent(new ComponentName(pkg, activityName.trim()));
+                String act = activityName.trim();
+                if (act.contains("/")) {
+                    int slash = act.indexOf('/');
+                    String aPkg = act.substring(0, slash);
+                    String aCls = act.substring(slash + 1);
+                    if (aCls.startsWith(".")) aCls = aPkg + aCls;
+                    intent = new Intent();
+                    intent.setComponent(new ComponentName(aPkg, aCls));
+                } else {
+                    String fullAct = act.startsWith(".") ? (pkg + act) : (!act.contains(".") ? (pkg + "." + act) : act);
+                    intent = new Intent();
+                    intent.setComponent(new ComponentName(pkg, fullAct));
+                }
             } else {
                 intent = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (intent == null || intent.getComponent() == null) {
+                    Intent q = new Intent(Intent.ACTION_MAIN);
+                    q.addCategory(Intent.CATEGORY_LAUNCHER);
+                    q.setPackage(pkg);
+                    java.util.List<android.content.pm.ResolveInfo> ris = getPackageManager().queryIntentActivities(q, 0);
+                    if (ris != null) {
+                        for (android.content.pm.ResolveInfo ri : ris) {
+                            if (ri != null && ri.activityInfo != null && ri.activityInfo.name != null) {
+                                intent = new Intent(Intent.ACTION_MAIN);
+                                intent.addCategory(Intent.CATEGORY_LAUNCHER);
+                                intent.setComponent(new ComponentName(ri.activityInfo.packageName, ri.activityInfo.name));
+                                break;
+                            }
+                        }
+                    }
+                }
             }
             if (intent == null) {
                 return false;

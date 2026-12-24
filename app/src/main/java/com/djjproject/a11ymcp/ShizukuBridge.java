@@ -1105,17 +1105,11 @@ public class ShizukuBridge {
 
         String userFlag = userId >= 0 ? (" --user " + userId) : "";
         boolean explicitAct = (activity != null && !activity.trim().isEmpty());
-        String target = explicitAct
-                ? "am start" + userFlag + " --display " + vd + " -n " + cleanPkg + "/" + activity.trim()
-                : (userId >= 0
-                        ? "am start" + userFlag + " --display " + vd + " -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p " + cleanPkg
-                        : "monkey -p " + cleanPkg + " -c android.intent.category.LAUNCHER 1");
-        if (!explicitAct) {
-            String comp = resolveLauncherComponentFast(ctx, cleanPkg);
-            if (comp != null && comp.contains("/")) {
-                target = "am start" + userFlag + " --display " + vd + " -n " + comp;
-            }
-        }
+        String explicitComp = explicitAct ? formatExplicitComponent(cleanPkg, activity) : null;
+        String resolvedComp = explicitAct ? explicitComp : resolveLauncherComponentFast(ctx, cleanPkg, userId);
+        String target = (resolvedComp != null && resolvedComp.contains("/"))
+                ? "am start" + userFlag + " --display " + vd + " -n " + resolvedComp
+                : "am start" + userFlag + " --display " + vd + " -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p " + cleanPkg;
         String out = execShell(ctx, target);
         boolean ok = false;
         String stderr = "";
@@ -1126,8 +1120,8 @@ public class ShizukuBridge {
         } catch (Exception ignored) {
         }
         if ((!ok || stderr.contains("Error type 3") || stderr.contains("does not exist")) && !explicitAct) {
-            LAUNCH_COMPONENT_CACHE.remove(cleanPkg);
-            String freshComp = resolveLauncherComponentFast(ctx, cleanPkg);
+            LAUNCH_COMPONENT_CACHE.remove(launcherCacheKey(cleanPkg, userId));
+            String freshComp = resolveLauncherComponentFast(ctx, cleanPkg, userId);
             String retryCmd = (freshComp != null && freshComp.contains("/"))
                     ? "am start" + userFlag + " --display " + vd + " -n " + freshComp
                     : "am start" + userFlag + " --display " + vd + " -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p " + cleanPkg;
@@ -1169,29 +1163,55 @@ public class ShizukuBridge {
         String cleanPkg = pkg.trim();
         activeVdPackage = "";
         if (hasPermission()) {
-            if (userId < 0 && movePkgStackToDisplay(ctx, cleanPkg, 0)) {
-                execShell(ctx, "am start --display 0 -f 0x10200000 -p " + cleanPkg + " >/dev/null 2>&1 || true");
+            boolean explicitAct = (activity != null && !activity.trim().isEmpty());
+            String resolvedComp = explicitAct
+                    ? formatExplicitComponent(cleanPkg, activity)
+                    : resolveLauncherComponentFast(ctx, cleanPkg, userId);
+            if (userId < 0 && !explicitAct && movePkgStackToDisplay(ctx, cleanPkg, 0)) {
+                if (resolvedComp != null && resolvedComp.contains("/")) {
+                    // Use explicit component (-n) so Android never opens ResolverActivity ("Open with...")
+                    execShell(ctx, "am start --display 0 -f 0x10200000 -n " + resolvedComp + " >/dev/null 2>&1 || true");
+                    return true;
+                }
+                // Fallback to PackageManager explicit launch intent if component lookup failed
+                McpAccessibilityService svcExisting = McpAccessibilityService.getInstance();
+                if (svcExisting != null && svcExisting.launchApp(cleanPkg, null)) {
+                    return true;
+                }
                 return true;
             }
             String userFlag = userId >= 0 ? (" --user " + userId) : "";
             String target = null;
-            if (activity != null && !activity.trim().isEmpty()) {
-                target = "am start" + userFlag + " --display 0 -n " + cleanPkg + "/" + activity.trim();
-            } else {
-                String comp = resolveLauncherComponentFast(ctx, cleanPkg);
-                if (comp != null && comp.contains("/")) {
-                    target = "am start" + userFlag + " --display 0 -n " + comp;
-                } else if (userId >= 0) {
-                    target = "am start" + userFlag + " --display 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p " + cleanPkg;
-                }
+            if (resolvedComp != null && resolvedComp.contains("/")) {
+                target = "am start" + userFlag + " --display 0 -n " + resolvedComp;
+            } else if (userId >= 0) {
+                target = "am start" + userFlag + " --display 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p " + cleanPkg;
             }
             if (target != null) {
                 String out = execShell(ctx, target);
+                boolean ok = false;
+                String stderr = "";
                 try {
-                    if (new JSONObject(out).optInt("exit", -1) == 0) {
-                        return true;
-                    }
+                    JSONObject jo = new JSONObject(out);
+                    ok = jo.optInt("exit", -1) == 0;
+                    stderr = jo.optString("stderr", "") + "\n" + jo.optString("stdout", "");
                 } catch (Exception ignored) {
+                }
+                if (ok && !stderr.contains("Error type 3") && !stderr.contains("does not exist")) {
+                    return true;
+                }
+                if (!explicitAct && (stderr.contains("Error type 3") || stderr.contains("does not exist"))) {
+                    LAUNCH_COMPONENT_CACHE.remove(launcherCacheKey(cleanPkg, userId));
+                    String freshComp = resolveLauncherComponentFast(ctx, cleanPkg, userId);
+                    if (freshComp != null && freshComp.contains("/")) {
+                        String retryOut = execShell(ctx, "am start" + userFlag + " --display 0 -n " + freshComp);
+                        try {
+                            if (new JSONObject(retryOut).optInt("exit", -1) == 0) {
+                                return true;
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    }
                 }
             }
         }
@@ -1258,33 +1278,96 @@ public class ShizukuBridge {
         return "'" + s.replace("'", "'\"'\"'") + "'";
     }
 
+    private static String launcherCacheKey(String cleanPkg, int userId) {
+        return userId >= 0 ? (userId + ":" + cleanPkg) : cleanPkg;
+    }
+
+    private static String formatExplicitComponent(String cleanPkg, String activity) {
+        String act = activity == null ? "" : activity.trim();
+        if (act.isEmpty()) return null;
+        if (act.contains("/")) return act;
+        if (!act.startsWith(".") && !act.contains(".")) {
+            return cleanPkg + "/." + act;
+        }
+        return cleanPkg + "/" + act;
+    }
+
+    private static boolean isConcretePkgComponent(String comp, String cleanPkg) {
+        if (comp == null || cleanPkg == null || cleanPkg.isEmpty()) return false;
+        String t = comp.trim();
+        if (!t.startsWith(cleanPkg + "/")) return false;
+        if (t.contains("ResolverActivity") || t.contains("ChooserActivity")) return false;
+        return t.length() > cleanPkg.length() + 1;
+    }
+
+    private static String extractConcreteComponentFromStdout(String stdout, String cleanPkg) {
+        if (stdout == null || stdout.isEmpty()) return null;
+        String[] lines = stdout.split("\r?\n");
+        for (String line : lines) {
+            String t = line.trim();
+            if (isConcretePkgComponent(t, cleanPkg)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
     private static String resolveLauncherComponentFast(Context ctx, String cleanPkg) {
+        return resolveLauncherComponentFast(ctx, cleanPkg, -1);
+    }
+
+    private static String resolveLauncherComponentFast(Context ctx, String cleanPkg, int userId) {
         if (cleanPkg == null || cleanPkg.isEmpty()) return null;
-        String cached = LAUNCH_COMPONENT_CACHE.get(cleanPkg);
-        if (cached != null && !cached.isEmpty()) {
+        String cacheKey = launcherCacheKey(cleanPkg, userId);
+        String cached = LAUNCH_COMPONENT_CACHE.get(cacheKey);
+        if (isConcretePkgComponent(cached, cleanPkg)) {
             return cached;
         }
-        if (ctx != null) {
+        if (userId < 0 && ctx != null) {
             try {
-                android.content.Intent li = ctx.getPackageManager().getLaunchIntentForPackage(cleanPkg);
+                android.content.pm.PackageManager pm = ctx.getPackageManager();
+                android.content.Intent li = pm.getLaunchIntentForPackage(cleanPkg);
                 if (li != null && li.getComponent() != null) {
                     String comp = li.getComponent().flattenToShortString();
-                    if (comp != null && comp.contains("/")) {
-                        LAUNCH_COMPONENT_CACHE.put(cleanPkg, comp);
+                    if (isConcretePkgComponent(comp, cleanPkg)) {
+                        LAUNCH_COMPONENT_CACHE.put(cacheKey, comp);
                         return comp;
+                    }
+                }
+                android.content.Intent mainLauncher = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+                mainLauncher.addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+                mainLauncher.setPackage(cleanPkg);
+                java.util.List<android.content.pm.ResolveInfo> infos = pm.queryIntentActivities(mainLauncher, 0);
+                if (infos != null) {
+                    for (android.content.pm.ResolveInfo ri : infos) {
+                        if (ri != null && ri.activityInfo != null && ri.activityInfo.name != null) {
+                            String comp = new android.content.ComponentName(
+                                    ri.activityInfo.packageName, ri.activityInfo.name).flattenToShortString();
+                            if (isConcretePkgComponent(comp, cleanPkg)) {
+                                LAUNCH_COMPONENT_CACHE.put(cacheKey, comp);
+                                return comp;
+                            }
+                        }
                     }
                 }
             } catch (Throwable ignored) {
             }
         }
-        String res = execShell(ctx, "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER " + cleanPkg + " | tail -n 1");
-        try {
-            String comp = new JSONObject(res).optString("stdout", "").trim();
-            if (comp.contains("/")) {
-                LAUNCH_COMPONENT_CACHE.put(cleanPkg, comp);
-                return comp;
+        String userFlag = userId >= 0 ? (" --user " + userId) : "";
+        String[] cmds = new String[] {
+                "cmd package resolve-activity --brief" + userFlag + " -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " + cleanPkg,
+                "cmd package query-activities --brief" + userFlag + " -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " + cleanPkg
+        };
+        for (String cmd : cmds) {
+            String res = execShell(ctx, cmd);
+            try {
+                String comp = extractConcreteComponentFromStdout(new JSONObject(res).optString("stdout", ""), cleanPkg);
+                if (isConcretePkgComponent(comp, cleanPkg)) {
+                    LAUNCH_COMPONENT_CACHE.put(cacheKey, comp);
+                    return comp;
+                }
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
         }
         return null;
     }
