@@ -1401,11 +1401,25 @@ public class ShizukuBridge {
             return;
         }
         int vd = getVirtualDisplayId();
+        if (vd <= 0) {
+            return;
+        }
         String pkg = activeVdPackage;
-        if (vd > 0 && pkg != null && !pkg.isEmpty()) {
+        if (pkg != null && !pkg.isEmpty()) {
             // Do not skip when activePkgs already contains pkg on VD: a newly opened menu/WebView
             // task of the same package can escape to Display 0 while the root task remains on VD.
             movePkgStackToDisplay(ctx, pkg, vd);
+        }
+        // Also guard the package currently visible on VD (handles cross-app switches like Chrome -> NaverPay
+        // where activeVdPackage might still point to the originating app).
+        McpAccessibilityService svc = McpAccessibilityService.getInstance();
+        if (svc != null) {
+            String vdTopPkg = svc.getForegroundPackageOnDisplay(vd);
+            if (vdTopPkg != null && !vdTopPkg.isEmpty() && !vdTopPkg.equals(pkg)
+                    && !"com.android.systemui".equals(vdTopPkg)
+                    && !"com.djjproject.a11ymcp".equals(vdTopPkg)) {
+                movePkgStackToDisplay(ctx, vdTopPkg, vd);
+            }
         }
     }
 
@@ -1416,6 +1430,17 @@ public class ShizukuBridge {
             return false;
         }
         try {
+            if (targetDisplayId > 0) {
+                // Run Binder IActivityTaskManager.getAllRootTaskInfosOnDisplay(0) + moveRootTaskToDisplay
+                // FIRST so we never bail out early when `am stack list` is empty/deprecated on Android 14-16.
+                try {
+                    String binderRes = moveTaskToVirtualDisplay(ctx, pkg, targetDisplayId);
+                    if (new JSONObject(binderRes).optBoolean("ok", false)) {
+                        return true;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
             String out = execShell(ctx, "am stack list");
             String stackDump = new JSONObject(out).optString("stdout", "");
             if (stackDump.isEmpty()) {
@@ -1448,18 +1473,6 @@ public class ShizukuBridge {
                 String lowerDump = stackDump.toLowerCase();
                 if (lowerDump.contains("schemeactivity") || lowerDump.contains("deeplinkactivity") || lowerDump.contains("redirectactivity")) {
                     try { Thread.sleep(500L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
-                }
-            }
-            if (targetDisplayId > 0) {
-                // Always try Binder IActivityTaskManager.getAllRootTaskInfosOnDisplay(0) + moveRootTaskToDisplay
-                // first (strictly filtered to `pkg`), because `am stack list` may miss tasks or `am display move-stack`
-                // may fail on Android 14-16.
-                try {
-                    String binderRes = moveTaskToVirtualDisplay(ctx, pkg, targetDisplayId);
-                    if (new JSONObject(binderRes).optBoolean("ok", false)) {
-                        return true;
-                    }
-                } catch (Exception ignored) {
                 }
             }
             // Fallback: sort ascending so the newest escaped stack is moved last and ends up on top.

@@ -163,9 +163,65 @@ public class McpAccessibilityService extends AccessibilityService {
             }
         }
     }
+    private volatile long lastVdInteractionMs = 0L;
+    private volatile String preInteractionMainPkg = "";
     private final Runnable vdGuardTask = () -> vdGuardExec.execute(() -> {
         ShizukuBridge.ensureActivePkgOnVirtualDisplay(getApplicationContext());
     });
+
+    private void recordVdInteraction(int displayId) {
+        if (displayId <= 0) return;
+        String mainPkg = getForegroundPackageOnDisplay(Display.DEFAULT_DISPLAY);
+        if (mainPkg != null) {
+            preInteractionMainPkg = mainPkg;
+        }
+        lastVdInteractionMs = android.os.SystemClock.uptimeMillis();
+    }
+
+    private static boolean isSystemOrLauncherPkg(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return true;
+        if ("com.android.systemui".equals(pkg) || "com.djjproject.a11ymcp".equals(pkg)
+                || "android".equals(pkg)) return true;
+        String lower = pkg.toLowerCase(java.util.Locale.US);
+        return lower.contains("launcher") || lower.endsWith(".home") || lower.contains("inputmethod");
+    }
+
+    public String getForegroundPackageOnDisplay(int displayId) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || displayId < 0) {
+            return "";
+        }
+        try {
+            SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
+            if (all == null) return "";
+            List<AccessibilityWindowInfo> wins = all.get(displayId);
+            if (wins == null) return "";
+            String fallbackPkg = "";
+            for (AccessibilityWindowInfo w : wins) {
+                if (w == null) continue;
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r != null) {
+                    try {
+                        CharSequence p = r.getPackageName();
+                        if (p != null && p.length() > 0) {
+                            String ps = p.toString();
+                            if (w.isFocused() || w.isActive()) {
+                                return ps;
+                            }
+                            if (fallbackPkg.isEmpty()) {
+                                fallbackPkg = ps;
+                            }
+                        }
+                    } finally {
+                        r.recycle();
+                    }
+                }
+            }
+            return fallbackPkg;
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
 
     public static McpAccessibilityService getInstance() {
         return instance;
@@ -319,21 +375,41 @@ public class McpAccessibilityService extends AccessibilityService {
         if (!ShizukuBridge.isPreferVirtualDisplay(this)) {
             return;
         }
-        String activePkg = ShizukuBridge.getActiveVdPackage();
-        if (activePkg == null || activePkg.isEmpty()) {
-            return;
-        }
-        CharSequence evPkg = event.getPackageName();
-        if (evPkg == null || !activePkg.equals(evPkg.toString())) {
-            return;
-        }
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd <= 0) {
             return;
         }
-        // Only intervene if activePkg actually appeared on Display 0 (not when already on VD)
-        if (!isPackageVisibleOnMainDisplay(activePkg)) {
+        CharSequence evPkg = event.getPackageName();
+        if (evPkg == null || evPkg.length() == 0) {
             return;
+        }
+        String evPkgStr = evPkg.toString();
+        if (isSystemOrLauncherPkg(evPkgStr)) {
+            return;
+        }
+        String activePkg = ShizukuBridge.getActiveVdPackage();
+        String vdTopPkg = getForegroundPackageOnDisplay(vd);
+        boolean matchesActive = (activePkg != null && activePkg.equals(evPkgStr))
+                || (vdTopPkg != null && vdTopPkg.equals(evPkgStr));
+        boolean crossAppFromVdClick = false;
+        if (!matchesActive) {
+            long sinceVdTap = android.os.SystemClock.uptimeMillis() - lastVdInteractionMs;
+            // Detect cross-app deep-links launched from inside VD (e.g. Chrome on VD -> NaverPay WebViewActivity
+            // landing on Display 0) while strictly excluding whatever app the user already had on Display 0.
+            if (sinceVdTap >= 0L && sinceVdTap <= 3500L && !evPkgStr.equals(preInteractionMainPkg)) {
+                crossAppFromVdClick = true;
+            }
+        }
+        if (!matchesActive && !crossAppFromVdClick) {
+            return;
+        }
+        // Only intervene if evPkgStr actually appeared on Display 0 (not when already on VD)
+        if (!isPackageVisibleOnMainDisplay(evPkgStr)) {
+            return;
+        }
+        if (crossAppFromVdClick || (activePkg == null || !activePkg.equals(evPkgStr))) {
+            ShizukuBridge.setActiveVdPackage(evPkgStr);
+            VdDriftWatchdog.getInstance().updateTargetPackage(evPkgStr);
         }
         String cls = event.getClassName() != null ? event.getClassName().toString().toLowerCase() : "";
         boolean isTrampoline = cls.contains("scheme") || cls.contains("deeplink")
@@ -1710,6 +1786,7 @@ public class McpAccessibilityService extends AccessibilityService {
             return false;
         }
         if (displayId > 0) {
+            recordVdInteraction(displayId);
             if (Build.VERSION.SDK_INT <= 33) {
                 if (tryAccessibilityActionAt(displayId, x, y, AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
                     return true;
@@ -1938,6 +2015,9 @@ public class McpAccessibilityService extends AccessibilityService {
     private boolean performSmartNodeClick(AccessibilityNodeInfo target, Rect fallbackBounds, boolean fallbackTap) {
         if (target == null) return false;
         int displayId = getTargetDisplayId();
+        if (displayId > 0) {
+            recordVdInteraction(displayId);
+        }
         Rect r = fallbackBounds;
         if (r == null || r.width() <= 0 || r.height() <= 0) {
             r = new Rect();
