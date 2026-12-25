@@ -788,13 +788,23 @@
             </label>
           </div>
 
-          <label class="flex items-start gap-3.5 rounded-xl border border-slate-800 bg-slate-950/60 p-4 cursor-pointer hover:border-cyan-500/40 transition">
-            <input id="oc-ts-funnel" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
-            <span class="space-y-0.5">
-              <span class="block text-sm font-semibold text-slate-100">Tailscale Funnel 활성화</span>
-              <span class="block text-xs text-slate-400">외부 AI 에이전트가 접속할 수 있는 HTTPS 엔드포인트를 자동으로 엽니다.</span>
-            </span>
-          </label>
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4 hover:border-cyan-500/40 transition">
+            <label class="flex items-start gap-3.5 cursor-pointer flex-1 min-w-[220px]">
+              <input id="oc-ts-funnel" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+              <span class="space-y-0.5">
+                <span class="block text-sm font-semibold text-slate-100">Tailscale Funnel 활성화</span>
+                <span class="block text-xs text-slate-400">외부 AI 에이전트가 접속할 수 있는 HTTPS 엔드포인트를 자동으로 엽니다.</span>
+              </span>
+            </label>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button type="button" id="oc-copy-funnel-acl-btn" class="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 hover:text-cyan-200 transition">
+                Funnel ACL 예제 복사
+              </button>
+              <a href="https://login.tailscale.com/admin/acls/file" target="_blank" rel="noopener noreferrer" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-500 hover:text-white transition">
+                ACL 콘솔 ↗
+              </a>
+            </div>
+          </div>
 
           <details class="rounded-xl border border-cyan-500/20 bg-slate-950/75 p-4 sm:p-5 text-xs sm:text-sm text-slate-300">
             <summary class="cursor-pointer font-semibold text-cyan-300 hover:text-cyan-200 select-none">Tailscale Auth Key (토큰) 발급 방법 보기</summary>
@@ -2149,6 +2159,9 @@
       // Copy buttons
       document.getElementById('copy-acl-btn').addEventListener('click', () => {
         copyText(document.getElementById('acl-code').textContent, 'Tailscale ACL JSONC를 복사했습니다.');
+      });
+      document.getElementById('oc-copy-funnel-acl-btn')?.addEventListener('click', () => {
+        copyText(document.getElementById('acl-code').textContent, 'Tailscale Funnel ACL 예제를 복사했습니다.');
       });
       document.getElementById('copy-conn-btn').addEventListener('click', () => {
         copyText(document.getElementById('conn-output').textContent, '연결 설정 코드를 복사했습니다.');
