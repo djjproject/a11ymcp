@@ -2,6 +2,14 @@ package com.djjproject.a11ymcp;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -26,8 +34,9 @@ import org.json.JSONObject;
 public final class AiTraceRecorder {
     private static final String PREF_NAME = "a11y_mcp_ai_traces";
     private static final String KEY_SESSIONS = "sessions_json";
-    private static final int MAX_SESSIONS = 100;
-    private static final int MAX_STEPS_PER_SESSION = 80;
+    private static final String TRACE_FILE_NAME = "ai_traces_v2.json";
+    public static final int MAX_SESSIONS = 5000;
+    public static final int MAX_STEPS_PER_SESSION = 200;
     private static final long SESSION_IDLE_MS = 3 * 60 * 1000L;
     private static final java.util.concurrent.ExecutorService SAVE_EXEC =
             java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -38,7 +47,11 @@ public final class AiTraceRecorder {
             "a11y_multi_tap", "a11y_tap_sequence", "a11y_long_press", "a11y_swipe",
             "a11y_click_node", "a11y_set_text", "a11y_wait_for_node", "a11y_scroll_to", "a11y_scroll",
             "a11y_read_list", "a11y_global_action", "a11y_batch", "a11y_set_display_mode",
-            "a11y_return_to", "a11y_toast", "a11y_notify"
+            "a11y_return_to", "a11y_toast", "a11y_notify",
+            "a11y_set_connectivity", "a11y_set_volume", "a11y_set_brightness",
+            "a11y_flashlight", "a11y_set_timer", "a11y_set_alarm", "a11y_device_status",
+            "a11y_dump", "a11y_clipboard_set", "a11y_clipboard_get",
+            "a11y_media_control", "a11y_speak", "a11y_get_notifications", "a11y_list_apps"
     ));
 
     private static final Set<String> STRIP_KEYS = new HashSet<>(Arrays.asList(
@@ -235,11 +248,231 @@ public final class AiTraceRecorder {
         final Context appCtx = ctx.getApplicationContext();
         SAVE_EXEC.execute(() -> {
             try {
+                File f = new File(appCtx.getFilesDir(), TRACE_FILE_NAME);
+                if (f.exists()) f.delete();
+                File tmp = new File(appCtx.getFilesDir(), TRACE_FILE_NAME + ".tmp");
+                if (tmp.exists()) tmp.delete();
                 SharedPreferences sp = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
                 sp.edit().remove(KEY_SESSIONS).apply();
             } catch (Throwable ignored) {
             }
         });
+    }
+
+    public static final class DatasetExportStats {
+        public final int totalSessions;
+        public final int exportedSessions;
+        public final int totalSamples;
+
+        public DatasetExportStats(int totalSessions, int exportedSessions, int totalSamples) {
+            this.totalSessions = totalSessions;
+            this.exportedSessions = exportedSessions;
+            this.totalSamples = totalSamples;
+        }
+    }
+
+    public static synchronized DatasetExportStats getTrainingDatasetStats(Context ctx) {
+        List<TraceSession> all = listSessions(ctx);
+        int exportedSessions = 0;
+        int samples = 0;
+        for (TraceSession s : all) {
+            int okCount = 0;
+            for (TraceStep st : s.steps) {
+                if (st.ok && st.tool != null && !st.tool.isEmpty()) okCount++;
+            }
+            if (okCount > 0) {
+                exportedSessions++;
+                // Each successful step + final 'done' step
+                samples += okCount + 1;
+            }
+        }
+        return new DatasetExportStats(all.size(), exportedSessions, samples);
+    }
+
+    public static DatasetExportStats writeTrainingDatasetJsonl(Context ctx, OutputStream os) throws IOException {
+        List<TraceSession> all = listSessions(ctx);
+        BufferedOutputStream bos = new BufferedOutputStream(os, 16384);
+        int exportedSessions = 0;
+        int totalSamples = 0;
+        final String systemPrompt = LocalLlmAgent.BASE_SYSTEM_PROMPT;
+
+        // Write oldest-to-newest so chronological order is preserved
+        for (int sIdx = all.size() - 1; sIdx >= 0; sIdx--) {
+            TraceSession sess = all.get(sIdx);
+            List<TraceStep> okSteps = new ArrayList<>();
+            for (TraceStep st : sess.steps) {
+                if (st.ok && st.tool != null && !st.tool.isEmpty()) {
+                    okSteps.add(st);
+                }
+            }
+            if (okSteps.isEmpty()) continue;
+            exportedSessions++;
+
+            String goal = inferKoreanGoal(sess, okSteps);
+            int limit = Math.max(6, okSteps.size() + 1);
+            StringBuilder history = new StringBuilder();
+
+            for (int i = 0; i < okSteps.size(); i++) {
+                TraceStep st = okSteps.get(i);
+                JSONObject cleanArgs = stripNullValues(st.args);
+                JSONObject assistantCall = new JSONObject();
+                try {
+                    assistantCall.put("tool", st.tool);
+                    assistantCall.put("args", cleanArgs);
+                } catch (Exception ignored) {
+                }
+
+                String userContent = buildDatasetUserPrompt(
+                        goal,
+                        history.length() > 0 ? history.toString() : null,
+                        i > 0,
+                        i + 1,
+                        limit);
+
+                writeJsonlMessageLine(bos, systemPrompt, userContent, assistantCall.toString());
+                totalSamples++;
+
+                if (history.length() > 0) history.append("\n");
+                history.append("Step ").append(i + 1).append(": ")
+                        .append(st.tool).append("(").append(cleanArgs.toString()).append(") -> ok=true");
+            }
+
+            // Terminal 'done' step so the fine-tuned model learns when to stop cleanly
+            String doneSummary = inferDoneSummary(sess, okSteps);
+            JSONObject doneArgs = new JSONObject();
+            JSONObject doneCall = new JSONObject();
+            try {
+                doneArgs.put("summary", doneSummary);
+                doneCall.put("tool", "done");
+                doneCall.put("args", doneArgs);
+            } catch (Exception ignored) {
+            }
+            String finalUserContent = buildDatasetUserPrompt(
+                    goal,
+                    history.toString(),
+                    true,
+                    okSteps.size() + 1,
+                    limit);
+            writeJsonlMessageLine(bos, systemPrompt, finalUserContent, doneCall.toString());
+            totalSamples++;
+        }
+
+        bos.flush();
+        return new DatasetExportStats(all.size(), exportedSessions, totalSamples);
+    }
+
+    private static String buildDatasetUserPrompt(
+            String goal, String history, boolean lastOk, int step, int limit) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("[Goal]\n").append(goal);
+        if (history != null && !history.isEmpty()) {
+            sb.append("\n\n[History]\n").append(history);
+        }
+        if (lastOk) {
+            sb.append("\n\nLast step SUCCEEDED. If [Goal] is now complete, you MUST return ")
+                    .append("{\"tool\":\"done\",\"args\":{\"summary\":\"<short Korean summary>\"}} ")
+                    .append("and do NOT repeat the same tool.");
+        }
+        sb.append("\n\nStep ").append(step).append("/").append(limit)
+                .append(". Return ONLY JSON: {\"tool\":\"...\",\"args\":{...}} /no_think");
+        return sb.toString();
+    }
+
+    private static void writeJsonlMessageLine(
+            OutputStream os, String systemContent, String userContent, String assistantContent) throws IOException {
+        try {
+            JSONArray msgs = new JSONArray();
+            msgs.put(new JSONObject().put("role", "system").put("content", systemContent));
+            msgs.put(new JSONObject().put("role", "user").put("content", userContent));
+            msgs.put(new JSONObject().put("role", "assistant").put("content", assistantContent));
+            JSONObject row = new JSONObject();
+            row.put("messages", msgs);
+            os.write(row.toString().getBytes(StandardCharsets.UTF_8));
+            os.write('\n');
+        } catch (IOException ioe) {
+            throw ioe;
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static JSONObject stripNullValues(JSONObject src) {
+        JSONObject out = new JSONObject();
+        if (src == null) return out;
+        java.util.Iterator<String> it = src.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            try {
+                Object v = src.get(k);
+                if (v == null || v == JSONObject.NULL) continue;
+                out.put(k, v);
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
+
+    private static String inferKoreanGoal(TraceSession sess, List<TraceStep> okSteps) {
+        if (okSteps.size() == 1) {
+            TraceStep st = okSteps.get(0);
+            String t = st.tool;
+            JSONObject a = st.args;
+            if ("a11y_set_connectivity".equals(t)) {
+                String target = a.optString("target", "wifi");
+                boolean en = a.optBoolean("enabled", true);
+                return target + " " + (en ? "켜줘" : "꺼줘");
+            }
+            if ("a11y_flashlight".equals(t)) {
+                return a.optBoolean("enabled", true) ? "손전등 켜줘" : "손전등 꺼줘";
+            }
+            if ("a11y_set_volume".equals(t)) {
+                if (a.has("ringer_mode")) return "벨소리 모드 " + a.optString("ringer_mode") + "로 변경해줘";
+                if (a.has("percent")) return a.optString("stream", "music") + " 볼륨 " + a.optInt("percent") + "%로 맞춰줘";
+                return "볼륨 조절해줘";
+            }
+            if ("a11y_set_brightness".equals(t)) {
+                if (a.has("percent")) return "화면 밝기 " + a.optInt("percent") + "%로 설정해줘";
+                return "화면 밝기 조절해줘";
+            }
+            if ("a11y_set_timer".equals(t)) {
+                return a.optInt("seconds", 60) + "초 타이머 맞춰줘";
+            }
+            if ("a11y_set_alarm".equals(t)) {
+                return a.optInt("hour", 7) + "시 " + a.optInt("minute", 0) + "분 알람 맞춰줘";
+            }
+            if ("a11y_launch_app".equals(t)) {
+                String q = a.optString("query", a.optString("package_name", ""));
+                if (!q.isEmpty()) return q + " 앱 열어줘";
+            }
+            if ("a11y_open_url".equals(t)) {
+                String u = a.optString("url", "");
+                if (!u.isEmpty()) return u + " 열어줘";
+            }
+            return st.summary + " 실행해줘";
+        }
+        StringBuilder sb = new StringBuilder();
+        if (sess.primaryPackage != null && !sess.primaryPackage.isEmpty()) {
+            sb.append(sess.primaryPackage).append("에서 ");
+        }
+        int show = Math.min(3, okSteps.size());
+        for (int i = 0; i < show; i++) {
+            if (i > 0) sb.append(" → ");
+            sb.append(okSteps.get(i).summary);
+        }
+        if (okSteps.size() > show) {
+            sb.append(" 등 ").append(okSteps.size()).append("단계 작업 수행해줘");
+        } else {
+            sb.append(" 수행해줘");
+        }
+        return sb.toString();
+    }
+
+    private static String inferDoneSummary(TraceSession sess, List<TraceStep> okSteps) {
+        if (okSteps.size() == 1) {
+            return okSteps.get(0).summary + " 완료했습니다.";
+        }
+        String pkg = (sess.primaryPackage != null && !sess.primaryPackage.isEmpty())
+                ? sess.primaryPackage + " " : "";
+        return pkg + "총 " + okSteps.size() + "단계 작업을 완료했습니다.";
     }
 
     public static String suggestRoutineTitle(TraceSession s) {
@@ -637,7 +870,45 @@ public final class AiTraceRecorder {
             JSONArray st = args.optJSONArray("steps");
             return "배치 (" + (st != null ? st.length() : 0) + "스텝)";
         }
+        if ("a11y_set_connectivity".equals(tool)) {
+            return args.optString("target", "연결") + " " + (args.optBoolean("enabled", true) ? "ON" : "OFF");
+        }
+        if ("a11y_set_volume".equals(tool)) {
+            if (args.has("ringer_mode")) return "벨소리 " + args.optString("ringer_mode");
+            if (args.has("percent")) return "볼륨 " + args.optInt("percent") + "%";
+            return "볼륨 " + args.optString("direction", "조절");
+        }
+        if ("a11y_set_brightness".equals(tool)) {
+            return args.has("percent") ? ("밝기 " + args.optInt("percent") + "%") : "밝기 조절";
+        }
+        if ("a11y_flashlight".equals(tool)) {
+            return args.optBoolean("enabled", true) ? "손전등 켜기" : "손전등 끄기";
+        }
+        if ("a11y_set_timer".equals(tool)) {
+            return "타이머 " + args.optInt("seconds", 0) + "초";
+        }
+        if ("a11y_set_alarm".equals(tool)) {
+            return String.format(Locale.US, "알람 %02d:%02d", args.optInt("hour", 0), args.optInt("minute", 0));
+        }
+        if ("a11y_device_status".equals(tool)) {
+            return "기기 상태 확인";
+        }
+        if ("a11y_dump".equals(tool)) {
+            return "화면 UI 읽기";
+        }
         return tool.replace("a11y_", "");
+    }
+
+    private static String readFileUtf8(File f) throws IOException {
+        try (FileInputStream fis = new FileInputStream(f);
+             ByteArrayOutputStream baos = new ByteArrayOutputStream((int) Math.min(f.length(), 1024 * 1024))) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = fis.read(buf)) > 0) {
+                baos.write(buf, 0, n);
+            }
+            return baos.toString("UTF-8");
+        }
     }
 
     private static List<TraceSession> loadLocked(Context ctx) {
@@ -646,9 +917,20 @@ public final class AiTraceRecorder {
         }
         List<TraceSession> out = new ArrayList<>();
         try {
-            SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-            String raw = sp.getString(KEY_SESSIONS, "[]");
-            JSONArray arr = new JSONArray(raw);
+            Context appCtx = ctx.getApplicationContext();
+            File f = new File(appCtx.getFilesDir(), TRACE_FILE_NAME);
+            String raw = null;
+            boolean migratedFromPrefs = false;
+            if (f.exists() && f.length() > 0) {
+                raw = readFileUtf8(f);
+            } else {
+                SharedPreferences sp = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+                raw = sp.getString(KEY_SESSIONS, "[]");
+                if (raw != null && raw.length() > 2) {
+                    migratedFromPrefs = true;
+                }
+            }
+            JSONArray arr = new JSONArray(raw != null ? raw : "[]");
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
@@ -677,6 +959,11 @@ public final class AiTraceRecorder {
                 if (!s.steps.isEmpty()) {
                     out.add(s);
                 }
+            }
+            if (migratedFromPrefs && !out.isEmpty()) {
+                saveLocked(appCtx, out);
+                appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                        .edit().remove(KEY_SESSIONS).apply();
             }
         } catch (Throwable ignored) {
         }
@@ -723,8 +1010,21 @@ public final class AiTraceRecorder {
                     o.put("steps", stArr);
                     arr.put(o);
                 }
-                SharedPreferences sp = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-                sp.edit().putString(KEY_SESSIONS, arr.toString()).apply();
+                File target = new File(appCtx.getFilesDir(), TRACE_FILE_NAME);
+                File tmp = new File(appCtx.getFilesDir(), TRACE_FILE_NAME + ".tmp");
+                try (FileOutputStream fos = new FileOutputStream(tmp);
+                     BufferedOutputStream bos = new BufferedOutputStream(fos, 16384)) {
+                    bos.write(arr.toString().getBytes(StandardCharsets.UTF_8));
+                    bos.flush();
+                }
+                if (!tmp.renameTo(target)) {
+                    try (FileOutputStream fos = new FileOutputStream(target);
+                         BufferedOutputStream bos = new BufferedOutputStream(fos, 16384)) {
+                        bos.write(arr.toString().getBytes(StandardCharsets.UTF_8));
+                        bos.flush();
+                    }
+                    tmp.delete();
+                }
             } catch (Throwable ignored) {
             }
         });

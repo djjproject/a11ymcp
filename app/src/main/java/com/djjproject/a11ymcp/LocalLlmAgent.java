@@ -132,7 +132,7 @@ public final class LocalLlmAgent {
             {"스피커", "audio route speaker"}
     };
 
-    private static final String BASE_SYSTEM_PROMPT =
+    public static final String BASE_SYSTEM_PROMPT =
             "/no_think\n"
             + "You are an Android phone control agent with access to ALL a11y_* MCP tools.\n"
             + "Reply ONLY with one compact JSON object: {\"tool\":\"<name>\",\"args\":{...}} (no markdown, no thinking, no null values).\n"

@@ -149,6 +149,8 @@ public class MainActivity extends Activity {
     private static final int REQ_CREATE_SINGLE_EXPORT = 9102;
     private static final int REQ_OPEN_IMPORT_FILE = 9103;
     private static final int REQ_PICK_LLM_GGUF = 9104;
+    private static final int REQ_CREATE_LLM_DATASET = 9105;
+    private TextView tvLocalLlmDatasetSummary;
     private TextView tvLocalLlmStatus;
     private View vLocalLlmStatusDot;
     private TextView tvLocalLlmStateBadge;
@@ -3883,23 +3885,33 @@ public class MainActivity extends Activity {
         tvAiTracesSummary.setTextColor(colTextSecondary);
         tvAiTracesSummary.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+        Button btnExportJsonl = makeMaterialButton(topRow, "JSONL 내보내기", Style.TONAL);
+        btnExportJsonl.setMinHeight(dp(36));
+        btnExportJsonl.setMinimumHeight(dp(36));
+        btnExportJsonl.setPadding(dp(12), 0, dp(12), 0);
+        btnExportJsonl.setGravity(Gravity.CENTER);
+        btnExportJsonl.setIncludeFontPadding(false);
+        btnExportJsonl.setSingleLine(true);
+        btnExportJsonl.setTextSize(12f);
+        LinearLayout.LayoutParams expLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
+        expLp.leftMargin = dp(8);
+        btnExportJsonl.setLayoutParams(expLp);
+        btnExportJsonl.setOnClickListener(v -> startExportCustomDatasetSave());
+
         Button btnClearAll = makeMaterialButton(topRow, "전체 지우기", Style.OUTLINED);
         btnClearAll.setMinHeight(dp(36));
         btnClearAll.setMinimumHeight(dp(36));
-        btnClearAll.setPadding(dp(14), 0, dp(14), 0);
+        btnClearAll.setPadding(dp(12), 0, dp(12), 0);
         btnClearAll.setGravity(Gravity.CENTER);
         btnClearAll.setIncludeFontPadding(false);
         btnClearAll.setSingleLine(true);
-        btnClearAll.setTextSize(12.5f);
+        btnClearAll.setTextSize(12f);
         LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
-        clrLp.leftMargin = dp(10);
+        clrLp.leftMargin = dp(6);
         btnClearAll.setLayoutParams(clrLp);
-        btnClearAll.setOnClickListener(v -> {
-            AiTraceRecorder.clearAll(this);
-            refreshAiTracesUi();
-            Toast.makeText(this, "AI 실행 기록을 모두 삭제했습니다", Toast.LENGTH_SHORT).show();
-        });
+        btnClearAll.setOnClickListener(v -> confirmClearAllAiTraces());
         card.addView(topRow);
 
         aiTracesListContainer = new LinearLayout(this);
@@ -3917,7 +3929,7 @@ public class MainActivity extends Activity {
         if (aiTracesListContainer == null) return;
         List<AiTraceRecorder.TraceSession> sessions = AiTraceRecorder.listSessions(this);
         if (tvAiTracesSummary != null) {
-            tvAiTracesSummary.setText("기록된 AI 세션 " + sessions.size() + "개 · 최근 100개 자동 보관");
+            tvAiTracesSummary.setText("기록된 AI 세션 " + sessions.size() + "개 · 최대 " + AiTraceRecorder.MAX_SESSIONS + "개 자동 보관");
         }
         aiTracesListContainer.removeAllViews();
         if (sessions.isEmpty()) {
@@ -3930,7 +3942,8 @@ public class MainActivity extends Activity {
             return;
         }
         java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault());
-        for (int i = 0; i < sessions.size(); i++) {
+        int renderLimit = Math.min(sessions.size(), 100);
+        for (int i = 0; i < renderLimit; i++) {
             final AiTraceRecorder.TraceSession sess = sessions.get(i);
             LinearLayout itemCard = new LinearLayout(this);
             itemCard.setOrientation(LinearLayout.VERTICAL);
@@ -4069,6 +4082,15 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             if (i > 0) cLp.topMargin = dp(10);
             aiTracesListContainer.addView(itemCard, cLp);
+        }
+        if (sessions.size() > renderLimit) {
+            TextView tvMore = new TextView(this);
+            tvMore.setText("최근 " + renderLimit + "개 세션만 표시됩니다. 전체 " + sessions.size()
+                    + "개 세션은 custom_dataset.jsonl 내보내기에 모두 포함됩니다.");
+            tvMore.setTextSize(12f);
+            tvMore.setTextColor(colTextSecondary);
+            tvMore.setPadding(dp(4), dp(12), dp(4), dp(4));
+            aiTracesListContainer.addView(tvMore);
         }
     }
 
@@ -4751,6 +4773,48 @@ public class MainActivity extends Activity {
             }, "local-llm-agent").start();
         });
 
+        // Card 1.8: Custom LLM Training Dataset Export (custom_dataset.jsonl)
+        LinearLayout cardDataset = makeCard(root, "커스텀 모델 학습 데이터 (Colab용)");
+        TextView tvDsHint = makeBodyText(cardDataset, 12f, false);
+        tvDsHint.setText("성공한 MCP 조작 로그를 Colab 파인튜닝용 custom_dataset.jsonl로 내보냅니다. (최대 "
+                + AiTraceRecorder.MAX_SESSIONS + "세션 자동 보관)");
+
+        tvLocalLlmDatasetSummary = makeBodyText(cardDataset, 12.5f, true);
+        tvLocalLlmDatasetSummary.setTextColor(colPrimary);
+        LinearLayout.LayoutParams dsSumLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dsSumLp.topMargin = dp(6);
+        tvLocalLlmDatasetSummary.setLayoutParams(dsSumLp);
+
+        LinearLayout dsBtnRow = new LinearLayout(this);
+        dsBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams dsBrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dsBrLp.topMargin = dp(10);
+        cardDataset.addView(dsBtnRow, dsBrLp);
+
+        Button btnDsSave = makeMaterialButton(dsBtnRow, "JSONL 저장", Style.FILLED);
+        btnDsSave.setTextSize(12f);
+        btnDsSave.setSingleLine(true);
+        LinearLayout.LayoutParams dsSaveLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f);
+        dsSaveLp.rightMargin = dp(6);
+        btnDsSave.setLayoutParams(dsSaveLp);
+        btnDsSave.setOnClickListener(v -> startExportCustomDatasetSave());
+
+        Button btnDsShare = makeMaterialButton(dsBtnRow, "공유", Style.TONAL);
+        btnDsShare.setTextSize(12f);
+        btnDsShare.setSingleLine(true);
+        LinearLayout.LayoutParams dsShareLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.75f);
+        dsShareLp.rightMargin = dp(6);
+        btnDsShare.setLayoutParams(dsShareLp);
+        btnDsShare.setOnClickListener(v -> shareCustomDatasetJsonl());
+
+        Button btnDsClear = makeMaterialButton(dsBtnRow, "전체 지우기", Style.OUTLINED);
+        btnDsClear.setTextSize(12f);
+        btnDsClear.setSingleLine(true);
+        btnDsClear.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.95f));
+        btnDsClear.setOnClickListener(v -> confirmClearAllAiTraces());
+
         // Card 2: Recommended GGUF Models
         LinearLayout cardPresets = makeCard(root, "추천 GGUF 모델 다운로드");
         TextView tvPresetHint = makeBodyText(cardPresets, 12f, false);
@@ -5389,7 +5453,80 @@ public class MainActivity extends Activity {
         }));
     }
 
+    private void startExportCustomDatasetSave() {
+        AiTraceRecorder.DatasetExportStats stats = AiTraceRecorder.getTrainingDatasetStats(this);
+        if (stats.totalSamples <= 0) {
+            Toast.makeText(this, "내보낼 성공 MCP 조작 로그가 아직 없습니다.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/octet-stream");
+        intent.putExtra(Intent.EXTRA_TITLE, "custom_dataset.jsonl");
+        startActivityForResult(intent, REQ_CREATE_LLM_DATASET);
+    }
+
+    private void shareCustomDatasetJsonl() {
+        AiTraceRecorder.DatasetExportStats stats = AiTraceRecorder.getTrainingDatasetStats(this);
+        if (stats.totalSamples <= 0) {
+            Toast.makeText(this, "공유할 성공 MCP 조작 로그가 아직 없습니다.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new Thread(() -> {
+            try {
+                java.io.File outFile = ApkFileProvider.createExportFile(this, "custom_dataset.jsonl");
+                AiTraceRecorder.DatasetExportStats res;
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                    res = AiTraceRecorder.writeTrainingDatasetJsonl(this, fos);
+                }
+                Uri uri = ApkFileProvider.getExportUri(this, outFile.getName());
+                runOnUiThread(() -> {
+                    Intent share = new Intent(Intent.ACTION_SEND);
+                    share.setType("application/octet-stream");
+                    share.putExtra(Intent.EXTRA_STREAM, uri);
+                    share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(
+                            share,
+                            "custom_dataset.jsonl 공유 (세션 " + res.exportedSessions + "개 · " + res.totalSamples + "건)"));
+                });
+            } catch (Throwable e) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        "데이터셋 공유 실패: " + e.getMessage(),
+                        Toast.LENGTH_SHORT).show());
+            }
+        }, "share-llm-dataset").start();
+    }
+
+    private void confirmClearAllAiTraces() {
+        AiTraceRecorder.DatasetExportStats stats = AiTraceRecorder.getTrainingDatasetStats(this);
+        if (stats.totalSessions <= 0) {
+            Toast.makeText(this, "삭제할 AI 실행 기록이 없습니다.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("AI 실행 기록 전체 지우기")
+                .setMessage("저장된 AI 실행 기록 " + stats.totalSessions + "개 세션(학습 샘플 "
+                        + stats.totalSamples + "건)을 모두 삭제할까요? 이 작업은 되돌릴 수 없습니다.")
+                .setPositiveButton("전체 지우기", (d, w) -> {
+                    expandedTraceIds.clear();
+                    AiTraceRecorder.clearAll(this);
+                    refreshAiTracesUi();
+                    refreshLocalLlmUi();
+                    Toast.makeText(this, "AI 실행 기록을 모두 삭제했습니다.", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("취소", null)
+                .show();
+    }
+
+    private void updateLocalLlmDatasetSummaryUi() {
+        if (tvLocalLlmDatasetSummary == null) return;
+        AiTraceRecorder.DatasetExportStats stats = AiTraceRecorder.getTrainingDatasetStats(this);
+        tvLocalLlmDatasetSummary.setText("수집된 기록: 세션 " + stats.exportedSessions + "개 · 학습 샘플 "
+                + stats.totalSamples + "건 (보관 " + stats.totalSessions + "/" + AiTraceRecorder.MAX_SESSIONS + ")");
+    }
+
     private void refreshLocalLlmUi() {
+        updateLocalLlmDatasetSummaryUi();
         if (tvLocalLlmStatus == null) return;
         org.json.JSONObject st = (LocalLlmManager.isInferenceBusy() || LocalLlmAgent.isRunning())
                 ? LocalLlmManager.getLiveStatusJson(this)
@@ -12754,6 +12891,20 @@ public class MainActivity extends Activity {
                             Toast.LENGTH_SHORT).show());
                 }
             }, "save-single-a11ymcp").start();
+        } else if (requestCode == REQ_CREATE_LLM_DATASET) {
+            new Thread(() -> {
+                try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) {
+                    if (os == null) throw new java.io.IOException("Cannot open output stream");
+                    AiTraceRecorder.DatasetExportStats res = AiTraceRecorder.writeTrainingDatasetJsonl(this, os);
+                    runOnUiThread(() -> Toast.makeText(this,
+                            "custom_dataset.jsonl 저장 완료 (세션 " + res.exportedSessions + "개 · 학습 샘플 " + res.totalSamples + "건)",
+                            Toast.LENGTH_LONG).show());
+                } catch (Throwable e) {
+                    runOnUiThread(() -> Toast.makeText(this,
+                            "custom_dataset.jsonl 저장 실패: " + e.getMessage(),
+                            Toast.LENGTH_SHORT).show());
+                }
+            }, "save-llm-dataset").start();
         } else if (requestCode == REQ_PICK_LLM_GGUF) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 if (tvLocalLlmDownloadStatus != null) {
