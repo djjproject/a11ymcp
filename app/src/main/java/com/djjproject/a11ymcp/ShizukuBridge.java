@@ -359,11 +359,31 @@ public class ShizukuBridge {
     }
 
     public static void setActiveVdPackage(String pkg) {
-        activeVdPackage = pkg != null ? pkg.trim() : "";
+        String clean = pkg != null ? pkg.trim() : "";
+        activeVdPackage = clean;
+        syncActiveVdPkgToShizuku(clean);
     }
 
     public static void clearActiveVdPackage() {
         activeVdPackage = "";
+        syncActiveVdPkgToShizuku("");
+    }
+
+    private static void syncActiveVdPkgToShizuku(String pkg) {
+        IBinder b = remoteBinder;
+        if (b == null || !b.pingBinder()) return;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeString(pkg != null ? pkg : "");
+            b.transact(ShizukuControlService.TX_SET_ACTIVE_VD_PKG, data, reply, 0);
+            reply.readException();
+        } catch (Throwable ignored) {
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
     }
 
     private static final ServiceConnection conn = new ServiceConnection() {
@@ -1118,7 +1138,7 @@ public class ShizukuBridge {
         int vd = getVirtualDisplayId();
         if (vd <= 0 || pkg == null || pkg.trim().isEmpty()) return false;
         String cleanPkg = pkg.trim();
-        activeVdPackage = cleanPkg;
+        setActiveVdPackage(cleanPkg);
         VdDriftWatchdog.getInstance().start(ctx, vd, cleanPkg);
         BackgroundMuteManager.getInstance().onActiveVdPackageChanged(ctx, cleanPkg);
 

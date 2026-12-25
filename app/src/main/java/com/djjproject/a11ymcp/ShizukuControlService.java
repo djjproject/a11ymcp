@@ -42,6 +42,7 @@ public class ShizukuControlService extends Binder {
     public static final int TX_GET_CLIPBOARD = IBinder.FIRST_CALL_TRANSACTION + 12;
     public static final int TX_SET_CLIPBOARD = IBinder.FIRST_CALL_TRANSACTION + 13;
     public static final int TX_TOUCH_DISPLAY = IBinder.FIRST_CALL_TRANSACTION + 14;
+    public static final int TX_SET_ACTIVE_VD_PKG = IBinder.FIRST_CALL_TRANSACTION + 15;
     // Shizuku UserService official destroy transaction (rikka.shizuku.ShizukuProvider.USER_SERVICE_TRANSACTION_destroy)
     public static final int TX_SHIZUKU_DESTROY = 16777114;
 
@@ -56,6 +57,20 @@ public class ShizukuControlService extends Binder {
     private boolean vdScreenOffRun = false;
     private String vdBackendRequested = "auto";
     private String vdBackendActive = "legacy";
+
+    // Fast VD guard: IActivityController (exported=true NEW_TASK pre-intercept) + ITaskStackListener (~20ms recovery)
+    private volatile String activeVdPkg = "";
+    private final java.util.concurrent.ExecutorService vdFastExec =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "shizuku-vd-fast"));
+    private final java.util.concurrent.ConcurrentHashMap<android.content.ComponentName, Boolean> exportedCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<android.content.ComponentName, Long> relaunchTokens =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<android.content.ComponentName> controllerBypass =
+            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+    private volatile Object registeredTaskStackListener = null;
+    private volatile boolean activityControllerRegistered = false;
+    private volatile long lastFastRecoverMs = 0L;
 
     public ShizukuControlService(Context context) {
         this.ctx = context;
@@ -184,6 +199,14 @@ public class ShizukuControlService extends Binder {
                 boolean ok = sendTouchToDisplay(dispId, x1, y1, x2, y2, durMs);
                 reply.writeNoException();
                 reply.writeInt(ok ? 1 : 0);
+                return true;
+            }
+            case TX_SET_ACTIVE_VD_PKG: {
+                data.enforceInterface(DESCRIPTOR);
+                String pkg = data.readString();
+                activeVdPkg = pkg != null ? pkg.trim() : "";
+                reply.writeNoException();
+                reply.writeInt(1);
                 return true;
             }
             case TX_MOVE_TO_VD: {
@@ -542,6 +565,10 @@ public class ShizukuControlService extends Binder {
             obj.put("flag_own_focus", flagOwnFocus);
             obj.put("flag_always_unlocked", flagAlwaysUnlocked);
             obj.put("flag_own_display_group", flagOwnDisplayGroup);
+            if (virtualDisplayId > 0) {
+                obj.put("task_listener", registerVdTaskStackListener());
+                obj.put("activity_controller", registerVdActivityController());
+            }
             android.util.Log.i("ShizukuControl", "createVirtualDisplay id=" + virtualDisplayId
                     + " usedFlags=" + usedFlags + " screenOffRun=" + screenOffRun
                     + " alwaysUnlocked=" + flagAlwaysUnlocked + " ownGroup=" + flagOwnDisplayGroup);
@@ -1197,6 +1224,8 @@ public class ShizukuControlService extends Binder {
                 }
             }
             obj.put("ime_policy", hideImeOnDisplay(virtualDisplayId));
+            obj.put("task_listener", registerVdTaskStackListener());
+            obj.put("activity_controller", registerVdActivityController());
             return null;
         } catch (Throwable t) {
             Throwable cause = t.getCause() != null ? t.getCause() : t;
@@ -1307,7 +1336,240 @@ public class ShizukuControlService extends Binder {
         }
     }
 
+    private String registerVdTaskStackListener() {
+        if (registeredTaskStackListener != null) return "already_registered";
+        try {
+            Class<?> stubCls = Class.forName("android.app.ITaskStackListener$Stub");
+            final int txTaskCreated = getStaticIntField(stubCls, "TRANSACTION_onTaskCreated", -1);
+            final int txTaskMoved = getStaticIntField(stubCls, "TRANSACTION_onTaskMovedToFront", -1);
+            final int txTaskDisplayChanged = getStaticIntField(stubCls, "TRANSACTION_onTaskDisplayChanged", -1);
+            final int txTaskStackChanged = getStaticIntField(stubCls, "TRANSACTION_onTaskStackChanged", -1);
+
+            Binder listenerBinder = new Binder() {
+                @Override
+                protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
+                    if (code == INTERFACE_TRANSACTION) {
+                        reply.writeString("android.app.ITaskStackListener");
+                        return true;
+                    }
+                    if (code == txTaskCreated || code == txTaskMoved
+                            || code == txTaskDisplayChanged || code == txTaskStackChanged) {
+                        scheduleFastDriftCheck();
+                        return true;
+                    }
+                    // Oneway AIDL callbacks: consume unknown transactions gracefully
+                    return true;
+                }
+            };
+            Object listenerIface = stubCls.getMethod("asInterface", IBinder.class).invoke(null, listenerBinder);
+            Class<?> listenerCls = Class.forName("android.app.ITaskStackListener");
+            Class<?> atmCls = Class.forName("android.app.ActivityTaskManager");
+            Object iatm = atmCls.getMethod("getService").invoke(null);
+            if (iatm == null || listenerIface == null) return "iatm_null";
+            iatm.getClass().getMethod("registerTaskStackListener", listenerCls).invoke(iatm, listenerIface);
+            registeredTaskStackListener = listenerIface;
+            String info = "ok(created=" + txTaskCreated + ",moved=" + txTaskMoved
+                    + ",disp=" + txTaskDisplayChanged + ",stack=" + txTaskStackChanged + ")";
+            android.util.Log.i("ShizukuControl", "registerVdTaskStackListener -> " + info);
+            return info;
+        } catch (Throwable t) {
+            Throwable c = t.getCause() != null ? t.getCause() : t;
+            android.util.Log.w("ShizukuControl", "registerVdTaskStackListener failed: " + c);
+            return "err:" + c.getClass().getSimpleName();
+        }
+    }
+
+    private void unregisterVdTaskStackListener() {
+        Object listener = registeredTaskStackListener;
+        registeredTaskStackListener = null;
+        if (listener == null) return;
+        try {
+            Class<?> listenerCls = Class.forName("android.app.ITaskStackListener");
+            Class<?> atmCls = Class.forName("android.app.ActivityTaskManager");
+            Object iatm = atmCls.getMethod("getService").invoke(null);
+            if (iatm != null) {
+                iatm.getClass().getMethod("unregisterTaskStackListener", listenerCls).invoke(iatm, listener);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void scheduleFastDriftCheck() {
+        final int vdId = virtualDisplayId;
+        final String pkg = activeVdPkg;
+        if (vdId <= 0 || pkg == null || pkg.isEmpty()) return;
+        long now = SystemClock.uptimeMillis();
+        if (now - lastFastRecoverMs < 180L) return;
+        lastFastRecoverMs = now;
+        vdFastExec.execute(() -> {
+            if (virtualDisplayId != vdId || !pkg.equals(activeVdPkg)) return;
+            try {
+                java.util.List<StackTarget> escaped = findMatchingRootTasksOnDisplayViaBinder(0, pkg);
+                if (escaped.isEmpty()) return;
+                // Only fast-recover if a task of activeVdPkg is actually visible on Display 0
+                String mvRes = moveTaskToDisplay(pkg, vdId);
+                if (new JSONObject(mvRes).optBoolean("ok", false)) {
+                    android.util.Log.i("ShizukuControl", "ITaskStackListener fast-recovered " + pkg
+                            + " -> display " + vdId);
+                }
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    private boolean isComponentExportedCached(android.content.ComponentName comp) {
+        if (comp == null) return false;
+        Boolean cached = exportedCache.get(comp);
+        if (cached != null) return cached;
+        boolean exp = false;
+        try {
+            android.content.pm.ActivityInfo ai = ctx.getPackageManager().getActivityInfo(comp, 0);
+            exp = ai != null && ai.exported;
+        } catch (Throwable ignored) {
+        }
+        exportedCache.put(comp, exp);
+        return exp;
+    }
+
+    private String registerVdActivityController() {
+        if (activityControllerRegistered) return "already_registered";
+        try {
+            Class<?> stubCls = Class.forName("android.app.IActivityController$Stub");
+            Class<?> ctrlCls = Class.forName("android.app.IActivityController");
+            final int txStarting = getStaticIntField(stubCls, "TRANSACTION_activityStarting", IBinder.FIRST_CALL_TRANSACTION);
+            final int txResuming = getStaticIntField(stubCls, "TRANSACTION_activityResuming", IBinder.FIRST_CALL_TRANSACTION + 1);
+            final int txCrashed = getStaticIntField(stubCls, "TRANSACTION_appCrashed", IBinder.FIRST_CALL_TRANSACTION + 2);
+            final int txEarlyAnr = getStaticIntField(stubCls, "TRANSACTION_appEarlyNotResponding", IBinder.FIRST_CALL_TRANSACTION + 3);
+            final int txAnr = getStaticIntField(stubCls, "TRANSACTION_appNotResponding", IBinder.FIRST_CALL_TRANSACTION + 4);
+            final int txSysAnr = getStaticIntField(stubCls, "TRANSACTION_systemNotResponding", IBinder.FIRST_CALL_TRANSACTION + 5);
+
+            Binder ctrlBinder = new Binder() {
+                @Override
+                protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
+                    if (code == INTERFACE_TRANSACTION) {
+                        reply.writeString("android.app.IActivityController");
+                        return true;
+                    }
+                    if (code == txStarting) {
+                        data.enforceInterface("android.app.IActivityController");
+                        android.content.Intent intent = data.readInt() != 0
+                                ? android.content.Intent.CREATOR.createFromParcel(data)
+                                : null;
+                        String pkg = data.readString();
+                        boolean allow = onActivityStartingFast(intent, pkg);
+                        reply.writeNoException();
+                        reply.writeInt(allow ? 1 : 0);
+                        return true;
+                    }
+                    if (code == txResuming || code == txCrashed) {
+                        data.enforceInterface("android.app.IActivityController");
+                        reply.writeNoException();
+                        reply.writeInt(1);
+                        return true;
+                    }
+                    if (code == txEarlyAnr || code == txAnr || code == txSysAnr) {
+                        data.enforceInterface("android.app.IActivityController");
+                        reply.writeNoException();
+                        reply.writeInt(0);
+                        return true;
+                    }
+                    return super.onTransact(code, data, reply, flags);
+                }
+            };
+            Object ctrlIface = stubCls.getMethod("asInterface", IBinder.class).invoke(null, ctrlBinder);
+            Class<?> amCls = Class.forName("android.app.ActivityManager");
+            Object iam = amCls.getMethod("getService").invoke(null);
+            if (iam == null || ctrlIface == null) return "iam_null";
+            iam.getClass().getMethod("setActivityController", ctrlCls, boolean.class)
+                    .invoke(iam, ctrlIface, false);
+            activityControllerRegistered = true;
+            String info = "ok(starting=" + txStarting + ")";
+            android.util.Log.i("ShizukuControl", "registerVdActivityController -> " + info);
+            return info;
+        } catch (Throwable t) {
+            Throwable c = t.getCause() != null ? t.getCause() : t;
+            android.util.Log.w("ShizukuControl", "registerVdActivityController failed: " + c);
+            return "err:" + c.getClass().getSimpleName();
+        }
+    }
+
+    private void unregisterVdActivityController() {
+        if (!activityControllerRegistered) return;
+        activityControllerRegistered = false;
+        try {
+            Class<?> ctrlCls = Class.forName("android.app.IActivityController");
+            Class<?> amCls = Class.forName("android.app.ActivityManager");
+            Object iam = amCls.getMethod("getService").invoke(null);
+            if (iam != null) {
+                iam.getClass().getMethod("setActivityController", ctrlCls, boolean.class)
+                        .invoke(iam, null, false);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Synchronous callback from system_server before ActivityStarter.startActivityUnchecked().
+     * NEVER calls getExtras()/putExtra() (preserves app-private Parcelable extras) and NEVER blocks.
+     */
+    private boolean onActivityStartingFast(android.content.Intent intent, String pkg) {
+        final int vdId = virtualDisplayId;
+        final String curPkg = activeVdPkg;
+        if (vdId <= 0 || intent == null || pkg == null || curPkg == null || curPkg.isEmpty()) {
+            return true;
+        }
+        if (!curPkg.equals(pkg)) {
+            return true;
+        }
+        // Only intercept FLAG_ACTIVITY_NEW_TASK starts (non-startActivityForResult, ApplicationContext launches)
+        if ((intent.getFlags() & android.content.Intent.FLAG_ACTIVITY_NEW_TASK) == 0) {
+            return true;
+        }
+        android.content.ComponentName comp = intent.getComponent();
+        if (comp == null) {
+            return true;
+        }
+        // Consume one-shot relaunch token so our own VD relaunch passes straight through
+        Long tokenExpiry = relaunchTokens.get(comp);
+        long now = SystemClock.uptimeMillis();
+        if (tokenExpiry != null) {
+            relaunchTokens.remove(comp);
+            if (now <= tokenExpiry) {
+                return true;
+            }
+        }
+        if (controllerBypass.contains(comp)) {
+            return true;
+        }
+        // Pre-check exported flag via cache: exported=false cannot be relaunched by shell (no START_ANY_ACTIVITY)
+        if (!isComponentExportedCached(comp)) {
+            controllerBypass.add(comp);
+            return true;
+        }
+        // Intercept exported=true NEW_TASK start and relaunch directly onto vdId on worker thread
+        relaunchTokens.put(comp, now + 500L);
+        final android.content.Intent relaunchIntent = intent;
+        final android.content.ComponentName targetComp = comp;
+        vdFastExec.execute(() -> {
+            try {
+                android.app.ActivityOptions opts = android.app.ActivityOptions.makeBasic();
+                opts.setLaunchDisplayId(vdId);
+                ctx.startActivity(relaunchIntent, opts.toBundle());
+                android.util.Log.i("ShizukuControl", "IActivityController redirected "
+                        + targetComp.flattenToShortString() + " -> display " + vdId);
+            } catch (Throwable t) {
+                controllerBypass.add(targetComp);
+                android.util.Log.w("ShizukuControl", "IActivityController redirect failed ("
+                        + targetComp.flattenToShortString() + "), bypassed: " + t);
+            }
+        });
+        return false;
+    }
+
     private synchronized void destroyVirtualDisplay() {
+        unregisterVdActivityController();
+        unregisterVdTaskStackListener();
+        relaunchTokens.clear();
         int closingVdId = virtualDisplayId;
         if (closingVdId > 0) {
             cleanupOrphanedSplitTasksOnDisplay(closingVdId);
