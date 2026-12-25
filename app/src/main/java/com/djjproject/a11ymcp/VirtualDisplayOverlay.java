@@ -2140,7 +2140,7 @@ public class VirtualDisplayOverlay {
             if (targetPkg.isEmpty()) {
                 targetPkg = fallbackPkg;
             }
-            open(appCtx, "", desktop, Boolean.TRUE);
+            open(appCtx, "", desktop, null);
             int vdId = ShizukuBridge.awaitVirtualDisplayReady(4000L);
             if (vdId <= 0) {
                 mainHandler.post(() -> Toast.makeText(appCtx, "가상 디스플레이 준비 실패", Toast.LENGTH_SHORT).show());

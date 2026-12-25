@@ -1780,9 +1780,8 @@ public class McpHttpServer {
         openUrlProps.put("async", propDef("boolean", "When true, return immediately after dispatching the URL/deep-link intent without blocking on wait_package or trailing ui_diff; follow up with a11y_wait_for_node (default false)."));
         openUrlProps.put("wait_settled", propDef("boolean", "When true (default) and async=false, wait up to 1.5s for splash/gateway activities to settle before returning."));
         openUrlProps.put("wait_loading", propDef("boolean", "When true and async=false, wait up to 1.5s for any visible ProgressBar to clear (default false)."));
-        openUrlProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
         addIncludeDiffProp(openUrlProps);
-        tools.put(toolDef("a11y_open_url", "Open a URL or deep link on the display mode configured in the app UI.", openUrlProps));
+        tools.put(toolDef("a11y_open_url", "Open a URL or deep link on the display mode and window visibility (ON/pill/bubble/OFF) configured in the app UI.", openUrlProps));
 
         JSONObject webviewProps = new JSONObject();
         webviewProps.put("action", propDef("string", "Action: open (load URL & return DOM text/links), text (re-read current page), click (click by selector or text), eval (run JS), show_popup (open interactive popup browser), close (destroy WebView). Default: open."));
@@ -1808,14 +1807,13 @@ public class McpHttpServer {
         launchProps.put("async", propDef("boolean", "When true, return immediately after dispatching the launch intent without blocking on package arrival or trailing ui_diff; follow up with a11y_wait_for_node (default false)."));
         launchProps.put("wait_settled", propDef("boolean", "When true (default) and async=false, wait up to 1.5s for splash/gateway activities to pass before returning."));
         launchProps.put("wait_loading", propDef("boolean", "When true and async=false, wait up to 1.5s for any visible ProgressBar to clear (default false)."));
-        launchProps.put("show_window", propDef("boolean", "Optional: override the app UI Virtual Display PiP window setting (true=show, false=hide). Omit to follow the app UI setting."));
         addIncludeDiffProp(launchProps);
         launchProps.put("user_id", propDef("integer", "Optional Android user/profile ID for dual/work apps (e.g. 95 for Samsung Dual Messenger, 10 for Work Profile; requires Shizuku/WADB)"));
-        tools.put(toolDef("a11y_launch_app", "Launch an Android app by package name on the display mode configured in the app UI.", launchProps));
+        tools.put(toolDef("a11y_launch_app", "Launch an Android app by package name on the display mode and window visibility (ON/pill/bubble/OFF) configured in the app UI.", launchProps));
 
         JSONObject vdVisProps = new JSONObject();
-        vdVisProps.put("visible", propDef("boolean", "true to show the Virtual Display PiP window, false to hide it (bubble only) while keeping apps running. Omit to keep the current app UI setting."));
-        tools.put(toolDef("a11y_virtual_display_visibility", "Show or hide the Virtual Display PiP window without stopping running apps (Full only).", vdVisProps));
+        vdVisProps.put("visible", propDef("boolean", "true to show the Virtual Display PiP window, false to minimize to pill/bubble while keeping apps running. Omit to follow the app UI setting."));
+        tools.put(toolDef("a11y_virtual_display_visibility", "Show or hide the Virtual Display PiP window only when explicitly requested by the user; do not override the app UI window setting automatically (Full only).", vdVisProps));
 
         tools.put(toolDef("a11y_virtual_display_close", "Close and destroy the active Virtual Display (PiP window, floating bubble, and headless display) (Full only).", new JSONObject()));
 
@@ -3812,10 +3810,9 @@ public class McpHttpServer {
             String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
             int timeoutMs = Math.max(500, Math.min(10_000, args.optInt("timeout_ms", 3000)));
-            Boolean showOverride = (useVd && args.has("show_window") && !args.isNull("show_window"))
-                    ? Boolean.valueOf(args.optBoolean("show_window"))
-                    : null;
-            boolean effectiveShowWindow = showOverride != null ? showOverride : ShizukuBridge.isVdShowWindow(ctx);
+            // Always follow the user's app UI window visibility setting (ON/pill/bubble/OFF)
+            Boolean showOverride = null;
+            boolean effectiveShowWindow = ShizukuBridge.isVdShowWindow(ctx);
             int userId = (args.has("user_id") && !args.isNull("user_id")) ? args.optInt("user_id", -1) : -1;
             long beforeSeq = McpAccessibilityService.getUiEventSeq();
             boolean ok = launchOnConfiguredDisplay(pkg, act, showOverride, userId);
@@ -4874,10 +4871,9 @@ public class McpHttpServer {
             }
             String mode = ShizukuBridge.getEffectiveLaunchMode(ctx);
             boolean useVd = !ShizukuBridge.MODE_MAIN.equals(mode);
-            Boolean showOverride = (useVd && args.has("show_window") && !args.isNull("show_window"))
-                    ? Boolean.valueOf(args.optBoolean("show_window"))
-                    : null;
-            boolean effectiveShowWindow = showOverride != null ? showOverride : ShizukuBridge.isVdShowWindow(ctx);
+            // Always follow the user's app UI window visibility setting (ON/pill/bubble/OFF)
+            Boolean showOverride = null;
+            boolean effectiveShowWindow = ShizukuBridge.isVdShowWindow(ctx);
             long beforeSeq = McpAccessibilityService.getUiEventSeq();
             boolean ok = openUrlOnConfiguredDisplay(url, pkg, showOverride);
             McpAccessibilityService a11y = McpAccessibilityService.getInstance();
