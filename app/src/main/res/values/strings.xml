@@ -179,6 +179,9 @@
     <string name="opt_vd_vdm">VDM\n(Android 14+)</string>
     <string name="toast_vdm_android14">VDM 백엔드는 Android 14 이상에서 지원됩니다.</string>
     <string name="toast_vd_backend">가상 디스플레이 백엔드: %1$s</string>
+    <string name="hint_vd_backend_active">현재 사용 중: %1$s (디스플레이 #%2$d)</string>
+    <string name="hint_vd_backend_idle">현재 사용 중: 대기 (최근: %1$s)</string>
+    <string name="hint_vd_backend_none">현재 사용 중: 대기 (가상 디스플레이 미실행)</string>
     <string name="label_vd_focus">가상 포커스 격리</string>
     <string name="opt_focus_on">ON (포커스 보호)</string>
     <string name="opt_focus_off">OFF (딥링크 호환)</string>

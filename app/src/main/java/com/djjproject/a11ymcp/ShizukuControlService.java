@@ -962,6 +962,45 @@ public class ShizukuControlService extends Binder {
         return true;
     }
 
+    private static final String SHELL_CDM_MAC = "02:a1:10:00:00:01";
+    private static final String SHELL_CDM_PROFILE = "android.app.role.COMPANION_DEVICE_APP_STREAMING";
+
+    private int parseShellCompanionAssociationId(String listStdout) {
+        if (listStdout == null || listStdout.isEmpty()) return 0;
+        for (String line : listStdout.split("\n")) {
+            if (!line.contains("mPackageName='com.android.shell'")) continue;
+            if (line.contains("mRevoked=true")) continue;
+            if (!line.contains(SHELL_CDM_PROFILE)) continue;
+            int idx = line.indexOf("mId=");
+            if (idx < 0) continue;
+            int start = idx + 4;
+            int end = start;
+            while (end < line.length() && Character.isDigit(line.charAt(end))) end++;
+            if (end > start) {
+                try {
+                    int id = Integer.parseInt(line.substring(start, end));
+                    if (id > 0) return id;
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return 0;
+    }
+
+    private int ensureShellCompanionAssociationId() {
+        try {
+            String out = new JSONObject(execShell("cmd companiondevice list 0")).optString("stdout", "");
+            int existing = parseShellCompanionAssociationId(out);
+            if (existing > 0) return existing;
+            execShell("cmd companiondevice associate 0 com.android.shell " + SHELL_CDM_MAC + " " + SHELL_CDM_PROFILE + " true");
+            String out2 = new JSONObject(execShell("cmd companiondevice list 0")).optString("stdout", "");
+            int created = parseShellCompanionAssociationId(out2);
+            if (created > 0) return created;
+        } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
     private String createViaVdm(int reqW, int reqH, int reqDpi, Surface surface, boolean screenOffRun, boolean desktopMode, boolean isolateFocus, JSONObject obj) {
         try {
             Context vdmCtx = ctx;
@@ -969,7 +1008,67 @@ public class ShizukuControlService extends Binder {
                 vdmCtx = ctx.createPackageContext("com.android.shell", Context.CONTEXT_IGNORE_SECURITY);
             } catch (Exception ignored) {
             }
-            Object vdm = vdmCtx.getSystemService("virtualdevice");
+            final android.content.AttributionSource shellAttr =
+                    android.os.Build.VERSION.SDK_INT >= 31
+                            ? new android.content.AttributionSource.Builder(android.os.Process.myUid())
+                                    .setPackageName("com.android.shell")
+                                    .build()
+                            : null;
+            Context safeVdmCtx = new android.content.ContextWrapper(vdmCtx) {
+                @Override
+                public Context getApplicationContext() {
+                    return this;
+                }
+
+                @Override
+                public String getPackageName() {
+                    return "com.android.shell";
+                }
+
+                @Override
+                public String getOpPackageName() {
+                    return "com.android.shell";
+                }
+
+                @Override
+                public android.content.AttributionSource getAttributionSource() {
+                    return shellAttr != null ? shellAttr : super.getAttributionSource();
+                }
+            };
+            Object vdm = null;
+            String ctorErr = "";
+            try {
+                Class<?> smCls = Class.forName("android.os.ServiceManager");
+                IBinder vdmBinder = (IBinder) smCls.getMethod("getService", String.class).invoke(null, "virtualdevice");
+                if (vdmBinder != null) {
+                    Class<?> stubCls = Class.forName("android.companion.virtual.IVirtualDeviceManager$Stub");
+                    Object ivdm = stubCls.getMethod("asInterface", IBinder.class).invoke(null, vdmBinder);
+                    Class<?> vdmCls = Class.forName("android.companion.virtual.VirtualDeviceManager");
+                    for (java.lang.reflect.Constructor<?> c : vdmCls.getDeclaredConstructors()) {
+                        Class<?>[] pt = c.getParameterTypes();
+                        if (pt.length == 2 && pt[1].isAssignableFrom(Context.class) && pt[0].isInstance(ivdm)) {
+                            c.setAccessible(true);
+                            vdm = c.newInstance(ivdm, safeVdmCtx);
+                            break;
+                        }
+                    }
+                    if (vdm == null) {
+                        ctorErr = "no matching ctor on " + vdmCls.getName() + " count=" + vdmCls.getDeclaredConstructors().length;
+                    }
+                } else {
+                    ctorErr = "vdmBinder null";
+                }
+            } catch (Throwable tCtor) {
+                Throwable cc = tCtor.getCause() != null ? tCtor.getCause() : tCtor;
+                ctorErr = cc.toString();
+            }
+            if (vdm == null) {
+                android.util.Log.w("ShizukuControl", "VDM direct ctor failed: " + ctorErr);
+                vdm = ctx.getSystemService("virtualdevice");
+            }
+            if (vdm == null) {
+                vdm = vdmCtx.getSystemService("virtualdevice");
+            }
             if (vdm == null) {
                 return "VirtualDeviceManager unavailable";
             }
@@ -991,9 +1090,13 @@ public class ShizukuControlService extends Binder {
             }
             Object params = paramsBuilderCls.getMethod("build").invoke(pb);
             Class<?> paramsCls = Class.forName("android.companion.virtual.VirtualDeviceParams");
-            Object vdev = vdm.getClass().getMethod("createVirtualDevice", int.class, paramsCls).invoke(vdm, 0, params);
+            int associationId = ensureShellCompanionAssociationId();
+            android.util.Log.i("ShizukuControl", "createViaVdm trying assocId=" + associationId
+                    + " vdmPkg=" + safeVdmCtx.getPackageName()
+                    + " ctorErr=" + ctorErr);
+            Object vdev = vdm.getClass().getMethod("createVirtualDevice", int.class, paramsCls).invoke(vdm, associationId, params);
             if (vdev == null) {
-                return "createVirtualDevice returned null";
+                return "createVirtualDevice returned null (associationId=" + associationId + ")";
             }
             activeVirtualDevice = vdev;
 
@@ -1001,19 +1104,38 @@ public class ShizukuControlService extends Binder {
             int flagTrusted = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_TRUSTED", 1024);
             int flagOwnGroup = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP", 2048);
             int flagAlwaysUnlocked = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED", 4096);
+            int flagOwnFocus = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_OWN_FOCUS", 16384);
+            int flagStealDisabled = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED", 65536);
             int baseVdmFlags = 1 | 8 | 64 | 128;
             if (desktopMode) baseVdmFlags |= 512;
+            int focusFlags = isolateFocus ? (flagOwnFocus | flagStealDisabled) : 0;
             // Always keep VIRTUAL_DISPLAY_FLAG_PUBLIC (1) so AccessibilityService can track VD windows.
             // Skip setShouldShowWithInsecureKeyguard(true) for PUBLIC displays below to avoid WM crash.
-            int[] vdmFlagAttempts = screenOffRun
-                    ? new int[]{
-                            baseVdmFlags | flagTrusted | flagAlwaysUnlocked | flagOwnGroup,
-                            baseVdmFlags | flagTrusted | flagAlwaysUnlocked,
-                            baseVdmFlags | flagTrusted | flagOwnGroup,
-                            baseVdmFlags | flagTrusted,
-                            baseVdmFlags
-                    }
-                    : new int[]{baseVdmFlags | flagTrusted, baseVdmFlags};
+            java.util.LinkedHashSet<Integer> attemptSet = new java.util.LinkedHashSet<>();
+            if (screenOffRun) {
+                if (focusFlags != 0) {
+                    attemptSet.add(baseVdmFlags | flagTrusted | flagAlwaysUnlocked | flagOwnGroup | focusFlags);
+                    attemptSet.add(baseVdmFlags | flagTrusted | flagAlwaysUnlocked | flagOwnGroup | flagOwnFocus);
+                }
+                attemptSet.add(baseVdmFlags | flagTrusted | flagAlwaysUnlocked | flagOwnGroup);
+                attemptSet.add(baseVdmFlags | flagTrusted | flagAlwaysUnlocked);
+                attemptSet.add(baseVdmFlags | flagTrusted | flagOwnGroup);
+                attemptSet.add(baseVdmFlags | flagTrusted);
+                attemptSet.add(baseVdmFlags);
+            } else {
+                if (focusFlags != 0) {
+                    attemptSet.add(baseVdmFlags | flagTrusted | flagOwnGroup | focusFlags);
+                    attemptSet.add(baseVdmFlags | flagTrusted | flagOwnGroup | flagOwnFocus);
+                    attemptSet.add(baseVdmFlags | flagTrusted | focusFlags);
+                    attemptSet.add(baseVdmFlags | flagTrusted | flagOwnFocus);
+                }
+                attemptSet.add(baseVdmFlags | flagTrusted | flagOwnGroup);
+                attemptSet.add(baseVdmFlags | flagTrusted);
+                attemptSet.add(baseVdmFlags);
+            }
+            int[] vdmFlagAttempts = new int[attemptSet.size()];
+            int idxAttempt = 0;
+            for (int fVal : attemptSet) vdmFlagAttempts[idxAttempt++] = fVal;
             Class<?> cfgCls = Class.forName("android.hardware.display.VirtualDisplayConfig");
             java.util.concurrent.Executor directExec = Runnable::run;
             Object vdObj = null;
@@ -1048,6 +1170,7 @@ public class ShizukuControlService extends Binder {
             if (!(vdObj instanceof VirtualDisplay) && lastVdmErr != null) {
                 throw lastVdmErr;
             }
+            obj.put("association_id", associationId);
             obj.put("used_flags", usedVdmFlags);
             obj.put("always_unlocked_granted", (usedVdmFlags & flagAlwaysUnlocked) != 0);
             if (!(vdObj instanceof VirtualDisplay)) {
@@ -1059,6 +1182,9 @@ public class ShizukuControlService extends Binder {
             if (virtualDisplayId <= 0) {
                 return "Invalid VirtualDisplay ID";
             }
+            android.util.Log.i("ShizukuControl", "createViaVdm id=" + virtualDisplayId
+                    + " assocId=" + associationId + " usedFlags=" + usedVdmFlags
+                    + " isolateFocus=" + isolateFocus + " screenOffRun=" + screenOffRun);
             if (desktopMode) {
                 obj.put("desktop_config", configureDesktopDisplay(virtualDisplayId));
             }
@@ -1078,7 +1204,114 @@ public class ShizukuControlService extends Binder {
         }
     }
 
+    private void cleanupOrphanedSplitTasksOnDisplay(int displayId) {
+        if (displayId <= 0) return;
+        try {
+            Class<?> atmCls = Class.forName("android.app.ActivityTaskManager");
+            Object iatm = atmCls.getMethod("getService").invoke(null);
+            if (iatm == null) return;
+            Object rawList = iatm.getClass()
+                    .getMethod("getAllRootTaskInfosOnDisplay", int.class)
+                    .invoke(iatm, displayId);
+            if (!(rawList instanceof java.util.List)) return;
+
+            java.util.Map<String, java.util.List<StackTarget>> byPkg = new java.util.HashMap<>();
+            for (Object info : (java.util.List<?>) rawList) {
+                if (info == null) continue;
+                int taskId = -1;
+                try {
+                    taskId = info.getClass().getField("taskId").getInt(info);
+                } catch (Throwable ignored) {
+                    try {
+                        taskId = info.getClass().getField("stackId").getInt(info);
+                    } catch (Throwable ignored2) {
+                    }
+                }
+                if (taskId <= 0) continue;
+                android.content.ComponentName baseCn = null;
+                for (String cf : new String[]{"baseActivity", "realActivity", "topActivity"}) {
+                    try {
+                        Object cn = info.getClass().getField(cf).get(info);
+                        if (cn instanceof android.content.ComponentName) {
+                            baseCn = (android.content.ComponentName) cn;
+                            break;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (baseCn == null) continue;
+                String pkg = baseCn.getPackageName();
+                if (pkg == null || pkg.isEmpty()
+                        || "com.android.systemui".equals(pkg)
+                        || "com.djjproject.a11ymcp".equals(pkg)) {
+                    continue;
+                }
+                StackTarget st = new StackTarget();
+                st.stackId = taskId;
+                st.taskId = taskId;
+                st.topComponent = baseCn.flattenToShortString();
+                byPkg.computeIfAbsent(pkg, k -> new java.util.ArrayList<>()).add(st);
+            }
+
+            java.lang.reflect.Method removeTaskMethod = null;
+            try {
+                removeTaskMethod = iatm.getClass().getMethod("removeTask", int.class);
+            } catch (Throwable ignored) {
+            }
+
+            for (java.util.Map.Entry<String, java.util.List<StackTarget>> entry : byPkg.entrySet()) {
+                java.util.List<StackTarget> list = entry.getValue();
+                if (list.size() < 2) continue;
+                String pkg = entry.getKey();
+                java.util.Collections.sort(list, (a, b) -> Integer.compare(a.taskId, b.taskId));
+                String launcherComp = "";
+                try {
+                    android.content.Intent li = ctx.getPackageManager().getLaunchIntentForPackage(pkg);
+                    if (li != null && li.getComponent() != null) {
+                        launcherComp = li.getComponent().flattenToShortString();
+                    }
+                } catch (Throwable ignored) {
+                }
+                StackTarget primary = list.get(0);
+                if (!launcherComp.isEmpty()) {
+                    for (StackTarget st : list) {
+                        if (launcherComp.equals(st.topComponent)) {
+                            primary = st;
+                            break;
+                        }
+                    }
+                }
+                for (StackTarget st : list) {
+                    if (st.taskId == primary.taskId) continue;
+                    if (primary.topComponent.equals(st.topComponent)) continue;
+                    boolean removed = false;
+                    if (removeTaskMethod != null) {
+                        try {
+                            removed = Boolean.TRUE.equals(removeTaskMethod.invoke(iatm, st.taskId));
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    if (!removed) {
+                        try {
+                            JSONObject rm = new JSONObject(execShell("am stack remove " + st.taskId));
+                            removed = rm.optInt("exit", -1) == 0;
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    android.util.Log.i("ShizukuControl", "Cleaned orphaned split task " + st.taskId
+                            + " (" + st.topComponent + ") for " + pkg + " on display " + displayId
+                            + " removed=" + removed);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private synchronized void destroyVirtualDisplay() {
+        int closingVdId = virtualDisplayId;
+        if (closingVdId > 0) {
+            cleanupOrphanedSplitTasksOnDisplay(closingVdId);
+        }
         if (virtualDisplay != null) {
             try {
                 virtualDisplay.release();

@@ -179,6 +179,9 @@
     <string name="opt_vd_vdm">VDM\n(Android 14+)</string>
     <string name="toast_vdm_android14">VDM backend requires Android 14 or higher.</string>
     <string name="toast_vd_backend">Virtual display backend: %1$s</string>
+    <string name="hint_vd_backend_active">Active backend: %1$s (display #%2$d)</string>
+    <string name="hint_vd_backend_idle">Active backend: Idle (last: %1$s)</string>
+    <string name="hint_vd_backend_none">Active backend: Idle (VD not running)</string>
     <string name="label_vd_focus">Virtual focus isolation</string>
     <string name="opt_focus_on">ON (Focus protected)</string>
     <string name="opt_focus_off">OFF (Deep-link compat)</string>

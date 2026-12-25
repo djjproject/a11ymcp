@@ -248,6 +248,7 @@ public class MainActivity extends Activity {
     private LinearLayout segFocusIsolate;
     private LinearLayout segScreenOffVd;
     private LinearLayout segVdBackend;
+    private TextView tvVdBackendHint;
     private LinearLayout segDriftRecovery;
     private LinearLayout segAutoMute;
     private LinearLayout segScreenLease;
@@ -1708,6 +1709,14 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, getString(R.string.toast_vd_backend, tag), Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
+
+        tvVdBackendHint = new TextView(this);
+        tvVdBackendHint.setTextSize(11.5f);
+        tvVdBackendHint.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams vbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vbLp.topMargin = dp(4);
+        cardVd.addView(tvVdBackendHint, vbLp);
 
         segFocusIsolate = makeSegmentedSection(
                 cardVd,
@@ -6239,6 +6248,23 @@ public class MainActivity extends Activity {
         setSelectedSegmentByTag(segScreenOffVd, screenOffRun ? "on" : "off");
         if (segVdBackend != null) {
             setSelectedSegmentByTag(segVdBackend, ShizukuBridge.getVdBackendMode(this));
+        }
+        if (tvVdBackendHint != null) {
+            int activeVdId = ShizukuBridge.getVirtualDisplayId();
+            String rawBackend = ShizukuBridge.getLastVdBackendActive();
+            String backendLabel = "vdm".equalsIgnoreCase(rawBackend)
+                    ? "VDM"
+                    : ("legacy".equalsIgnoreCase(rawBackend) ? "Legacy" : rawBackend);
+            if (activeVdId > 0) {
+                tvVdBackendHint.setText(getString(R.string.hint_vd_backend_active, backendLabel, activeVdId));
+                tvVdBackendHint.setTextColor("vdm".equalsIgnoreCase(rawBackend) ? colPrimary : colTextSecondary);
+            } else if (backendLabel != null && !backendLabel.isEmpty()) {
+                tvVdBackendHint.setText(getString(R.string.hint_vd_backend_idle, backendLabel));
+                tvVdBackendHint.setTextColor(colTextSecondary);
+            } else {
+                tvVdBackendHint.setText(getString(R.string.hint_vd_backend_none));
+                tvVdBackendHint.setTextColor(colTextSecondary);
+            }
         }
         if (segGatewayMode != null) {
             setSelectedSegmentByTag(segGatewayMode,

@@ -1423,6 +1423,88 @@ public class ShizukuBridge {
         }
     }
 
+    private static final Pattern TOP_RESUMED_PKG_PAT =
+            Pattern.compile("topResumedActivity=ActivityRecord\\{[^ ]+ u\\d+ ([^/\\s]+)/");
+    private static final Pattern LAUNCHED_FROM_PKG_PAT =
+            Pattern.compile("launchedFromPackage=([^\\s]+)");
+
+    /**
+     * Verifies via ActivityTaskManager whether {@code candidatePkg} on Display 0 was genuinely launched
+     * by an app running on the Virtual Display ({@code originA} or {@code originB}).
+     * Prevents user-opened apps on the main display from ever being pulled into the Virtual Display.
+     */
+    public static boolean verifyAndRecoverCrossAppOnMain(
+            Context ctx, String candidatePkg, String originA, String originB, int targetVdId) {
+        if (ctx == null || candidatePkg == null || candidatePkg.isEmpty() || targetVdId <= 0) {
+            return false;
+        }
+        if (!isPreferVirtualDisplay(ctx) || getVirtualDisplayId() != targetVdId || !VirtualDisplayOverlay.isOpen()) {
+            return false;
+        }
+        boolean hasA = originA != null && !originA.isEmpty();
+        boolean hasB = originB != null && !originB.isEmpty();
+        if (!hasA && !hasB) {
+            return false;
+        }
+        try {
+            String out = ShellBackendRegistry.get().execShell(
+                    ctx, "dumpsys activity activities | grep -E 'Display #|topResumedActivity=|launchedFromPackage=|packageName='");
+            String stdout = new JSONObject(out).optString("stdout", "");
+            if (stdout.isEmpty()) {
+                return false;
+            }
+            int curDisp = -1;
+            String topMainPkg = "";
+            String matchedLaunchedFrom = "";
+            boolean sawCandidatePkgRecord = false;
+            for (String line : stdout.split("\n")) {
+                String t = line.trim();
+                if (t.startsWith("Display #")) {
+                    int idx = t.indexOf("Display #") + 9;
+                    int end = idx;
+                    while (end < t.length() && Character.isDigit(t.charAt(end))) end++;
+                    if (end > idx) {
+                        curDisp = Integer.parseInt(t.substring(idx, end));
+                    }
+                    if (curDisp != 0 && !topMainPkg.isEmpty()) {
+                        break;
+                    }
+                } else if (curDisp == 0) {
+                    if (topMainPkg.isEmpty()) {
+                        Matcher m = TOP_RESUMED_PKG_PAT.matcher(t);
+                        if (m.find()) {
+                            topMainPkg = m.group(1);
+                            if (!candidatePkg.equals(topMainPkg)) {
+                                return false;
+                            }
+                        }
+                    } else if (!sawCandidatePkgRecord && t.contains("packageName=" + candidatePkg)) {
+                        sawCandidatePkgRecord = true;
+                    } else if (sawCandidatePkgRecord) {
+                        Matcher lm = LAUNCHED_FROM_PKG_PAT.matcher(t);
+                        if (lm.find()) {
+                            matchedLaunchedFrom = lm.group(1);
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!candidatePkg.equals(topMainPkg) || matchedLaunchedFrom.isEmpty()) {
+                return false;
+            }
+            boolean launchedByVd = (hasA && originA.equals(matchedLaunchedFrom))
+                    || (hasB && originB.equals(matchedLaunchedFrom));
+            if (!launchedByVd) {
+                return false;
+            }
+            setActiveVdPackage(candidatePkg);
+            VdDriftWatchdog.getInstance().updateTargetPackage(candidatePkg);
+            return movePkgStackToDisplay(ctx, candidatePkg, targetVdId);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static final Pattern ROOT_TASK_PAT = Pattern.compile("RootTask id=(\\d+).*displayId=(\\d+)");
 
     private static boolean movePkgStackToDisplay(Context ctx, String pkg, int targetDisplayId) {

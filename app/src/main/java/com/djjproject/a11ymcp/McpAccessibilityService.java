@@ -376,7 +376,7 @@ public class McpAccessibilityService extends AccessibilityService {
             return;
         }
         int vd = ShizukuBridge.getVirtualDisplayId();
-        if (vd <= 0) {
+        if (vd <= 0 || !VirtualDisplayOverlay.isOpen()) {
             return;
         }
         CharSequence evPkg = event.getPackageName();
@@ -391,30 +391,42 @@ public class McpAccessibilityService extends AccessibilityService {
         String vdTopPkg = getForegroundPackageOnDisplay(vd);
         boolean matchesActive = (activePkg != null && activePkg.equals(evPkgStr))
                 || (vdTopPkg != null && vdTopPkg.equals(evPkgStr));
-        boolean crossAppFromVdClick = false;
-        if (!matchesActive) {
-            long sinceVdTap = android.os.SystemClock.uptimeMillis() - lastVdInteractionMs;
-            // Detect cross-app deep-links launched from inside VD (e.g. Chrome on VD -> NaverPay WebViewActivity
-            // landing on Display 0) while strictly excluding whatever app the user already had on Display 0.
-            if (sinceVdTap >= 0L && sinceVdTap <= 3500L && !evPkgStr.equals(preInteractionMainPkg)) {
-                crossAppFromVdClick = true;
-            }
-        }
-        if (!matchesActive && !crossAppFromVdClick) {
-            return;
-        }
         // Only intervene if evPkgStr actually appeared on Display 0 (not when already on VD)
         if (!isPackageVisibleOnMainDisplay(evPkgStr)) {
             return;
-        }
-        if (crossAppFromVdClick || (activePkg == null || !activePkg.equals(evPkgStr))) {
-            ShizukuBridge.setActiveVdPackage(evPkgStr);
-            VdDriftWatchdog.getInstance().updateTargetPackage(evPkgStr);
         }
         String cls = event.getClassName() != null ? event.getClassName().toString().toLowerCase() : "";
         boolean isTrampoline = cls.contains("scheme") || cls.contains("deeplink")
                 || cls.contains("redirect") || cls.contains("bridge") || cls.contains("splash");
         long delayMs = isTrampoline ? 900L : 650L;
+        if (!matchesActive) {
+            long sinceVdTap = android.os.SystemClock.uptimeMillis() - lastVdInteractionMs;
+            // Never blindly hijack Display 0 apps just because the user switched apps on the main display.
+            // Only verify asynchronously via ActivityTaskManager launchedFromPackage whether the VD app
+            // actually launched evPkgStr (e.g. Chrome on VD -> NaverPay deep link).
+            boolean hasVdOrigin = (activePkg != null && !activePkg.isEmpty())
+                    || (vdTopPkg != null && !vdTopPkg.isEmpty());
+            if (!hasVdOrigin || sinceVdTap < 0L || sinceVdTap > 2500L || evPkgStr.equals(preInteractionMainPkg)) {
+                return;
+            }
+            long now = android.os.SystemClock.uptimeMillis();
+            long prev = lastVdGuardMs.get();
+            if (now - prev < 350L || !lastVdGuardMs.compareAndSet(prev, now)) {
+                return;
+            }
+            final String originA = activePkg != null ? activePkg : "";
+            final String originB = vdTopPkg != null ? vdTopPkg : "";
+            final int targetVd = vd;
+            vdGuardHandler.postDelayed(() -> vdGuardExec.execute(() -> {
+                ShizukuBridge.verifyAndRecoverCrossAppOnMain(
+                        getApplicationContext(), evPkgStr, originA, originB, targetVd);
+            }), delayMs);
+            return;
+        }
+        if ((activePkg == null || activePkg.isEmpty()) && vdTopPkg != null && vdTopPkg.equals(evPkgStr)) {
+            ShizukuBridge.setActiveVdPackage(evPkgStr);
+            VdDriftWatchdog.getInstance().updateTargetPackage(evPkgStr);
+        }
         long now = android.os.SystemClock.uptimeMillis();
         long prev = lastVdGuardMs.get();
         if (now - prev < 350L || !lastVdGuardMs.compareAndSet(prev, now)) {
