@@ -53,7 +53,7 @@
 
 ## 3. 디스플레이 모드 · 안전 · 루틴 규칙
 
-- **앱 UI 설정 우선**: `a11y_launch_app` / `a11y_open_url`의 `show_window` 등 디스플레이 옵션은 사용자가 명시하지 않으면 생략해 앱 UI 설정(`virtual` / `desktop` / `main`)을 그대로 따릅니다. 듀얼 메신저/워크 프로필 앱은 `a11y_launch_app(..., user_id=95)` 등으로 지정할 수 있고, 앱 실행 전 `a11y_inspect_deeplinks`로 딥링크 스킴을 미리 조회할 수 있습니다.
+- **앱 UI 설정 우선**: `a11y_launch_app` / `a11y_open_url`은 앱 UI에서 설정한 디스플레이 모드(`virtual` / `desktop` / `main`)와 창 표시 모드(`ON` / `알약` / `버블` / `OFF`)를 자동으로 따릅니다(사용자가 명시적으로 요청하지 않는 한 `a11y_virtual_display_visibility`로 창 표시를 임의 변경하지 마세요). 듀얼 메신저/워크 프로필 앱은 `a11y_launch_app(..., user_id=95)` 등으로 지정할 수 있고, 앱 실행 전 `a11y_inspect_deeplinks`로 딥링크 스킴을 미리 조회할 수 있습니다.
 - **수동 개입 구간 (`a11y_guide_user`) & 스크린샷 저장/보호**:
   - 캡차·2FA·생체인증 등 사용자 조작이 필요할 때는 `a11y_guide_user`로 터치 통과 포인터와 드래그 가능한 안내 배너(`title`, `message`, `pointer_label`, `banner_x`/`banner_y`/`banner_position`)를 띄웁니다.
   - **화면 변화 자동 완료**: `watch_gone`(예: `"지문을 입력하세요"`) 또는 `watch_text`(예: `"캐시충전결과"`)를 넘기면 사용자가 `[완료]`를 따로 누르지 않아도 화면 전환 즉시 `completed` (`completed_by: "watch_gone" | "watch_text"`)로 자동 종료됩니다(가상 디스플레이 실행 중 Display 0 시스템 지문 다이얼로그 포함).
