@@ -387,7 +387,7 @@ public final class RoutineStoreUiHelper {
         Button btnRefresh = new Button(act);
         btnRefresh.setText("↻");
         btnRefresh.setAllCaps(false);
-        btnRefresh.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        btnRefresh.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
         btnRefresh.setTextColor(pal.textPrimary);
         btnRefresh.setGravity(Gravity.CENTER);
         btnRefresh.setPadding(0, 0, 0, 0);
@@ -395,16 +395,16 @@ public final class RoutineStoreUiHelper {
         btnRefresh.setMinimumWidth(0);
         btnRefresh.setMinHeight(0);
         btnRefresh.setMinimumHeight(0);
-        btnRefresh.setBackground(roundedBg(pal.surface2, pal.outline, dp(act, 15), dp(act, 1)));
-        LinearLayout.LayoutParams refLp = new LinearLayout.LayoutParams(dp(act, 30), dp(act, 30));
+        btnRefresh.setBackground(roundedBg(pal.surface2, pal.outline, dp(act, 18), dp(act, 1)));
+        LinearLayout.LayoutParams refLp = new LinearLayout.LayoutParams(dp(act, 36), dp(act, 36));
         refLp.leftMargin = dp(act, 6);
         headerRow.addView(btnRefresh, refLp);
 
         final Button btnAuth = makePillBtn(act, pal, "", false);
-        btnAuth.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        btnAuth.setMinHeight(dp(act, 30));
-        btnAuth.setMinimumHeight(dp(act, 30));
-        btnAuth.setPadding(dp(act, 10), dp(act, 4), dp(act, 10), dp(act, 4));
+        btnAuth.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        btnAuth.setMinHeight(dp(act, 36));
+        btnAuth.setMinimumHeight(dp(act, 36));
+        btnAuth.setPadding(dp(act, 12), dp(act, 6), dp(act, 12), dp(act, 6));
         Runnable refreshAuthLabel = () -> {
             if (RoutineStoreHelper.isLoggedIn(act)) {
                 btnAuth.setText("@" + RoutineStoreHelper.getGithubUser(act));
@@ -414,30 +414,30 @@ public final class RoutineStoreUiHelper {
         };
         refreshAuthLabel.run();
         LinearLayout.LayoutParams authLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(act, 30));
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(act, 36));
         authLp.leftMargin = dp(act, 6);
         headerRow.addView(btnAuth, authLp);
         topCard.addView(headerRow);
 
         // Row 2: Slim search bar
         final EditText etSearch = makeInput(act, pal, act.getString(R.string.hint_store_search), false);
-        etSearch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        etSearch.setPadding(dp(act, 10), dp(act, 7), dp(act, 10), dp(act, 7));
+        etSearch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        etSearch.setPadding(dp(act, 12), dp(act, 8), dp(act, 12), dp(act, 8));
         LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        srLp.topMargin = dp(act, 7);
+        srLp.topMargin = dp(act, 8);
         topCard.addView(etSearch, srLp);
 
-        // Row 3: All-at-a-glance compact wrap chip grid (no horizontal swipe needed)
+        // Row 3: All-at-a-glance wrap chip grid with per-category counts
         final String[] filterKeys = new String[] {
                 "all", "mine", "none", "finance", "shopping", "voucher", "utility", "notification", "system", "tutorial", "general"
         };
         final String[] activeFilter = new String[] { "all" };
-        ChipWrapLayout chipWrap = new ChipWrapLayout(act, dp(act, 5), dp(act, 5));
+        ChipWrapLayout chipWrap = new ChipWrapLayout(act, dp(act, 6), dp(act, 6));
         final List<TextView> filterChips = new ArrayList<>();
         LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        csLp.topMargin = dp(act, 7);
+        csLp.topMargin = dp(act, 8);
         topCard.addView(chipWrap, csLp);
         host.addView(topCard);
 
@@ -445,18 +445,32 @@ public final class RoutineStoreUiHelper {
         listBox.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lbLp.topMargin = dp(act, 8);
+        lbLp.topMargin = dp(act, 10);
         host.addView(listBox, lbLp);
 
         final List<RoutineStoreHelper.StoreRoutine> allItems = new ArrayList<>();
 
         final Runnable updateChipStyles = () -> {
+            String myUser = RoutineStoreHelper.getGithubUser(act);
             for (int i = 0; i < filterChips.size(); i++) {
-                boolean sel = filterKeys[i].equals(activeFilter[0]);
+                String fk = filterKeys[i];
+                boolean sel = fk.equals(activeFilter[0]);
+                int cnt = 0;
+                for (RoutineStoreHelper.StoreRoutine item : allItems) {
+                    if ("all".equals(fk)) {
+                        cnt++;
+                    } else if ("mine".equals(fk)) {
+                        if (!myUser.isEmpty() && myUser.equalsIgnoreCase(item.author)) cnt++;
+                    } else {
+                        String ic = (item.category != null && !item.category.isEmpty()) ? item.category : "none";
+                        if (fk.equalsIgnoreCase(ic)) cnt++;
+                    }
+                }
                 TextView tv = filterChips.get(i);
+                tv.setText(getCategoryLabel(act, fk) + " (" + cnt + ")");
                 tv.setTextColor(sel ? pal.onPrimary : pal.textSecondary);
                 tv.setTypeface(null, sel ? Typeface.BOLD : Typeface.NORMAL);
-                tv.setBackground(roundedBg(sel ? pal.primary : pal.surface2, sel ? 0 : pal.outline, dp(act, 12), sel ? 0 : dp(act, 1)));
+                tv.setBackground(roundedBg(sel ? pal.primary : pal.surface2, sel ? 0 : pal.outline, dp(act, 15), sel ? 0 : dp(act, 1)));
             }
         };
 
@@ -464,10 +478,10 @@ public final class RoutineStoreUiHelper {
         for (int i = 0; i < filterKeys.length; i++) {
             final String fk = filterKeys[i];
             TextView chip = new TextView(act);
-            chip.setText(getCategoryLabel(act, fk));
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            chip.setText(getCategoryLabel(act, fk) + " (0)");
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             chip.setIncludeFontPadding(false);
-            chip.setPadding(dp(act, 8), dp(act, 4), dp(act, 8), dp(act, 4));
+            chip.setPadding(dp(act, 11), dp(act, 7), dp(act, 11), dp(act, 7));
             chip.setOnClickListener(v -> {
                 if ("mine".equals(fk) && !RoutineStoreHelper.isLoggedIn(act)) {
                     showGithubLoginDialog(act, isDark, () -> {
@@ -491,6 +505,7 @@ public final class RoutineStoreUiHelper {
 
         renderRef[0] = () -> {
             refreshAuthLabel.run();
+            updateChipStyles.run();
             listBox.removeAllViews();
             String q = etSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
             String curFilter = activeFilter[0];
