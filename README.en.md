@@ -83,8 +83,8 @@
   Daily/weekly/interval/one-shot schedules with **Go to target** jumps (Back returns to origin tab), last-tab persistence, and long-press vertical drag-and-drop card reordering across Favorites, Routines, Schedules, and Triggers.
 - **Home Assistant-Style Triggers**  
   Combine 12 event sources (`WHEN` OR) × 8 state conditions (`AND IF` AND/OR) × searchable routine target (`THEN DO`).
-- **Backup & Restore (`.zip` / `.a11ymcp`) & Routine Store**  
-  Export/import routines, schedules, triggers, and script variables together or individually, and browse, install, update, rate, comment on, or submit community routines via the GitHub-backed **Routine Store**.
+- **Backup & Restore (`.zip` / `.a11ymcp`) & Routine Store (`Automations → Store`)**  
+  Export/import routines, schedules, triggers, and script variables together or individually, and browse, preview code in fullscreen, SHA-256-verified install/update, rate, comment, manage your own routines (category edit/delete), or share HTTPS deep links with dynamic OG thumbnails via the GitHub-backed **Routine Store** (`djjproject/a11ymcp-routines`).
 
 <table>
   <tr>
