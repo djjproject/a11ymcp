@@ -25,6 +25,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -860,6 +861,13 @@ public final class RoutineStoreUiHelper {
 
     private static String formatTagsAndRisks(RoutineStoreHelper.StoreRoutine item) {
         StringBuilder sb = new StringBuilder();
+        if (item.linkedTaskCount > 0) {
+            sb.append("⏰ ").append(item.linkedTaskCount);
+        }
+        if (item.linkedTriggerCount > 0) {
+            if (sb.length() > 0) sb.append("  ");
+            sb.append("⚡ ").append(item.linkedTriggerCount);
+        }
         for (String rf : item.riskFlags) {
             if (sb.length() > 0) sb.append("  ");
             sb.append("⚠ ").append(rf);
@@ -877,9 +885,12 @@ public final class RoutineStoreUiHelper {
         btn.setText("...");
         EXEC.execute(() -> {
             try {
-                RoutineStoreHelper.installRoutine(act, item);
+                RoutineStoreHelper.InstallResult res = RoutineStoreHelper.installRoutineWithLinked(act, item);
                 MAIN.post(() -> {
-                    Toast.makeText(act, act.getString(R.string.toast_store_installed_fmt, item.name), Toast.LENGTH_SHORT).show();
+                    String msg = (res.linkedTasksInstalled > 0 || res.linkedTriggersInstalled > 0)
+                            ? act.getString(R.string.toast_store_installed_linked_fmt, item.name, res.linkedTasksInstalled, res.linkedTriggersInstalled)
+                            : act.getString(R.string.toast_store_installed_fmt, item.name);
+                    Toast.makeText(act, msg, Toast.LENGTH_LONG).show();
                     btn.setEnabled(true);
                     if (onInstalled != null) onInstalled.run();
                 });
@@ -1538,9 +1549,47 @@ public final class RoutineStoreUiHelper {
         spLp.topMargin = dp(act, 4);
         box.addView(btnPickCat, spLp);
 
+        final List<ScheduledTaskStore.Task> linkedTasks = AutomationBackupHelper.findLinkedTasks(act, r.id);
+        final List<NotificationTriggerStore.Trigger> linkedTriggers = AutomationBackupHelper.findLinkedTriggers(act, r.id);
+        final List<CheckBox> taskChecks = new ArrayList<>();
+        final List<CheckBox> triggerChecks = new ArrayList<>();
+        if (!linkedTasks.isEmpty() || !linkedTriggers.isEmpty()) {
+            TextView tvLinked = new TextView(act);
+            tvLinked.setText(act.getString(R.string.label_store_linked_items));
+            tvLinked.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            tvLinked.setTextColor(pal.textSecondary);
+            LinearLayout.LayoutParams lkLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lkLp.topMargin = dp(act, 12);
+            box.addView(tvLinked, lkLp);
+
+            for (ScheduledTaskStore.Task t : linkedTasks) {
+                CheckBox cb = new CheckBox(act);
+                cb.setText("⏰ " + t.name);
+                cb.setTextColor(pal.textPrimary);
+                cb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                cb.setChecked(true);
+                taskChecks.add(cb);
+                box.addView(cb);
+            }
+            for (NotificationTriggerStore.Trigger tr : linkedTriggers) {
+                CheckBox cb = new CheckBox(act);
+                cb.setText("⚡ " + tr.name);
+                cb.setTextColor(pal.textPrimary);
+                cb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                cb.setChecked(true);
+                triggerChecks.add(cb);
+                box.addView(cb);
+            }
+        }
+
+        ScrollView dlgScroll = new ScrollView(act);
+        dlgScroll.addView(box, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         new AlertDialog.Builder(act, theme)
                 .setTitle(act.getString(R.string.title_store_submit_fmt, r.name))
-                .setView(box)
+                .setView(dlgScroll)
                 .setPositiveButton(act.getString(R.string.btn_store_submit), (d, w) -> {
                     String desc = etDesc.getText().toString().trim();
                     List<String> tags = new ArrayList<>();
@@ -1549,17 +1598,29 @@ public final class RoutineStoreUiHelper {
                         if (!c.isEmpty()) tags.add(c);
                     }
                     String selectedCat = cats[Math.max(0, Math.min(cats.length - 1, selectedCatIdx[0]))];
+                    List<ScheduledTaskStore.Task> selTasks = new ArrayList<>();
+                    for (int i = 0; i < linkedTasks.size(); i++) {
+                        if (i < taskChecks.size() && taskChecks.get(i).isChecked()) {
+                            selTasks.add(linkedTasks.get(i));
+                        }
+                    }
+                    List<NotificationTriggerStore.Trigger> selTrigs = new ArrayList<>();
+                    for (int i = 0; i < linkedTriggers.size(); i++) {
+                        if (i < triggerChecks.size() && triggerChecks.get(i).isChecked()) {
+                            selTrigs.add(linkedTriggers.get(i));
+                        }
+                    }
                     if (RoutineStoreHelper.isLoggedIn(act)) {
                         EXEC.execute(() -> {
                             try {
-                                RoutineStoreHelper.submitRoutineIssue(act, r, desc, tags, selectedCat);
+                                RoutineStoreHelper.submitRoutineIssue(act, r, desc, tags, selectedCat, selTasks, selTrigs);
                                 MAIN.post(() -> Toast.makeText(act, act.getString(R.string.toast_store_submitted), Toast.LENGTH_LONG).show());
                             } catch (Throwable t) {
                                 MAIN.post(() -> Toast.makeText(act, String.valueOf(t.getMessage()), Toast.LENGTH_LONG).show());
                             }
                         });
                     } else {
-                        String body = RoutineStoreHelper.buildSubmissionBody(r, "community", desc, tags, selectedCat);
+                        String body = RoutineStoreHelper.buildSubmissionBody(r, "community", desc, tags, selectedCat, selTasks, selTrigs);
                         copyText(act, body);
                         Toast.makeText(act, act.getString(R.string.toast_store_submit_web), Toast.LENGTH_LONG).show();
                         openUrl(act, RoutineStoreHelper.buildWebSubmissionUrl("[Submit] " + r.name, body));

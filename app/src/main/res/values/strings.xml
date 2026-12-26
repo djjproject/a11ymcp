@@ -1203,4 +1203,6 @@
     <string name="toast_store_category_updated">카테고리 변경 요청 완료! 약 20~30초 후 반영됩니다.</string>
     <string name="btn_store_share_link">링크 공유</string>
     <string name="toast_store_routine_not_found">스토어에서 해당 루틴을 찾을 수 없습니다.</string>
+    <string name="label_store_linked_items">연관 예약작업·트리거 함께 공유 (설치 시 기본 OFF)</string>
+    <string name="toast_store_installed_linked_fmt">\'%1$s\' 설치 완료 (연관 예약 %2$d · 트리거 %3$d 추가, 기본 OFF)</string>
 </resources>

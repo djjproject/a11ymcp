@@ -3207,6 +3207,7 @@ public class MainActivity extends Activity {
         routineStoreTabLoader = RoutineStoreUiHelper.populateStoreTab(this, isDark, page, root, () -> {
             lastAutomationsSignature = null;
             refreshAutomationsCard();
+            refreshUi();
         });
         return page;
     }
