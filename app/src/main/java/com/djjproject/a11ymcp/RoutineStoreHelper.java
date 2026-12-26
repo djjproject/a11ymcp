@@ -34,6 +34,9 @@ import org.json.JSONObject;
 public final class RoutineStoreHelper {
     public static final String STORE_REPO = "djjproject/a11ymcp-routines";
     public static final String STORE_PAGES_BASE = "https://djjproject.github.io/a11ymcp-routines";
+    public static final String[] STORE_CATEGORIES = new String[] {
+            "utility", "app_auto", "notification", "schedule", "finance", "media", "general"
+    };
     public static final String OAUTH_REDIRECT_URI = "a11ymcp://oauth/callback";
     public static final String DEFAULT_OAUTH_CLIENT_ID = "Ov23liE0mNl125sGBdih";
     public static final String DEFAULT_OAUTH_CLIENT_SECRET = "ee23ca29d8ebfd4ecfb6b524ed004630fcc9269b";
@@ -513,7 +516,7 @@ public final class RoutineStoreHelper {
                 payload.toString(), token);
     }
 
-    public static String buildSubmissionBody(AutomationStore.Routine r, String author, String customDesc, List<String> tags) {
+    public static String buildSubmissionBody(AutomationStore.Routine r, String author, String customDesc, List<String> tags, String category) {
         try {
             String safeId = (r.storeId != null && !r.storeId.isEmpty() ? r.storeId : r.id)
                     .toLowerCase(Locale.US).replaceAll("[^a-z0-9_-]", "_");
@@ -522,6 +525,7 @@ public final class RoutineStoreHelper {
             obj.put("name", r.name != null ? r.name.trim() : "");
             obj.put("description", customDesc != null ? customDesc.trim() : (r.description != null ? r.description.trim() : ""));
             obj.put("author", author != null && !author.isEmpty() ? author : "community");
+            obj.put("category", category != null && !category.trim().isEmpty() ? category.trim() : "general");
             obj.put("display_mode", r.displayMode != null ? r.displayMode : "default");
             obj.put("timeout_sec", r.timeoutSec);
             JSONArray tArr = new JSONArray();
@@ -539,21 +543,55 @@ public final class RoutineStoreHelper {
         }
     }
 
-    public static String submitRoutineIssue(Context ctx, AutomationStore.Routine r, String customDesc, List<String> tags) throws Exception {
+    public static String submitRoutineIssue(Context ctx, AutomationStore.Routine r, String customDesc, List<String> tags, String category) throws Exception {
         String token = getGithubToken(ctx);
         if (token.isEmpty()) {
             throw new IllegalStateException("GitHub 로그인이 필요합니다.");
         }
         String author = getGithubUser(ctx);
-        String body = buildSubmissionBody(r, author, customDesc, tags);
+        String body = buildSubmissionBody(r, author, customDesc, tags, category);
         JSONObject payload = new JSONObject();
         payload.put("title", "[Submit] " + (r.name != null ? r.name.trim() : r.id));
         payload.put("body", body);
-        JSONArray labels = new JSONArray();
-        labels.put("routine-submission");
-        payload.put("labels", labels);
         String resp = httpPostJson("https://api.github.com/repos/" + STORE_REPO + "/issues", payload.toString(), token);
         return new JSONObject(resp).optString("html_url", "https://github.com/" + STORE_REPO + "/issues");
+    }
+
+    public static void requestUpdateCategory(Context ctx, StoreRoutine item, String newCategory) throws Exception {
+        String token = getGithubToken(ctx);
+        String user = getGithubUser(ctx);
+        if (token.isEmpty() || user.isEmpty()) {
+            throw new IllegalStateException("GitHub 로그인이 필요합니다.");
+        }
+        if (item == null || item.id == null || item.id.isEmpty()) {
+            throw new IllegalArgumentException("루틴 ID가 없습니다.");
+        }
+        if (!user.equalsIgnoreCase(item.author)) {
+            throw new IllegalStateException("작성자(@" + item.author + ") 본인만 카테고리를 수정할 수 있습니다.");
+        }
+        String cat = (newCategory != null && !newCategory.trim().isEmpty()) ? newCategory.trim() : "general";
+        JSONObject payload = new JSONObject();
+        payload.put("title", "[Category] " + item.id + " " + cat);
+        payload.put("body", "Author @" + user + " updated category of `" + item.id + "` to `" + cat + "`.");
+        httpPostJson("https://api.github.com/repos/" + STORE_REPO + "/issues", payload.toString(), token);
+    }
+
+    public static void requestDeleteRoutine(Context ctx, StoreRoutine item) throws Exception {
+        String token = getGithubToken(ctx);
+        String user = getGithubUser(ctx);
+        if (token.isEmpty() || user.isEmpty()) {
+            throw new IllegalStateException("GitHub 로그인이 필요합니다.");
+        }
+        if (item == null || item.id == null || item.id.isEmpty()) {
+            throw new IllegalArgumentException("삭제할 루틴 ID가 없습니다.");
+        }
+        if (!user.equalsIgnoreCase(item.author)) {
+            throw new IllegalStateException("작성자(@" + item.author + ") 본인만 삭제할 수 있습니다.");
+        }
+        JSONObject payload = new JSONObject();
+        payload.put("title", "[Delete] " + item.id);
+        payload.put("body", "Author @" + user + " requested removal of routine `" + item.id + "` (" + item.name + ") from the Routine Store.");
+        httpPostJson("https://api.github.com/repos/" + STORE_REPO + "/issues", payload.toString(), token);
     }
 
     private static String sha256Hex(String s) throws Exception {

@@ -3179,7 +3179,7 @@ public class MainActivity extends Activity {
         LinearLayout[] holder = new LinearLayout[1];
         ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
-        routineStoreTabLoader = RoutineStoreUiHelper.populateStoreTab(this, isDark, root, () -> {
+        routineStoreTabLoader = RoutineStoreUiHelper.populateStoreTab(this, isDark, page, root, () -> {
             lastAutomationsSignature = null;
             refreshAutomationsCard();
         });

@@ -18,14 +18,18 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
@@ -183,9 +187,33 @@ public final class RoutineStoreUiHelper {
         return dlg;
     }
 
-    public static Runnable populateStoreTab(Activity act, boolean isDark, LinearLayout host, Runnable onInstalled) {
+    private static String getCategoryLabel(Context ctx, String key) {
+        if (key == null) return ctx.getString(R.string.cat_store_general);
+        switch (key.trim().toLowerCase(Locale.US)) {
+            case "all": return ctx.getString(R.string.cat_store_all);
+            case "mine": return ctx.getString(R.string.cat_store_mine);
+            case "utility": return ctx.getString(R.string.cat_store_utility);
+            case "app_auto": return ctx.getString(R.string.cat_store_app_auto);
+            case "notification": return ctx.getString(R.string.cat_store_notification);
+            case "schedule": return ctx.getString(R.string.cat_store_schedule);
+            case "finance": return ctx.getString(R.string.cat_store_finance);
+            case "media": return ctx.getString(R.string.cat_store_media);
+            default: return ctx.getString(R.string.cat_store_general);
+        }
+    }
+
+    public static Runnable populateStoreTab(Activity act, boolean isDark, ScrollView scrollView, LinearLayout host, Runnable onInstalled) {
         final Palette pal = new Palette(isDark);
         host.removeAllViews();
+
+        final TextView tvPullHint = new TextView(act);
+        tvPullHint.setVisibility(View.GONE);
+        tvPullHint.setGravity(Gravity.CENTER);
+        tvPullHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvPullHint.setTextColor(pal.primary);
+        tvPullHint.setPadding(0, dp(act, 4), 0, dp(act, 10));
+        host.addView(tvPullHint, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout topCard = new LinearLayout(act);
         topCard.setOrientation(LinearLayout.VERTICAL);
@@ -233,6 +261,22 @@ public final class RoutineStoreUiHelper {
         searchRow.addView(btnRefresh, refLp);
         topCard.addView(searchRow, srLp);
 
+        // Category & "My Routines" horizontal chip bar
+        final String[] filterKeys = new String[] {
+                "all", "mine", "utility", "app_auto", "notification", "schedule", "finance", "media", "general"
+        };
+        final String[] activeFilter = new String[] { "all" };
+        HorizontalScrollView chipScroll = new HorizontalScrollView(act);
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout chipRow = new LinearLayout(act);
+        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        final List<TextView> filterChips = new ArrayList<>();
+        LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        csLp.topMargin = dp(act, 10);
+        chipScroll.addView(chipRow);
+        topCard.addView(chipScroll, csLp);
+
         final TextView tvStatus = new TextView(act);
         tvStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         tvStatus.setTextColor(pal.textSecondary);
@@ -250,13 +294,61 @@ public final class RoutineStoreUiHelper {
 
         final List<RoutineStoreHelper.StoreRoutine> allItems = new ArrayList<>();
 
+        final Runnable updateChipStyles = () -> {
+            for (int i = 0; i < filterChips.size(); i++) {
+                boolean sel = filterKeys[i].equals(activeFilter[0]);
+                TextView tv = filterChips.get(i);
+                tv.setTextColor(sel ? pal.onPrimary : pal.textSecondary);
+                tv.setTypeface(null, sel ? Typeface.BOLD : Typeface.NORMAL);
+                tv.setBackground(roundedBg(sel ? pal.primary : pal.surface2, sel ? 0 : pal.outline, dp(act, 16), sel ? 0 : dp(act, 1)));
+            }
+        };
+
         final Runnable[] renderRef = new Runnable[1];
+        for (int i = 0; i < filterKeys.length; i++) {
+            final String fk = filterKeys[i];
+            TextView chip = new TextView(act);
+            chip.setText(getCategoryLabel(act, fk));
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            chip.setPadding(dp(act, 12), dp(act, 6), dp(act, 12), dp(act, 6));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.rightMargin = dp(act, 6);
+            chip.setOnClickListener(v -> {
+                if ("mine".equals(fk) && !RoutineStoreHelper.isLoggedIn(act)) {
+                    showGithubLoginDialog(act, isDark, () -> {
+                        refreshAuthLabel.run();
+                        if (RoutineStoreHelper.isLoggedIn(act)) {
+                            activeFilter[0] = "mine";
+                            updateChipStyles.run();
+                            if (renderRef[0] != null) renderRef[0].run();
+                        }
+                    });
+                    return;
+                }
+                activeFilter[0] = fk;
+                updateChipStyles.run();
+                if (renderRef[0] != null) renderRef[0].run();
+            });
+            filterChips.add(chip);
+            chipRow.addView(chip, clp);
+        }
+        updateChipStyles.run();
+
         renderRef[0] = () -> {
             refreshAuthLabel.run();
             listBox.removeAllViews();
             String q = etSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
+            String curFilter = activeFilter[0];
+            String myUser = RoutineStoreHelper.getGithubUser(act);
             int shown = 0;
             for (RoutineStoreHelper.StoreRoutine item : allItems) {
+                if ("mine".equals(curFilter)) {
+                    if (myUser.isEmpty() || !myUser.equalsIgnoreCase(item.author)) continue;
+                } else if (!"all".equals(curFilter)) {
+                    String ic = (item.category != null && !item.category.isEmpty()) ? item.category : "general";
+                    if (!curFilter.equalsIgnoreCase(ic)) continue;
+                }
                 if (!q.isEmpty() && !matchesQuery(item, q)) continue;
                 shown++;
                 listBox.addView(buildStoreItemCard(act, pal, item, isDark, () -> {
@@ -266,7 +358,7 @@ public final class RoutineStoreUiHelper {
             }
             if (shown == 0 && !allItems.isEmpty()) {
                 TextView empty = new TextView(act);
-                empty.setText(act.getString(R.string.msg_store_no_match));
+                empty.setText(act.getString("mine".equals(curFilter) ? R.string.msg_store_no_mine : R.string.msg_store_no_match));
                 empty.setTextColor(pal.textSecondary);
                 empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
                 empty.setPadding(dp(act, 8), dp(act, 16), dp(act, 8), dp(act, 16));
@@ -299,6 +391,47 @@ public final class RoutineStoreUiHelper {
 
         btnAuth.setOnClickListener(v -> showGithubLoginDialog(act, isDark, refreshAuthLabel));
         btnRefresh.setOnClickListener(v -> loadCatalog.run());
+        if (scrollView != null) {
+            final float threshold = dp(act, 68);
+            final float[] startY = new float[] { -1f };
+            final boolean[] ready = new boolean[] { false };
+            scrollView.setOnTouchListener((v, ev) -> {
+                int actEv = ev.getActionMasked();
+                if (actEv == MotionEvent.ACTION_DOWN) {
+                    startY[0] = (scrollView.getScrollY() <= 0) ? ev.getRawY() : -1f;
+                    ready[0] = false;
+                } else if (actEv == MotionEvent.ACTION_MOVE) {
+                    if (scrollView.getScrollY() > 0) {
+                        startY[0] = -1f;
+                        ready[0] = false;
+                        if (tvPullHint.getVisibility() == View.VISIBLE) tvPullHint.setVisibility(View.GONE);
+                    } else if (startY[0] < 0f) {
+                        startY[0] = ev.getRawY();
+                    } else {
+                        float dy = ev.getRawY() - startY[0];
+                        if (dy > dp(act, 18)) {
+                            tvPullHint.setVisibility(View.VISIBLE);
+                            ready[0] = dy >= threshold;
+                            tvPullHint.setText(act.getString(ready[0]
+                                    ? R.string.msg_store_release_refresh
+                                    : R.string.msg_store_pull_refresh));
+                        } else if (tvPullHint.getVisibility() == View.VISIBLE) {
+                            tvPullHint.setVisibility(View.GONE);
+                            ready[0] = false;
+                        }
+                    }
+                } else if (actEv == MotionEvent.ACTION_UP || actEv == MotionEvent.ACTION_CANCEL) {
+                    boolean doRefresh = (actEv == MotionEvent.ACTION_UP) && ready[0];
+                    startY[0] = -1f;
+                    ready[0] = false;
+                    tvPullHint.setVisibility(View.GONE);
+                    if (doRefresh) {
+                        loadCatalog.run();
+                    }
+                }
+                return false;
+            });
+        }
         etSearch.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -710,6 +843,94 @@ public final class RoutineStoreUiHelper {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         codeLp.topMargin = dp(act, 10);
         infoCard.addView(tvCode, codeLp);
+
+        if (RoutineStoreHelper.isLoggedIn(act)
+                && RoutineStoreHelper.getGithubUser(act).equalsIgnoreCase(item.author)) {
+            LinearLayout ownerRow = new LinearLayout(act);
+            ownerRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams orLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            orLp.topMargin = dp(act, 10);
+
+            Button btnEditCat = makePillBtn(act, pal,
+                    act.getString(R.string.btn_store_edit_category_fmt, getCategoryLabel(act, item.category)), false);
+            btnEditCat.setOnClickListener(v -> {
+                int dlgTheme = isDark
+                        ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+                String[] cats = RoutineStoreHelper.STORE_CATEGORIES;
+                String[] labels = new String[cats.length];
+                int curIdx = cats.length - 1;
+                for (int i = 0; i < cats.length; i++) {
+                    labels[i] = getCategoryLabel(act, cats[i]);
+                    if (cats[i].equalsIgnoreCase(item.category)) curIdx = i;
+                }
+                final int[] selIdx = new int[] { curIdx };
+                new AlertDialog.Builder(act, dlgTheme)
+                        .setTitle(act.getString(R.string.dlg_store_edit_category_title))
+                        .setSingleChoiceItems(labels, curIdx, (d, which) -> selIdx[0] = which)
+                        .setPositiveButton(act.getString(R.string.btn_store_submit), (d, w) -> {
+                            String chosen = cats[selIdx[0]];
+                            btnEditCat.setEnabled(false);
+                            EXEC.execute(() -> {
+                                try {
+                                    RoutineStoreHelper.requestUpdateCategory(act, item, chosen);
+                                    item.category = chosen;
+                                    MAIN.post(() -> {
+                                        btnEditCat.setEnabled(true);
+                                        btnEditCat.setText(act.getString(R.string.btn_store_edit_category_fmt, getCategoryLabel(act, chosen)));
+                                        Toast.makeText(act, act.getString(R.string.toast_store_category_updated), Toast.LENGTH_LONG).show();
+                                    });
+                                } catch (Throwable t) {
+                                    MAIN.post(() -> {
+                                        btnEditCat.setEnabled(true);
+                                        Toast.makeText(act, String.valueOf(t.getMessage()), Toast.LENGTH_LONG).show();
+                                    });
+                                }
+                            });
+                        })
+                        .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                        .show();
+            });
+            LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            ecLp.rightMargin = dp(act, 8);
+            ownerRow.addView(btnEditCat, ecLp);
+
+            Button btnDeleteMine = makePillBtn(act, pal, act.getString(R.string.btn_store_delete_mine), false);
+            btnDeleteMine.setTextColor(pal.warnText);
+            btnDeleteMine.setBackground(roundedBg(pal.warnBg, pal.warnText, dp(act, 18), dp(act, 1)));
+            btnDeleteMine.setOnClickListener(v -> {
+                int dlgTheme = isDark
+                        ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+                new AlertDialog.Builder(act, dlgTheme)
+                        .setTitle(act.getString(R.string.dlg_store_delete_title))
+                        .setMessage(act.getString(R.string.dlg_store_delete_msg_fmt, item.name))
+                        .setPositiveButton(act.getString(R.string.btn_store_delete_mine), (d, w) -> {
+                            btnDeleteMine.setEnabled(false);
+                            EXEC.execute(() -> {
+                                try {
+                                    RoutineStoreHelper.requestDeleteRoutine(act, item);
+                                    MAIN.post(() -> {
+                                        Toast.makeText(act, act.getString(R.string.toast_store_delete_requested), Toast.LENGTH_LONG).show();
+                                        if (dlgRef[0] != null) dlgRef[0].dismiss();
+                                    });
+                                } catch (Throwable t) {
+                                    MAIN.post(() -> {
+                                        btnDeleteMine.setEnabled(true);
+                                        Toast.makeText(act, String.valueOf(t.getMessage()), Toast.LENGTH_LONG).show();
+                                    });
+                                }
+                            });
+                        })
+                        .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                        .show();
+            });
+            ownerRow.addView(btnDeleteMine, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            infoCard.addView(ownerRow, orLp);
+        }
+
         body.addView(infoCard);
 
         // Rating & Comment composer card
@@ -985,6 +1206,25 @@ public final class RoutineStoreUiHelper {
         tLp.topMargin = dp(act, 8);
         box.addView(etTags, tLp);
 
+        TextView tvCatLabel = new TextView(act);
+        tvCatLabel.setText(act.getString(R.string.label_store_category));
+        tvCatLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvCatLabel.setTextColor(pal.textSecondary);
+        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clLp.topMargin = dp(act, 10);
+        box.addView(tvCatLabel, clLp);
+
+        final String[] cats = RoutineStoreHelper.STORE_CATEGORIES;
+        String[] catLabels = new String[cats.length];
+        for (int i = 0; i < cats.length; i++) catLabels[i] = getCategoryLabel(act, cats[i]);
+        final Spinner spCat = new Spinner(act);
+        ArrayAdapter<String> catAdapter = new ArrayAdapter<>(act, android.R.layout.simple_spinner_dropdown_item, catLabels);
+        spCat.setAdapter(catAdapter);
+        spCat.setSelection(0);
+        box.addView(spCat, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         new AlertDialog.Builder(act, theme)
                 .setTitle(act.getString(R.string.title_store_submit_fmt, r.name))
                 .setView(box)
@@ -995,20 +1235,18 @@ public final class RoutineStoreUiHelper {
                         String c = part.trim();
                         if (!c.isEmpty()) tags.add(c);
                     }
+                    String selectedCat = cats[Math.max(0, Math.min(cats.length - 1, spCat.getSelectedItemPosition()))];
                     if (RoutineStoreHelper.isLoggedIn(act)) {
                         EXEC.execute(() -> {
                             try {
-                                String url = RoutineStoreHelper.submitRoutineIssue(act, r, desc, tags);
-                                MAIN.post(() -> {
-                                    Toast.makeText(act, act.getString(R.string.toast_store_submitted), Toast.LENGTH_LONG).show();
-                                    openUrl(act, url);
-                                });
+                                RoutineStoreHelper.submitRoutineIssue(act, r, desc, tags, selectedCat);
+                                MAIN.post(() -> Toast.makeText(act, act.getString(R.string.toast_store_submitted), Toast.LENGTH_LONG).show());
                             } catch (Throwable t) {
                                 MAIN.post(() -> Toast.makeText(act, String.valueOf(t.getMessage()), Toast.LENGTH_LONG).show());
                             }
                         });
                     } else {
-                        String body = RoutineStoreHelper.buildSubmissionBody(r, "community", desc, tags);
+                        String body = RoutineStoreHelper.buildSubmissionBody(r, "community", desc, tags, selectedCat);
                         copyText(act, body);
                         Toast.makeText(act, act.getString(R.string.toast_store_submit_web), Toast.LENGTH_LONG).show();
                         openUrl(act, RoutineStoreHelper.buildWebSubmissionUrl("[Submit] " + r.name, body));

@@ -1179,4 +1179,24 @@ Proceed?</string>
     <string name="btn_store_submit">Submit</string>
     <string name="toast_store_submitted">Routine submitted! It will appear in the store after review.</string>
     <string name="toast_store_submit_web">Routine JSON copied. Please submit the issue in your browser.</string>
+    <string name="btn_store_delete_mine">Delete from Store</string>
+    <string name="dlg_store_delete_title">Delete Routine from Store</string>
+    <string name="dlg_store_delete_msg_fmt">Remove \'%1$s\' from the Routine Store?\n(Verified automatically as author; takes ~20–30s to update.)</string>
+    <string name="toast_store_delete_requested">Deletion requested! It will be removed from the store in ~20–30s.</string>
+    <string name="msg_store_pull_refresh">↓ Pull to refresh</string>
+    <string name="msg_store_release_refresh">↻ Release to refresh</string>
+    <string name="cat_store_all">All</string>
+    <string name="cat_store_mine">My Routines</string>
+    <string name="cat_store_utility">Utility</string>
+    <string name="cat_store_app_auto">App Automation</string>
+    <string name="cat_store_notification">Notify &amp; Trigger</string>
+    <string name="cat_store_schedule">Schedule</string>
+    <string name="cat_store_finance">Finance &amp; Check-in</string>
+    <string name="cat_store_media">Media &amp; System</string>
+    <string name="cat_store_general">General</string>
+    <string name="msg_store_no_mine">You haven\'t published any routines yet.</string>
+    <string name="label_store_category">Category</string>
+    <string name="btn_store_edit_category_fmt">Category: %1$s</string>
+    <string name="dlg_store_edit_category_title">Change Category</string>
+    <string name="toast_store_category_updated">Category update requested! Reflects in ~20–30s.</string>
 </resources>
