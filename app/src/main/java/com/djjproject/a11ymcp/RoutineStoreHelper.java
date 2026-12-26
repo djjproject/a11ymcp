@@ -2,6 +2,10 @@ package com.djjproject.a11ymcp;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Base64;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -11,6 +15,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -28,13 +33,29 @@ import org.json.JSONObject;
 public final class RoutineStoreHelper {
     public static final String STORE_REPO = "djjproject/a11ymcp-routines";
     public static final String STORE_PAGES_BASE = "https://djjproject.github.io/a11ymcp-routines";
+    public static final String OAUTH_REDIRECT_URI = "a11ymcp://oauth/callback";
     public static final String DEFAULT_OAUTH_CLIENT_ID = "";
+    public static final String DEFAULT_OAUTH_CLIENT_SECRET = "";
+    public static final String DEFAULT_OAUTH_TOKEN_EXCHANGE_URL = "";
 
     private static final String PREFS = "a11ymcp_routine_store";
     private static final String KEY_GH_TOKEN = "gh_token";
     private static final String KEY_GH_USER = "gh_user";
     private static final String KEY_OAUTH_CLIENT_ID = "gh_oauth_client_id";
+    private static final String KEY_OAUTH_STATE = "gh_oauth_state";
+    private static final String KEY_OAUTH_VERIFIER = "gh_oauth_verifier";
     private static final Pattern RATING_TAG_PAT = Pattern.compile("\\[rating\\s*:\\s*([1-5])\\]", Pattern.CASE_INSENSITIVE);
+
+    public interface OAuthCallbackListener {
+        void onOAuthSuccess(String username);
+        void onOAuthError(String message);
+    }
+
+    private static volatile OAuthCallbackListener oauthListener;
+
+    public static void setOAuthCallbackListener(OAuthCallbackListener listener) {
+        oauthListener = listener;
+    }
 
     public static final class StoreRoutine {
         public String id = "";
@@ -306,6 +327,110 @@ public final class RoutineStoreHelper {
             res.avgRating = Math.round((sum * 100.0) / res.ratingCount) / 100.0;
         }
         return res;
+    }
+
+    public static boolean isOAuthRedirectConfigured(Context ctx) {
+        String cid = getOAuthClientId(ctx);
+        if (cid.isEmpty()) return false;
+        return !DEFAULT_OAUTH_CLIENT_SECRET.isEmpty() || !DEFAULT_OAUTH_TOKEN_EXCHANGE_URL.isEmpty();
+    }
+
+    public static String startOAuthRedirectUrl(Context ctx) throws Exception {
+        String clientId = getOAuthClientId(ctx);
+        if (clientId.isEmpty()) {
+            throw new IllegalStateException("GitHub OAuth Client ID가 설정되지 않았습니다.");
+        }
+        SecureRandom rng = new SecureRandom();
+        byte[] stateBytes = new byte[24];
+        byte[] verifierBytes = new byte[32];
+        rng.nextBytes(stateBytes);
+        rng.nextBytes(verifierBytes);
+        String state = base64UrlNoPad(stateBytes);
+        String verifier = base64UrlNoPad(verifierBytes);
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        String challenge = base64UrlNoPad(md.digest(verifier.getBytes(StandardCharsets.US_ASCII)));
+
+        prefs(ctx).edit()
+                .putString(KEY_OAUTH_STATE, state)
+                .putString(KEY_OAUTH_VERIFIER, verifier)
+                .apply();
+
+        return "https://github.com/login/oauth/authorize"
+                + "?client_id=" + URLEncoder.encode(clientId, "UTF-8")
+                + "&redirect_uri=" + URLEncoder.encode(OAUTH_REDIRECT_URI, "UTF-8")
+                + "&scope=" + URLEncoder.encode("public_repo", "UTF-8")
+                + "&state=" + URLEncoder.encode(state, "UTF-8")
+                + "&code_challenge=" + URLEncoder.encode(challenge, "UTF-8")
+                + "&code_challenge_method=S256";
+    }
+
+    public static void handleOAuthCallbackAsync(final Context appCtx, final Uri uri) {
+        if (appCtx == null || uri == null) return;
+        final Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            try {
+                String err = uri.getQueryParameter("error");
+                if (err != null && !err.isEmpty()) {
+                    String desc = uri.getQueryParameter("error_description");
+                    throw new IllegalStateException(desc != null && !desc.isEmpty() ? desc : err);
+                }
+                String code = uri.getQueryParameter("code");
+                String state = uri.getQueryParameter("state");
+                SharedPreferences sp = prefs(appCtx);
+                String expectedState = sp.getString(KEY_OAUTH_STATE, "");
+                String verifier = sp.getString(KEY_OAUTH_VERIFIER, "");
+                sp.edit().remove(KEY_OAUTH_STATE).remove(KEY_OAUTH_VERIFIER).apply();
+
+                if (code == null || code.isEmpty()) {
+                    throw new IllegalStateException("GitHub 인증 코드가 누락되었습니다.");
+                }
+                if (expectedState.isEmpty() || !expectedState.equals(state)) {
+                    throw new IllegalStateException("OAuth state 검증에 실패했습니다.");
+                }
+
+                String clientId = getOAuthClientId(appCtx);
+                String endpoint = !DEFAULT_OAUTH_TOKEN_EXCHANGE_URL.isEmpty()
+                        ? DEFAULT_OAUTH_TOKEN_EXCHANGE_URL
+                        : "https://github.com/login/oauth/access_token";
+                StringBuilder form = new StringBuilder();
+                form.append("client_id=").append(URLEncoder.encode(clientId, "UTF-8"));
+                if (!DEFAULT_OAUTH_CLIENT_SECRET.isEmpty() && DEFAULT_OAUTH_TOKEN_EXCHANGE_URL.isEmpty()) {
+                    form.append("&client_secret=").append(URLEncoder.encode(DEFAULT_OAUTH_CLIENT_SECRET, "UTF-8"));
+                }
+                form.append("&code=").append(URLEncoder.encode(code, "UTF-8"));
+                form.append("&redirect_uri=").append(URLEncoder.encode(OAUTH_REDIRECT_URI, "UTF-8"));
+                if (!verifier.isEmpty()) {
+                    form.append("&code_verifier=").append(URLEncoder.encode(verifier, "UTF-8"));
+                }
+
+                String raw = httpPostForm(endpoint, form.toString());
+                JSONObject jo = new JSONObject(raw);
+                if (jo.has("error")) {
+                    throw new IllegalStateException(jo.optString("error_description", jo.optString("error")));
+                }
+                String accessToken = jo.optString("access_token", "").trim();
+                if (accessToken.isEmpty()) {
+                    throw new IllegalStateException("GitHub 액세스 토큰 발급 실패");
+                }
+                String userRaw = httpGet("https://api.github.com/user", accessToken);
+                String login = new JSONObject(userRaw).optString("login", "github-user");
+                saveGithubAuth(appCtx, accessToken, login);
+                OAuthCallbackListener l = oauthListener;
+                if (l != null) {
+                    main.post(() -> l.onOAuthSuccess(login));
+                }
+            } catch (Throwable t) {
+                OAuthCallbackListener l = oauthListener;
+                String msg = t.getMessage() != null ? t.getMessage() : String.valueOf(t);
+                if (l != null) {
+                    main.post(() -> l.onOAuthError(msg));
+                }
+            }
+        }, "RoutineStoreOAuth").start();
+    }
+
+    private static String base64UrlNoPad(byte[] data) {
+        return Base64.encodeToString(data, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
     }
 
     public static DeviceCodeInfo requestDeviceCode(Context ctx) throws Exception {

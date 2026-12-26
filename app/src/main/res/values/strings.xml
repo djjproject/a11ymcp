@@ -1169,6 +1169,8 @@
     <string name="msg_store_device_waiting">브라우저에서 위 코드를 입력하고 승인해 주세요. 자동으로 로그인됩니다…</string>
     <string name="toast_store_code_copied_fmt">코드 %1$s 복사됨 · 브라우저에 붙여넣으세요.</string>
     <string name="toast_store_login_ok_fmt">@%1$s 로그인 완료!</string>
+    <string name="toast_store_login_failed_fmt">GitHub 로그인 실패: %1$s</string>
+    <string name="msg_store_oauth_not_ready">이 빌드에는 아직 GitHub OAuth 앱이 연결되지 않았습니다.\n웹 브라우저에서 GitHub로 바로 이동해 별점·댓글·루틴 제출을 진행할 수 있습니다.</string>
     <string name="msg_store_submit_privacy">제출된 루틴은 GitHub 공개 이슈로 등록됩니다. 코드에 비밀번호·토큰·개인정보가 없는지 확인하세요.</string>
     <string name="hint_store_submit_desc">루틴 설명 (다른 사용자가 이해하기 쉽게 작성)</string>
     <string name="hint_store_submit_tags">태그 (쉼표로 구분, 예: 출석, 알림, 절전)</string>

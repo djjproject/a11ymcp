@@ -794,94 +794,37 @@ public final class RoutineStoreUiHelper {
             return;
         }
 
-        LinearLayout box = new LinearLayout(act);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(act, 20), dp(act, 14), dp(act, 20), dp(act, 8));
-
-        TextView tvInfo = new TextView(act);
-        tvInfo.setText(act.getString(R.string.msg_store_oauth_guide));
-        tvInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        tvInfo.setTextColor(pal.textSecondary);
-        box.addView(tvInfo);
-
-        final EditText etClientId = makeInput(act, pal, "GitHub OAuth Client ID (Ov23...)", false);
-        etClientId.setText(RoutineStoreHelper.getOAuthClientId(act));
-        LinearLayout.LayoutParams ciLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ciLp.topMargin = dp(act, 10);
-        box.addView(etClientId, ciLp);
-
-        final TextView tvCode = new TextView(act);
-        tvCode.setVisibility(View.GONE);
-        tvCode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f);
-        tvCode.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        tvCode.setTextColor(pal.primary);
-        tvCode.setGravity(Gravity.CENTER);
-        tvCode.setPadding(0, dp(act, 12), 0, dp(act, 6));
-        box.addView(tvCode);
-
-        final TextView tvPollStatus = new TextView(act);
-        tvPollStatus.setVisibility(View.GONE);
-        tvPollStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        tvPollStatus.setTextColor(pal.textSecondary);
-        tvPollStatus.setGravity(Gravity.CENTER);
-        box.addView(tvPollStatus);
-
-        final AtomicBoolean cancelled = new AtomicBoolean(false);
-
-        AlertDialog dlg = new AlertDialog.Builder(act, theme)
-                .setTitle(act.getString(R.string.btn_store_github_login))
-                .setView(box)
-                .setPositiveButton(act.getString(R.string.btn_store_start_device_login), null)
-                .setNegativeButton(act.getString(R.string.btn_cancel), (d, w) -> cancelled.set(true))
-                .create();
-        dlg.setOnDismissListener(d -> cancelled.set(true));
-        dlg.show();
-
-        Button posBtn = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
-        posBtn.setOnClickListener(v -> {
-            String cid = etClientId.getText().toString().trim();
-            if (cid.isEmpty()) {
-                Toast.makeText(act, act.getString(R.string.toast_store_need_client_id), Toast.LENGTH_SHORT).show();
-                return;
-            }
-            RoutineStoreHelper.setOAuthClientId(act, cid);
-            posBtn.setEnabled(false);
-            tvPollStatus.setVisibility(View.VISIBLE);
-            tvPollStatus.setText(act.getString(R.string.msg_store_loading));
-            EXEC.execute(() -> {
-                try {
-                    RoutineStoreHelper.DeviceCodeInfo info = RoutineStoreHelper.requestDeviceCode(act);
-                    MAIN.post(() -> {
-                        tvCode.setVisibility(View.VISIBLE);
-                        tvCode.setText(info.userCode);
-                        tvPollStatus.setText(act.getString(R.string.msg_store_device_waiting));
-                        copyText(act, info.userCode);
-                        Toast.makeText(act, act.getString(R.string.toast_store_code_copied_fmt, info.userCode), Toast.LENGTH_LONG).show();
-                        openUrl(act, info.verificationUri);
-                    });
-                    long deadline = System.currentTimeMillis() + (info.expiresIn * 1000L);
-                    while (!cancelled.get() && System.currentTimeMillis() < deadline) {
-                        Thread.sleep(info.interval * 1000L);
-                        if (cancelled.get()) break;
-                        String st = RoutineStoreHelper.pollDeviceTokenOnce(act, info.deviceCode);
-                        if ("ok".equals(st)) {
-                            MAIN.post(() -> {
-                                Toast.makeText(act, act.getString(R.string.toast_store_login_ok_fmt, RoutineStoreHelper.getGithubUser(act)), Toast.LENGTH_SHORT).show();
-                                if (onAuthChanged != null) onAuthChanged.run();
-                                dlg.dismiss();
-                            });
-                            return;
-                        }
+        if (RoutineStoreHelper.isOAuthRedirectConfigured(act)) {
+            try {
+                RoutineStoreHelper.setOAuthCallbackListener(new RoutineStoreHelper.OAuthCallbackListener() {
+                    @Override
+                    public void onOAuthSuccess(String username) {
+                        RoutineStoreHelper.setOAuthCallbackListener(null);
+                        Toast.makeText(act, act.getString(R.string.toast_store_login_ok_fmt, username), Toast.LENGTH_SHORT).show();
+                        if (onAuthChanged != null) onAuthChanged.run();
                     }
-                } catch (Throwable t) {
-                    MAIN.post(() -> {
-                        posBtn.setEnabled(true);
-                        tvPollStatus.setText("Error: " + t.getMessage());
-                    });
-                }
-            });
-        });
+
+                    @Override
+                    public void onOAuthError(String message) {
+                        RoutineStoreHelper.setOAuthCallbackListener(null);
+                        Toast.makeText(act, act.getString(R.string.toast_store_login_failed_fmt, message), Toast.LENGTH_LONG).show();
+                    }
+                });
+                String authUrl = RoutineStoreHelper.startOAuthRedirectUrl(act);
+                openUrl(act, authUrl);
+            } catch (Throwable t) {
+                Toast.makeText(act, act.getString(R.string.toast_store_login_failed_fmt, String.valueOf(t.getMessage())), Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+
+        new AlertDialog.Builder(act, theme)
+                .setTitle(act.getString(R.string.btn_store_github_login))
+                .setMessage(act.getString(R.string.msg_store_oauth_not_ready))
+                .setPositiveButton(act.getString(R.string.btn_store_open_github), (d, w) ->
+                        openUrl(act, "https://github.com/" + RoutineStoreHelper.STORE_REPO))
+                .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                .show();
     }
 
     public static void showSubmitRoutineDialog(Activity act, boolean isDark, AutomationStore.Routine r) {
