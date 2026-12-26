@@ -120,6 +120,15 @@
                     android:pathPrefix="/callback"
                     android:scheme="a11ymcp" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="store"
+                    android:pathPrefix="/routine/"
+                    android:scheme="a11ymcp" />
+            </intent-filter>
         </activity>
 
         <receiver

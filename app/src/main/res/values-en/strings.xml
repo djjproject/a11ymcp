@@ -1188,16 +1188,19 @@ Proceed?</string>
     <string name="cat_store_all">All</string>
     <string name="cat_store_mine">My Routines</string>
     <string name="cat_store_none">Uncategorized</string>
-    <string name="cat_store_utility">Utility</string>
-    <string name="cat_store_app_auto">App Automation</string>
-    <string name="cat_store_notification">Notify &amp; Trigger</string>
-    <string name="cat_store_schedule">Schedule</string>
-    <string name="cat_store_finance">Finance &amp; Check-in</string>
-    <string name="cat_store_media">Media &amp; System</string>
-    <string name="cat_store_general">General</string>
+    <string name="cat_store_finance">Finance &amp; Pay</string>
+    <string name="cat_store_shopping">Shopping &amp; Perks</string>
+    <string name="cat_store_voucher">Vouchers &amp; Coupons</string>
+    <string name="cat_store_utility">Tools &amp; Utility</string>
+    <string name="cat_store_notification">Notify &amp; Social</string>
+    <string name="cat_store_system">System &amp; Security</string>
+    <string name="cat_store_tutorial">Examples &amp; Tutorials</string>
+    <string name="cat_store_general">Other</string>
     <string name="msg_store_no_mine">You haven\'t published any routines yet.</string>
     <string name="label_store_category">Category</string>
     <string name="btn_store_edit_category_fmt">Category: %1$s</string>
     <string name="dlg_store_edit_category_title">Change Category</string>
     <string name="toast_store_category_updated">Category update requested! Reflects in ~20–30s.</string>
+    <string name="btn_store_share_link">Share Link</string>
+    <string name="toast_store_routine_not_found">Routine not found in store.</string>
 </resources>

@@ -196,12 +196,13 @@ public final class RoutineStoreUiHelper {
             case "all": return ctx.getString(R.string.cat_store_all);
             case "mine": return ctx.getString(R.string.cat_store_mine);
             case "none": return ctx.getString(R.string.cat_store_none);
-            case "utility": return ctx.getString(R.string.cat_store_utility);
-            case "app_auto": return ctx.getString(R.string.cat_store_app_auto);
-            case "notification": return ctx.getString(R.string.cat_store_notification);
-            case "schedule": return ctx.getString(R.string.cat_store_schedule);
             case "finance": return ctx.getString(R.string.cat_store_finance);
-            case "media": return ctx.getString(R.string.cat_store_media);
+            case "shopping": return ctx.getString(R.string.cat_store_shopping);
+            case "voucher": return ctx.getString(R.string.cat_store_voucher);
+            case "utility": return ctx.getString(R.string.cat_store_utility);
+            case "notification": return ctx.getString(R.string.cat_store_notification);
+            case "system": return ctx.getString(R.string.cat_store_system);
+            case "tutorial": return ctx.getString(R.string.cat_store_tutorial);
             default: return ctx.getString(R.string.cat_store_general);
         }
     }
@@ -293,6 +294,64 @@ public final class RoutineStoreUiHelper {
         }
     }
 
+    private static final class ChipWrapLayout extends ViewGroup {
+        private final int hGap;
+        private final int vGap;
+
+        ChipWrapLayout(Context ctx, int hGapPx, int vGapPx) {
+            super(ctx);
+            this.hGap = hGapPx;
+            this.vGap = vGapPx;
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int maxW = MeasureSpec.getSize(widthMeasureSpec);
+            int x = 0;
+            int y = 0;
+            int rowH = 0;
+            int childWSpec = MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST);
+            int childHSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            for (int i = 0; i < getChildCount(); i++) {
+                View c = getChildAt(i);
+                if (c.getVisibility() == View.GONE) continue;
+                c.measure(childWSpec, childHSpec);
+                int cw = c.getMeasuredWidth();
+                int ch = c.getMeasuredHeight();
+                if (x > 0 && x + cw > maxW) {
+                    x = 0;
+                    y += rowH + vGap;
+                    rowH = 0;
+                }
+                x += cw + hGap;
+                if (ch > rowH) rowH = ch;
+            }
+            setMeasuredDimension(maxW, y + rowH);
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int maxW = r - l;
+            int x = 0;
+            int y = 0;
+            int rowH = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View c = getChildAt(i);
+                if (c.getVisibility() == View.GONE) continue;
+                int cw = c.getMeasuredWidth();
+                int ch = c.getMeasuredHeight();
+                if (x > 0 && x + cw > maxW) {
+                    x = 0;
+                    y += rowH + vGap;
+                    rowH = 0;
+                }
+                c.layout(x, y, x + cw, y + ch);
+                x += cw + hGap;
+                if (ch > rowH) rowH = ch;
+            }
+        }
+    }
+
     public static Runnable populateStoreTab(Activity act, boolean isDark, ScrollView scrollView, LinearLayout host, Runnable onInstalled) {
         final Palette pal = new Palette(isDark);
         host.removeAllViews();
@@ -300,29 +359,52 @@ public final class RoutineStoreUiHelper {
         final TextView tvPullHint = new TextView(act);
         tvPullHint.setVisibility(View.GONE);
         tvPullHint.setGravity(Gravity.CENTER);
-        tvPullHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvPullHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         tvPullHint.setTextColor(pal.primary);
-        tvPullHint.setPadding(0, dp(act, 4), 0, dp(act, 10));
+        tvPullHint.setPadding(0, dp(act, 2), 0, dp(act, 6));
         host.addView(tvPullHint, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout topCard = new LinearLayout(act);
         topCard.setOrientation(LinearLayout.VERTICAL);
-        topCard.setBackground(roundedBg(pal.surface, pal.outline, dp(act, 16), dp(act, 1)));
-        topCard.setPadding(dp(act, 14), dp(act, 12), dp(act, 14), dp(act, 12));
+        topCard.setBackground(roundedBg(pal.surface, pal.outline, dp(act, 14), dp(act, 1)));
+        topCard.setPadding(dp(act, 12), dp(act, 10), dp(act, 12), dp(act, 10));
 
+        // Row 1: Compact Title + Status + Refresh icon + GitHub Auth
         LinearLayout headerRow = new LinearLayout(act);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView tvTitle = new TextView(act);
-        tvTitle.setText(act.getString(R.string.title_routine_store));
-        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
-        tvTitle.setTypeface(null, Typeface.BOLD);
-        tvTitle.setTextColor(pal.textPrimary);
-        headerRow.addView(tvTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView tvStatus = new TextView(act);
+        tvStatus.setText(act.getString(R.string.title_routine_store) + " · " + act.getString(R.string.msg_store_loading));
+        tvStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        tvStatus.setTypeface(null, Typeface.BOLD);
+        tvStatus.setTextColor(pal.textPrimary);
+        tvStatus.setSingleLine(true);
+        tvStatus.setEllipsize(TextUtils.TruncateAt.END);
+        headerRow.addView(tvStatus, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button btnRefresh = new Button(act);
+        btnRefresh.setText("↻");
+        btnRefresh.setAllCaps(false);
+        btnRefresh.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        btnRefresh.setTextColor(pal.textPrimary);
+        btnRefresh.setGravity(Gravity.CENTER);
+        btnRefresh.setPadding(0, 0, 0, 0);
+        btnRefresh.setMinWidth(0);
+        btnRefresh.setMinimumWidth(0);
+        btnRefresh.setMinHeight(0);
+        btnRefresh.setMinimumHeight(0);
+        btnRefresh.setBackground(roundedBg(pal.surface2, pal.outline, dp(act, 15), dp(act, 1)));
+        LinearLayout.LayoutParams refLp = new LinearLayout.LayoutParams(dp(act, 30), dp(act, 30));
+        refLp.leftMargin = dp(act, 6);
+        headerRow.addView(btnRefresh, refLp);
 
         final Button btnAuth = makePillBtn(act, pal, "", false);
+        btnAuth.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        btnAuth.setMinHeight(dp(act, 30));
+        btnAuth.setMinimumHeight(dp(act, 30));
+        btnAuth.setPadding(dp(act, 10), dp(act, 4), dp(act, 10), dp(act, 4));
         Runnable refreshAuthLabel = () -> {
             if (RoutineStoreHelper.isLoggedIn(act)) {
                 btnAuth.setText("@" + RoutineStoreHelper.getGithubUser(act));
@@ -331,69 +413,39 @@ public final class RoutineStoreUiHelper {
             }
         };
         refreshAuthLabel.run();
-        headerRow.addView(btnAuth, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams authLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(act, 30));
+        authLp.leftMargin = dp(act, 6);
+        headerRow.addView(btnAuth, authLp);
         topCard.addView(headerRow);
 
-        LinearLayout searchRow = new LinearLayout(act);
-        searchRow.setOrientation(LinearLayout.HORIZONTAL);
-        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        // Row 2: Slim search bar
+        final EditText etSearch = makeInput(act, pal, act.getString(R.string.hint_store_search), false);
+        etSearch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        etSearch.setPadding(dp(act, 10), dp(act, 7), dp(act, 10), dp(act, 7));
         LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        srLp.topMargin = dp(act, 10);
+        srLp.topMargin = dp(act, 7);
+        topCard.addView(etSearch, srLp);
 
-        final EditText etSearch = makeInput(act, pal, act.getString(R.string.hint_store_search), false);
-        searchRow.addView(etSearch, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        Button btnRefresh = makePillBtn(act, pal, act.getString(R.string.btn_refresh), false);
-        LinearLayout.LayoutParams refLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        refLp.leftMargin = dp(act, 8);
-        searchRow.addView(btnRefresh, refLp);
-        topCard.addView(searchRow, srLp);
-
-        // Category & "My Routines" horizontal chip bar
+        // Row 3: All-at-a-glance compact wrap chip grid (no horizontal swipe needed)
         final String[] filterKeys = new String[] {
-                "all", "mine", "utility", "app_auto", "notification", "schedule", "finance", "media", "general", "none"
+                "all", "mine", "none", "finance", "shopping", "voucher", "utility", "notification", "system", "tutorial", "general"
         };
         final String[] activeFilter = new String[] { "all" };
-        HorizontalScrollView chipScroll = new HorizontalScrollView(act) {
-            @Override
-            public boolean dispatchTouchEvent(MotionEvent ev) {
-                if (getParent() != null) {
-                    int a = ev.getActionMasked();
-                    if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE) {
-                        getParent().requestDisallowInterceptTouchEvent(true);
-                    } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                        getParent().requestDisallowInterceptTouchEvent(false);
-                    }
-                }
-                return super.dispatchTouchEvent(ev);
-            }
-        };
-        chipScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout chipRow = new LinearLayout(act);
-        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        ChipWrapLayout chipWrap = new ChipWrapLayout(act, dp(act, 5), dp(act, 5));
         final List<TextView> filterChips = new ArrayList<>();
         LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        csLp.topMargin = dp(act, 10);
-        chipScroll.addView(chipRow);
-        topCard.addView(chipScroll, csLp);
-
-        final TextView tvStatus = new TextView(act);
-        tvStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        tvStatus.setTextColor(pal.textSecondary);
-        tvStatus.setPadding(0, dp(act, 8), 0, 0);
-        tvStatus.setText(act.getString(R.string.msg_store_loading));
-        topCard.addView(tvStatus);
+        csLp.topMargin = dp(act, 7);
+        topCard.addView(chipWrap, csLp);
         host.addView(topCard);
 
         final LinearLayout listBox = new LinearLayout(act);
         listBox.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lbLp.topMargin = dp(act, 10);
+        lbLp.topMargin = dp(act, 8);
         host.addView(listBox, lbLp);
 
         final List<RoutineStoreHelper.StoreRoutine> allItems = new ArrayList<>();
@@ -404,7 +456,7 @@ public final class RoutineStoreUiHelper {
                 TextView tv = filterChips.get(i);
                 tv.setTextColor(sel ? pal.onPrimary : pal.textSecondary);
                 tv.setTypeface(null, sel ? Typeface.BOLD : Typeface.NORMAL);
-                tv.setBackground(roundedBg(sel ? pal.primary : pal.surface2, sel ? 0 : pal.outline, dp(act, 16), sel ? 0 : dp(act, 1)));
+                tv.setBackground(roundedBg(sel ? pal.primary : pal.surface2, sel ? 0 : pal.outline, dp(act, 12), sel ? 0 : dp(act, 1)));
             }
         };
 
@@ -413,11 +465,9 @@ public final class RoutineStoreUiHelper {
             final String fk = filterKeys[i];
             TextView chip = new TextView(act);
             chip.setText(getCategoryLabel(act, fk));
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            chip.setPadding(dp(act, 12), dp(act, 6), dp(act, 12), dp(act, 6));
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            clp.rightMargin = dp(act, 6);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            chip.setIncludeFontPadding(false);
+            chip.setPadding(dp(act, 8), dp(act, 4), dp(act, 8), dp(act, 4));
             chip.setOnClickListener(v -> {
                 if ("mine".equals(fk) && !RoutineStoreHelper.isLoggedIn(act)) {
                     showGithubLoginDialog(act, isDark, () -> {
@@ -435,7 +485,7 @@ public final class RoutineStoreUiHelper {
                 if (renderRef[0] != null) renderRef[0].run();
             });
             filterChips.add(chip);
-            chipRow.addView(chip, clp);
+            chipWrap.addView(chip);
         }
         updateChipStyles.run();
 
@@ -450,7 +500,7 @@ public final class RoutineStoreUiHelper {
                 if ("mine".equals(curFilter)) {
                     if (myUser.isEmpty() || !myUser.equalsIgnoreCase(item.author)) continue;
                 } else if (!"all".equals(curFilter)) {
-                    String ic = (item.category != null && !item.category.isEmpty()) ? item.category : "general";
+                    String ic = (item.category != null && !item.category.isEmpty()) ? item.category : "none";
                     if (!curFilter.equalsIgnoreCase(ic)) continue;
                 }
                 if (!q.isEmpty() && !matchesQuery(item, q)) continue;
@@ -469,13 +519,13 @@ public final class RoutineStoreUiHelper {
                 listBox.addView(empty);
             }
             if (!allItems.isEmpty()) {
-                tvStatus.setText(act.getString(R.string.msg_store_count_fmt, shown));
+                tvStatus.setText(act.getString(R.string.title_routine_store) + " (" + shown + ")");
             }
         };
 
         Runnable loadCatalog = () -> {
             refreshAuthLabel.run();
-            tvStatus.setText(act.getString(R.string.msg_store_loading));
+            tvStatus.setText(act.getString(R.string.title_routine_store) + " · " + act.getString(R.string.msg_store_loading));
             EXEC.execute(() -> {
                 try {
                     List<RoutineStoreHelper.StoreRoutine> fetched = RoutineStoreHelper.fetchCatalog();
@@ -483,7 +533,7 @@ public final class RoutineStoreUiHelper {
                         allItems.clear();
                         allItems.addAll(fetched);
                         if (fetched.isEmpty()) {
-                            tvStatus.setText(act.getString(R.string.msg_store_empty));
+                            tvStatus.setText(act.getString(R.string.title_routine_store) + " (0)");
                         }
                         renderRef[0].run();
                     });
@@ -776,46 +826,106 @@ public final class RoutineStoreUiHelper {
         });
     }
 
+    public static void openRoutineById(Activity act, boolean isDark, String routineId, Runnable onInstalled) {
+        if (act == null || routineId == null || routineId.trim().isEmpty()) return;
+        final String targetId = routineId.trim();
+        Toast.makeText(act, act.getString(R.string.msg_store_loading), Toast.LENGTH_SHORT).show();
+        EXEC.execute(() -> {
+            try {
+                List<RoutineStoreHelper.StoreRoutine> items = RoutineStoreHelper.fetchCatalog();
+                RoutineStoreHelper.StoreRoutine found = null;
+                for (RoutineStoreHelper.StoreRoutine it : items) {
+                    if (targetId.equalsIgnoreCase(it.id)) {
+                        found = it;
+                        break;
+                    }
+                }
+                final RoutineStoreHelper.StoreRoutine match = found;
+                MAIN.post(() -> {
+                    if (match != null) {
+                        showRoutineDetailDialog(act, isDark, match, onInstalled, null);
+                    } else {
+                        Toast.makeText(act, act.getString(R.string.toast_store_routine_not_found), Toast.LENGTH_LONG).show();
+                    }
+                });
+            } catch (Throwable t) {
+                MAIN.post(() -> Toast.makeText(act, act.getString(R.string.msg_store_load_failed_fmt, String.valueOf(t.getMessage())), Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
     private static void showCodePreviewDialog(Activity act, boolean isDark, RoutineStoreHelper.StoreRoutine item) {
         final Palette pal = new Palette(isDark);
-        int theme = isDark
-                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+        final Dialog[] dlgRef = new Dialog[1];
 
-        LinearLayout wrap = new LinearLayout(act);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(act, 14), dp(act, 10), dp(act, 14), dp(act, 6));
+        LinearLayout root = new LinearLayout(act);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(pal.bg);
+        root.setPadding(dp(act, 14), dp(act, 14), dp(act, 14), dp(act, 14));
+
+        LinearLayout header = new LinearLayout(act);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(0, dp(act, 6), 0, dp(act, 10));
+
+        TextView tvTitle = new TextView(act);
+        tvTitle.setText(item.name + " · " + act.getString(R.string.btn_store_preview_code));
+        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        tvTitle.setTypeface(null, Typeface.BOLD);
+        tvTitle.setTextColor(pal.textPrimary);
+        tvTitle.setSingleLine(true);
+        tvTitle.setEllipsize(TextUtils.TruncateAt.END);
+        header.addView(tvTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final String[] loadedCode = new String[] { "" };
+        Button btnCopy = makePillBtn(act, pal, act.getString(R.string.btn_copy), false);
+        btnCopy.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        btnCopy.setMinHeight(dp(act, 34));
+        btnCopy.setMinimumHeight(dp(act, 34));
+        btnCopy.setPadding(dp(act, 12), dp(act, 4), dp(act, 12), dp(act, 4));
+        btnCopy.setOnClickListener(v -> {
+            if (!loadedCode[0].isEmpty()) {
+                copyText(act, loadedCode[0]);
+                Toast.makeText(act, act.getString(R.string.toast_copied, item.name), Toast.LENGTH_SHORT).show();
+            }
+        });
+        LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(act, 34));
+        cpLp.leftMargin = dp(act, 8);
+        header.addView(btnCopy, cpLp);
+
+        Button btnClose = makeCloseBtn(act, pal, () -> {
+            if (dlgRef[0] != null) dlgRef[0].dismiss();
+        });
+        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(dp(act, 34), dp(act, 34));
+        clLp.leftMargin = dp(act, 8);
+        header.addView(btnClose, clLp);
+        root.addView(header);
 
         ScrollView vScroll = new ScrollView(act);
+        vScroll.setFillViewport(true);
+        vScroll.setBackground(roundedBg(pal.surface, pal.outline, dp(act, 12), dp(act, 1)));
         HorizontalScrollView hScroll = new HorizontalScrollView(act);
+        hScroll.setFillViewport(true);
+        hScroll.setHorizontalScrollBarEnabled(true);
+
         final TextView tvCode = new TextView(act);
         tvCode.setTypeface(Typeface.MONOSPACE);
-        tvCode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        tvCode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         tvCode.setTextColor(pal.textPrimary);
-        tvCode.setTextIsSelectable(true);
+        tvCode.setHorizontallyScrolling(true);
         tvCode.setText(act.getString(R.string.msg_store_loading));
-        tvCode.setPadding(dp(act, 10), dp(act, 10), dp(act, 10), dp(act, 10));
+        tvCode.setPadding(dp(act, 12), dp(act, 12), dp(act, 12), dp(act, 12));
+
         hScroll.addView(tvCode, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         vScroll.addView(hScroll, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        vScroll.setBackground(roundedBg(pal.surface2, pal.outline, dp(act, 10), dp(act, 1)));
-        wrap.addView(vScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 380)));
+        root.addView(vScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        final String[] loadedCode = new String[] { "" };
-        AlertDialog dlg = new AlertDialog.Builder(act, theme)
-                .setTitle(item.name + " · " + act.getString(R.string.btn_store_preview_code))
-                .setView(wrap)
-                .setPositiveButton(act.getString(R.string.btn_close), null)
-                .setNeutralButton(act.getString(R.string.btn_copy), (d, w) -> {
-                    if (!loadedCode[0].isEmpty()) {
-                        copyText(act, loadedCode[0]);
-                        Toast.makeText(act, act.getString(R.string.toast_copied, item.name), Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .create();
-        dlg.show();
+        dlgRef[0] = createFullscreenDialog(act, pal, root);
+        dlgRef[0].show();
 
         EXEC.execute(() -> {
             try {
@@ -849,11 +959,40 @@ public final class RoutineStoreUiHelper {
         tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
         tvTitle.setTypeface(null, Typeface.BOLD);
         tvTitle.setTextColor(pal.textPrimary);
+        tvTitle.setSingleLine(true);
+        tvTitle.setEllipsize(TextUtils.TruncateAt.END);
         header.addView(tvTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button btnShareLink = makePillBtn(act, pal, act.getString(R.string.btn_store_share_link), false);
+        btnShareLink.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        btnShareLink.setMinHeight(dp(act, 34));
+        btnShareLink.setMinimumHeight(dp(act, 34));
+        btnShareLink.setPadding(dp(act, 12), dp(act, 4), dp(act, 12), dp(act, 4));
+        btnShareLink.setOnClickListener(v -> {
+            String shareUrl = RoutineStoreHelper.STORE_PAGES_BASE + "/r/" + item.id + "/";
+            String shareText = "[A11yMCP 루틴] " + item.name + "\n" + shareUrl;
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, item.name);
+            send.putExtra(Intent.EXTRA_TEXT, shareText);
+            try {
+                act.startActivity(Intent.createChooser(send, act.getString(R.string.btn_store_share_link)));
+            } catch (Throwable ignored) {
+                copyText(act, shareUrl);
+                Toast.makeText(act, act.getString(R.string.toast_copied, shareUrl), Toast.LENGTH_SHORT).show();
+            }
+        });
+        LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(act, 34));
+        slLp.leftMargin = dp(act, 8);
+        header.addView(btnShareLink, slLp);
+
         Button btnClose = makeCloseBtn(act, pal, () -> {
             if (dlgRef[0] != null) dlgRef[0].dismiss();
         });
-        header.addView(btnClose, new LinearLayout.LayoutParams(dp(act, 36), dp(act, 36)));
+        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(dp(act, 34), dp(act, 34));
+        clLp.leftMargin = dp(act, 8);
+        header.addView(btnClose, clLp);
         root.addView(header);
 
         ScrollView scroll = new ScrollView(act);

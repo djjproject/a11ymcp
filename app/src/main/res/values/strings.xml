@@ -1188,16 +1188,19 @@
     <string name="cat_store_all">전체</string>
     <string name="cat_store_mine">내 루틴</string>
     <string name="cat_store_none">미지정</string>
-    <string name="cat_store_utility">유틸리티</string>
-    <string name="cat_store_app_auto">앱 자동화</string>
-    <string name="cat_store_notification">알림·트리거</string>
-    <string name="cat_store_schedule">예약·루틴</string>
-    <string name="cat_store_finance">금융·출석</string>
-    <string name="cat_store_media">미디어·시스템</string>
+    <string name="cat_store_finance">금융·결제</string>
+    <string name="cat_store_shopping">쇼핑·혜택</string>
+    <string name="cat_store_voucher">상품권·쿠폰</string>
+    <string name="cat_store_utility">도구·유틸</string>
+    <string name="cat_store_notification">알림·소통</string>
+    <string name="cat_store_system">시스템·보안</string>
+    <string name="cat_store_tutorial">예제·튜토리얼</string>
     <string name="cat_store_general">기타</string>
     <string name="msg_store_no_mine">내가 올린 루틴이 아직 없습니다.</string>
     <string name="label_store_category">카테고리</string>
     <string name="btn_store_edit_category_fmt">카테고리: %1$s</string>
     <string name="dlg_store_edit_category_title">카테고리 변경</string>
     <string name="toast_store_category_updated">카테고리 변경 요청 완료! 약 20~30초 후 반영됩니다.</string>
+    <string name="btn_store_share_link">링크 공유</string>
+    <string name="toast_store_routine_not_found">스토어에서 해당 루틴을 찾을 수 없습니다.</string>
 </resources>

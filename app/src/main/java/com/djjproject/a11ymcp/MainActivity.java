@@ -827,6 +827,7 @@ public class MainActivity extends Activity {
         updatePageSelection(initialPage);
         applyReturnTabExtra(getIntent());
         setContentView(rootContainer);
+        handleOpenStoreRoutineIntent(getIntent());
         handleIncomingViewIntent(getIntent());
         handleProvisionIntent(getIntent());
 
@@ -999,8 +1000,22 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         applyReturnTabExtra(intent);
+        handleOpenStoreRoutineIntent(intent);
         handleIncomingViewIntent(intent);
         handleProvisionIntent(intent);
+    }
+
+    private void handleOpenStoreRoutineIntent(Intent intent) {
+        if (intent == null || pager == null) return;
+        String rid = intent.getStringExtra(RoutineStoreOAuthActivity.EXTRA_OPEN_STORE_ROUTINE_ID);
+        if (rid == null || rid.trim().isEmpty()) return;
+        intent.removeExtra(RoutineStoreOAuthActivity.EXTRA_OPEN_STORE_ROUTINE_ID);
+        pager.goToPage(7, false);
+        updatePageSelection(7);
+        RoutineStoreUiHelper.openRoutineById(this, isDark, rid.trim(), () -> {
+            lastAutomationsSignature = null;
+            refreshAutomationsCard();
+        });
     }
 
     private void applyReturnTabExtra(Intent intent) {
