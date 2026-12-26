@@ -897,11 +897,11 @@ public final class RoutineStoreUiHelper {
     private static String formatTagsAndRisks(RoutineStoreHelper.StoreRoutine item) {
         StringBuilder sb = new StringBuilder();
         if (item.linkedTaskCount > 0) {
-            sb.append("⏰ ").append(item.linkedTaskCount);
+            sb.append("⏰ 예약 ").append(item.linkedTaskCount);
         }
         if (item.linkedTriggerCount > 0) {
             if (sb.length() > 0) sb.append("  ");
-            sb.append("⚡ ").append(item.linkedTriggerCount);
+            sb.append("⚡ 트리거 ").append(item.linkedTriggerCount);
         }
         for (String rf : item.riskFlags) {
             if (sb.length() > 0) sb.append("  ");
@@ -912,6 +912,36 @@ public final class RoutineStoreUiHelper {
             sb.append("#").append(t);
         }
         return sb.toString();
+    }
+
+    private static View buildLinkedRow(Context act, Palette pal, String title, String sub) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackground(roundedBg(pal.surface2, pal.outline, dp(act, 10), dp(act, 1)));
+        row.setPadding(dp(act, 12), dp(act, 8), dp(act, 12), dp(act, 8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(act, 7);
+        row.setLayoutParams(lp);
+
+        TextView tvT = new TextView(act);
+        tvT.setText(title);
+        tvT.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        tvT.setTypeface(null, Typeface.BOLD);
+        tvT.setTextColor(pal.textPrimary);
+        row.addView(tvT);
+
+        if (sub != null && !sub.isEmpty()) {
+            TextView tvS = new TextView(act);
+            tvS.setText(sub);
+            tvS.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            tvS.setTextColor(pal.textSecondary);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            slp.topMargin = dp(act, 2);
+            row.addView(tvS, slp);
+        }
+        return row;
     }
 
     private static void installRoutineAsync(
@@ -1399,6 +1429,107 @@ public final class RoutineStoreUiHelper {
         }
 
         body.addView(infoCard);
+
+        // Linked Scheduled Tasks & Notification Triggers preview card
+        if (item.linkedTaskCount > 0 || item.linkedTriggerCount > 0) {
+            LinearLayout linkedCard = new LinearLayout(act);
+            linkedCard.setOrientation(LinearLayout.VERTICAL);
+            linkedCard.setBackground(roundedBg(pal.surface, pal.outline, dp(act, 14), dp(act, 1)));
+            linkedCard.setPadding(dp(act, 14), dp(act, 12), dp(act, 14), dp(act, 12));
+            LinearLayout.LayoutParams lcLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lcLp.topMargin = dp(act, 12);
+
+            TextView tvLinkedTitle = new TextView(act);
+            tvLinkedTitle.setText("연관 예약작업 (" + item.linkedTaskCount + ") · 트리거 (" + item.linkedTriggerCount + ")");
+            tvLinkedTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            tvLinkedTitle.setTypeface(null, Typeface.BOLD);
+            tvLinkedTitle.setTextColor(pal.textPrimary);
+            linkedCard.addView(tvLinkedTitle);
+
+            final LinearLayout linkedItemsBox = new LinearLayout(act);
+            linkedItemsBox.setOrientation(LinearLayout.VERTICAL);
+            TextView tvLoadingLinked = new TextView(act);
+            tvLoadingLinked.setText(act.getString(R.string.msg_store_loading));
+            tvLoadingLinked.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            tvLoadingLinked.setTextColor(pal.textSecondary);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            llp.topMargin = dp(act, 6);
+            linkedItemsBox.addView(tvLoadingLinked, llp);
+            linkedCard.addView(linkedItemsBox);
+
+            TextView tvLinkedNote = new TextView(act);
+            tvLinkedNote.setText("※ 설치 시 안전을 위해 꺼짐(OFF) 상태로 함께 추가됩니다.");
+            tvLinkedNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            tvLinkedNote.setTextColor(pal.textSecondary);
+            LinearLayout.LayoutParams lnp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lnp.topMargin = dp(act, 8);
+            linkedCard.addView(tvLinkedNote, lnp);
+
+            body.addView(linkedCard, lcLp);
+
+            EXEC.execute(() -> {
+                try {
+                    JSONObject full = RoutineStoreHelper.fetchRoutineJson(item);
+                    org.json.JSONArray tArr = full.optJSONArray("scheduled_tasks");
+                    org.json.JSONArray trArr = full.optJSONArray("notification_triggers");
+                    MAIN.post(() -> {
+                        linkedItemsBox.removeAllViews();
+                        String[] dayNames = new String[]{"", "일", "월", "화", "수", "목", "금", "토"};
+                        if (tArr != null) {
+                            for (int i = 0; i < tArr.length(); i++) {
+                                JSONObject to = tArr.optJSONObject(i);
+                                if (to == null) continue;
+                                String tName = to.optString("name", "예약작업");
+                                String st = to.optString("schedule_type", "daily");
+                                String hhmm = String.format(Locale.US, "%02d:%02d", to.optInt("hour", 0), to.optInt("minute", 0));
+                                String desc;
+                                if ("daily".equals(st)) desc = "매일 " + hhmm;
+                                else if ("weekly".equals(st)) {
+                                    StringBuilder ds = new StringBuilder();
+                                    org.json.JSONArray da = to.optJSONArray("days_of_week");
+                                    if (da != null) {
+                                        for (int j = 0; j < da.length(); j++) {
+                                            int d = da.optInt(j, 0);
+                                            if (ds.length() > 0) ds.append(",");
+                                            ds.append(d >= 1 && d <= 7 ? dayNames[d] : String.valueOf(d));
+                                        }
+                                    }
+                                    desc = "매주(" + ds + ") " + hhmm;
+                                } else if ("interval".equals(st)) {
+                                    desc = to.optInt("interval_minutes", 60) + "분마다";
+                                } else {
+                                    desc = "1회 예약";
+                                }
+                                linkedItemsBox.addView(buildLinkedRow(act, pal, "⏰ " + tName, desc));
+                            }
+                        }
+                        if (trArr != null) {
+                            for (int i = 0; i < trArr.length(); i++) {
+                                JSONObject tro = trArr.optJSONObject(i);
+                                if (tro == null) continue;
+                                String trName = tro.optString("name", "트리거");
+                                String trDesc = tro.optString("description", "").trim();
+                                if (trDesc.isEmpty()) {
+                                    StringBuilder sb = new StringBuilder();
+                                    String tt = tro.optString("trigger_type", "");
+                                    String pkg = tro.optString("package_name", "");
+                                    JSONObject cfg = tro.optJSONObject("config");
+                                    String ev = cfg != null ? cfg.optString("event", "") : "";
+                                    if (!tt.isEmpty()) sb.append(tt);
+                                    if (!pkg.isEmpty()) { if (sb.length() > 0) sb.append(" · "); sb.append(pkg); }
+                                    if (!ev.isEmpty()) { if (sb.length() > 0) sb.append(" · "); sb.append(ev); }
+                                    trDesc = sb.length() > 0 ? sb.toString() : "알림/이벤트 트리거";
+                                }
+                                linkedItemsBox.addView(buildLinkedRow(act, pal, "⚡ " + trName, trDesc));
+                            }
+                        }
+                    });
+                } catch (Throwable ignored) {}
+            });
+        }
 
         // Forked versions list card (when other users forked this routine)
         if (item.forks != null && !item.forks.isEmpty()) {
