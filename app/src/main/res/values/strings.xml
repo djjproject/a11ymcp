@@ -1187,6 +1187,7 @@
     <string name="msg_store_release_refresh">↻ 놓으면 새로고침</string>
     <string name="cat_store_all">전체</string>
     <string name="cat_store_mine">내 루틴</string>
+    <string name="cat_store_none">미지정</string>
     <string name="cat_store_utility">유틸리티</string>
     <string name="cat_store_app_auto">앱 자동화</string>
     <string name="cat_store_notification">알림·트리거</string>

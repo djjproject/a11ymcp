@@ -1187,6 +1187,7 @@ Proceed?</string>
     <string name="msg_store_release_refresh">↻ Release to refresh</string>
     <string name="cat_store_all">All</string>
     <string name="cat_store_mine">My Routines</string>
+    <string name="cat_store_none">Uncategorized</string>
     <string name="cat_store_utility">Utility</string>
     <string name="cat_store_app_auto">App Automation</string>
     <string name="cat_store_notification">Notify &amp; Trigger</string>

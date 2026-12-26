@@ -119,13 +119,16 @@ public final class RoutineStoreUiHelper {
         Button b = new Button(ctx);
         b.setText(text);
         b.setAllCaps(false);
+        b.setSingleLine(true);
+        b.setEllipsize(TextUtils.TruncateAt.END);
+        b.setGravity(Gravity.CENTER);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         b.setTypeface(null, Typeface.BOLD);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
+        b.setMinHeight(dp(ctx, 38));
+        b.setMinimumHeight(dp(ctx, 38));
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setPadding(dp(ctx, 14), dp(ctx, 8), dp(ctx, 14), dp(ctx, 8));
+        b.setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8));
         if (filled) {
             b.setTextColor(pal.onPrimary);
             b.setBackground(roundedBg(pal.primary, 0, dp(ctx, 18), 0));
@@ -188,10 +191,11 @@ public final class RoutineStoreUiHelper {
     }
 
     private static String getCategoryLabel(Context ctx, String key) {
-        if (key == null) return ctx.getString(R.string.cat_store_general);
+        if (key == null || key.trim().isEmpty()) return ctx.getString(R.string.cat_store_none);
         switch (key.trim().toLowerCase(Locale.US)) {
             case "all": return ctx.getString(R.string.cat_store_all);
             case "mine": return ctx.getString(R.string.cat_store_mine);
+            case "none": return ctx.getString(R.string.cat_store_none);
             case "utility": return ctx.getString(R.string.cat_store_utility);
             case "app_auto": return ctx.getString(R.string.cat_store_app_auto);
             case "notification": return ctx.getString(R.string.cat_store_notification);
@@ -263,10 +267,23 @@ public final class RoutineStoreUiHelper {
 
         // Category & "My Routines" horizontal chip bar
         final String[] filterKeys = new String[] {
-                "all", "mine", "utility", "app_auto", "notification", "schedule", "finance", "media", "general"
+                "all", "mine", "utility", "app_auto", "notification", "schedule", "finance", "media", "general", "none"
         };
         final String[] activeFilter = new String[] { "all" };
-        HorizontalScrollView chipScroll = new HorizontalScrollView(act);
+        HorizontalScrollView chipScroll = new HorizontalScrollView(act) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent ev) {
+                if (getParent() != null) {
+                    int a = ev.getActionMasked();
+                    if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                    }
+                }
+                return super.dispatchTouchEvent(ev);
+            }
+        };
         chipScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout chipRow = new LinearLayout(act);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -805,7 +822,7 @@ public final class RoutineStoreUiHelper {
                         : (isInstalled ? act.getString(R.string.btn_store_reinstall) : act.getString(R.string.btn_store_install)),
                 true);
         btnInstall.setOnClickListener(v -> installRoutineAsync(act, item, btnInstall, onInstalled));
-        LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(0, dp(act, 40), 1f);
         iLp.rightMargin = dp(act, 8);
         actionRow.addView(btnInstall, iLp);
 
@@ -835,8 +852,7 @@ public final class RoutineStoreUiHelper {
                 }
             });
         });
-        actionRow.addView(btnPreview, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        actionRow.addView(btnPreview, new LinearLayout.LayoutParams(0, dp(act, 40), 1f));
         infoCard.addView(actionRow, arLp);
 
         LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(
@@ -892,7 +908,7 @@ public final class RoutineStoreUiHelper {
                         .setNegativeButton(act.getString(R.string.btn_cancel), null)
                         .show();
             });
-            LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(0, dp(act, 40), 1f);
             ecLp.rightMargin = dp(act, 8);
             ownerRow.addView(btnEditCat, ecLp);
 
@@ -926,8 +942,7 @@ public final class RoutineStoreUiHelper {
                         .setNegativeButton(act.getString(R.string.btn_cancel), null)
                         .show();
             });
-            ownerRow.addView(btnDeleteMine, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            ownerRow.addView(btnDeleteMine, new LinearLayout.LayoutParams(0, dp(act, 40), 1f));
             infoCard.addView(ownerRow, orLp);
         }
 
@@ -1216,14 +1231,29 @@ public final class RoutineStoreUiHelper {
         box.addView(tvCatLabel, clLp);
 
         final String[] cats = RoutineStoreHelper.STORE_CATEGORIES;
-        String[] catLabels = new String[cats.length];
+        final String[] catLabels = new String[cats.length];
         for (int i = 0; i < cats.length; i++) catLabels[i] = getCategoryLabel(act, cats[i]);
-        final Spinner spCat = new Spinner(act);
-        ArrayAdapter<String> catAdapter = new ArrayAdapter<>(act, android.R.layout.simple_spinner_dropdown_item, catLabels);
-        spCat.setAdapter(catAdapter);
-        spCat.setSelection(0);
-        box.addView(spCat, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final int[] selectedCatIdx = new int[] { 0 }; // default: "none" (미지정)
+
+        final TextView btnPickCat = new TextView(act);
+        btnPickCat.setText(catLabels[0] + "  ▾");
+        btnPickCat.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        btnPickCat.setTextColor(pal.textPrimary);
+        btnPickCat.setBackground(roundedBg(pal.surface2, pal.outline, dp(act, 10), dp(act, 1)));
+        btnPickCat.setPadding(dp(act, 12), dp(act, 10), dp(act, 12), dp(act, 10));
+        btnPickCat.setOnClickListener(v -> new AlertDialog.Builder(act, theme)
+                .setTitle(act.getString(R.string.label_store_category))
+                .setSingleChoiceItems(catLabels, selectedCatIdx[0], (d, which) -> {
+                    selectedCatIdx[0] = which;
+                    btnPickCat.setText(catLabels[which] + "  ▾");
+                    d.dismiss();
+                })
+                .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                .show());
+        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        spLp.topMargin = dp(act, 4);
+        box.addView(btnPickCat, spLp);
 
         new AlertDialog.Builder(act, theme)
                 .setTitle(act.getString(R.string.title_store_submit_fmt, r.name))
@@ -1235,7 +1265,7 @@ public final class RoutineStoreUiHelper {
                         String c = part.trim();
                         if (!c.isEmpty()) tags.add(c);
                     }
-                    String selectedCat = cats[Math.max(0, Math.min(cats.length - 1, spCat.getSelectedItemPosition()))];
+                    String selectedCat = cats[Math.max(0, Math.min(cats.length - 1, selectedCatIdx[0]))];
                     if (RoutineStoreHelper.isLoggedIn(act)) {
                         EXEC.execute(() -> {
                             try {
