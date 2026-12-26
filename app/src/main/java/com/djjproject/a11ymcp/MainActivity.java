@@ -3178,11 +3178,20 @@ public class MainActivity extends Activity {
         tvAutomationsSummary.setTextSize(12.5f);
         tvAutomationsSummary.setTextColor(colTextSecondary);
         autoSummaryRow.addView(tvAutomationsSummary, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button btnRoutineStore = makeCompactPillButton(getString(R.string.btn_routine_store), Style.TONAL);
+        btnRoutineStore.setOnClickListener(v -> RoutineStoreUiHelper.showStoreDialog(this, isDark, () -> {
+            lastAutomationsSignature = null;
+            refreshAutomationsCard();
+        }));
+        LinearLayout.LayoutParams storeLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        storeLp.leftMargin = dp(8);
+        autoSummaryRow.addView(btnRoutineStore, storeLp);
         Button btnImportRoutine = makeCompactPillButton(getString(R.string.btn_import_short), Style.OUTLINED);
         btnImportRoutine.setOnClickListener(v -> showImportSourceDialog(false));
         LinearLayout.LayoutParams impLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        impLp.leftMargin = dp(8);
+        impLp.leftMargin = dp(6);
         autoSummaryRow.addView(btnImportRoutine, impLp);
         cardAuto.addView(autoSummaryRow);
         etAutomationSearch = makeOutlinedInput(cardAuto, getString(R.string.hint_routine_search), false);
@@ -8947,7 +8956,8 @@ public class MainActivity extends Activity {
                     menu.add(0, 6, 3, getString(R.string.menu_copy_routine_id));
                 }
                 menu.add(0, 4, 4, getString(R.string.menu_share_a11ymcp));
-                menu.add(0, 5, 5, makeDangerMenuTitle(getString(R.string.btn_delete)));
+                menu.add(0, 7, 5, getString(R.string.menu_share_to_store));
+                menu.add(0, 5, 6, makeDangerMenuTitle(getString(R.string.btn_delete)));
                 popup.setOnMenuItemClickListener(item -> {
                     int id = item.getItemId();
                     if (id == 1) {
@@ -8964,6 +8974,9 @@ public class MainActivity extends Activity {
                         return true;
                     } else if (id == 4) {
                         showShareSingleRoutineDialog(r);
+                        return true;
+                    } else if (id == 7) {
+                        RoutineStoreUiHelper.showSubmitRoutineDialog(this, isDark, r);
                         return true;
                     } else if (id == 5) {
                         confirmDeleteRoutine(r);

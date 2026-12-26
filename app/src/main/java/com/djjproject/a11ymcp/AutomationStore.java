@@ -68,6 +68,8 @@ public final class AutomationStore {
         public String displayMode = "default"; // default | virtual | desktop | main
         public boolean favorite = false;
         public List<String> tags = new ArrayList<>();
+        public String storeId = "";
+        public int storeVersion = 0;
         public long createdMs = 0L;
         public long updatedMs = 0L;
         public long lastRunMs = 0L;
@@ -91,6 +93,10 @@ public final class AutomationStore {
                 JSONArray tArr = new JSONArray();
                 for (String t : tags) tArr.put(t);
                 o.put("tags", tArr);
+                if (storeId != null && !storeId.isEmpty()) {
+                    o.put("store_id", storeId);
+                    o.put("store_version", storeVersion);
+                }
                 o.put("created_ms", createdMs);
                 o.put("updated_ms", updatedMs);
                 o.put("last_run_ms", lastRunMs);
@@ -129,6 +135,8 @@ public final class AutomationStore {
                     if (!s.isEmpty()) r.tags.add(s);
                 }
             }
+            r.storeId = o.optString("store_id", "");
+            r.storeVersion = o.optInt("store_version", 0);
             r.createdMs = o.optLong("created_ms", 0L);
             r.updatedMs = o.optLong("updated_ms", 0L);
             r.lastRunMs = o.optLong("last_run_ms", 0L);
@@ -190,6 +198,56 @@ public final class AutomationStore {
                 .edit()
                 .putString(KEY_ROUTINES, arr.toString())
                 .apply();
+    }
+
+    public static synchronized Routine findByStoreId(Context ctx, String storeId) {
+        if (ctx == null || storeId == null || storeId.trim().isEmpty()) return null;
+        String key = storeId.trim();
+        for (Routine r : list(ctx)) {
+            if (key.equals(r.storeId)) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    public static synchronized Routine upsertFromStore(Context ctx, Routine incoming) {
+        if (ctx == null || incoming == null || incoming.name == null || incoming.name.trim().isEmpty()) {
+            return null;
+        }
+        List<Routine> all = list(ctx);
+        long now = System.currentTimeMillis();
+        Routine existing = null;
+        if (incoming.storeId != null && !incoming.storeId.isEmpty()) {
+            for (Routine r : all) {
+                if (incoming.storeId.equals(r.storeId)) {
+                    existing = r;
+                    break;
+                }
+            }
+        }
+        if (existing != null) {
+            existing.name = incoming.name.trim();
+            existing.description = incoming.description != null ? incoming.description.trim() : "";
+            existing.code = incoming.code != null ? incoming.code : "";
+            existing.timeoutSec = incoming.timeoutSec;
+            existing.displayMode = normalizeDisplayMode(incoming.displayMode);
+            existing.tags = new ArrayList<>(incoming.tags);
+            existing.storeVersion = incoming.storeVersion;
+            existing.updatedMs = now;
+            saveAll(ctx, all);
+            return existing;
+        }
+        if (all.size() >= MAX_ROUTINES) return null;
+        if (incoming.id == null || incoming.id.trim().isEmpty()) {
+            incoming.id = newRoutineId();
+        }
+        incoming.displayMode = normalizeDisplayMode(incoming.displayMode);
+        incoming.createdMs = now;
+        incoming.updatedMs = now;
+        all.add(0, incoming);
+        saveAll(ctx, all);
+        return incoming;
     }
 
     public static synchronized void reorder(Context ctx, List<String> orderedIds) {

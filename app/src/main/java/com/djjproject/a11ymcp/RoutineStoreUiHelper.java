@@ -1,0 +1,970 @@
+package com.djjproject.a11ymcp;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.Dialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.json.JSONObject;
+
+/**
+ * Material 3 UI for the GitHub-backed Routine Store:
+ * - Catalog browse & search, SHA-256 verified install/update
+ * - Routine detail with 1-5 star rating & comments
+ * - GitHub Device Flow OAuth login
+ * - Routine sharing/submission to djjproject/a11ymcp-routines
+ */
+public final class RoutineStoreUiHelper {
+    private static final ExecutorService EXEC = Executors.newCachedThreadPool();
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    private static final class Palette {
+        final boolean dark;
+        final int bg;
+        final int surface;
+        final int surface2;
+        final int outline;
+        final int primary;
+        final int onPrimary;
+        final int textPrimary;
+        final int textSecondary;
+        final int warnBg;
+        final int warnText;
+        final int starOn;
+        final int starOff;
+
+        Palette(boolean dark) {
+            this.dark = dark;
+            if (dark) {
+                bg = 0xFF101318;
+                surface = 0xFF191D24;
+                surface2 = 0xFF222834;
+                outline = 0xFF2F3746;
+                primary = 0xFF60A5FA;
+                onPrimary = 0xFF0B1220;
+                textPrimary = 0xFFF1F5F9;
+                textSecondary = 0xFF94A3B8;
+                warnBg = 0xFF3B2412;
+                warnText = 0xFFFBBF24;
+                starOn = 0xFFFBBF24;
+                starOff = 0xFF475569;
+            } else {
+                bg = 0xFFF5F7FB;
+                surface = 0xFFFFFFFF;
+                surface2 = 0xFFEEF2F8;
+                outline = 0xFFD5DCE8;
+                primary = 0xFF2563EB;
+                onPrimary = 0xFFFFFFFF;
+                textPrimary = 0xFF0F172A;
+                textSecondary = 0xFF64748B;
+                warnBg = 0xFFFEF3C7;
+                warnText = 0xFFB45309;
+                starOn = 0xFFF59E0B;
+                starOff = 0xFFCBD5E1;
+            }
+        }
+    }
+
+    private RoutineStoreUiHelper() {
+    }
+
+    private static int dp(Context ctx, int v) {
+        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
+    }
+
+    private static GradientDrawable roundedBg(int fill, int stroke, int radiusPx, int strokeWidthPx) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(fill);
+        gd.setCornerRadius(radiusPx);
+        if (strokeWidthPx > 0) {
+            gd.setStroke(strokeWidthPx, stroke);
+        }
+        return gd;
+    }
+
+    private static Button makePillBtn(Context ctx, Palette pal, String text, boolean filled) {
+        Button b = new Button(ctx);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(dp(ctx, 14), dp(ctx, 8), dp(ctx, 14), dp(ctx, 8));
+        if (filled) {
+            b.setTextColor(pal.onPrimary);
+            b.setBackground(roundedBg(pal.primary, 0, dp(ctx, 18), 0));
+        } else {
+            b.setTextColor(pal.textPrimary);
+            b.setBackground(roundedBg(pal.surface2, pal.outline, dp(ctx, 18), dp(ctx, 1)));
+        }
+        return b;
+    }
+
+    private static Button makeCloseBtn(Context ctx, Palette pal, Runnable onClick) {
+        Button close = new Button(ctx);
+        close.setText("✕");
+        close.setAllCaps(false);
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        close.setTextColor(pal.textPrimary);
+        close.setPadding(0, 0, 0, 0);
+        close.setMinWidth(0);
+        close.setMinimumWidth(0);
+        close.setMinHeight(0);
+        close.setMinimumHeight(0);
+        close.setGravity(Gravity.CENTER);
+        close.setBackground(roundedBg(pal.surface2, pal.outline, dp(ctx, 18), dp(ctx, 1)));
+        close.setOnClickListener(v -> onClick.run());
+        return close;
+    }
+
+    private static EditText makeInput(Context ctx, Palette pal, String hint, boolean multiline) {
+        EditText et = new EditText(ctx);
+        et.setHint(hint);
+        et.setTextColor(pal.textPrimary);
+        et.setHintTextColor(pal.textSecondary);
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        et.setIncludeFontPadding(false);
+        et.setBackground(roundedBg(pal.surface, pal.outline, dp(ctx, 12), dp(ctx, 1)));
+        et.setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10));
+        if (multiline) {
+            et.setGravity(Gravity.TOP | Gravity.START);
+            et.setMinLines(3);
+            et.setMaxLines(6);
+        } else {
+            et.setSingleLine(true);
+            et.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        }
+        return et;
+    }
+
+    private static Dialog createFullscreenDialog(Activity act, Palette pal, View content) {
+        Dialog dlg = new Dialog(act, pal.dark
+                ? android.R.style.Theme_DeviceDefault_NoActionBar
+                : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dlg.setContentView(content);
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        return dlg;
+    }
+
+    public static void showStoreDialog(Activity act, boolean isDark, Runnable onRoutinesChanged) {
+        final Palette pal = new Palette(isDark);
+        final LinearLayout root = new LinearLayout(act);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(pal.bg);
+        root.setPadding(dp(act, 16), dp(act, 14), dp(act, 16), dp(act, 14));
+
+        final Dialog[] dlgRef = new Dialog[1];
+
+        // Header
+        LinearLayout header = new LinearLayout(act);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView tvTitle = new TextView(act);
+        tvTitle.setText(act.getString(R.string.title_routine_store));
+        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f);
+        tvTitle.setTypeface(null, Typeface.BOLD);
+        tvTitle.setTextColor(pal.textPrimary);
+        header.addView(tvTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final Button btnAuth = makePillBtn(act, pal, "", false);
+        LinearLayout.LayoutParams authLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        authLp.rightMargin = dp(act, 8);
+        header.addView(btnAuth, authLp);
+
+        Button btnClose = makeCloseBtn(act, pal, () -> {
+            if (dlgRef[0] != null) dlgRef[0].dismiss();
+        });
+        header.addView(btnClose, new LinearLayout.LayoutParams(dp(act, 36), dp(act, 36)));
+        root.addView(header);
+
+        Runnable refreshAuthLabel = () -> {
+            if (RoutineStoreHelper.isLoggedIn(act)) {
+                btnAuth.setText("@" + RoutineStoreHelper.getGithubUser(act));
+            } else {
+                btnAuth.setText(act.getString(R.string.btn_store_github_login));
+            }
+        };
+        refreshAuthLabel.run();
+        btnAuth.setOnClickListener(v -> showGithubLoginDialog(act, isDark, refreshAuthLabel));
+
+        // Search + Refresh row
+        LinearLayout searchRow = new LinearLayout(act);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        srLp.topMargin = dp(act, 10);
+        srLp.bottomMargin = dp(act, 8);
+
+        final EditText etSearch = makeInput(act, pal, act.getString(R.string.hint_store_search), false);
+        searchRow.addView(etSearch, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button btnRefresh = makePillBtn(act, pal, act.getString(R.string.btn_refresh), false);
+        LinearLayout.LayoutParams refLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        refLp.leftMargin = dp(act, 8);
+        searchRow.addView(btnRefresh, refLp);
+        root.addView(searchRow, srLp);
+
+        final TextView tvStatus = new TextView(act);
+        tvStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        tvStatus.setTextColor(pal.textSecondary);
+        tvStatus.setText(act.getString(R.string.msg_store_loading));
+        tvStatus.setPadding(dp(act, 2), dp(act, 2), dp(act, 2), dp(act, 8));
+        root.addView(tvStatus);
+
+        ScrollView scroll = new ScrollView(act);
+        final LinearLayout listBox = new LinearLayout(act);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(listBox, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        final List<RoutineStoreHelper.StoreRoutine> allItems = new ArrayList<>();
+        final Runnable[] renderRef = new Runnable[1];
+
+        renderRef[0] = () -> {
+            listBox.removeAllViews();
+            String q = etSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
+            int shown = 0;
+            for (RoutineStoreHelper.StoreRoutine item : allItems) {
+                if (!q.isEmpty() && !matchesQuery(item, q)) continue;
+                shown++;
+                listBox.addView(buildStoreItemCard(act, pal, item, isDark, () -> {
+                    if (onRoutinesChanged != null) onRoutinesChanged.run();
+                    renderRef[0].run();
+                }, refreshAuthLabel));
+            }
+            if (allItems.isEmpty()) {
+                return;
+            }
+            if (shown == 0) {
+                TextView empty = new TextView(act);
+                empty.setText(act.getString(R.string.msg_store_no_match));
+                empty.setTextColor(pal.textSecondary);
+                empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                empty.setPadding(dp(act, 8), dp(act, 24), dp(act, 8), dp(act, 24));
+                empty.setGravity(Gravity.CENTER);
+                listBox.addView(empty);
+            } else {
+                tvStatus.setText(act.getString(R.string.msg_store_count_fmt, shown));
+            }
+        };
+
+        Runnable loadCatalog = () -> {
+            tvStatus.setText(act.getString(R.string.msg_store_loading));
+            EXEC.execute(() -> {
+                try {
+                    List<RoutineStoreHelper.StoreRoutine> fetched = RoutineStoreHelper.fetchCatalog();
+                    MAIN.post(() -> {
+                        allItems.clear();
+                        allItems.addAll(fetched);
+                        if (fetched.isEmpty()) {
+                            tvStatus.setText(act.getString(R.string.msg_store_empty));
+                        }
+                        renderRef[0].run();
+                    });
+                } catch (Throwable t) {
+                    MAIN.post(() -> tvStatus.setText(act.getString(R.string.msg_store_load_failed_fmt, String.valueOf(t.getMessage()))));
+                }
+            });
+        };
+
+        etSearch.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) { renderRef[0].run(); }
+        });
+        btnRefresh.setOnClickListener(v -> loadCatalog.run());
+
+        dlgRef[0] = createFullscreenDialog(act, pal, root);
+        dlgRef[0].show();
+        loadCatalog.run();
+    }
+
+    private static boolean matchesQuery(RoutineStoreHelper.StoreRoutine item, String q) {
+        if (item.name.toLowerCase(Locale.ROOT).contains(q)) return true;
+        if (item.description.toLowerCase(Locale.ROOT).contains(q)) return true;
+        if (item.author.toLowerCase(Locale.ROOT).contains(q)) return true;
+        if (item.targetPackage.toLowerCase(Locale.ROOT).contains(q)) return true;
+        for (String t : item.tags) {
+            if (t.toLowerCase(Locale.ROOT).contains(q)) return true;
+        }
+        return false;
+    }
+
+    private static View buildStoreItemCard(
+            Activity act, Palette pal, RoutineStoreHelper.StoreRoutine item, boolean isDark,
+            Runnable onInstalled, Runnable onAuthChanged) {
+        LinearLayout card = new LinearLayout(act);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(roundedBg(pal.surface, pal.outline, dp(act, 14), dp(act, 1)));
+        card.setPadding(dp(act, 14), dp(act, 12), dp(act, 14), dp(act, 12));
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cLp.bottomMargin = dp(act, 10);
+        card.setLayoutParams(cLp);
+
+        LinearLayout topRow = new LinearLayout(act);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView tvName = new TextView(act);
+        tvName.setText(item.name);
+        tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        tvName.setTypeface(null, Typeface.BOLD);
+        tvName.setTextColor(pal.textPrimary);
+        tvName.setMaxLines(1);
+        tvName.setEllipsize(TextUtils.TruncateAt.END);
+        topRow.addView(tvName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        AutomationStore.Routine installed = AutomationStore.findByStoreId(act, item.id);
+        boolean isInstalled = installed != null;
+        boolean hasUpdate = isInstalled && installed.storeVersion < item.storeVersion;
+        String btnLabel = hasUpdate
+                ? act.getString(R.string.btn_store_update)
+                : (isInstalled ? act.getString(R.string.btn_store_installed) : act.getString(R.string.btn_store_install));
+        Button btnInstall = makePillBtn(act, pal, btnLabel, !isInstalled || hasUpdate);
+        btnInstall.setOnClickListener(v -> installRoutineAsync(act, item, btnInstall, onInstalled));
+        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bLp.leftMargin = dp(act, 8);
+        topRow.addView(btnInstall, bLp);
+        card.addView(topRow);
+
+        String ratingText = item.ratingCount > 0
+                ? String.format(Locale.US, "★ %.1f (%d)", item.avgRating, item.ratingCount)
+                : act.getString(R.string.msg_store_no_rating);
+        TextView tvMeta = new TextView(act);
+        tvMeta.setText("@" + item.author + " · v" + item.storeVersion + " · " + ratingText + " · 💬 " + item.commentCount);
+        tvMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        tvMeta.setTextColor(pal.textSecondary);
+        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mLp.topMargin = dp(act, 3);
+        card.addView(tvMeta, mLp);
+
+        if (!item.description.isEmpty()) {
+            TextView tvDesc = new TextView(act);
+            tvDesc.setText(item.description);
+            tvDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            tvDesc.setTextColor(pal.textPrimary);
+            tvDesc.setMaxLines(2);
+            tvDesc.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dLp.topMargin = dp(act, 6);
+            card.addView(tvDesc, dLp);
+        }
+
+        String badgeSummary = formatTagsAndRisks(item);
+        if (!badgeSummary.isEmpty()) {
+            TextView tvBadges = new TextView(act);
+            tvBadges.setText(badgeSummary);
+            tvBadges.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            tvBadges.setTextColor(item.riskFlags.isEmpty() ? pal.textSecondary : pal.warnText);
+            LinearLayout.LayoutParams tgLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tgLp.topMargin = dp(act, 6);
+            card.addView(tvBadges, tgLp);
+        }
+
+        card.setOnClickListener(v -> showRoutineDetailDialog(act, isDark, item, onInstalled, onAuthChanged));
+        return card;
+    }
+
+    private static String formatTagsAndRisks(RoutineStoreHelper.StoreRoutine item) {
+        StringBuilder sb = new StringBuilder();
+        for (String rf : item.riskFlags) {
+            if (sb.length() > 0) sb.append("  ");
+            sb.append("⚠ ").append(rf);
+        }
+        for (String t : item.tags) {
+            if (sb.length() > 0) sb.append("  ");
+            sb.append("#").append(t);
+        }
+        return sb.toString();
+    }
+
+    private static void installRoutineAsync(
+            Activity act, RoutineStoreHelper.StoreRoutine item, Button btn, Runnable onInstalled) {
+        btn.setEnabled(false);
+        btn.setText("...");
+        EXEC.execute(() -> {
+            try {
+                RoutineStoreHelper.installRoutine(act, item);
+                MAIN.post(() -> {
+                    Toast.makeText(act, act.getString(R.string.toast_store_installed_fmt, item.name), Toast.LENGTH_SHORT).show();
+                    btn.setEnabled(true);
+                    if (onInstalled != null) onInstalled.run();
+                });
+            } catch (Throwable t) {
+                MAIN.post(() -> {
+                    btn.setEnabled(true);
+                    btn.setText(act.getString(R.string.btn_store_install));
+                    Toast.makeText(act, act.getString(R.string.toast_store_install_failed_fmt, String.valueOf(t.getMessage())), Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
+    private static void showRoutineDetailDialog(
+            Activity act, boolean isDark, RoutineStoreHelper.StoreRoutine item,
+            Runnable onInstalled, Runnable onAuthChanged) {
+        final Palette pal = new Palette(isDark);
+        final Dialog[] dlgRef = new Dialog[1];
+
+        LinearLayout root = new LinearLayout(act);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(pal.bg);
+        root.setPadding(dp(act, 16), dp(act, 14), dp(act, 16), dp(act, 14));
+
+        // Header
+        LinearLayout header = new LinearLayout(act);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tvTitle = new TextView(act);
+        tvTitle.setText(item.name);
+        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+        tvTitle.setTypeface(null, Typeface.BOLD);
+        tvTitle.setTextColor(pal.textPrimary);
+        header.addView(tvTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button btnClose = makeCloseBtn(act, pal, () -> {
+            if (dlgRef[0] != null) dlgRef[0].dismiss();
+        });
+        header.addView(btnClose, new LinearLayout.LayoutParams(dp(act, 36), dp(act, 36)));
+        root.addView(header);
+
+        ScrollView scroll = new ScrollView(act);
+        LinearLayout body = new LinearLayout(act);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(0, dp(act, 10), 0, dp(act, 16));
+        scroll.addView(body, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Meta & Description card
+        LinearLayout infoCard = new LinearLayout(act);
+        infoCard.setOrientation(LinearLayout.VERTICAL);
+        infoCard.setBackground(roundedBg(pal.surface, pal.outline, dp(act, 14), dp(act, 1)));
+        infoCard.setPadding(dp(act, 14), dp(act, 12), dp(act, 14), dp(act, 12));
+
+        final TextView tvRatingSummary = new TextView(act);
+        tvRatingSummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        tvRatingSummary.setTextColor(pal.textSecondary);
+        tvRatingSummary.setText("@" + item.author + " · v" + item.storeVersion + " · "
+                + (item.ratingCount > 0 ? String.format(Locale.US, "★ %.1f (%d)", item.avgRating, item.ratingCount) : act.getString(R.string.msg_store_no_rating)));
+        infoCard.addView(tvRatingSummary);
+
+        if (!item.description.isEmpty()) {
+            TextView tvDesc = new TextView(act);
+            tvDesc.setText(item.description);
+            tvDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            tvDesc.setTextColor(pal.textPrimary);
+            LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dLp.topMargin = dp(act, 8);
+            infoCard.addView(tvDesc, dLp);
+        }
+
+        if (!item.usedTools.isEmpty()) {
+            TextView tvTools = new TextView(act);
+            tvTools.setText(act.getString(R.string.label_store_used_tools) + ": " + TextUtils.join(", ", item.usedTools));
+            tvTools.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            tvTools.setTextColor(pal.textSecondary);
+            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tLp.topMargin = dp(act, 8);
+            infoCard.addView(tvTools, tLp);
+        }
+
+        if (!item.riskFlags.isEmpty()) {
+            TextView tvWarn = new TextView(act);
+            tvWarn.setText("⚠ " + act.getString(R.string.msg_store_risk_warn_fmt, TextUtils.join(", ", item.riskFlags)));
+            tvWarn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            tvWarn.setTextColor(pal.warnText);
+            tvWarn.setBackground(roundedBg(pal.warnBg, 0, dp(act, 8), 0));
+            tvWarn.setPadding(dp(act, 10), dp(act, 8), dp(act, 10), dp(act, 8));
+            LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            wLp.topMargin = dp(act, 8);
+            infoCard.addView(tvWarn, wLp);
+        }
+
+        // Action buttons row (Install + Code preview)
+        LinearLayout actionRow = new LinearLayout(act);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        arLp.topMargin = dp(act, 12);
+
+        AutomationStore.Routine installed = AutomationStore.findByStoreId(act, item.id);
+        boolean isInstalled = installed != null;
+        boolean hasUpdate = isInstalled && installed.storeVersion < item.storeVersion;
+        Button btnInstall = makePillBtn(act, pal,
+                hasUpdate ? act.getString(R.string.btn_store_update)
+                        : (isInstalled ? act.getString(R.string.btn_store_reinstall) : act.getString(R.string.btn_store_install)),
+                true);
+        btnInstall.setOnClickListener(v -> installRoutineAsync(act, item, btnInstall, onInstalled));
+        LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        iLp.rightMargin = dp(act, 8);
+        actionRow.addView(btnInstall, iLp);
+
+        final TextView tvCode = new TextView(act);
+        tvCode.setVisibility(View.GONE);
+        tvCode.setTypeface(Typeface.MONOSPACE);
+        tvCode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        tvCode.setTextColor(pal.textPrimary);
+        tvCode.setBackground(roundedBg(pal.surface2, pal.outline, dp(act, 10), dp(act, 1)));
+        tvCode.setPadding(dp(act, 10), dp(act, 10), dp(act, 10), dp(act, 10));
+
+        Button btnPreview = makePillBtn(act, pal, act.getString(R.string.btn_store_preview_code), false);
+        btnPreview.setOnClickListener(v -> {
+            if (tvCode.getVisibility() == View.VISIBLE) {
+                tvCode.setVisibility(View.GONE);
+                return;
+            }
+            tvCode.setVisibility(View.VISIBLE);
+            tvCode.setText("...");
+            EXEC.execute(() -> {
+                try {
+                    JSONObject full = RoutineStoreHelper.fetchRoutineJson(item);
+                    String code = full.optString("code", "");
+                    MAIN.post(() -> tvCode.setText(code));
+                } catch (Throwable t) {
+                    MAIN.post(() -> tvCode.setText("Error: " + t.getMessage()));
+                }
+            });
+        });
+        actionRow.addView(btnPreview, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        infoCard.addView(actionRow, arLp);
+
+        LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        codeLp.topMargin = dp(act, 10);
+        infoCard.addView(tvCode, codeLp);
+        body.addView(infoCard);
+
+        // Rating & Comment composer card
+        LinearLayout rateCard = new LinearLayout(act);
+        rateCard.setOrientation(LinearLayout.VERTICAL);
+        rateCard.setBackground(roundedBg(pal.surface, pal.outline, dp(act, 14), dp(act, 1)));
+        rateCard.setPadding(dp(act, 14), dp(act, 12), dp(act, 14), dp(act, 12));
+        LinearLayout.LayoutParams rcLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rcLp.topMargin = dp(act, 12);
+
+        TextView tvRateTitle = new TextView(act);
+        tvRateTitle.setText(act.getString(R.string.title_store_rate_comment));
+        tvRateTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        tvRateTitle.setTypeface(null, Typeface.BOLD);
+        tvRateTitle.setTextColor(pal.textPrimary);
+        rateCard.addView(tvRateTitle);
+
+        // 5-star row
+        final int[] selectedRating = new int[]{5};
+        LinearLayout starRow = new LinearLayout(act);
+        starRow.setOrientation(LinearLayout.HORIZONTAL);
+        starRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stLp.topMargin = dp(act, 6);
+        final TextView[] stars = new TextView[5];
+        Runnable updateStars = () -> {
+            for (int i = 0; i < 5; i++) {
+                stars[i].setTextColor(i < selectedRating[0] ? pal.starOn : pal.starOff);
+            }
+        };
+        for (int i = 0; i < 5; i++) {
+            final int score = i + 1;
+            TextView st = new TextView(act);
+            st.setText("★");
+            st.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f);
+            st.setPadding(dp(act, 4), dp(act, 2), dp(act, 6), dp(act, 2));
+            st.setOnClickListener(v -> {
+                selectedRating[0] = score;
+                updateStars.run();
+            });
+            stars[i] = st;
+            starRow.addView(st);
+        }
+        updateStars.run();
+        rateCard.addView(starRow, stLp);
+
+        final EditText etComment = makeInput(act, pal, act.getString(R.string.hint_store_comment), true);
+        LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ecLp.topMargin = dp(act, 8);
+        rateCard.addView(etComment, ecLp);
+
+        LinearLayout postRow = new LinearLayout(act);
+        postRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        prLp.topMargin = dp(act, 10);
+
+        final Button btnPost = makePillBtn(act, pal, act.getString(R.string.btn_store_post_review), true);
+        Button btnWeb = makePillBtn(act, pal, act.getString(R.string.btn_store_open_github), false);
+        LinearLayout.LayoutParams bpLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        bpLp.rightMargin = dp(act, 8);
+        postRow.addView(btnPost, bpLp);
+        postRow.addView(btnWeb, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        rateCard.addView(postRow, prLp);
+        body.addView(rateCard, rcLp);
+
+        // Comments list card
+        final LinearLayout commentsBox = new LinearLayout(act);
+        commentsBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cbLp.topMargin = dp(act, 12);
+        body.addView(commentsBox, cbLp);
+
+        final Runnable[] loadCommentsRef = new Runnable[1];
+        loadCommentsRef[0] = () -> {
+            commentsBox.removeAllViews();
+            TextView loading = new TextView(act);
+            loading.setText(act.getString(R.string.msg_store_loading));
+            loading.setTextColor(pal.textSecondary);
+            loading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            commentsBox.addView(loading);
+            EXEC.execute(() -> {
+                try {
+                    RoutineStoreHelper.CommentsResult cr = RoutineStoreHelper.fetchComments(act, item, true);
+                    MAIN.post(() -> {
+                        commentsBox.removeAllViews();
+                        if (cr.issueNumber > 0) item.issueNumber = cr.issueNumber;
+                        if (cr.ratingCount > 0) {
+                            tvRatingSummary.setText("@" + item.author + " · v" + item.storeVersion + " · "
+                                    + String.format(Locale.US, "★ %.1f (%d)", cr.avgRating, cr.ratingCount));
+                        }
+                        if (cr.comments.isEmpty()) {
+                            TextView empty = new TextView(act);
+                            empty.setText(act.getString(R.string.msg_store_no_comments));
+                            empty.setTextColor(pal.textSecondary);
+                            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                            empty.setPadding(dp(act, 4), dp(act, 8), dp(act, 4), dp(act, 8));
+                            commentsBox.addView(empty);
+                            return;
+                        }
+                        for (RoutineStoreHelper.StoreComment sc : cr.comments) {
+                            LinearLayout cc = new LinearLayout(act);
+                            cc.setOrientation(LinearLayout.VERTICAL);
+                            cc.setBackground(roundedBg(pal.surface, pal.outline, dp(act, 12), dp(act, 1)));
+                            cc.setPadding(dp(act, 12), dp(act, 10), dp(act, 12), dp(act, 10));
+                            LinearLayout.LayoutParams ccLp = new LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                            ccLp.bottomMargin = dp(act, 8);
+                            cc.setLayoutParams(ccLp);
+
+                            String starStr = sc.rating > 0 ? (" · " + repeatStar(sc.rating)) : "";
+                            String dateStr = sc.createdAt.length() >= 10 ? (" · " + sc.createdAt.substring(0, 10)) : "";
+                            TextView head = new TextView(act);
+                            head.setText("@" + sc.author + starStr + dateStr);
+                            head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                            head.setTypeface(null, Typeface.BOLD);
+                            head.setTextColor(sc.rating > 0 ? pal.starOn : pal.textSecondary);
+                            cc.addView(head);
+
+                            if (!sc.body.isEmpty()) {
+                                TextView bd = new TextView(act);
+                                bd.setText(sc.body);
+                                bd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                                bd.setTextColor(pal.textPrimary);
+                                LinearLayout.LayoutParams bdLp = new LinearLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                                bdLp.topMargin = dp(act, 4);
+                                cc.addView(bd, bdLp);
+                            }
+                            commentsBox.addView(cc);
+                        }
+                    });
+                } catch (Throwable t) {
+                    MAIN.post(() -> {
+                        commentsBox.removeAllViews();
+                        TextView err = new TextView(act);
+                        err.setText(act.getString(R.string.msg_store_no_comments));
+                        err.setTextColor(pal.textSecondary);
+                        commentsBox.addView(err);
+                    });
+                }
+            });
+        };
+
+        btnWeb.setOnClickListener(v -> openUrl(act, RoutineStoreHelper.buildWebDiscussionUrl(item.issueNumber)));
+        btnPost.setOnClickListener(v -> {
+            if (!RoutineStoreHelper.isLoggedIn(act)) {
+                showGithubLoginDialog(act, isDark, () -> {
+                    if (onAuthChanged != null) onAuthChanged.run();
+                });
+                return;
+            }
+            final String commentText = etComment.getText().toString().trim();
+            final int score = selectedRating[0];
+            btnPost.setEnabled(false);
+            EXEC.execute(() -> {
+                try {
+                    RoutineStoreHelper.postRatingAndComment(act, item, score, commentText);
+                    MAIN.post(() -> {
+                        btnPost.setEnabled(true);
+                        etComment.setText("");
+                        Toast.makeText(act, act.getString(R.string.toast_store_review_posted), Toast.LENGTH_SHORT).show();
+                        loadCommentsRef[0].run();
+                    });
+                } catch (Throwable t) {
+                    MAIN.post(() -> {
+                        btnPost.setEnabled(true);
+                        Toast.makeText(act, String.valueOf(t.getMessage()), Toast.LENGTH_LONG).show();
+                    });
+                }
+            });
+        });
+
+        dlgRef[0] = createFullscreenDialog(act, pal, root);
+        dlgRef[0].show();
+        loadCommentsRef[0].run();
+    }
+
+    private static String repeatStar(int n) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n; i++) sb.append("★");
+        return sb.toString();
+    }
+
+    public static void showGithubLoginDialog(Activity act, boolean isDark, Runnable onAuthChanged) {
+        final Palette pal = new Palette(isDark);
+        int theme = isDark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+
+        if (RoutineStoreHelper.isLoggedIn(act)) {
+            new AlertDialog.Builder(act, theme)
+                    .setTitle(act.getString(R.string.title_store_github_account))
+                    .setMessage(act.getString(R.string.msg_store_logged_in_fmt, RoutineStoreHelper.getGithubUser(act)))
+                    .setPositiveButton(act.getString(R.string.btn_store_logout), (d, w) -> {
+                        RoutineStoreHelper.logout(act);
+                        Toast.makeText(act, act.getString(R.string.toast_store_logged_out), Toast.LENGTH_SHORT).show();
+                        if (onAuthChanged != null) onAuthChanged.run();
+                    })
+                    .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                    .show();
+            return;
+        }
+
+        LinearLayout box = new LinearLayout(act);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(act, 20), dp(act, 14), dp(act, 20), dp(act, 8));
+
+        TextView tvInfo = new TextView(act);
+        tvInfo.setText(act.getString(R.string.msg_store_oauth_guide));
+        tvInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        tvInfo.setTextColor(pal.textSecondary);
+        box.addView(tvInfo);
+
+        final EditText etClientId = makeInput(act, pal, "GitHub OAuth Client ID (Ov23...)", false);
+        etClientId.setText(RoutineStoreHelper.getOAuthClientId(act));
+        LinearLayout.LayoutParams ciLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ciLp.topMargin = dp(act, 10);
+        box.addView(etClientId, ciLp);
+
+        final TextView tvCode = new TextView(act);
+        tvCode.setVisibility(View.GONE);
+        tvCode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f);
+        tvCode.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        tvCode.setTextColor(pal.primary);
+        tvCode.setGravity(Gravity.CENTER);
+        tvCode.setPadding(0, dp(act, 12), 0, dp(act, 6));
+        box.addView(tvCode);
+
+        final TextView tvPollStatus = new TextView(act);
+        tvPollStatus.setVisibility(View.GONE);
+        tvPollStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvPollStatus.setTextColor(pal.textSecondary);
+        tvPollStatus.setGravity(Gravity.CENTER);
+        box.addView(tvPollStatus);
+
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+
+        AlertDialog dlg = new AlertDialog.Builder(act, theme)
+                .setTitle(act.getString(R.string.btn_store_github_login))
+                .setView(box)
+                .setPositiveButton(act.getString(R.string.btn_store_start_device_login), null)
+                .setNegativeButton(act.getString(R.string.btn_cancel), (d, w) -> cancelled.set(true))
+                .create();
+        dlg.setOnDismissListener(d -> cancelled.set(true));
+        dlg.show();
+
+        Button posBtn = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
+        posBtn.setOnClickListener(v -> {
+            String cid = etClientId.getText().toString().trim();
+            if (cid.isEmpty()) {
+                Toast.makeText(act, act.getString(R.string.toast_store_need_client_id), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            RoutineStoreHelper.setOAuthClientId(act, cid);
+            posBtn.setEnabled(false);
+            tvPollStatus.setVisibility(View.VISIBLE);
+            tvPollStatus.setText(act.getString(R.string.msg_store_loading));
+            EXEC.execute(() -> {
+                try {
+                    RoutineStoreHelper.DeviceCodeInfo info = RoutineStoreHelper.requestDeviceCode(act);
+                    MAIN.post(() -> {
+                        tvCode.setVisibility(View.VISIBLE);
+                        tvCode.setText(info.userCode);
+                        tvPollStatus.setText(act.getString(R.string.msg_store_device_waiting));
+                        copyText(act, info.userCode);
+                        Toast.makeText(act, act.getString(R.string.toast_store_code_copied_fmt, info.userCode), Toast.LENGTH_LONG).show();
+                        openUrl(act, info.verificationUri);
+                    });
+                    long deadline = System.currentTimeMillis() + (info.expiresIn * 1000L);
+                    while (!cancelled.get() && System.currentTimeMillis() < deadline) {
+                        Thread.sleep(info.interval * 1000L);
+                        if (cancelled.get()) break;
+                        String st = RoutineStoreHelper.pollDeviceTokenOnce(act, info.deviceCode);
+                        if ("ok".equals(st)) {
+                            MAIN.post(() -> {
+                                Toast.makeText(act, act.getString(R.string.toast_store_login_ok_fmt, RoutineStoreHelper.getGithubUser(act)), Toast.LENGTH_SHORT).show();
+                                if (onAuthChanged != null) onAuthChanged.run();
+                                dlg.dismiss();
+                            });
+                            return;
+                        }
+                    }
+                } catch (Throwable t) {
+                    MAIN.post(() -> {
+                        posBtn.setEnabled(true);
+                        tvPollStatus.setText("Error: " + t.getMessage());
+                    });
+                }
+            });
+        });
+    }
+
+    public static void showSubmitRoutineDialog(Activity act, boolean isDark, AutomationStore.Routine r) {
+        if (r == null) return;
+        final Palette pal = new Palette(isDark);
+        int theme = isDark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+
+        LinearLayout box = new LinearLayout(act);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(act, 20), dp(act, 14), dp(act, 20), dp(act, 8));
+
+        TextView tvWarn = new TextView(act);
+        tvWarn.setText("⚠ " + act.getString(R.string.msg_store_submit_privacy));
+        tvWarn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvWarn.setTextColor(pal.warnText);
+        tvWarn.setBackground(roundedBg(pal.warnBg, 0, dp(act, 8), 0));
+        tvWarn.setPadding(dp(act, 10), dp(act, 8), dp(act, 10), dp(act, 8));
+        box.addView(tvWarn);
+
+        final EditText etDesc = makeInput(act, pal, act.getString(R.string.hint_store_submit_desc), true);
+        etDesc.setText(r.description != null ? r.description : "");
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dLp.topMargin = dp(act, 10);
+        box.addView(etDesc, dLp);
+
+        final EditText etTags = makeInput(act, pal, act.getString(R.string.hint_store_submit_tags), false);
+        etTags.setText(TextUtils.join(", ", r.tags));
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tLp.topMargin = dp(act, 8);
+        box.addView(etTags, tLp);
+
+        new AlertDialog.Builder(act, theme)
+                .setTitle(act.getString(R.string.title_store_submit_fmt, r.name))
+                .setView(box)
+                .setPositiveButton(act.getString(R.string.btn_store_submit), (d, w) -> {
+                    String desc = etDesc.getText().toString().trim();
+                    List<String> tags = new ArrayList<>();
+                    for (String part : etTags.getText().toString().split(",")) {
+                        String c = part.trim();
+                        if (!c.isEmpty()) tags.add(c);
+                    }
+                    if (RoutineStoreHelper.isLoggedIn(act)) {
+                        EXEC.execute(() -> {
+                            try {
+                                String url = RoutineStoreHelper.submitRoutineIssue(act, r, desc, tags);
+                                MAIN.post(() -> {
+                                    Toast.makeText(act, act.getString(R.string.toast_store_submitted), Toast.LENGTH_LONG).show();
+                                    openUrl(act, url);
+                                });
+                            } catch (Throwable t) {
+                                MAIN.post(() -> Toast.makeText(act, String.valueOf(t.getMessage()), Toast.LENGTH_LONG).show());
+                            }
+                        });
+                    } else {
+                        String body = RoutineStoreHelper.buildSubmissionBody(r, "community", desc, tags);
+                        copyText(act, body);
+                        Toast.makeText(act, act.getString(R.string.toast_store_submit_web), Toast.LENGTH_LONG).show();
+                        openUrl(act, RoutineStoreHelper.buildWebSubmissionUrl("[Submit] " + r.name, body));
+                    }
+                })
+                .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                .show();
+    }
+
+    private static void copyText(Context ctx, String text) {
+        try {
+            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("a11ymcp_store", text));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void openUrl(Activity act, String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            act.startActivity(i);
+        } catch (Throwable ignored) {
+        }
+    }
+}
