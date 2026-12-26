@@ -86,6 +86,19 @@ public final class RoutineStoreHelper {
         public int linkedTriggerCount = 0;
         public String forkedFrom = "";
         public String forkedFromAuthor = "";
+        public String forkRootId = "";
+        public String forkRootAuthor = "";
+        public int forkCount = 0;
+        public List<ForkRef> forks = new ArrayList<>();
+
+        public static final class ForkRef {
+            public String id = "";
+            public String name = "";
+            public String author = "";
+            public int storeVersion = 1;
+            public double avgRating = 0.0;
+            public int ratingCount = 0;
+        }
 
         public static StoreRoutine fromJson(JSONObject o) {
             if (o == null) return null;
@@ -111,6 +124,27 @@ public final class RoutineStoreHelper {
             r.linkedTriggerCount = Math.max(0, o.optInt("linked_trigger_count", 0));
             r.forkedFrom = o.optString("forked_from", "").trim();
             r.forkedFromAuthor = o.optString("forked_from_author", "").trim();
+            r.forkRootId = o.optString("fork_root_id", "").trim();
+            r.forkRootAuthor = o.optString("fork_root_author", "").trim();
+            r.forkCount = Math.max(0, o.optInt("fork_count", 0));
+            JSONArray fArr = o.optJSONArray("forks");
+            if (fArr != null) {
+                for (int i = 0; i < fArr.length(); i++) {
+                    JSONObject fo = fArr.optJSONObject(i);
+                    if (fo == null) continue;
+                    String fid = fo.optString("id", "").trim();
+                    if (fid.isEmpty()) continue;
+                    ForkRef fr = new ForkRef();
+                    fr.id = fid;
+                    fr.name = fo.optString("name", fid).trim();
+                    fr.author = fo.optString("author", "community").trim();
+                    fr.storeVersion = Math.max(1, fo.optInt("store_version", 1));
+                    fr.avgRating = fo.optDouble("avg_rating", 0.0);
+                    fr.ratingCount = Math.max(0, fo.optInt("rating_count", 0));
+                    r.forks.add(fr);
+                }
+                if (r.forkCount == 0 && !r.forks.isEmpty()) r.forkCount = r.forks.size();
+            }
             fillStringList(o.optJSONArray("tags"), r.tags);
             fillStringList(o.optJSONArray("used_tools"), r.usedTools);
             fillStringList(o.optJSONArray("risk_flags"), r.riskFlags);

@@ -839,7 +839,8 @@ public final class RoutineStoreUiHelper {
                 ? String.format(Locale.US, "★ %.1f (%d)", item.avgRating, item.ratingCount)
                 : act.getString(R.string.msg_store_no_rating);
         TextView tvMeta = new TextView(act);
-        tvMeta.setText("@" + item.author + " · v" + item.storeVersion + " · " + ratingText + " · 💬 " + item.commentCount);
+        String forkMeta = item.forkCount > 0 ? (" · 🍴 " + item.forkCount) : "";
+        tvMeta.setText("@" + item.author + " · v" + item.storeVersion + " · " + ratingText + " · 💬 " + item.commentCount + forkMeta);
         tvMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         tvMeta.setTextColor(pal.textSecondary);
         LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
@@ -849,8 +850,13 @@ public final class RoutineStoreUiHelper {
 
         if (item.forkedFrom != null && !item.forkedFrom.isEmpty()) {
             TextView tvFork = new TextView(act);
-            tvFork.setText(act.getString(R.string.label_store_forked_from_fmt,
-                    item.forkedFromAuthor != null && !item.forkedFromAuthor.isEmpty() ? item.forkedFromAuthor : item.forkedFrom));
+            String forkLabel = act.getString(R.string.label_store_forked_from_fmt,
+                    item.forkedFromAuthor != null && !item.forkedFromAuthor.isEmpty() ? item.forkedFromAuthor : item.forkedFrom);
+            if (item.forkRootId != null && !item.forkRootId.isEmpty() && !item.forkRootId.equals(item.forkedFrom)) {
+                String rootLabel = (item.forkRootAuthor != null && !item.forkRootAuthor.isEmpty()) ? item.forkRootAuthor : item.forkRootId;
+                forkLabel += " (원본 @" + rootLabel + ")";
+            }
+            tvFork.setText(forkLabel);
             tvFork.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
             tvFork.setTextColor(pal.primary);
             LinearLayout.LayoutParams fkLp = new LinearLayout.LayoutParams(
@@ -1171,6 +1177,22 @@ public final class RoutineStoreUiHelper {
                 openRoutineById(act, isDark, item.forkedFrom, onInstalled);
             });
             infoCard.addView(tvFork, fkLp);
+
+            if (item.forkRootId != null && !item.forkRootId.isEmpty() && !item.forkRootId.equals(item.forkedFrom)) {
+                TextView tvRoot = new TextView(act);
+                String rootAuthor = (item.forkRootAuthor != null && !item.forkRootAuthor.isEmpty()) ? item.forkRootAuthor : item.forkRootId;
+                tvRoot.setText("← 최초 원본 @" + rootAuthor + " 보기");
+                tvRoot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                tvRoot.setTextColor(pal.textSecondary);
+                LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rLp.topMargin = dp(act, 3);
+                tvRoot.setOnClickListener(v -> {
+                    if (dlgRef[0] != null) dlgRef[0].dismiss();
+                    openRoutineById(act, isDark, item.forkRootId, onInstalled);
+                });
+                infoCard.addView(tvRoot, rLp);
+            }
         }
 
         if (!item.description.isEmpty()) {
@@ -1377,6 +1399,60 @@ public final class RoutineStoreUiHelper {
         }
 
         body.addView(infoCard);
+
+        // Forked versions list card (when other users forked this routine)
+        if (item.forks != null && !item.forks.isEmpty()) {
+            LinearLayout forksCard = new LinearLayout(act);
+            forksCard.setOrientation(LinearLayout.VERTICAL);
+            forksCard.setBackground(roundedBg(pal.surface, pal.outline, dp(act, 14), dp(act, 1)));
+            forksCard.setPadding(dp(act, 14), dp(act, 12), dp(act, 14), dp(act, 12));
+            LinearLayout.LayoutParams fcLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            fcLp.topMargin = dp(act, 12);
+
+            TextView tvForksTitle = new TextView(act);
+            tvForksTitle.setText("🍴 이 루틴에서 포크된 버전 (" + item.forks.size() + ")");
+            tvForksTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            tvForksTitle.setTypeface(null, Typeface.BOLD);
+            tvForksTitle.setTextColor(pal.textPrimary);
+            forksCard.addView(tvForksTitle);
+
+            for (RoutineStoreHelper.StoreRoutine.ForkRef fk : item.forks) {
+                LinearLayout fkRow = new LinearLayout(act);
+                fkRow.setOrientation(LinearLayout.VERTICAL);
+                fkRow.setBackground(roundedBg(pal.surface2, pal.outline, dp(act, 10), dp(act, 1)));
+                fkRow.setPadding(dp(act, 12), dp(act, 9), dp(act, 12), dp(act, 9));
+                LinearLayout.LayoutParams frLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                frLp.topMargin = dp(act, 8);
+
+                TextView tvFkName = new TextView(act);
+                tvFkName.setText(fk.name);
+                tvFkName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                tvFkName.setTypeface(null, Typeface.BOLD);
+                tvFkName.setTextColor(pal.textPrimary);
+                fkRow.addView(tvFkName);
+
+                String fkRating = fk.ratingCount > 0
+                        ? String.format(Locale.US, "★ %.1f (%d)", fk.avgRating, fk.ratingCount)
+                        : act.getString(R.string.msg_store_no_rating);
+                TextView tvFkMeta = new TextView(act);
+                tvFkMeta.setText("@" + fk.author + " · v" + fk.storeVersion + " · " + fkRating);
+                tvFkMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                tvFkMeta.setTextColor(pal.textSecondary);
+                LinearLayout.LayoutParams fmLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                fmLp.topMargin = dp(act, 2);
+                fkRow.addView(tvFkMeta, fmLp);
+
+                fkRow.setOnClickListener(v -> {
+                    if (dlgRef[0] != null) dlgRef[0].dismiss();
+                    openRoutineById(act, isDark, fk.id, onInstalled);
+                });
+                forksCard.addView(fkRow, frLp);
+            }
+            body.addView(forksCard, fcLp);
+        }
 
         // Rating & Comment composer card
         LinearLayout rateCard = new LinearLayout(act);
