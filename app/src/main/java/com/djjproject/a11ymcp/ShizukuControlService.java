@@ -404,25 +404,10 @@ public class ShizukuControlService extends Binder {
                 obj.put("display_id", virtualDisplayId);
                 return obj.toString();
             }
-            if ("auto".equals(reqBackend) && android.os.Build.VERSION.SDK_INT >= 34) {
-                String vdmErr = createViaVdm(reqW, reqH, reqDpi, surface, screenOffRun, desktopMode, isolateFocus, obj);
-                if (vdmErr == null && virtualDisplay != null && virtualDisplayId > 0) {
-                    vdBackendRequested = reqBackend;
-                    vdBackendActive = "vdm";
-                    vdWidth = reqW;
-                    vdHeight = reqH;
-                    vdDpi = reqDpi;
-                    vdIsolateFocus = isolateFocus;
-                    vdScreenOffRun = screenOffRun;
-                    obj.put("backend", vdBackendActive);
-                    obj.put("desktop_mode", desktopMode);
-                    obj.put("ok", true);
-                    obj.put("display_id", virtualDisplayId);
-                    return obj.toString();
-                }
-                android.util.Log.w("ShizukuControl", "VDM auto fallback to legacy: " + vdmErr);
-                destroyVirtualDisplay();
-            }
+            // In "auto" mode, prefer Legacy DisplayManager first because Android 14-17 VDM displays
+            // can strip VIRTUAL_DISPLAY_FLAG_PUBLIC and return roots_empty in AccessibilityService
+            // (especially during screen-off / focus-isolated routines). Explicit "vdm" above still works,
+            // and "auto" falls back to VDM below if Legacy creation fails.
             Context dmCtx = ctx;
             try {
                 dmCtx = ctx.createPackageContext("com.android.shell", Context.CONTEXT_IGNORE_SECURITY);
@@ -526,6 +511,25 @@ public class ShizukuControlService extends Binder {
                 }
             }
             if (virtualDisplay == null) {
+                if ("auto".equals(reqBackend) && android.os.Build.VERSION.SDK_INT >= 34) {
+                    android.util.Log.w("ShizukuControl", "Legacy auto failed (" + lastErr + "), falling back to VDM");
+                    String vdmErr = createViaVdm(reqW, reqH, reqDpi, surface, screenOffRun, desktopMode, isolateFocus, obj);
+                    if (vdmErr == null && virtualDisplay != null && virtualDisplayId > 0) {
+                        vdBackendRequested = reqBackend;
+                        vdBackendActive = "vdm";
+                        vdWidth = reqW;
+                        vdHeight = reqH;
+                        vdDpi = reqDpi;
+                        vdIsolateFocus = isolateFocus;
+                        vdScreenOffRun = screenOffRun;
+                        obj.put("backend", vdBackendActive);
+                        obj.put("desktop_mode", desktopMode);
+                        obj.put("ok", true);
+                        obj.put("display_id", virtualDisplayId);
+                        return obj.toString();
+                    }
+                    destroyVirtualDisplay();
+                }
                 obj.put("ok", false);
                 obj.put("error", lastErr != null ? lastErr.toString() : "createVirtualDisplay returned null");
                 return obj.toString();

@@ -278,8 +278,12 @@ public final class ScriptRunner {
                     prevIsolateFocus = ShizukuBridge.isVdIsolateFocus(ctx);
                     if (!mode.equals(prevMode)) {
                         ShizukuBridge.setLaunchMode(ctx, mode);
-                        if (ShizukuBridge.MODE_MAIN.equals(mode) && VirtualDisplayOverlay.isOpen()) {
-                            VirtualDisplayOverlay.close(ctx);
+                        if (ShizukuBridge.MODE_MAIN.equals(mode)) {
+                            if (VirtualDisplayOverlay.isOpen()) {
+                                VirtualDisplayOverlay.close(ctx);
+                            } else if (ShizukuBridge.getVirtualDisplayId() > 0) {
+                                ShizukuBridge.destroyVirtualDisplay(ctx);
+                            }
                         }
                         switchedMode = true;
                     }
@@ -330,8 +334,12 @@ public final class ScriptRunner {
                         if (!ShizukuBridge.MODE_MAIN.equals(prevMode)) {
                             ShizukuBridge.setVdIsolateFocus(ctx, prevIsolateFocus);
                         }
-                        if (ShizukuBridge.MODE_MAIN.equals(prevMode) && VirtualDisplayOverlay.isOpen()) {
-                            VirtualDisplayOverlay.close(ctx);
+                        if (ShizukuBridge.MODE_MAIN.equals(prevMode)) {
+                            if (VirtualDisplayOverlay.isOpen()) {
+                                VirtualDisplayOverlay.close(ctx);
+                            } else if (ShizukuBridge.getVirtualDisplayId() > 0) {
+                                ShizukuBridge.destroyVirtualDisplay(ctx);
+                            }
                         }
                     }
                     activeToken = null;

@@ -153,7 +153,7 @@ public class ShizukuBridge {
                 .putBoolean(PREF_VD_ISOLATE_FOCUS, useVirtual)
                 .apply();
         if (!useVirtual) {
-            activeVdPackage = "";
+            clearActiveVdPackage();
         }
     }
 

@@ -483,15 +483,15 @@ public class McpAccessibilityService extends AccessibilityService {
 
     public static int getTargetDisplayId() {
         McpAccessibilityService svc = instance;
+        if (svc != null && !ShizukuBridge.isUsingVirtualDisplay(svc)) {
+            return Display.DEFAULT_DISPLAY;
+        }
         int vd = ShizukuBridge.getVirtualDisplayId();
         if (vd <= 0) {
             vd = ShellBackendRegistry.get().getVirtualDisplayId();
         }
         if (VirtualDisplayOverlay.isOpen() && vd > 0) {
             return vd;
-        }
-        if (svc != null && !ShizukuBridge.isUsingVirtualDisplay(svc)) {
-            return Display.DEFAULT_DISPLAY;
         }
         return vd > 0 ? vd : -1;
     }

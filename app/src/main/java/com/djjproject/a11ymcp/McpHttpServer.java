@@ -5004,12 +5004,16 @@ public class McpHttpServer {
                 } else {
                     ShizukuBridge.setLaunchMode(ctx, reqMode);
                     boolean closeVd = !args.has("close_vd") || args.optBoolean("close_vd", true);
-                    if (ShizukuBridge.MODE_MAIN.equals(reqMode) && closeVd && VirtualDisplayOverlay.isOpen()) {
-                        VirtualDisplayOverlay.close(ctx);
-                        try {
-                            Thread.sleep(150);
-                        } catch (InterruptedException ignored) {
-                            Thread.currentThread().interrupt();
+                    if (ShizukuBridge.MODE_MAIN.equals(reqMode) && closeVd) {
+                        if (VirtualDisplayOverlay.isOpen()) {
+                            VirtualDisplayOverlay.close(ctx);
+                            try {
+                                Thread.sleep(200);
+                            } catch (InterruptedException ignored) {
+                                Thread.currentThread().interrupt();
+                            }
+                        } else if (ShizukuBridge.getVirtualDisplayId() > 0) {
+                            ShizukuBridge.destroyVirtualDisplay(ctx);
                         }
                     }
                     out.put("ok", true);
