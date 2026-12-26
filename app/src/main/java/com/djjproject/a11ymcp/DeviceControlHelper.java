@@ -282,11 +282,17 @@ public class DeviceControlHelper {
     }
 
     public static JSONObject showToast(Context ctx, String text, boolean longDuration) throws Exception {
+        String clean = text != null ? text.trim() : "";
+        JSONObject res = new JSONObject();
+        if (clean.isEmpty()) {
+            res.put("ok", false);
+            res.put("error", "toast text is empty");
+            return res;
+        }
         mainHandler.post(() -> Toast.makeText(
                 ctx.getApplicationContext(),
-                text != null ? text : "",
+                clean,
                 longDuration ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show());
-        JSONObject res = new JSONObject();
         res.put("ok", true);
         return res;
     }

@@ -525,7 +525,8 @@ public class VirtualDisplayOverlay {
                         }
                     }
                 } else {
-                    String err = obj.optString("error", "가상 디스플레이 생성 실패");
+                    String rawErr = obj.optString("error", "").trim();
+                    final String err = rawErr.isEmpty() ? "가상 디스플레이 생성 실패" : rawErr;
                     mainHandler.post(() -> Toast.makeText(appCtx, err, Toast.LENGTH_LONG).show());
                 }
             } catch (Exception ignored) {
@@ -1082,7 +1083,8 @@ public class VirtualDisplayOverlay {
                                 }
                             }
                         } else {
-                            String err = obj.optString("error", "가상 디스플레이 생성 실패");
+                            String rawErr = obj.optString("error", "").trim();
+                            final String err = rawErr.isEmpty() ? "가상 디스플레이 생성 실패" : rawErr;
                             mainHandler.post(() -> {
                                 Toast.makeText(appCtx, err, Toast.LENGTH_LONG).show();
                                 removeOverlayOnMain(appCtx, false);

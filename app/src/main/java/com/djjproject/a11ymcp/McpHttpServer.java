@@ -5307,7 +5307,10 @@ public class McpHttpServer {
             return res;
         }
         if ("a11y_toast".equals(name)) {
-            JSONObject out = DeviceControlHelper.showToast(ctx, args.optString("text", ""), args.optBoolean("long_duration", false));
+            String toastText = args.optString("text", "");
+            if (toastText.trim().isEmpty()) toastText = args.optString("message", "");
+            if (toastText.trim().isEmpty()) toastText = args.optString("msg", "");
+            JSONObject out = DeviceControlHelper.showToast(ctx, toastText, args.optBoolean("long_duration", false));
             content.put(textContent(out.toString()));
             res.put("content", content);
             return res;
