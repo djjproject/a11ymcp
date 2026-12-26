@@ -34,8 +34,8 @@ public final class RoutineStoreHelper {
     public static final String STORE_REPO = "djjproject/a11ymcp-routines";
     public static final String STORE_PAGES_BASE = "https://djjproject.github.io/a11ymcp-routines";
     public static final String OAUTH_REDIRECT_URI = "a11ymcp://oauth/callback";
-    public static final String DEFAULT_OAUTH_CLIENT_ID = "";
-    public static final String DEFAULT_OAUTH_CLIENT_SECRET = "";
+    public static final String DEFAULT_OAUTH_CLIENT_ID = "Ov23liE0mNl125sGBdih";
+    public static final String DEFAULT_OAUTH_CLIENT_SECRET = "ee23ca29d8ebfd4ecfb6b524ed004630fcc9269b";
     public static final String DEFAULT_OAUTH_TOKEN_EXCHANGE_URL = "";
 
     private static final String PREFS = "a11ymcp_routine_store";
