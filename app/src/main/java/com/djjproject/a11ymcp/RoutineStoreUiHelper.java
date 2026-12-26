@@ -1209,13 +1209,6 @@ public final class RoutineStoreUiHelper {
             infoCard.addView(tvWarn, wLp);
         }
 
-        // Action buttons row (Install + Code preview)
-        LinearLayout actionRow = new LinearLayout(act);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        arLp.topMargin = dp(act, 12);
-
         AutomationStore.Routine installed = AutomationStore.findByStoreId(act, item.id);
         boolean isInstalled = installed != null;
         boolean isMine = RoutineStoreHelper.isLoggedIn(act)
@@ -1234,45 +1227,68 @@ public final class RoutineStoreUiHelper {
             }
             installRoutineAsync(act, item, btnInstall, dlgRef[0], onInstalled);
         });
-        LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(0, dp(act, 40), 1f);
-        iLp.rightMargin = dp(act, 8);
-        actionRow.addView(btnInstall, iLp);
 
         Button btnPreview = makePillBtn(act, pal, act.getString(R.string.btn_store_preview_code), false);
         btnPreview.setOnClickListener(v -> showCodePreviewDialog(act, isDark, item));
-        actionRow.addView(btnPreview, new LinearLayout.LayoutParams(0, dp(act, 40), 1f));
-        infoCard.addView(actionRow, arLp);
 
-        Button btnFork = makePillBtn(act, pal, act.getString(R.string.btn_store_fork), false);
-        btnFork.setOnClickListener(v -> {
-            btnFork.setEnabled(false);
-            btnFork.setText("...");
-            EXEC.execute(() -> {
-                try {
-                    RoutineStoreHelper.InstallResult res = RoutineStoreHelper.forkRoutine(act, item);
-                    MAIN.post(() -> {
-                        btnFork.setEnabled(true);
-                        btnFork.setText(act.getString(R.string.btn_store_fork));
-                        Toast.makeText(act, act.getString(R.string.toast_store_forked_fmt, item.name), Toast.LENGTH_LONG).show();
-                        if (onInstalled != null) onInstalled.run();
-                        if (dlgRef[0] != null && dlgRef[0].isShowing()) dlgRef[0].dismiss();
-                        if (act instanceof MainActivity && res.routine != null && res.routine.id != null) {
-                            ((MainActivity) act).navigateToRoutineAndHighlight(res.routine.id);
-                        }
-                    });
-                } catch (Throwable t) {
-                    MAIN.post(() -> {
-                        btnFork.setEnabled(true);
-                        btnFork.setText(act.getString(R.string.btn_store_fork));
-                        Toast.makeText(act, String.valueOf(t.getMessage()), Toast.LENGTH_LONG).show();
-                    });
-                }
+        if (isMine) {
+            // My own routine: clean 2x2 grid (Row 1: Go to Routine | Code Preview, Row 2: Category | Delete)
+            LinearLayout actionRow = new LinearLayout(act);
+            actionRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            arLp.topMargin = dp(act, 12);
+            LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(0, dp(act, 40), 1f);
+            iLp.rightMargin = dp(act, 8);
+            actionRow.addView(btnInstall, iLp);
+            actionRow.addView(btnPreview, new LinearLayout.LayoutParams(0, dp(act, 40), 1f));
+            infoCard.addView(actionRow, arLp);
+        } else {
+            // Other user's routine: Row 1 = Full-width Primary CTA, Row 2 = 50:50 (Code Preview | Fork & Edit)
+            LinearLayout.LayoutParams ctaLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 42));
+            ctaLp.topMargin = dp(act, 12);
+            infoCard.addView(btnInstall, ctaLp);
+
+            LinearLayout secRow = new LinearLayout(act);
+            secRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            srLp.topMargin = dp(act, 8);
+
+            LinearLayout.LayoutParams pvLp = new LinearLayout.LayoutParams(0, dp(act, 40), 1f);
+            pvLp.rightMargin = dp(act, 8);
+            secRow.addView(btnPreview, pvLp);
+
+            Button btnFork = makePillBtn(act, pal, act.getString(R.string.btn_store_fork), false);
+            btnFork.setOnClickListener(v -> {
+                btnFork.setEnabled(false);
+                btnFork.setText("...");
+                EXEC.execute(() -> {
+                    try {
+                        RoutineStoreHelper.InstallResult res = RoutineStoreHelper.forkRoutine(act, item);
+                        MAIN.post(() -> {
+                            btnFork.setEnabled(true);
+                            btnFork.setText(act.getString(R.string.btn_store_fork));
+                            Toast.makeText(act, act.getString(R.string.toast_store_forked_fmt, item.name), Toast.LENGTH_LONG).show();
+                            if (onInstalled != null) onInstalled.run();
+                            if (dlgRef[0] != null && dlgRef[0].isShowing()) dlgRef[0].dismiss();
+                            if (act instanceof MainActivity && res.routine != null && res.routine.id != null) {
+                                ((MainActivity) act).navigateToRoutineAndHighlight(res.routine.id);
+                            }
+                        });
+                    } catch (Throwable t) {
+                        MAIN.post(() -> {
+                            btnFork.setEnabled(true);
+                            btnFork.setText(act.getString(R.string.btn_store_fork));
+                            Toast.makeText(act, String.valueOf(t.getMessage()), Toast.LENGTH_LONG).show();
+                        });
+                    }
+                });
             });
-        });
-        LinearLayout.LayoutParams forkLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 40));
-        forkLp.topMargin = dp(act, 8);
-        infoCard.addView(btnFork, forkLp);
+            secRow.addView(btnFork, new LinearLayout.LayoutParams(0, dp(act, 40), 1f));
+            infoCard.addView(secRow, srLp);
+        }
 
         if (RoutineStoreHelper.isLoggedIn(act)
                 && RoutineStoreHelper.getGithubUser(act).equalsIgnoreCase(item.author)) {
