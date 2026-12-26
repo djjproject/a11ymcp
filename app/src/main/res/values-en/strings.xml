@@ -1146,6 +1146,7 @@ Proceed?</string>
     <string name="msg_store_load_failed_fmt">Failed to load store: %1$s</string>
     <string name="btn_store_update">Update</string>
     <string name="btn_store_installed">Installed</string>
+    <string name="btn_store_go_routine">Go to Routine</string>
     <string name="btn_store_install">Install</string>
     <string name="btn_store_reinstall">Reinstall</string>
     <string name="msg_store_no_rating">No ratings</string>
@@ -1209,4 +1210,7 @@ Proceed?</string>
     <string name="dlg_store_exists_msg_fmt">\'%1$s\' is already on this device.\nOverwrite the existing routine or add as a new copy?</string>
     <string name="btn_store_overwrite">Overwrite</string>
     <string name="btn_store_add_new">Add New</string>
+    <string name="btn_store_fork">Fork &amp; Edit</string>
+    <string name="toast_store_forked_fmt">Forked \'%1$s\'! Edit and share your improved version to the store.</string>
+    <string name="label_store_forked_from_fmt">🍴 Forked from @%1$s</string>
 </resources>

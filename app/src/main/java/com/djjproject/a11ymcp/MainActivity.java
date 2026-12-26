@@ -12233,7 +12233,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void navigateToRoutineAndHighlight(String routineId) {
+    void navigateToRoutineAndHighlight(String routineId) {
         if (routineId == null || routineId.isEmpty() || AutomationStore.getById(this, routineId) == null) {
             Toast.makeText(this, getString(R.string.toast_target_routine_not_found), Toast.LENGTH_SHORT).show();
             return;

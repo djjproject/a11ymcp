@@ -1146,6 +1146,7 @@
     <string name="msg_store_load_failed_fmt">스토어 로드 실패: %1$s</string>
     <string name="btn_store_update">업데이트</string>
     <string name="btn_store_installed">설치됨</string>
+    <string name="btn_store_go_routine">루틴으로 이동</string>
     <string name="btn_store_install">설치</string>
     <string name="btn_store_reinstall">다시 설치</string>
     <string name="msg_store_no_rating">별점 없음</string>
@@ -1209,4 +1210,7 @@
     <string name="dlg_store_exists_msg_fmt">\'%1$s\' 루틴이 이미 기기에 있습니다.\n기존 루틴에 덮어쓸까요, 새로 추가할까요?</string>
     <string name="btn_store_overwrite">덮어쓰기</string>
     <string name="btn_store_add_new">새로 추가</string>
+    <string name="btn_store_fork">포크해서 수정</string>
+    <string name="toast_store_forked_fmt">\'%1$s\' 포크 완료! 수정 후 스토어에 개선 버전을 공유해 보세요.</string>
+    <string name="label_store_forked_from_fmt">🍴 @%1$s 에서 포크됨</string>
 </resources>

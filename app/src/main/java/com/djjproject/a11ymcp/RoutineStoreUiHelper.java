@@ -815,12 +815,21 @@ public final class RoutineStoreUiHelper {
 
         AutomationStore.Routine installed = AutomationStore.findByStoreId(act, item.id);
         boolean isInstalled = installed != null;
-        boolean hasUpdate = isInstalled && installed.storeVersion < item.storeVersion;
+        boolean isMine = RoutineStoreHelper.isLoggedIn(act)
+                && RoutineStoreHelper.getGithubUser(act).equalsIgnoreCase(item.author);
+        boolean hasUpdate = isInstalled
+                && (installed.storeVersion > 0 ? installed.storeVersion < item.storeVersion : !isMine);
         String btnLabel = hasUpdate
                 ? act.getString(R.string.btn_store_update)
-                : (isInstalled ? act.getString(R.string.btn_store_installed) : act.getString(R.string.btn_store_install));
+                : (isInstalled ? act.getString(R.string.btn_store_go_routine) : act.getString(R.string.btn_store_install));
         Button btnInstall = makePillBtn(act, pal, btnLabel, !isInstalled || hasUpdate);
-        btnInstall.setOnClickListener(v -> installRoutineAsync(act, item, btnInstall, onInstalled));
+        btnInstall.setOnClickListener(v -> {
+            if (isInstalled && !hasUpdate && installed != null && act instanceof MainActivity) {
+                ((MainActivity) act).navigateToRoutineAndHighlight(installed.id);
+                return;
+            }
+            installRoutineAsync(act, item, btnInstall, null, onInstalled);
+        });
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bLp.leftMargin = dp(act, 8);
@@ -838,6 +847,18 @@ public final class RoutineStoreUiHelper {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         mLp.topMargin = dp(act, 3);
         card.addView(tvMeta, mLp);
+
+        if (item.forkedFrom != null && !item.forkedFrom.isEmpty()) {
+            TextView tvFork = new TextView(act);
+            tvFork.setText(act.getString(R.string.label_store_forked_from_fmt,
+                    item.forkedFromAuthor != null && !item.forkedFromAuthor.isEmpty() ? item.forkedFromAuthor : item.forkedFrom));
+            tvFork.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            tvFork.setTextColor(pal.primary);
+            LinearLayout.LayoutParams fkLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            fkLp.topMargin = dp(act, 4);
+            card.addView(tvFork, fkLp);
+        }
 
         if (!item.description.isEmpty()) {
             TextView tvDesc = new TextView(act);
@@ -889,7 +910,7 @@ public final class RoutineStoreUiHelper {
     }
 
     private static void installRoutineAsync(
-            Activity act, RoutineStoreHelper.StoreRoutine item, Button btn, Runnable onInstalled) {
+            Activity act, RoutineStoreHelper.StoreRoutine item, Button btn, Dialog detailDlgToClose, Runnable onInstalled) {
         AutomationStore.Routine existing = AutomationStore.findByStoreId(act, item.id);
         if (existing != null) {
             boolean isDark = (act.getResources().getConfiguration().uiMode
@@ -902,18 +923,18 @@ public final class RoutineStoreUiHelper {
                     .setTitle(act.getString(R.string.dlg_store_exists_title))
                     .setMessage(act.getString(R.string.dlg_store_exists_msg_fmt, item.name))
                     .setPositiveButton(act.getString(R.string.btn_store_overwrite), (d, w) ->
-                            doInstallRoutineAsync(act, item, btn, true, onInstalled))
+                            doInstallRoutineAsync(act, item, btn, true, detailDlgToClose, onInstalled))
                     .setNeutralButton(act.getString(R.string.btn_store_add_new), (d, w) ->
-                            doInstallRoutineAsync(act, item, btn, false, onInstalled))
+                            doInstallRoutineAsync(act, item, btn, false, detailDlgToClose, onInstalled))
                     .setNegativeButton(act.getString(R.string.btn_cancel), null)
                     .create());
             return;
         }
-        doInstallRoutineAsync(act, item, btn, true, onInstalled);
+        doInstallRoutineAsync(act, item, btn, true, detailDlgToClose, onInstalled);
     }
 
     private static void doInstallRoutineAsync(
-            Activity act, RoutineStoreHelper.StoreRoutine item, Button btn, boolean overwriteExisting, Runnable onInstalled) {
+            Activity act, RoutineStoreHelper.StoreRoutine item, Button btn, boolean overwriteExisting, Dialog detailDlgToClose, Runnable onInstalled) {
         btn.setEnabled(false);
         btn.setText("...");
         EXEC.execute(() -> {
@@ -925,7 +946,16 @@ public final class RoutineStoreUiHelper {
                             : act.getString(R.string.toast_store_installed_fmt, item.name);
                     Toast.makeText(act, msg, Toast.LENGTH_LONG).show();
                     btn.setEnabled(true);
-                    btn.setText(act.getString(R.string.btn_store_installed));
+                    btn.setText(act.getString(R.string.btn_store_go_routine));
+                    final String installedLocalId = (res.routine != null) ? res.routine.id : null;
+                    btn.setOnClickListener(v -> {
+                        if (detailDlgToClose != null && detailDlgToClose.isShowing()) {
+                            detailDlgToClose.dismiss();
+                        }
+                        if (act instanceof MainActivity && installedLocalId != null) {
+                            ((MainActivity) act).navigateToRoutineAndHighlight(installedLocalId);
+                        }
+                    });
                     if (onInstalled != null) onInstalled.run();
                 });
             } catch (Throwable t) {
@@ -1128,6 +1158,22 @@ public final class RoutineStoreUiHelper {
                 + (item.ratingCount > 0 ? String.format(Locale.US, "★ %.1f (%d)", item.avgRating, item.ratingCount) : act.getString(R.string.msg_store_no_rating)));
         infoCard.addView(tvRatingSummary);
 
+        if (item.forkedFrom != null && !item.forkedFrom.isEmpty()) {
+            TextView tvFork = new TextView(act);
+            tvFork.setText(act.getString(R.string.label_store_forked_from_fmt,
+                    item.forkedFromAuthor != null && !item.forkedFromAuthor.isEmpty() ? item.forkedFromAuthor : item.forkedFrom));
+            tvFork.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            tvFork.setTextColor(pal.primary);
+            LinearLayout.LayoutParams fkLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            fkLp.topMargin = dp(act, 6);
+            tvFork.setOnClickListener(v -> {
+                if (dlgRef[0] != null) dlgRef[0].dismiss();
+                openRoutineById(act, isDark, item.forkedFrom, onInstalled);
+            });
+            infoCard.addView(tvFork, fkLp);
+        }
+
         if (!item.description.isEmpty()) {
             TextView tvDesc = new TextView(act);
             tvDesc.setText(item.description);
@@ -1172,12 +1218,22 @@ public final class RoutineStoreUiHelper {
 
         AutomationStore.Routine installed = AutomationStore.findByStoreId(act, item.id);
         boolean isInstalled = installed != null;
-        boolean hasUpdate = isInstalled && installed.storeVersion < item.storeVersion;
+        boolean isMine = RoutineStoreHelper.isLoggedIn(act)
+                && RoutineStoreHelper.getGithubUser(act).equalsIgnoreCase(item.author);
+        boolean hasUpdate = isInstalled
+                && (installed.storeVersion > 0 ? installed.storeVersion < item.storeVersion : !isMine);
         Button btnInstall = makePillBtn(act, pal,
                 hasUpdate ? act.getString(R.string.btn_store_update)
-                        : (isInstalled ? act.getString(R.string.btn_store_reinstall) : act.getString(R.string.btn_store_install)),
-                true);
-        btnInstall.setOnClickListener(v -> installRoutineAsync(act, item, btnInstall, onInstalled));
+                        : (isInstalled ? act.getString(R.string.btn_store_go_routine) : act.getString(R.string.btn_store_install)),
+                !isInstalled || hasUpdate);
+        btnInstall.setOnClickListener(v -> {
+            if (isInstalled && !hasUpdate && installed != null && act instanceof MainActivity) {
+                if (dlgRef[0] != null && dlgRef[0].isShowing()) dlgRef[0].dismiss();
+                ((MainActivity) act).navigateToRoutineAndHighlight(installed.id);
+                return;
+            }
+            installRoutineAsync(act, item, btnInstall, dlgRef[0], onInstalled);
+        });
         LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(0, dp(act, 40), 1f);
         iLp.rightMargin = dp(act, 8);
         actionRow.addView(btnInstall, iLp);
@@ -1186,6 +1242,37 @@ public final class RoutineStoreUiHelper {
         btnPreview.setOnClickListener(v -> showCodePreviewDialog(act, isDark, item));
         actionRow.addView(btnPreview, new LinearLayout.LayoutParams(0, dp(act, 40), 1f));
         infoCard.addView(actionRow, arLp);
+
+        Button btnFork = makePillBtn(act, pal, act.getString(R.string.btn_store_fork), false);
+        btnFork.setOnClickListener(v -> {
+            btnFork.setEnabled(false);
+            btnFork.setText("...");
+            EXEC.execute(() -> {
+                try {
+                    RoutineStoreHelper.InstallResult res = RoutineStoreHelper.forkRoutine(act, item);
+                    MAIN.post(() -> {
+                        btnFork.setEnabled(true);
+                        btnFork.setText(act.getString(R.string.btn_store_fork));
+                        Toast.makeText(act, act.getString(R.string.toast_store_forked_fmt, item.name), Toast.LENGTH_LONG).show();
+                        if (onInstalled != null) onInstalled.run();
+                        if (dlgRef[0] != null && dlgRef[0].isShowing()) dlgRef[0].dismiss();
+                        if (act instanceof MainActivity && res.routine != null && res.routine.id != null) {
+                            ((MainActivity) act).navigateToRoutineAndHighlight(res.routine.id);
+                        }
+                    });
+                } catch (Throwable t) {
+                    MAIN.post(() -> {
+                        btnFork.setEnabled(true);
+                        btnFork.setText(act.getString(R.string.btn_store_fork));
+                        Toast.makeText(act, String.valueOf(t.getMessage()), Toast.LENGTH_LONG).show();
+                    });
+                }
+            });
+        });
+        LinearLayout.LayoutParams forkLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 40));
+        forkLp.topMargin = dp(act, 8);
+        infoCard.addView(btnFork, forkLp);
 
         if (RoutineStoreHelper.isLoggedIn(act)
                 && RoutineStoreHelper.getGithubUser(act).equalsIgnoreCase(item.author)) {

@@ -84,6 +84,8 @@ public final class RoutineStoreHelper {
         public int commentCount = 0;
         public int linkedTaskCount = 0;
         public int linkedTriggerCount = 0;
+        public String forkedFrom = "";
+        public String forkedFromAuthor = "";
 
         public static StoreRoutine fromJson(JSONObject o) {
             if (o == null) return null;
@@ -107,6 +109,8 @@ public final class RoutineStoreHelper {
             r.commentCount = o.optInt("comment_count", 0);
             r.linkedTaskCount = Math.max(0, o.optInt("linked_task_count", 0));
             r.linkedTriggerCount = Math.max(0, o.optInt("linked_trigger_count", 0));
+            r.forkedFrom = o.optString("forked_from", "").trim();
+            r.forkedFromAuthor = o.optString("forked_from_author", "").trim();
             fillStringList(o.optJSONArray("tags"), r.tags);
             fillStringList(o.optJSONArray("used_tools"), r.usedTools);
             fillStringList(o.optJSONArray("risk_flags"), r.riskFlags);
@@ -318,6 +322,71 @@ public final class RoutineStoreHelper {
 
     public static AutomationStore.Routine installRoutine(Context ctx, StoreRoutine item) throws Exception {
         return installRoutineWithLinked(ctx, item).routine;
+    }
+
+    public static InstallResult forkRoutine(Context ctx, StoreRoutine item) throws Exception {
+        JSONObject full = fetchRoutineJson(item);
+        String code = full.optString("code", "");
+        if (code.trim().isEmpty()) {
+            throw new IllegalStateException("Routine code is empty");
+        }
+        AutomationStore.Routine r = new AutomationStore.Routine();
+        r.name = full.optString("name", item.name).trim() + " (Fork)";
+        r.description = full.optString("description", item.description).trim();
+        r.code = code;
+        r.timeoutSec = full.optInt("timeout_sec", item.timeoutSec);
+        r.displayMode = full.optString("display_mode", item.displayMode);
+        r.storeId = "";
+        r.storeVersion = 0;
+        r.forkedFrom = item.id;
+        r.forkedFromAuthor = item.author != null ? item.author : "community";
+        JSONArray tArr = full.optJSONArray("tags");
+        if (tArr != null) {
+            fillStringList(tArr, r.tags);
+        } else {
+            r.tags.addAll(item.tags);
+        }
+        AutomationStore.Routine saved = AutomationStore.insertNewFromStore(ctx, r);
+        if (saved == null) {
+            throw new IllegalStateException("Failed to fork routine (max limit reached)");
+        }
+        InstallResult res = new InstallResult();
+        res.routine = saved;
+        JSONArray tasksArr = full.optJSONArray("scheduled_tasks");
+        if (tasksArr != null) {
+            for (int i = 0; i < tasksArr.length(); i++) {
+                JSONObject to = tasksArr.optJSONObject(i);
+                if (to == null) continue;
+                ScheduledTaskStore.Task t = ScheduledTaskStore.Task.fromJson(to);
+                if (t == null) continue;
+                t.id = ScheduledTaskStore.newTaskId();
+                t.automationId = saved.id;
+                t.enabled = false;
+                t.nextRunMs = 0L;
+                t.lastRunMs = 0L;
+                t.lastStatus = "";
+                ScheduledTaskStore.upsertImported(ctx, t);
+                res.linkedTasksInstalled++;
+            }
+        }
+        JSONArray trigsArr = full.optJSONArray("notification_triggers");
+        if (trigsArr != null) {
+            for (int i = 0; i < trigsArr.length(); i++) {
+                JSONObject tro = trigsArr.optJSONObject(i);
+                if (tro == null) continue;
+                NotificationTriggerStore.Trigger tr = NotificationTriggerStore.Trigger.fromJson(tro);
+                if (tr == null) continue;
+                tr.id = "ntrig_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+                tr.automationId = saved.id;
+                tr.enabled = false;
+                tr.lastTriggeredMs = 0L;
+                tr.lastTriggeredDate = "";
+                tr.triggerCount = 0;
+                NotificationTriggerStore.upsertImported(ctx, tr);
+                res.linkedTriggersInstalled++;
+            }
+        }
+        return res;
     }
 
     public static CommentsResult fetchComments(Context ctx, StoreRoutine item, boolean preferLiveApi) throws Exception {
@@ -600,6 +669,12 @@ public final class RoutineStoreHelper {
             }
             obj.put("tags", tArr);
             obj.put("code", r.code != null ? r.code : "");
+            if (r.forkedFrom != null && !r.forkedFrom.isEmpty()) {
+                obj.put("forked_from", r.forkedFrom);
+            }
+            if (r.forkedFromAuthor != null && !r.forkedFromAuthor.isEmpty()) {
+                obj.put("forked_from_author", r.forkedFromAuthor);
+            }
             if (linkedTasks != null && !linkedTasks.isEmpty()) {
                 JSONArray stArr = new JSONArray();
                 for (ScheduledTaskStore.Task t : linkedTasks) {
@@ -645,6 +720,9 @@ public final class RoutineStoreHelper {
         payload.put("title", "[Submit] " + (r.name != null ? r.name.trim() : r.id));
         payload.put("body", body);
         String resp = httpPostJson("https://api.github.com/repos/" + STORE_REPO + "/issues", payload.toString(), token);
+        String safeId = (r.storeId != null && !r.storeId.isEmpty() ? r.storeId : r.id)
+                .toLowerCase(Locale.US).replaceAll("[^a-z0-9_-]", "_");
+        AutomationStore.markUploadedToStore(ctx, r.id, safeId, Math.max(1, r.storeVersion + 1));
         return new JSONObject(resp).optString("html_url", "https://github.com/" + STORE_REPO + "/issues");
     }
 

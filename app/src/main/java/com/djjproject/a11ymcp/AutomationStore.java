@@ -70,6 +70,8 @@ public final class AutomationStore {
         public List<String> tags = new ArrayList<>();
         public String storeId = "";
         public int storeVersion = 0;
+        public String forkedFrom = "";
+        public String forkedFromAuthor = "";
         public long createdMs = 0L;
         public long updatedMs = 0L;
         public long lastRunMs = 0L;
@@ -96,6 +98,12 @@ public final class AutomationStore {
                 if (storeId != null && !storeId.isEmpty()) {
                     o.put("store_id", storeId);
                     o.put("store_version", storeVersion);
+                }
+                if (forkedFrom != null && !forkedFrom.isEmpty()) {
+                    o.put("forked_from", forkedFrom);
+                }
+                if (forkedFromAuthor != null && !forkedFromAuthor.isEmpty()) {
+                    o.put("forked_from_author", forkedFromAuthor);
                 }
                 o.put("created_ms", createdMs);
                 o.put("updated_ms", updatedMs);
@@ -137,6 +145,8 @@ public final class AutomationStore {
             }
             r.storeId = o.optString("store_id", "");
             r.storeVersion = o.optInt("store_version", 0);
+            r.forkedFrom = o.optString("forked_from", "").trim();
+            r.forkedFromAuthor = o.optString("forked_from_author", "").trim();
             r.createdMs = o.optLong("created_ms", 0L);
             r.updatedMs = o.optLong("updated_ms", 0L);
             r.lastRunMs = o.optLong("last_run_ms", 0L);
@@ -285,6 +295,19 @@ public final class AutomationStore {
         all.add(0, incoming);
         saveAll(ctx, all);
         return incoming;
+    }
+
+    public static synchronized void markUploadedToStore(Context ctx, String localId, String storeId, int newStoreVersion) {
+        if (ctx == null || localId == null || localId.isEmpty()) return;
+        List<Routine> all = list(ctx);
+        for (Routine r : all) {
+            if (localId.equals(r.id)) {
+                if (storeId != null && !storeId.isEmpty()) r.storeId = storeId;
+                r.storeVersion = Math.max(1, newStoreVersion);
+                saveAll(ctx, all);
+                return;
+            }
+        }
     }
 
     public static synchronized void reorder(Context ctx, List<String> orderedIds) {
