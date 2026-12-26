@@ -428,17 +428,36 @@ public final class RoutineStoreUiHelper {
         srLp.topMargin = dp(act, 8);
         topCard.addView(etSearch, srLp);
 
-        // Row 3: All-at-a-glance wrap chip grid with per-category counts
-        final String[] filterKeys = new String[] {
-                "all", "mine", "none", "finance", "shopping", "voucher", "utility", "notification", "system", "tutorial", "general"
-        };
-        final String[] activeFilter = new String[] { "all" };
-        ChipWrapLayout chipWrap = new ChipWrapLayout(act, dp(act, 6), dp(act, 6));
-        final List<TextView> filterChips = new ArrayList<>();
+        // Row 3: Clean 1-line filter bar: [전체 (N)] [내 루틴 (N)] [카테고리: ... ▾]
+        final String[] catKeys = RoutineStoreHelper.STORE_CATEGORIES;
+        final String[] activeFilter = new String[] { "all" }; // "all", "mine", or category key
+        LinearLayout filterRow = new LinearLayout(act);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        filterRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         csLp.topMargin = dp(act, 8);
-        topCard.addView(chipWrap, csLp);
+
+        final TextView chipAll = new TextView(act);
+        final TextView chipMine = new TextView(act);
+        final TextView chipCat = new TextView(act);
+        for (TextView c : new TextView[]{chipAll, chipMine, chipCat}) {
+            c.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            c.setGravity(Gravity.CENTER);
+            c.setSingleLine(true);
+            c.setEllipsize(TextUtils.TruncateAt.END);
+            c.setIncludeFontPadding(false);
+            c.setPadding(dp(act, 6), dp(act, 8), dp(act, 6), dp(act, 8));
+        }
+        LinearLayout.LayoutParams fAllLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        fAllLp.rightMargin = dp(act, 8);
+        LinearLayout.LayoutParams fMineLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        fMineLp.rightMargin = dp(act, 8);
+        LinearLayout.LayoutParams fCatLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        filterRow.addView(chipAll, fAllLp);
+        filterRow.addView(chipMine, fMineLp);
+        filterRow.addView(chipCat, fCatLp);
+        topCard.addView(filterRow, csLp);
         host.addView(topCard);
 
         final LinearLayout listBox = new LinearLayout(act);
@@ -452,55 +471,89 @@ public final class RoutineStoreUiHelper {
 
         final Runnable updateChipStyles = () -> {
             String myUser = RoutineStoreHelper.getGithubUser(act);
-            for (int i = 0; i < filterChips.size(); i++) {
-                String fk = filterKeys[i];
-                boolean sel = fk.equals(activeFilter[0]);
-                int cnt = 0;
-                for (RoutineStoreHelper.StoreRoutine item : allItems) {
-                    if ("all".equals(fk)) {
-                        cnt++;
-                    } else if ("mine".equals(fk)) {
-                        if (!myUser.isEmpty() && myUser.equalsIgnoreCase(item.author)) cnt++;
-                    } else {
-                        String ic = (item.category != null && !item.category.isEmpty()) ? item.category : "none";
-                        if (fk.equalsIgnoreCase(ic)) cnt++;
-                    }
+            int allCnt = allItems.size();
+            int mineCnt = 0;
+            int catCnt = 0;
+            String cur = activeFilter[0];
+            boolean isCatMode = !"all".equals(cur) && !"mine".equals(cur);
+            for (RoutineStoreHelper.StoreRoutine item : allItems) {
+                if (!myUser.isEmpty() && myUser.equalsIgnoreCase(item.author)) mineCnt++;
+                if (isCatMode) {
+                    String ic = (item.category != null && !item.category.isEmpty()) ? item.category : "none";
+                    if (cur.equalsIgnoreCase(ic)) catCnt++;
                 }
-                TextView tv = filterChips.get(i);
-                tv.setText(getCategoryLabel(act, fk) + " (" + cnt + ")");
-                tv.setTextColor(sel ? pal.onPrimary : pal.textSecondary);
-                tv.setTypeface(null, sel ? Typeface.BOLD : Typeface.NORMAL);
-                tv.setBackground(roundedBg(sel ? pal.primary : pal.surface2, sel ? 0 : pal.outline, dp(act, 15), sel ? 0 : dp(act, 1)));
             }
+
+            chipAll.setText(act.getString(R.string.cat_store_all) + " (" + allCnt + ")");
+            chipMine.setText(act.getString(R.string.cat_store_mine) + " (" + mineCnt + ")");
+            chipCat.setText(isCatMode
+                    ? (getCategoryLabel(act, cur) + " (" + catCnt + ") ▾")
+                    : (act.getString(R.string.label_store_category) + " ▾"));
+
+            boolean selAll = "all".equals(cur);
+            boolean selMine = "mine".equals(cur);
+            chipAll.setTextColor(selAll ? pal.onPrimary : pal.textSecondary);
+            chipAll.setTypeface(null, selAll ? Typeface.BOLD : Typeface.NORMAL);
+            chipAll.setBackground(roundedBg(selAll ? pal.primary : pal.surface2, selAll ? 0 : pal.outline, dp(act, 16), selAll ? 0 : dp(act, 1)));
+
+            chipMine.setTextColor(selMine ? pal.onPrimary : pal.textSecondary);
+            chipMine.setTypeface(null, selMine ? Typeface.BOLD : Typeface.NORMAL);
+            chipMine.setBackground(roundedBg(selMine ? pal.primary : pal.surface2, selMine ? 0 : pal.outline, dp(act, 16), selMine ? 0 : dp(act, 1)));
+
+            chipCat.setTextColor(isCatMode ? pal.onPrimary : pal.textSecondary);
+            chipCat.setTypeface(null, isCatMode ? Typeface.BOLD : Typeface.NORMAL);
+            chipCat.setBackground(roundedBg(isCatMode ? pal.primary : pal.surface2, isCatMode ? 0 : pal.outline, dp(act, 16), isCatMode ? 0 : dp(act, 1)));
         };
 
         final Runnable[] renderRef = new Runnable[1];
-        for (int i = 0; i < filterKeys.length; i++) {
-            final String fk = filterKeys[i];
-            TextView chip = new TextView(act);
-            chip.setText(getCategoryLabel(act, fk) + " (0)");
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            chip.setIncludeFontPadding(false);
-            chip.setPadding(dp(act, 11), dp(act, 7), dp(act, 11), dp(act, 7));
-            chip.setOnClickListener(v -> {
-                if ("mine".equals(fk) && !RoutineStoreHelper.isLoggedIn(act)) {
-                    showGithubLoginDialog(act, isDark, () -> {
-                        refreshAuthLabel.run();
-                        if (RoutineStoreHelper.isLoggedIn(act)) {
-                            activeFilter[0] = "mine";
-                            updateChipStyles.run();
-                            if (renderRef[0] != null) renderRef[0].run();
-                        }
-                    });
-                    return;
+        chipAll.setOnClickListener(v -> {
+            activeFilter[0] = "all";
+            if (renderRef[0] != null) renderRef[0].run();
+        });
+        chipMine.setOnClickListener(v -> {
+            if (!RoutineStoreHelper.isLoggedIn(act)) {
+                showGithubLoginDialog(act, isDark, () -> {
+                    refreshAuthLabel.run();
+                    if (RoutineStoreHelper.isLoggedIn(act)) {
+                        activeFilter[0] = "mine";
+                        if (renderRef[0] != null) renderRef[0].run();
+                    }
+                });
+                return;
+            }
+            activeFilter[0] = "mine";
+            if (renderRef[0] != null) renderRef[0].run();
+        });
+        chipCat.setOnClickListener(v -> {
+            int dlgTheme = isDark
+                    ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                    : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+            String[] keys = new String[catKeys.length + 1];
+            String[] labels = new String[catKeys.length + 1];
+            keys[0] = "all";
+            labels[0] = act.getString(R.string.cat_store_all) + " (" + allItems.size() + ")";
+            int checkedIdx = "all".equals(activeFilter[0]) ? 0 : -1;
+            for (int i = 0; i < catKeys.length; i++) {
+                String ck = catKeys[i];
+                keys[i + 1] = ck;
+                int c = 0;
+                for (RoutineStoreHelper.StoreRoutine it : allItems) {
+                    String ic = (it.category != null && !it.category.isEmpty()) ? it.category : "none";
+                    if (ck.equalsIgnoreCase(ic)) c++;
                 }
-                activeFilter[0] = fk;
-                updateChipStyles.run();
-                if (renderRef[0] != null) renderRef[0].run();
-            });
-            filterChips.add(chip);
-            chipWrap.addView(chip);
-        }
+                labels[i + 1] = getCategoryLabel(act, ck) + " (" + c + ")";
+                if (ck.equalsIgnoreCase(activeFilter[0])) checkedIdx = i + 1;
+            }
+            new AlertDialog.Builder(act, dlgTheme)
+                    .setTitle(act.getString(R.string.label_store_category))
+                    .setSingleChoiceItems(labels, checkedIdx, (d, which) -> {
+                        activeFilter[0] = keys[which];
+                        d.dismiss();
+                        if (renderRef[0] != null) renderRef[0].run();
+                    })
+                    .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                    .show();
+        });
         updateChipStyles.run();
 
         renderRef[0] = () -> {
@@ -988,7 +1041,6 @@ public final class RoutineStoreUiHelper {
             String shareText = "[A11yMCP 루틴] " + item.name + "\n" + shareUrl;
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType("text/plain");
-            send.putExtra(Intent.EXTRA_SUBJECT, item.name);
             send.putExtra(Intent.EXTRA_TEXT, shareText);
             try {
                 act.startActivity(Intent.createChooser(send, act.getString(R.string.btn_store_share_link)));
@@ -1126,6 +1178,7 @@ public final class RoutineStoreUiHelper {
                                     MAIN.post(() -> {
                                         btnEditCat.setEnabled(true);
                                         btnEditCat.setText(act.getString(R.string.btn_store_edit_category_fmt, getCategoryLabel(act, chosen)));
+                                        if (onInstalled != null) onInstalled.run();
                                         Toast.makeText(act, act.getString(R.string.toast_store_category_updated), Toast.LENGTH_LONG).show();
                                     });
                                 } catch (Throwable t) {

@@ -204,7 +204,7 @@ public final class RoutineStoreHelper {
     }
 
     public static List<StoreRoutine> fetchCatalog() throws Exception {
-        String raw = httpGet(STORE_PAGES_BASE + "/index.json", null);
+        String raw = httpGet(STORE_PAGES_BASE + "/index.json?t=" + System.currentTimeMillis(), null);
         JSONObject root = new JSONObject(raw);
         JSONArray arr = root.optJSONArray("routines");
         List<StoreRoutine> list = new ArrayList<>();
@@ -269,7 +269,7 @@ public final class RoutineStoreHelper {
         String path = item.commentsPath != null && !item.commentsPath.isEmpty()
                 ? item.commentsPath
                 : ("comments/" + item.id + ".json");
-        String raw = httpGet(STORE_PAGES_BASE + "/" + path, null);
+        String raw = httpGet(STORE_PAGES_BASE + "/" + path + "?t=" + System.currentTimeMillis(), null);
         JSONObject root = new JSONObject(raw);
         CommentsResult res = new CommentsResult();
         res.issueNumber = root.optInt("issue_number", item.issueNumber);
@@ -610,6 +610,7 @@ public final class RoutineStoreHelper {
         conn.setConnectTimeout(10_000);
         conn.setReadTimeout(12_000);
         conn.setRequestProperty("Accept", "application/vnd.github+json, application/json");
+        conn.setRequestProperty("Cache-Control", "no-cache");
         conn.setRequestProperty("User-Agent", "A11yMCP-RoutineStore");
         if (bearerToken != null && !bearerToken.isEmpty()) {
             conn.setRequestProperty("Authorization", "Bearer " + bearerToken);
