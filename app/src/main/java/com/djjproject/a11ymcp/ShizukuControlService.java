@@ -60,6 +60,43 @@ public class ShizukuControlService extends Binder {
 
     // Fast VD guard: IActivityController (exported=true NEW_TASK pre-intercept) + ITaskStackListener (~20ms recovery)
     private volatile String activeVdPkg = "";
+    private volatile int activeVdUserId = -1;
+
+    private static String parseSpecPkg(String spec) {
+        if (spec == null) return "";
+        String s = spec.trim();
+        int colon = s.indexOf(':');
+        if (colon > 0) {
+            String left = s.substring(0, colon).trim();
+            boolean digits = !left.isEmpty();
+            for (int i = 0; i < left.length(); i++) {
+                if (!Character.isDigit(left.charAt(i))) { digits = false; break; }
+            }
+            if (digits) return s.substring(colon + 1).trim();
+        }
+        return s;
+    }
+
+    private static int parseSpecUserId(String spec) {
+        if (spec == null) return -1;
+        String s = spec.trim();
+        int colon = s.indexOf(':');
+        if (colon > 0) {
+            String left = s.substring(0, colon).trim();
+            if (!left.isEmpty()) {
+                try {
+                    return Integer.parseInt(left);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static String encodeSpec(String pkg, int userId) {
+        if (pkg == null || pkg.isEmpty()) return "";
+        return userId >= 0 ? (userId + ":" + pkg) : pkg;
+    }
     private final java.util.concurrent.ExecutorService vdFastExec =
             java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "shizuku-vd-fast"));
     private final java.util.concurrent.ConcurrentHashMap<android.content.ComponentName, Boolean> exportedCache =
@@ -203,8 +240,9 @@ public class ShizukuControlService extends Binder {
             }
             case TX_SET_ACTIVE_VD_PKG: {
                 data.enforceInterface(DESCRIPTOR);
-                String pkg = data.readString();
-                activeVdPkg = pkg != null ? pkg.trim() : "";
+                String spec = data.readString();
+                activeVdPkg = parseSpecPkg(spec);
+                activeVdUserId = parseSpecUserId(spec);
                 reply.writeNoException();
                 reply.writeInt(1);
                 return true;
@@ -1282,8 +1320,10 @@ public class ShizukuControlService extends Binder {
                 StackTarget st = new StackTarget();
                 st.stackId = taskId;
                 st.taskId = taskId;
+                st.userId = extractRootTaskUserId(info);
                 st.topComponent = baseCn.flattenToShortString();
-                byPkg.computeIfAbsent(pkg, k -> new java.util.ArrayList<>()).add(st);
+                String groupKey = (st.userId >= 0 ? (st.userId + ":") : "") + pkg;
+                byPkg.computeIfAbsent(groupKey, k -> new java.util.ArrayList<>()).add(st);
             }
 
             java.lang.reflect.Method removeTaskMethod = null;
@@ -1401,20 +1441,31 @@ public class ShizukuControlService extends Binder {
     private void scheduleFastDriftCheck() {
         final int vdId = virtualDisplayId;
         final String pkg = activeVdPkg;
+        final int uid = activeVdUserId;
         if (vdId <= 0 || pkg == null || pkg.isEmpty()) return;
         long now = SystemClock.uptimeMillis();
         if (now - lastFastRecoverMs < 180L) return;
         lastFastRecoverMs = now;
         vdFastExec.execute(() -> {
-            if (virtualDisplayId != vdId || !pkg.equals(activeVdPkg)) return;
+            if (virtualDisplayId != vdId || !pkg.equals(activeVdPkg) || uid != activeVdUserId) return;
             try {
-                java.util.List<StackTarget> escaped = findMatchingRootTasksOnDisplayViaBinder(0, pkg);
+                int effUid = uid;
+                if (effUid < 0) {
+                    java.util.List<StackTarget> onVd = findMatchingRootTasksOnDisplayViaBinder(vdId, pkg, -1);
+                    for (StackTarget t : onVd) {
+                        if (t.userId >= 0) {
+                            effUid = t.userId;
+                            break;
+                        }
+                    }
+                }
+                java.util.List<StackTarget> escaped = findMatchingRootTasksOnDisplayViaBinder(0, pkg, effUid);
                 if (escaped.isEmpty()) return;
-                // Only fast-recover if a task of activeVdPkg is actually visible on Display 0
-                String mvRes = moveTaskToDisplay(pkg, vdId);
+                // Only fast-recover if a matching (pkg, userId) task is actually on Display 0
+                String mvRes = moveTaskToDisplay(encodeSpec(pkg, effUid), vdId);
                 if (new JSONObject(mvRes).optBoolean("ok", false)) {
-                    android.util.Log.i("ShizukuControl", "ITaskStackListener fast-recovered " + pkg
-                            + " -> display " + vdId);
+                    android.util.Log.i("ShizukuControl", "ITaskStackListener fast-recovered "
+                            + encodeSpec(pkg, effUid) + " -> display " + vdId);
                 }
             } catch (Throwable ignored) {
             }
@@ -1525,6 +1576,11 @@ public class ShizukuControlService extends Binder {
         if (!curPkg.equals(pkg)) {
             return true;
         }
+        // Secondary user / work profile (e.g. TwinnDroid u10): never intercept and relaunch as u0;
+        // let ITaskStackListener fast-recover the exact userId task instead.
+        if (activeVdUserId > 0) {
+            return true;
+        }
         // Only intercept FLAG_ACTIVITY_NEW_TASK starts (non-startActivityForResult, ApplicationContext launches)
         if ((intent.getFlags() & android.content.Intent.FLAG_ACTIVITY_NEW_TASK) == 0) {
             return true;
@@ -1593,13 +1649,38 @@ public class ShizukuControlService extends Binder {
             activeVirtualDevice = null;
         }
         virtualDisplayId = -1;
+        activeVdPkg = "";
+        activeVdUserId = -1;
         vdWidth = 0;
         vdHeight = 0;
         vdDpi = 0;
         ensureMainDisplayIme();
     }
 
+    private static int extractRootTaskUserId(Object info) {
+        if (info == null) return -1;
+        try {
+            return info.getClass().getField("userId").getInt(info);
+        } catch (Throwable ignored) {
+        }
+        try {
+            Object uidsObj = info.getClass().getField("childTaskUserIds").get(info);
+            if (uidsObj instanceof int[]) {
+                int[] uids = (int[]) uidsObj;
+                if (uids.length > 0) {
+                    return uids[uids.length - 1];
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1;
+    }
+
     private static java.util.List<StackTarget> findMatchingRootTasksOnDisplayViaBinder(int displayId, String pkgFilter) {
+        return findMatchingRootTasksOnDisplayViaBinder(displayId, pkgFilter, -1);
+    }
+
+    private static java.util.List<StackTarget> findMatchingRootTasksOnDisplayViaBinder(int displayId, String pkgFilter, int userIdFilter) {
         java.util.List<StackTarget> out = new java.util.ArrayList<>();
         boolean hasFilter = pkgFilter != null && !pkgFilter.isEmpty();
         try {
@@ -1624,6 +1705,10 @@ public class ShizukuControlService extends Binder {
                     }
                 }
                 if (taskId <= 0) continue;
+                int taskUserId = extractRootTaskUserId(info);
+                if (userIdFilter >= 0 && taskUserId >= 0 && taskUserId != userIdFilter) {
+                    continue;
+                }
                 boolean visible = false;
                 try {
                     visible = info.getClass().getField("visible").getBoolean(info);
@@ -1669,6 +1754,8 @@ public class ShizukuControlService extends Binder {
                 StackTarget st = new StackTarget();
                 st.stackId = taskId;
                 st.taskId = taskId;
+                st.userId = taskUserId;
+                st.visible = visible;
                 st.topComponent = topComp;
                 out.add(st);
             }
@@ -1677,7 +1764,7 @@ public class ShizukuControlService extends Binder {
         return out;
     }
 
-    private String moveTaskToDisplay(String pkgFilter, int targetDisplayId) {
+    private String moveTaskToDisplay(String pkgSpec, int targetDisplayId) {
         JSONObject obj = new JSONObject();
         try {
             if (targetDisplayId <= 0) {
@@ -1685,11 +1772,25 @@ public class ShizukuControlService extends Binder {
                 obj.put("error", "Invalid target display id");
                 return obj.toString();
             }
+            String pkgFilter = parseSpecPkg(pkgSpec);
+            int targetUserId = parseSpecUserId(pkgSpec);
             boolean hasFilter = pkgFilter != null && !pkgFilter.isEmpty();
-            java.util.List<StackTarget> targets = findMatchingRootTasksOnDisplayViaBinder(0, pkgFilter);
+            // Multi-user / TwinnDroid guard: if caller did not specify userId, check whether pkgFilter
+            // is ALREADY running on targetDisplayId under a specific userId (e.g. u10). If so, lock
+            // targetUserId to that userId so we NEVER pull main user (u0) from Display 0 onto the VD!
+            if (hasFilter && targetUserId < 0) {
+                java.util.List<StackTarget> alreadyOnTarget = findMatchingRootTasksOnDisplayViaBinder(targetDisplayId, pkgFilter, -1);
+                for (StackTarget onVd : alreadyOnTarget) {
+                    if (onVd.userId >= 0) {
+                        targetUserId = onVd.userId;
+                        break;
+                    }
+                }
+            }
+            java.util.List<StackTarget> targets = findMatchingRootTasksOnDisplayViaBinder(0, pkgFilter, targetUserId);
             if (targets.isEmpty()) {
                 String stacks = new JSONObject(execShell("am stack list")).optString("stdout", "");
-                StackTarget fallback = findStackOnDisplay(stacks, 0, pkgFilter, hasFilter);
+                StackTarget fallback = findStackOnDisplay(stacks, 0, pkgFilter, hasFilter, targetUserId);
                 if (fallback != null && fallback.stackId > 0) {
                     targets.add(fallback);
                 }
@@ -1697,7 +1798,7 @@ public class ShizukuControlService extends Binder {
             if (targets.isEmpty()) {
                 obj.put("ok", false);
                 obj.put("error", hasFilter
-                        ? ("No task found on Display 0 for " + pkgFilter)
+                        ? ("No task found on Display 0 for " + encodeSpec(pkgFilter, targetUserId))
                         : "No task found on Display 0");
                 return obj.toString();
             }
@@ -1740,6 +1841,7 @@ public class ShizukuControlService extends Binder {
                 boolean fronted = bringTaskToFront(lastMoved.taskId, lastMoved.stackId);
                 obj.put("fronted", fronted);
                 obj.put("task_id", lastMoved.taskId);
+                obj.put("user_id", lastMoved.userId);
                 obj.put("top_component", lastMoved.topComponent);
                 obj.put("moved_count", movedCount);
             }
@@ -1756,7 +1858,7 @@ public class ShizukuControlService extends Binder {
         return obj.toString();
     }
 
-    private String moveTopTaskToMain(String pkgFilter, boolean destroyAfter) {
+    private String moveTopTaskToMain(String pkgSpec, boolean destroyAfter) {
         JSONObject obj = new JSONObject();
         try {
             if (virtualDisplayId <= 0) {
@@ -1764,8 +1866,10 @@ public class ShizukuControlService extends Binder {
                 obj.put("error", "No active virtual display");
                 return obj.toString();
             }
+            String pkgFilter = parseSpecPkg(pkgSpec);
+            int userIdFilter = parseSpecUserId(pkgSpec);
             String stacks = new JSONObject(execShell("am stack list")).optString("stdout", "");
-            StackTarget target = findStackOnDisplay(stacks, virtualDisplayId, pkgFilter);
+            StackTarget target = findStackOnDisplay(stacks, virtualDisplayId, pkgFilter, false, userIdFilter);
             if (target == null || target.stackId <= 0) {
                 obj.put("ok", false);
                 obj.put("error", "No task found on display " + virtualDisplayId);
@@ -1871,17 +1975,24 @@ public class ShizukuControlService extends Binder {
     private static class StackTarget {
         int stackId = -1;
         int taskId = -1;
+        int userId = -1;
+        boolean visible = false;
         String topComponent = "";
     }
 
     private static StackTarget findStackOnDisplay(String stackDump, int displayId, String pkgFilter) {
-        return findStackOnDisplay(stackDump, displayId, pkgFilter, false);
+        return findStackOnDisplay(stackDump, displayId, pkgFilter, false, -1);
     }
 
     private static StackTarget findStackOnDisplay(String stackDump, int displayId, String pkgFilter, boolean includeInvisible) {
+        return findStackOnDisplay(stackDump, displayId, pkgFilter, includeInvisible, -1);
+    }
+
+    private static StackTarget findStackOnDisplay(String stackDump, int displayId, String pkgFilter, boolean includeInvisible, int userIdFilter) {
         Pattern rootPat = Pattern.compile("RootTask id=(\\d+).*displayId=(\\d+)");
         Pattern taskPat = Pattern.compile("taskId=(\\d+):\\s*([^\\s]+)");
         Pattern topPat = Pattern.compile("topActivity=ComponentInfo\\{([^}]+)\\}");
+        Pattern userPat = Pattern.compile("(?:userId=|\\bu)(\\d+)\\b");
         boolean hasFilter = pkgFilter != null && !pkgFilter.isEmpty();
         int curStack = -1;
         int curDisplay = -1;
@@ -1900,11 +2011,24 @@ public class ShizukuControlService extends Binder {
             if (curDisplay == displayId && curStack > 0) {
                 Matcher tm = taskPat.matcher(line);
                 if (tm.find()) {
+                    int lineUserId = -1;
+                    Matcher um = userPat.matcher(line);
+                    if (um.find()) {
+                        try {
+                            lineUserId = Integer.parseInt(um.group(1));
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                    if (userIdFilter >= 0 && lineUserId >= 0 && lineUserId != userIdFilter) {
+                        continue;
+                    }
                     boolean isExplicitlyInvisible = line.contains("visible=false");
                     boolean isExplicitlyVisible = line.contains("visible=true");
                     StackTarget st = new StackTarget();
                     st.stackId = curStack;
                     st.taskId = Integer.parseInt(tm.group(1));
+                    st.userId = lineUserId;
+                    st.visible = !isExplicitlyInvisible;
                     String rawComp = tm.group(2);
                     int rawSlash = rawComp.indexOf('/');
                     String pkg = rawSlash > 0 ? rawComp.substring(0, rawSlash) : rawComp;

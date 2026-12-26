@@ -96,6 +96,18 @@ public class ShizukuBridge {
     }
     private static volatile CountDownLatch bindLatch = null;
     private static volatile String activeVdPackage = "";
+    private static volatile int activeVdUserId = -1;
+
+    public static String encodePkgWithUser(String pkg, int userId) {
+        if (pkg == null) return "";
+        String clean = pkg.trim();
+        if (clean.isEmpty()) return "";
+        return userId >= 0 ? (userId + ":" + clean) : clean;
+    }
+
+    public static int getActiveVdUserId() {
+        return activeVdUserId;
+    }
     private static final java.util.concurrent.ConcurrentHashMap<String, String> LAUNCH_COMPONENT_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.concurrent.ExecutorService BG_LAUNCH_EXEC =
@@ -359,13 +371,28 @@ public class ShizukuBridge {
     }
 
     public static void setActiveVdPackage(String pkg) {
+        setActiveVdPackage(pkg, -1);
+    }
+
+    public static void setActiveVdPackage(String pkg, int userId) {
         String clean = pkg != null ? pkg.trim() : "";
+        int uid = userId;
+        int colon = clean.indexOf(':');
+        if (colon > 0 && uid < 0) {
+            try {
+                uid = Integer.parseInt(clean.substring(0, colon).trim());
+                clean = clean.substring(colon + 1).trim();
+            } catch (NumberFormatException ignored) {
+            }
+        }
         activeVdPackage = clean;
-        syncActiveVdPkgToShizuku(clean);
+        activeVdUserId = uid;
+        syncActiveVdPkgToShizuku(encodePkgWithUser(clean, uid));
     }
 
     public static void clearActiveVdPackage() {
         activeVdPackage = "";
+        activeVdUserId = -1;
         syncActiveVdPkgToShizuku("");
     }
 
@@ -1138,14 +1165,14 @@ public class ShizukuBridge {
         int vd = getVirtualDisplayId();
         if (vd <= 0 || pkg == null || pkg.trim().isEmpty()) return false;
         String cleanPkg = pkg.trim();
-        setActiveVdPackage(cleanPkg);
-        VdDriftWatchdog.getInstance().start(ctx, vd, cleanPkg);
+        setActiveVdPackage(cleanPkg, userId);
+        VdDriftWatchdog.getInstance().start(ctx, vd, cleanPkg, userId);
         BackgroundMuteManager.getInstance().onActiveVdPackageChanged(ctx, cleanPkg);
 
-        // 1. If default user and pkg already has a stack on another display (e.g. Display 0), move it to vd first.
+        // 1. If pkg already has a stack for this exact userId on another display (e.g. Display 0), move it to vd first.
         // Do NOT return early without am start: force-stopped apps keep a dead task in `am stack list`,
         // so moving the dead stack alone never spawns the process.
-        boolean movedExisting = (userId < 0 && movePkgStackToDisplay(ctx, cleanPkg, vd));
+        boolean movedExisting = movePkgStackToDisplay(ctx, cleanPkg, vd, userId);
 
         String userFlag = userId >= 0 ? (" --user " + userId) : "";
         boolean explicitAct = (activity != null && !activity.trim().isEmpty());
@@ -1191,7 +1218,7 @@ public class ShizukuBridge {
                     return;
                 }
                 if (appCtx != null && getVirtualDisplayId() == targetVd) {
-                    movePkgStackToDisplay(appCtx, cleanPkg, targetVd);
+                    movePkgStackToDisplay(appCtx, cleanPkg, targetVd, userId);
                 }
             });
         }
@@ -1211,7 +1238,7 @@ public class ShizukuBridge {
             String resolvedComp = explicitAct
                     ? formatExplicitComponent(cleanPkg, activity)
                     : resolveLauncherComponentFast(ctx, cleanPkg, userId);
-            if (userId < 0 && !explicitAct && movePkgStackToDisplay(ctx, cleanPkg, 0)) {
+            if (!explicitAct && movePkgStackToDisplay(ctx, cleanPkg, 0, userId)) {
                 if (resolvedComp != null && resolvedComp.contains("/")) {
                     // Use explicit component (-n) so Android never opens ResolverActivity ("Open with...")
                     execShell(ctx, "am start --display 0 -f 0x10200000 -n " + resolvedComp + " >/dev/null 2>&1 || true");
@@ -1425,10 +1452,11 @@ public class ShizukuBridge {
             return;
         }
         String pkg = activeVdPackage;
+        int uid = activeVdUserId;
         if (pkg != null && !pkg.isEmpty()) {
             // Do not skip when activePkgs already contains pkg on VD: a newly opened menu/WebView
             // task of the same package can escape to Display 0 while the root task remains on VD.
-            movePkgStackToDisplay(ctx, pkg, vd);
+            movePkgStackToDisplay(ctx, pkg, vd, uid);
         }
         // Also guard the package currently visible on VD (handles cross-app switches like Chrome -> NaverPay
         // where activeVdPackage might still point to the originating app).
@@ -1438,13 +1466,13 @@ public class ShizukuBridge {
             if (vdTopPkg != null && !vdTopPkg.isEmpty() && !vdTopPkg.equals(pkg)
                     && !"com.android.systemui".equals(vdTopPkg)
                     && !"com.djjproject.a11ymcp".equals(vdTopPkg)) {
-                movePkgStackToDisplay(ctx, vdTopPkg, vd);
+                movePkgStackToDisplay(ctx, vdTopPkg, vd, -1);
             }
         }
     }
 
     private static final Pattern TOP_RESUMED_PKG_PAT =
-            Pattern.compile("topResumedActivity=ActivityRecord\\{[^ ]+ u\\d+ ([^/\\s]+)/");
+            Pattern.compile("topResumedActivity=ActivityRecord\\{[^ ]+ u(\\d+) ([^/\\s]+)/");
     private static final Pattern LAUNCHED_FROM_PKG_PAT =
             Pattern.compile("launchedFromPackage=([^\\s]+)");
 
@@ -1475,6 +1503,7 @@ public class ShizukuBridge {
             }
             int curDisp = -1;
             String topMainPkg = "";
+            int topMainUserId = -1;
             String matchedLaunchedFrom = "";
             boolean sawCandidatePkgRecord = false;
             for (String line : stdout.split("\n")) {
@@ -1493,7 +1522,11 @@ public class ShizukuBridge {
                     if (topMainPkg.isEmpty()) {
                         Matcher m = TOP_RESUMED_PKG_PAT.matcher(t);
                         if (m.find()) {
-                            topMainPkg = m.group(1);
+                            try {
+                                topMainUserId = Integer.parseInt(m.group(1));
+                            } catch (NumberFormatException ignored) {
+                            }
+                            topMainPkg = m.group(2);
                             if (!candidatePkg.equals(topMainPkg)) {
                                 return false;
                             }
@@ -1517,17 +1550,22 @@ public class ShizukuBridge {
             if (!launchedByVd) {
                 return false;
             }
-            setActiveVdPackage(candidatePkg);
-            VdDriftWatchdog.getInstance().updateTargetPackage(candidatePkg);
-            return movePkgStackToDisplay(ctx, candidatePkg, targetVdId);
+            setActiveVdPackage(candidatePkg, topMainUserId);
+            VdDriftWatchdog.getInstance().updateTargetPackage(candidatePkg, topMainUserId);
+            return movePkgStackToDisplay(ctx, candidatePkg, targetVdId, topMainUserId);
         } catch (Throwable ignored) {
             return false;
         }
     }
 
     private static final Pattern ROOT_TASK_PAT = Pattern.compile("RootTask id=(\\d+).*displayId=(\\d+)");
+    private static final Pattern STACK_USER_PAT = Pattern.compile("(?:userId=|\\bu)(\\d+)\\b");
 
     private static boolean movePkgStackToDisplay(Context ctx, String pkg, int targetDisplayId) {
+        return movePkgStackToDisplay(ctx, pkg, targetDisplayId, -1);
+    }
+
+    private static boolean movePkgStackToDisplay(Context ctx, String pkg, int targetDisplayId, int userId) {
         if (pkg == null || pkg.isEmpty()) {
             return false;
         }
@@ -1536,7 +1574,7 @@ public class ShizukuBridge {
                 // Run Binder IActivityTaskManager.getAllRootTaskInfosOnDisplay(0) + moveRootTaskToDisplay
                 // FIRST so we never bail out early when `am stack list` is empty/deprecated on Android 14-16.
                 try {
-                    String binderRes = moveTaskToVirtualDisplay(ctx, pkg, targetDisplayId);
+                    String binderRes = moveTaskToVirtualDisplay(ctx, encodePkgWithUser(pkg, userId), targetDisplayId);
                     if (new JSONObject(binderRes).optBoolean("ok", false)) {
                         return true;
                     }
@@ -1548,12 +1586,35 @@ public class ShizukuBridge {
             if (stackDump.isEmpty()) {
                 return false;
             }
+            int effUserId = userId;
+            String pkgPrefix = " " + pkg + "/";
+            String topPrefix = "ComponentInfo{" + pkg + "/";
+            // Multi-user guard in fallback: if userId is unspecified and pkg already exists on targetDisplayId
+            // with a specific userId (e.g. TwinnDroid u10), lock effUserId to that userId so u0 is never dragged in.
+            if (effUserId < 0 && targetDisplayId > 0) {
+                int scanDisp = -1;
+                for (String line : stackDump.split("\n")) {
+                    Matcher rm = ROOT_TASK_PAT.matcher(line);
+                    if (rm.find()) {
+                        scanDisp = Integer.parseInt(rm.group(2));
+                        continue;
+                    }
+                    if (scanDisp == targetDisplayId && (line.contains(pkgPrefix) || line.contains(topPrefix))) {
+                        Matcher um = STACK_USER_PAT.matcher(line);
+                        if (um.find()) {
+                            try {
+                                effUserId = Integer.parseInt(um.group(1));
+                                break;
+                            } catch (NumberFormatException ignored) {
+                            }
+                        }
+                    }
+                }
+            }
             Set<Integer> toMove = new LinkedHashSet<>();
             boolean alreadyOnTarget = false;
             int curStack = -1;
             int curDisplay = -1;
-            String pkgPrefix = " " + pkg + "/";
-            String topPrefix = "ComponentInfo{" + pkg + "/";
             for (String line : stackDump.split("\n")) {
                 Matcher rm = ROOT_TASK_PAT.matcher(line);
                 if (rm.find()) {
@@ -1562,6 +1623,17 @@ public class ShizukuBridge {
                     continue;
                 }
                 if (curStack > 0 && (line.contains(pkgPrefix) || line.contains(topPrefix))) {
+                    int lineUid = -1;
+                    Matcher um = STACK_USER_PAT.matcher(line);
+                    if (um.find()) {
+                        try {
+                            lineUid = Integer.parseInt(um.group(1));
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                    if (effUserId >= 0 && lineUid >= 0 && lineUid != effUserId) {
+                        continue;
+                    }
                     if (curDisplay != targetDisplayId) {
                         toMove.add(curStack);
                     } else {

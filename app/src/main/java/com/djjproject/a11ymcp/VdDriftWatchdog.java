@@ -18,12 +18,13 @@ public final class VdDriftWatchdog {
     private static final String TAG = "VdDriftWatchdog";
     private static final VdDriftWatchdog INSTANCE = new VdDriftWatchdog();
     private static final Pattern TOP_RESUMED_PKG_PATTERN =
-            Pattern.compile("topResumedActivity=ActivityRecord\\{[^ ]+ u\\d+ ([^/\\s]+)/");
+            Pattern.compile("topResumedActivity=ActivityRecord\\{[^ ]+ u(\\d+) ([^/\\s]+)/");
 
     private ScheduledExecutorService exec;
     private volatile Context appCtx;
     private volatile int targetDisplayId = -1;
     private volatile String targetPackage = "";
+    private volatile int targetUserId = -1;
     private volatile String pausedPackage = "";
     private volatile int consecutiveFailures = 0;
     private volatile long windowStartMs = 0L;
@@ -42,10 +43,14 @@ public final class VdDriftWatchdog {
     }
 
     public synchronized void start(Context ctx, int displayId, String pkg) {
+        start(ctx, displayId, pkg, -1);
+    }
+
+    public synchronized void start(Context ctx, int displayId, String pkg, int userId) {
         if (ctx == null || displayId <= 0) return;
         this.appCtx = ctx.getApplicationContext();
         this.targetDisplayId = displayId;
-        updateTargetPackage(pkg);
+        updateTargetPackage(pkg, userId);
         if (!ShizukuBridge.isVdDriftRecoveryEnabled(this.appCtx)) {
             return;
         }
@@ -57,18 +62,24 @@ public final class VdDriftWatchdog {
     }
 
     public synchronized void updateTargetPackage(String pkg) {
+        updateTargetPackage(pkg, -1);
+    }
+
+    public synchronized void updateTargetPackage(String pkg, int userId) {
         String clean = pkg != null ? pkg.trim() : "";
-        if (!clean.equals(this.targetPackage)) {
+        if (!clean.equals(this.targetPackage) || userId != this.targetUserId) {
             this.consecutiveFailures = 0;
             this.windowStartMs = 0L;
             this.windowRecoveries = 0;
             this.pausedPackage = "";
         }
         this.targetPackage = clean;
+        this.targetUserId = userId;
     }
 
     public synchronized void clearTargetPackage() {
         this.targetPackage = "";
+        this.targetUserId = -1;
         this.pausedPackage = "";
         this.consecutiveFailures = 0;
     }
@@ -106,7 +117,9 @@ public final class VdDriftWatchdog {
             if (stdout.isEmpty()) return;
 
             String topMain = "";
+            int topMainUserId = -1;
             String topVd = "";
+            int topVdUserId = -1;
             int curDisp = -1;
             for (String line : stdout.split("\n")) {
                 String trimmed = line.trim();
@@ -120,13 +133,27 @@ public final class VdDriftWatchdog {
                 } else if (curDisp >= 0) {
                     Matcher m = TOP_RESUMED_PKG_PATTERN.matcher(trimmed);
                     if (m.find()) {
-                        if (curDisp == 0) topMain = m.group(1);
-                        else if (curDisp == vdId) topVd = m.group(1);
+                        int uid = -1;
+                        try {
+                            uid = Integer.parseInt(m.group(1));
+                        } catch (NumberFormatException ignored) {
+                        }
+                        if (curDisp == 0) {
+                            topMainUserId = uid;
+                            topMain = m.group(2);
+                        } else if (curDisp == vdId) {
+                            topVdUserId = uid;
+                            topVd = m.group(2);
+                        }
                     }
                 }
             }
 
             if (pkg.equals(topMain)) {
+                int effUid = this.targetUserId >= 0 ? this.targetUserId : (pkg.equals(topVd) ? topVdUserId : -1);
+                if (effUid >= 0 && topMainUserId >= 0 && topMainUserId != effUid) {
+                    return;
+                }
                 long now = System.currentTimeMillis();
                 if (windowStartMs == 0L || now - windowStartMs > 60_000L) {
                     windowStartMs = now;
@@ -137,7 +164,9 @@ public final class VdDriftWatchdog {
                     Log.w(TAG, "Pausing drift recovery for " + pkg + " (>=5 recoveries in 60s)");
                     return;
                 }
-                String mvOut = ShellBackendRegistry.get().moveTaskToVirtualDisplay(ctx, pkg, vdId);
+                int recoverUid = effUid >= 0 ? effUid : topMainUserId;
+                String mvOut = ShellBackendRegistry.get().moveTaskToVirtualDisplay(
+                        ctx, ShizukuBridge.encodePkgWithUser(pkg, recoverUid), vdId);
                 boolean ok = new JSONObject(mvOut).optBoolean("ok", false);
                 if (ok) {
                     consecutiveFailures = 0;

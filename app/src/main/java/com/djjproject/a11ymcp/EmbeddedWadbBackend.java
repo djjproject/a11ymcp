@@ -55,7 +55,17 @@ public final class EmbeddedWadbBackend implements ShellBackend {
         if (ctx == null || targetDisplayId <= 0 || pkgFilter == null || pkgFilter.trim().isEmpty()) {
             return "{\"ok\":false,\"error\":\"invalid arguments\"}";
         }
-        String pkg = pkgFilter.trim().replaceAll("[^a-zA-Z0-9_.]", "");
+        String rawSpec = pkgFilter.trim();
+        int targetUserId = -1;
+        int colon = rawSpec.indexOf(':');
+        if (colon > 0) {
+            try {
+                targetUserId = Integer.parseInt(rawSpec.substring(0, colon).trim());
+                rawSpec = rawSpec.substring(colon + 1).trim();
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        String pkg = rawSpec.replaceAll("[^a-zA-Z0-9_.]", "");
         if (pkg.isEmpty()) {
             return "{\"ok\":false,\"error\":\"invalid package\"}";
         }
@@ -65,13 +75,24 @@ public final class EmbeddedWadbBackend implements ShellBackend {
             int stackId = -1;
             int curStackId = -1;
             int curDisplayId = -1;
-            java.util.regex.Pattern pStack = java.util.regex.Pattern.compile("Stack #(\\d+).*?displayId=(\\d+)");
+            java.util.regex.Pattern pStack = java.util.regex.Pattern.compile("(?:Stack #|RootTask id=)(\\d+).*?displayId=(\\d+)");
+            java.util.regex.Pattern pUser = java.util.regex.Pattern.compile("(?:userId=|\\bu)(\\d+)\\b");
             for (String line : stdout.split("\n")) {
                 java.util.regex.Matcher m = pStack.matcher(line);
                 if (m.find()) {
                     curStackId = Integer.parseInt(m.group(1));
                     curDisplayId = Integer.parseInt(m.group(2));
                 } else if (curDisplayId == 0 && curStackId > 0 && line.contains(" " + pkg + "/")) {
+                    if (targetUserId >= 0) {
+                        java.util.regex.Matcher um = pUser.matcher(line);
+                        if (um.find()) {
+                            try {
+                                int lineUid = Integer.parseInt(um.group(1));
+                                if (lineUid != targetUserId) continue;
+                            } catch (NumberFormatException ignored) {
+                            }
+                        }
+                    }
                     stackId = curStackId;
                     break;
                 }
