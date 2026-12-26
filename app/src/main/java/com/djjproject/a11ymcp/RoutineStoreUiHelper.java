@@ -191,11 +191,10 @@ public final class RoutineStoreUiHelper {
     }
 
     private static String getCategoryLabel(Context ctx, String key) {
-        if (key == null || key.trim().isEmpty()) return ctx.getString(R.string.cat_store_none);
+        if (key == null || key.trim().isEmpty()) return ctx.getString(R.string.cat_store_general);
         switch (key.trim().toLowerCase(Locale.US)) {
             case "all": return ctx.getString(R.string.cat_store_all);
             case "mine": return ctx.getString(R.string.cat_store_mine);
-            case "none": return ctx.getString(R.string.cat_store_none);
             case "finance": return ctx.getString(R.string.cat_store_finance);
             case "shopping": return ctx.getString(R.string.cat_store_shopping);
             case "voucher": return ctx.getString(R.string.cat_store_voucher);
@@ -479,7 +478,7 @@ public final class RoutineStoreUiHelper {
             for (RoutineStoreHelper.StoreRoutine item : allItems) {
                 if (!myUser.isEmpty() && myUser.equalsIgnoreCase(item.author)) mineCnt++;
                 if (isCatMode) {
-                    String ic = (item.category != null && !item.category.isEmpty()) ? item.category : "none";
+                    String ic = (item.category != null && !item.category.isEmpty() && !"none".equalsIgnoreCase(item.category)) ? item.category : "general";
                     if (cur.equalsIgnoreCase(ic)) catCnt++;
                 }
             }
@@ -538,7 +537,7 @@ public final class RoutineStoreUiHelper {
                 keys[i + 1] = ck;
                 int c = 0;
                 for (RoutineStoreHelper.StoreRoutine it : allItems) {
-                    String ic = (it.category != null && !it.category.isEmpty()) ? it.category : "none";
+                    String ic = (it.category != null && !it.category.isEmpty() && !"none".equalsIgnoreCase(it.category)) ? it.category : "general";
                     if (ck.equalsIgnoreCase(ic)) c++;
                 }
                 labels[i + 1] = getCategoryLabel(act, ck) + " (" + c + ")";
@@ -568,7 +567,7 @@ public final class RoutineStoreUiHelper {
                 if ("mine".equals(curFilter)) {
                     if (myUser.isEmpty() || !myUser.equalsIgnoreCase(item.author)) continue;
                 } else if (!"all".equals(curFilter)) {
-                    String ic = (item.category != null && !item.category.isEmpty()) ? item.category : "none";
+                    String ic = (item.category != null && !item.category.isEmpty() && !"none".equalsIgnoreCase(item.category)) ? item.category : "general";
                     if (!curFilter.equalsIgnoreCase(ic)) continue;
                 }
                 if (!q.isEmpty() && !matchesQuery(item, q)) continue;
