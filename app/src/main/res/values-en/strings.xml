@@ -1205,4 +1205,8 @@ Proceed?</string>
     <string name="toast_store_routine_not_found">Routine not found in store.</string>
     <string name="label_store_linked_items">Include linked schedules &amp; triggers (installed OFF by default)</string>
     <string name="toast_store_installed_linked_fmt">Installed \'%1$s\' (+%2$d schedules, +%3$d triggers, OFF by default)</string>
+    <string name="dlg_store_exists_title">Routine Already Exists</string>
+    <string name="dlg_store_exists_msg_fmt">\'%1$s\' is already on this device.\nOverwrite the existing routine or add as a new copy?</string>
+    <string name="btn_store_overwrite">Overwrite</string>
+    <string name="btn_store_add_new">Add New</string>
 </resources>

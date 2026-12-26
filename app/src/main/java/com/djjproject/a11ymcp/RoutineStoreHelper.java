@@ -242,6 +242,10 @@ public final class RoutineStoreHelper {
     }
 
     public static InstallResult installRoutineWithLinked(Context ctx, StoreRoutine item) throws Exception {
+        return installRoutineWithLinked(ctx, item, true);
+    }
+
+    public static InstallResult installRoutineWithLinked(Context ctx, StoreRoutine item, boolean overwriteExisting) throws Exception {
         JSONObject full = fetchRoutineJson(item);
         String code = full.optString("code", "");
         if (code.trim().isEmpty()) {
@@ -261,7 +265,9 @@ public final class RoutineStoreHelper {
         } else {
             r.tags.addAll(item.tags);
         }
-        AutomationStore.Routine saved = AutomationStore.upsertFromStore(ctx, r);
+        AutomationStore.Routine saved = overwriteExisting
+                ? AutomationStore.upsertFromStore(ctx, r)
+                : AutomationStore.insertNewFromStore(ctx, r);
         if (saved == null) {
             throw new IllegalStateException("Failed to save routine (max limit reached)");
         }
@@ -277,7 +283,7 @@ public final class RoutineStoreHelper {
                 if (to == null) continue;
                 ScheduledTaskStore.Task t = ScheduledTaskStore.Task.fromJson(to);
                 if (t == null) continue;
-                t.id = "store_" + safeStore + "_task_" + i;
+                t.id = overwriteExisting ? ("store_" + safeStore + "_task_" + i) : ScheduledTaskStore.newTaskId();
                 t.automationId = saved.id;
                 t.enabled = false;
                 t.nextRunMs = 0L;
@@ -295,7 +301,9 @@ public final class RoutineStoreHelper {
                 if (tro == null) continue;
                 NotificationTriggerStore.Trigger tr = NotificationTriggerStore.Trigger.fromJson(tro);
                 if (tr == null) continue;
-                tr.id = "store_" + safeStore + "_trig_" + i;
+                tr.id = overwriteExisting
+                        ? ("store_" + safeStore + "_trig_" + i)
+                        : ("ntrig_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8));
                 tr.automationId = saved.id;
                 tr.enabled = false;
                 tr.lastTriggeredMs = 0L;

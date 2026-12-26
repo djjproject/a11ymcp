@@ -890,17 +890,42 @@ public final class RoutineStoreUiHelper {
 
     private static void installRoutineAsync(
             Activity act, RoutineStoreHelper.StoreRoutine item, Button btn, Runnable onInstalled) {
+        AutomationStore.Routine existing = AutomationStore.findByStoreId(act, item.id);
+        if (existing != null) {
+            boolean isDark = (act.getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            int theme = isDark
+                    ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                    : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+            showCentered(new AlertDialog.Builder(act, theme)
+                    .setTitle(act.getString(R.string.dlg_store_exists_title))
+                    .setMessage(act.getString(R.string.dlg_store_exists_msg_fmt, item.name))
+                    .setPositiveButton(act.getString(R.string.btn_store_overwrite), (d, w) ->
+                            doInstallRoutineAsync(act, item, btn, true, onInstalled))
+                    .setNeutralButton(act.getString(R.string.btn_store_add_new), (d, w) ->
+                            doInstallRoutineAsync(act, item, btn, false, onInstalled))
+                    .setNegativeButton(act.getString(R.string.btn_cancel), null)
+                    .create());
+            return;
+        }
+        doInstallRoutineAsync(act, item, btn, true, onInstalled);
+    }
+
+    private static void doInstallRoutineAsync(
+            Activity act, RoutineStoreHelper.StoreRoutine item, Button btn, boolean overwriteExisting, Runnable onInstalled) {
         btn.setEnabled(false);
         btn.setText("...");
         EXEC.execute(() -> {
             try {
-                RoutineStoreHelper.InstallResult res = RoutineStoreHelper.installRoutineWithLinked(act, item);
+                RoutineStoreHelper.InstallResult res = RoutineStoreHelper.installRoutineWithLinked(act, item, overwriteExisting);
                 MAIN.post(() -> {
                     String msg = (res.linkedTasksInstalled > 0 || res.linkedTriggersInstalled > 0)
                             ? act.getString(R.string.toast_store_installed_linked_fmt, item.name, res.linkedTasksInstalled, res.linkedTriggersInstalled)
                             : act.getString(R.string.toast_store_installed_fmt, item.name);
                     Toast.makeText(act, msg, Toast.LENGTH_LONG).show();
                     btn.setEnabled(true);
+                    btn.setText(act.getString(R.string.btn_store_installed));
                     if (onInstalled != null) onInstalled.run();
                 });
             } catch (Throwable t) {

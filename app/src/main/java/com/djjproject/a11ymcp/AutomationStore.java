@@ -203,9 +203,18 @@ public final class AutomationStore {
     public static synchronized Routine findByStoreId(Context ctx, String storeId) {
         if (ctx == null || storeId == null || storeId.trim().isEmpty()) return null;
         String key = storeId.trim();
-        for (Routine r : list(ctx)) {
-            if (key.equals(r.storeId)) {
+        List<Routine> all = list(ctx);
+        for (Routine r : all) {
+            if (r.storeId != null && key.equalsIgnoreCase(r.storeId)) {
                 return r;
+            }
+        }
+        for (Routine r : all) {
+            if (r.id != null && !r.id.isEmpty()) {
+                String safeId = r.id.toLowerCase(java.util.Locale.US).replaceAll("[^a-z0-9_-]", "_");
+                if (key.equalsIgnoreCase(r.id) || key.equalsIgnoreCase(safeId)) {
+                    return r;
+                }
             }
         }
         return null;
@@ -220,9 +229,20 @@ public final class AutomationStore {
         Routine existing = null;
         if (incoming.storeId != null && !incoming.storeId.isEmpty()) {
             for (Routine r : all) {
-                if (incoming.storeId.equals(r.storeId)) {
+                if (r.storeId != null && incoming.storeId.equalsIgnoreCase(r.storeId)) {
                     existing = r;
                     break;
+                }
+            }
+            if (existing == null) {
+                for (Routine r : all) {
+                    if (r.id != null && !r.id.isEmpty()) {
+                        String safeId = r.id.toLowerCase(java.util.Locale.US).replaceAll("[^a-z0-9_-]", "_");
+                        if (incoming.storeId.equalsIgnoreCase(r.id) || incoming.storeId.equalsIgnoreCase(safeId)) {
+                            existing = r;
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -233,6 +253,7 @@ public final class AutomationStore {
             existing.timeoutSec = incoming.timeoutSec;
             existing.displayMode = normalizeDisplayMode(incoming.displayMode);
             existing.tags = new ArrayList<>(incoming.tags);
+            existing.storeId = incoming.storeId;
             existing.storeVersion = incoming.storeVersion;
             existing.updatedMs = now;
             saveAll(ctx, all);
@@ -242,6 +263,22 @@ public final class AutomationStore {
         if (incoming.id == null || incoming.id.trim().isEmpty()) {
             incoming.id = newRoutineId();
         }
+        incoming.displayMode = normalizeDisplayMode(incoming.displayMode);
+        incoming.createdMs = now;
+        incoming.updatedMs = now;
+        all.add(0, incoming);
+        saveAll(ctx, all);
+        return incoming;
+    }
+
+    public static synchronized Routine insertNewFromStore(Context ctx, Routine incoming) {
+        if (ctx == null || incoming == null || incoming.name == null || incoming.name.trim().isEmpty()) {
+            return null;
+        }
+        List<Routine> all = list(ctx);
+        if (all.size() >= MAX_ROUTINES) return null;
+        long now = System.currentTimeMillis();
+        incoming.id = newRoutineId();
         incoming.displayMode = normalizeDisplayMode(incoming.displayMode);
         incoming.createdMs = now;
         incoming.updatedMs = now;
