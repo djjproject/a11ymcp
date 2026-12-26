@@ -65,8 +65,13 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq cmake ninja-build glslang-tools libvulkan-dev >/dev/null
           mkdir -p llama_jni/build app/src/main/jniLibs/arm64-v8a
+          LLAMA_CPP_SHA="5090ef2882aa8c665218b633b840ef48afd186c0"
           if [ ! -d llama_jni/llama.cpp ]; then
-            git clone --depth 1 https://github.com/ggml-org/llama.cpp.git llama_jni/llama.cpp
+            mkdir -p llama_jni/llama.cpp
+            git -C llama_jni/llama.cpp init -q
+            git -C llama_jni/llama.cpp remote add origin https://github.com/ggml-org/llama.cpp.git
+            git -C llama_jni/llama.cpp fetch --depth 1 origin "$LLAMA_CPP_SHA"
+            git -C llama_jni/llama.cpp checkout -q FETCH_HEAD
           fi
           GLSLC_BIN="$(command -v glslc || find "$ANDROID_NDK_HOME/shader-tools" -name glslc 2>/dev/null | head -n 1 || true)"
           echo "Using glslc: ${GLSLC_BIN:-none}"
