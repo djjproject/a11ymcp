@@ -889,7 +889,7 @@
                 <span><span class="block text-sm font-semibold text-slate-100">MCP 서버 자동 시작</span><span class="block text-xs text-slate-400 mt-0.5">세팅 직후 로컬 HTTP/MCP 서버 기동</span></span>
               </label>
               <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
-                <input id="oc-sess-unlim" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+                <input id="oc-sess-unlim" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
                 <span><span class="block text-sm font-semibold text-slate-100">세션 무제한</span><span class="block text-xs text-slate-400 mt-0.5">Bearer 토큰 만료 없이 영구 유지</span></span>
               </label>
               <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-emerald-500/40 transition">
@@ -1001,7 +1001,11 @@
             </label>
             <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-amber-400/40 transition">
               <input id="oc-shizuku-auto" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
-              <span><span class="block text-sm font-semibold text-slate-100">무선 디버깅 + Shizuku 기동</span><span class="block text-xs text-slate-400 mt-0.5">A11yMCP 사전 허용 및 데몬 자동 시작</span></span>
+              <span><span class="block text-sm font-semibold text-slate-100">무선 디버깅 + Shizuku 기동</span><span class="block text-xs text-slate-400 mt-0.5">권한 승인·A11yMCP 사전 허용 및 데몬 자동 시작</span></span>
+            </label>
+            <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-amber-400/40 transition">
+              <input id="oc-shizuku-wireless-pair" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
+              <span><span class="block text-sm font-semibold text-slate-100">Shizuku 무선 디버깅 자동 페어링</span><span class="block text-xs text-slate-400 mt-0.5">개발자 옵션 6자리 코드 자동 추출·알림 입력 (Wi-Fi 필요)</span></span>
             </label>
             <label class="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-950/55 p-4 cursor-pointer hover:border-amber-400/40 transition">
               <input id="oc-shizuku-settings-on" type="checkbox" checked class="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500" />
@@ -2356,7 +2360,26 @@
           }
         }
 
-        // 2. Shizuku Permissions + First Launch + Wireless Debugging + Auto Start
+        // Shared UIAutomator helpers for Shizuku pairing / settings / token extraction
+        const parseBounds = (b) => {
+          const m = b && b.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+          if (!m) return null;
+          const x1 = +m[1], y1 = +m[2], x2 = +m[3], y2 = +m[4];
+          return { x1, y1, x2, y2, cx: Math.round((x1 + x2) / 2), cy: Math.round((y1 + y2) / 2) };
+        };
+        const dumpUiDoc = async () => {
+          for (let tries = 0; tries < 2; tries++) {
+            const xml = await ocShell('rm -f /data/local/tmp/oc_ui.xml && uiautomator dump /data/local/tmp/oc_ui.xml >/dev/null 2>&1 && cat /data/local/tmp/oc_ui.xml 2>/dev/null || true');
+            if (xml && xml.includes('<hierarchy')) {
+              return new DOMParser().parseFromString(xml.slice(xml.indexOf('<')), 'text/xml');
+            }
+            if (tries === 0) await new Promise(r => setTimeout(r, 350));
+          }
+          return null;
+        };
+        const getNodes = (doc) => doc ? Array.from(doc.querySelectorAll('node')) : [];
+
+        // 2. Shizuku Permissions + First Launch + Wireless Debugging Pairing + Auto Start
         if (document.getElementById('oc-shizuku-auto').checked) {
           const szPkg = 'moe.shizuku.privileged.api';
           ocLog('Shizuku 필수/확장 권한 일괄 승인 중...');
@@ -2377,6 +2400,187 @@
           ocLog('Shizuku 1회 초기 실행 중...');
           await ocShell(`monkey -p ${szPkg} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`).catch(() => {});
           await new Promise(r => setTimeout(r, 1500));
+
+          // 2a. Automated Wireless Debugging Pairing (Shizuku AdbPairingService + 6-digit code + Notification RemoteInput)
+          if (document.getElementById('oc-shizuku-wireless-pair')?.checked) {
+            try {
+              ocLog('Shizuku 무선 디버깅 자동 페어링 시작...');
+              await ocShell('settings put global adb_wifi_enabled 1').catch(() => {});
+              await new Promise(r => setTimeout(r, 600));
+              const wifiDbgState = (await ocShell('settings get global adb_wifi_enabled').catch(() => '')).trim();
+              if (wifiDbgState !== '1') {
+                ocLog('안내: 무선 디버깅이 켜지지 않았습니다(Wi-Fi 연결 필요). 무선 페어링을 건너뛰고 USB로 Shizuku를 기동합니다.');
+              } else {
+                // Step A: Tap "페어링" / "Pairing" in Shizuku to start AdbPairingService
+                let pairBtn = null;
+                for (let attempt = 0; attempt < 3; attempt++) {
+                  const doc = await dumpUiDoc();
+                  const nodes = getNodes(doc);
+                  pairBtn = nodes.find(n => {
+                    const txt = (n.getAttribute('text') || '').trim();
+                    return /^(페어링|Pairing)$/i.test(txt) && parseBounds(n.getAttribute('bounds'));
+                  });
+                  if (pairBtn) break;
+                  await ocShell('input swipe 540 1650 540 700 260').catch(() => {});
+                  await new Promise(r => setTimeout(r, 550));
+                }
+                if (!pairBtn) {
+                  ocLog('안내: Shizuku 홈에서 페어링(Pairing) 버튼을 찾지 못해 무선 페어링을 건너뜁니다.');
+                } else {
+                  const pb = parseBounds(pairBtn.getAttribute('bounds'));
+                  await ocShell(`input tap ${pb.cx} ${pb.cy}`);
+                  await new Promise(r => setTimeout(r, 1200));
+                  ocLog('Shizuku 페어링 대기 서비스 시작됨 → 개발자 옵션(무선 디버깅) 이동 중...');
+
+                  // Step B: Open Developer Options -> Wireless Debugging
+                  await ocShell('am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null 2>&1').catch(() => {});
+                  await new Promise(r => setTimeout(r, 1200));
+
+                  let wdNode = null;
+                  for (let scroll = 0; scroll < 12; scroll++) {
+                    const doc = await dumpUiDoc();
+                    const nodes = getNodes(doc);
+                    wdNode = nodes.find(n => /^(무선 디버깅|Wireless debugging)$/i.test((n.getAttribute('text') || '').trim()));
+                    if (wdNode) break;
+                    await ocShell('input swipe 540 1700 540 520 260').catch(() => {});
+                    await new Promise(r => setTimeout(r, 500));
+                  }
+
+                  if (!wdNode) {
+                    ocLog('안내: 개발자 옵션에서 "무선 디버깅" 항목을 찾지 못했습니다.');
+                  } else {
+                    const wdb = parseBounds(wdNode.getAttribute('bounds'));
+                    await ocShell(`input tap ${wdb.cx} ${wdb.cy}`);
+                    await new Promise(r => setTimeout(r, 1200));
+
+                    // Ensure Wireless Debugging screen is active and tap "페어링 코드로 기기 페어링"
+                    let codeBtn = null;
+                    for (let retry = 0; retry < 3; retry++) {
+                      const doc = await dumpUiDoc();
+                      const nodes = getNodes(doc);
+                      codeBtn = nodes.find(n => /페어링 코드로 기기 페어링|Pair device with pairing code/i.test(n.getAttribute('text') || ''));
+                      if (codeBtn) break;
+                      // If Wireless Debugging master switch is OFF, toggle it ON and accept allow dialog if shown
+                      const offSw = nodes.find(n => n.getAttribute('checkable') === 'true' && n.getAttribute('checked') === 'false');
+                      if (offSw) {
+                        const sb = parseBounds(offSw.getAttribute('bounds'));
+                        if (sb) {
+                          await ocShell(`input tap ${sb.cx} ${sb.cy}`);
+                          await new Promise(r => setTimeout(r, 900));
+                          const dlgDoc = await dumpUiDoc();
+                          const allowBtn = getNodes(dlgDoc).find(n => /^(허용|Allow)$/i.test((n.getAttribute('text') || '').trim()));
+                          if (allowBtn) {
+                            const ab = parseBounds(allowBtn.getAttribute('bounds'));
+                            if (ab) await ocShell(`input tap ${ab.cx} ${ab.cy}`);
+                          }
+                          await new Promise(r => setTimeout(r, 800));
+                        }
+                      } else {
+                        await new Promise(r => setTimeout(r, 600));
+                      }
+                    }
+
+                    if (!codeBtn) {
+                      ocLog('안내: "페어링 코드로 기기 페어링" 항목을 찾지 못했습니다.');
+                    } else {
+                      const cb = parseBounds(codeBtn.getAttribute('bounds'));
+                      await ocShell(`input tap ${cb.cx} ${cb.cy}`);
+                      await new Promise(r => setTimeout(r, 1100));
+
+                      // Step C: Extract 6-digit pairing code while keeping the dialog open
+                      const codeDoc = await dumpUiDoc();
+                      const codeNodes = getNodes(codeDoc);
+                      let pairingCode = '';
+                      for (const n of codeNodes) {
+                        const t = (n.getAttribute('text') || '').trim();
+                        if (/^\d{6}$/.test(t)) {
+                          pairingCode = t;
+                          break;
+                        }
+                      }
+                      if (!pairingCode) {
+                        for (const n of codeNodes) {
+                          const t = (n.getAttribute('text') || '').trim();
+                          if (t.includes('.') || t.includes(':')) continue;
+                          const m = t.match(/\b(\d{6})\b/);
+                          if (m) {
+                            pairingCode = m[1];
+                            break;
+                          }
+                        }
+                      }
+
+                      if (!pairingCode) {
+                        ocLog('안내: 화면에서 6자리 무선 페어링 코드를 읽지 못했습니다.');
+                      } else {
+                        ocLog(`무선 페어링 코드 감지 (${pairingCode}) → Shizuku 알림에 자동 입력 중...`);
+                        await new Promise(r => setTimeout(r, 1500));
+
+                        // Step D: Expand notification shade without closing the pairing dialog
+                        await ocShell('cmd statusbar expand-notifications').catch(() => {});
+                        await new Promise(r => setTimeout(r, 900));
+
+                        let replyBtn = null;
+                        for (let wait = 0; wait < 5; wait++) {
+                          const nDoc = await dumpUiDoc();
+                          const nNodes = getNodes(nDoc);
+                          replyBtn = nNodes.find(n => /페어링 코드 입력|Enter pairing code/i.test((n.getAttribute('text') || '') + ' ' + (n.getAttribute('content-desc') || '')));
+                          if (replyBtn) break;
+                          // If Shizuku notification is collapsed, try tapping its header/expand button
+                          const szNoti = nNodes.find(n => /페어링 서비스를 찾았습니다|Pairing service found|페어링 서비스 검색|Searching for pairing/i.test(n.getAttribute('text') || ''));
+                          if (szNoti) {
+                            const nb = parseBounds(szNoti.getAttribute('bounds'));
+                            if (nb) {
+                              await ocShell(`input swipe ${nb.cx} ${nb.cy} ${nb.cx} ${nb.cy + 180} 200`).catch(() => {});
+                            }
+                          }
+                          await new Promise(r => setTimeout(r, 1200));
+                        }
+
+                        if (!replyBtn) {
+                          ocLog('안내: Shizuku "페어링 코드 입력" 알림을 찾지 못했습니다. (수동 입력 필요)');
+                        } else {
+                          const rb = parseBounds(replyBtn.getAttribute('bounds'));
+                          await ocShell(`input tap ${rb.cx} ${rb.cy}`);
+                          await new Promise(r => setTimeout(r, 700));
+                          await ocShell(`input text ${pairingCode}`);
+                          await new Promise(r => setTimeout(r, 450));
+
+                          // Tap Send button in notification inline reply, or press ENTER
+                          const sendDoc = await dumpUiDoc();
+                          const sendNodes = getNodes(sendDoc);
+                          const sendBtn = sendNodes.find(n =>
+                            /remote_input_send/i.test(n.getAttribute('resource-id') || '') ||
+                            (/^(전송|보내기|Send|Reply)$/i.test((n.getAttribute('content-desc') || n.getAttribute('text') || '').trim()) && n.getAttribute('clickable') === 'true')
+                          );
+                          if (sendBtn) {
+                            const sb = parseBounds(sendBtn.getAttribute('bounds'));
+                            if (sb) await ocShell(`input tap ${sb.cx} ${sb.cy}`);
+                          } else {
+                            await ocShell('input keyevent 66').catch(() => {});
+                          }
+                          await new Promise(r => setTimeout(r, 2000));
+
+                          const resDoc = await dumpUiDoc();
+                          const pairedOk = getNodes(resDoc).some(n => /페어링 성공|Pairing successful/i.test(n.getAttribute('text') || ''));
+                          if (pairedOk) {
+                            ocLog(`Shizuku 무선 디버깅 페어링 성공! (코드=${pairingCode})`);
+                          } else {
+                            ocLog(`Shizuku 무선 페어링 코드(${pairingCode}) 전송 완료 (알림에서 상태 확인)`);
+                          }
+                        }
+                        await ocShell('cmd statusbar collapse').catch(() => {});
+                        await new Promise(r => setTimeout(r, 500));
+                      }
+                    }
+                  }
+                }
+              }
+            } catch (pairErr) {
+              ocLog('Shizuku 무선 페어링 중 참고 메시지: ' + (pairErr && pairErr.message ? pairErr.message : String(pairErr)));
+              await ocShell('cmd statusbar collapse').catch(() => {});
+            }
+          }
 
           // Pre-authorize A11yMCP in Shizuku (API_V23 runtime perm + shizuku.json FLAG_ALLOWED=2)
           ocLog('Shizuku → A11yMCP 앱 허용 사전 등록 중...');
@@ -2432,18 +2636,6 @@
         const wantSzToken = document.getElementById('oc-shizuku-token-sync')?.checked;
         if (wantSzSettings || wantSzToken) {
           const szPkg = 'moe.shizuku.privileged.api';
-          const parseBounds = (b) => {
-            const m = b && b.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
-            if (!m) return null;
-            const x1 = +m[1], y1 = +m[2], x2 = +m[3], y2 = +m[4];
-            return { x1, y1, x2, y2, cx: Math.round((x1 + x2) / 2), cy: Math.round((y1 + y2) / 2) };
-          };
-          const dumpUiDoc = async () => {
-            const xml = await ocShell('uiautomator dump /data/local/tmp/oc_ui.xml >/dev/null 2>&1 && cat /data/local/tmp/oc_ui.xml 2>/dev/null || true');
-            if (!xml || !xml.includes('<hierarchy')) return null;
-            return new DOMParser().parseFromString(xml.slice(xml.indexOf('<')), 'text/xml');
-          };
-          const getNodes = (doc) => doc ? Array.from(doc.querySelectorAll('node')) : [];
 
           try {
             await ocShell(`monkey -p ${szPkg} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`).catch(() => {});
@@ -2476,29 +2668,38 @@
                 ];
                 let setDoc = await dumpUiDoc();
                 let toggledCnt = 0, alreadyOnCnt = 0;
-                for (const t of setTargets) {
-                  const nodes = getNodes(setDoc);
-                  const txtNode = nodes.find(n => t.re.test(n.getAttribute('text') || ''));
-                  if (!txtNode) continue;
-                  let row = txtNode.parentElement;
-                  let swNode = null;
-                  for (let d = 0; d < 5 && row; d++) {
-                    swNode = Array.from(row.querySelectorAll('node')).find(c => c.getAttribute('checkable') === 'true');
-                    if (swNode) break;
-                    row = row.parentElement;
-                  }
-                  if (!swNode) continue;
-                  if (swNode.getAttribute('checked') === 'true') {
-                    alreadyOnCnt++;
-                  } else {
-                    const sb = parseBounds(swNode.getAttribute('bounds')) || parseBounds(txtNode.getAttribute('bounds'));
-                    if (sb) {
-                      await ocShell(`input tap ${sb.cx} ${sb.cy}`);
-                      toggledCnt++;
-                      await new Promise(r => setTimeout(r, 450));
-                      setDoc = await dumpUiDoc();
+                const handled = new Set();
+                for (let pass = 0; pass < 3; pass++) {
+                  for (const t of setTargets) {
+                    if (handled.has(t.label)) continue;
+                    const nodes = getNodes(setDoc);
+                    const txtNode = nodes.find(n => t.re.test(n.getAttribute('text') || ''));
+                    if (!txtNode) continue;
+                    let row = txtNode.parentElement;
+                    let swNode = null;
+                    for (let d = 0; d < 5 && row; d++) {
+                      swNode = Array.from(row.querySelectorAll('node')).find(c => c.getAttribute('checkable') === 'true');
+                      if (swNode) break;
+                      row = row.parentElement;
+                    }
+                    if (!swNode) continue;
+                    handled.add(t.label);
+                    if (swNode.getAttribute('checked') === 'true') {
+                      alreadyOnCnt++;
+                    } else {
+                      const sb = parseBounds(swNode.getAttribute('bounds')) || parseBounds(txtNode.getAttribute('bounds'));
+                      if (sb) {
+                        await ocShell(`input tap ${sb.cx} ${sb.cy}`);
+                        toggledCnt++;
+                        await new Promise(r => setTimeout(r, 450));
+                        setDoc = await dumpUiDoc();
+                      }
                     }
                   }
+                  if (handled.size >= setTargets.length) break;
+                  await ocShell('input swipe 540 1650 540 650 260').catch(() => {});
+                  await new Promise(r => setTimeout(r, 500));
+                  setDoc = await dumpUiDoc();
                 }
                 ocLog(`Shizuku 기본 세팅 적용 완료 (신규 ON: ${toggledCnt}개, 이미 ON: ${alreadyOnCnt}개)`);
                 await ocShell('input keyevent 4').catch(() => {});
