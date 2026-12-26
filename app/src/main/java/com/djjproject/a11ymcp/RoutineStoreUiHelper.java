@@ -183,6 +183,131 @@ public final class RoutineStoreUiHelper {
         return dlg;
     }
 
+    public static Runnable populateStoreTab(Activity act, boolean isDark, LinearLayout host, Runnable onInstalled) {
+        final Palette pal = new Palette(isDark);
+        host.removeAllViews();
+
+        LinearLayout topCard = new LinearLayout(act);
+        topCard.setOrientation(LinearLayout.VERTICAL);
+        topCard.setBackground(roundedBg(pal.surface, pal.outline, dp(act, 16), dp(act, 1)));
+        topCard.setPadding(dp(act, 14), dp(act, 12), dp(act, 14), dp(act, 12));
+
+        LinearLayout headerRow = new LinearLayout(act);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView tvTitle = new TextView(act);
+        tvTitle.setText(act.getString(R.string.title_routine_store));
+        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        tvTitle.setTypeface(null, Typeface.BOLD);
+        tvTitle.setTextColor(pal.textPrimary);
+        headerRow.addView(tvTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final Button btnAuth = makePillBtn(act, pal, "", false);
+        Runnable refreshAuthLabel = () -> {
+            if (RoutineStoreHelper.isLoggedIn(act)) {
+                btnAuth.setText("@" + RoutineStoreHelper.getGithubUser(act));
+            } else {
+                btnAuth.setText(act.getString(R.string.btn_store_github_login));
+            }
+        };
+        refreshAuthLabel.run();
+        headerRow.addView(btnAuth, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        topCard.addView(headerRow);
+
+        LinearLayout searchRow = new LinearLayout(act);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        srLp.topMargin = dp(act, 10);
+
+        final EditText etSearch = makeInput(act, pal, act.getString(R.string.hint_store_search), false);
+        searchRow.addView(etSearch, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button btnRefresh = makePillBtn(act, pal, act.getString(R.string.btn_refresh), false);
+        LinearLayout.LayoutParams refLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        refLp.leftMargin = dp(act, 8);
+        searchRow.addView(btnRefresh, refLp);
+        topCard.addView(searchRow, srLp);
+
+        final TextView tvStatus = new TextView(act);
+        tvStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tvStatus.setTextColor(pal.textSecondary);
+        tvStatus.setPadding(0, dp(act, 8), 0, 0);
+        tvStatus.setText(act.getString(R.string.msg_store_loading));
+        topCard.addView(tvStatus);
+        host.addView(topCard);
+
+        final LinearLayout listBox = new LinearLayout(act);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lbLp.topMargin = dp(act, 10);
+        host.addView(listBox, lbLp);
+
+        final List<RoutineStoreHelper.StoreRoutine> allItems = new ArrayList<>();
+
+        final Runnable[] renderRef = new Runnable[1];
+        renderRef[0] = () -> {
+            refreshAuthLabel.run();
+            listBox.removeAllViews();
+            String q = etSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
+            int shown = 0;
+            for (RoutineStoreHelper.StoreRoutine item : allItems) {
+                if (!q.isEmpty() && !matchesQuery(item, q)) continue;
+                shown++;
+                listBox.addView(buildStoreItemCard(act, pal, item, isDark, () -> {
+                    if (onInstalled != null) onInstalled.run();
+                    renderRef[0].run();
+                }, refreshAuthLabel));
+            }
+            if (shown == 0 && !allItems.isEmpty()) {
+                TextView empty = new TextView(act);
+                empty.setText(act.getString(R.string.msg_store_no_match));
+                empty.setTextColor(pal.textSecondary);
+                empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                empty.setPadding(dp(act, 8), dp(act, 16), dp(act, 8), dp(act, 16));
+                listBox.addView(empty);
+            }
+            if (!allItems.isEmpty()) {
+                tvStatus.setText(act.getString(R.string.msg_store_count_fmt, shown));
+            }
+        };
+
+        Runnable loadCatalog = () -> {
+            refreshAuthLabel.run();
+            tvStatus.setText(act.getString(R.string.msg_store_loading));
+            EXEC.execute(() -> {
+                try {
+                    List<RoutineStoreHelper.StoreRoutine> fetched = RoutineStoreHelper.fetchCatalog();
+                    MAIN.post(() -> {
+                        allItems.clear();
+                        allItems.addAll(fetched);
+                        if (fetched.isEmpty()) {
+                            tvStatus.setText(act.getString(R.string.msg_store_empty));
+                        }
+                        renderRef[0].run();
+                    });
+                } catch (Throwable t) {
+                    MAIN.post(() -> tvStatus.setText(act.getString(R.string.msg_store_load_failed_fmt, String.valueOf(t.getMessage()))));
+                }
+            });
+        };
+
+        btnAuth.setOnClickListener(v -> showGithubLoginDialog(act, isDark, refreshAuthLabel));
+        btnRefresh.setOnClickListener(v -> loadCatalog.run());
+        etSearch.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) { renderRef[0].run(); }
+        });
+
+        return loadCatalog;
+    }
+
     public static void showStoreDialog(Activity act, boolean isDark, Runnable onRoutinesChanged) {
         final Palette pal = new Palette(isDark);
         final LinearLayout root = new LinearLayout(act);

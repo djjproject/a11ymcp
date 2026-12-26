@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -616,19 +617,26 @@ public final class RoutineStoreHelper {
     private static String readHttpResponse(HttpURLConnection conn) throws Exception {
         int code = conn.getResponseCode();
         InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
-        StringBuilder sb = new StringBuilder();
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
         if (is != null) {
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    sb.append(line).append('\n');
+            try {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = is.read(buf)) != -1) {
+                    baos.write(buf, 0, n);
+                }
+            } finally {
+                try {
+                    is.close();
+                } catch (Throwable ignored) {
                 }
             }
         }
         conn.disconnect();
+        String body = new String(baos.toByteArray(), StandardCharsets.UTF_8);
         if (code < 200 || code >= 300) {
-            throw new IllegalStateException("HTTP " + code + ": " + sb.toString().trim());
+            throw new IllegalStateException("HTTP " + code + ": " + body.trim());
         }
-        return sb.toString();
+        return body;
     }
 }
