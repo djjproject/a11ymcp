@@ -206,6 +206,93 @@ public final class RoutineStoreUiHelper {
         }
     }
 
+    public static final class PullRefreshScrollView extends ScrollView {
+        private TextView hintView;
+        private Runnable onRefresh;
+        private String pullText = "";
+        private String releaseText = "";
+        private final float thresholdPx;
+        private final float slopPx;
+        private float startX = -1f;
+        private float startY = -1f;
+        private boolean pulling = false;
+        private boolean ready = false;
+
+        public PullRefreshScrollView(Context ctx) {
+            super(ctx);
+            thresholdPx = dp(ctx, 64);
+            slopPx = dp(ctx, 14);
+        }
+
+        public void configurePullRefresh(TextView hint, String pullMsg, String releaseMsg, Runnable refreshAction) {
+            this.hintView = hint;
+            this.pullText = pullMsg;
+            this.releaseText = releaseMsg;
+            this.onRefresh = refreshAction;
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            int actEv = ev.getActionMasked();
+            if (actEv == MotionEvent.ACTION_DOWN) {
+                if (getScrollY() <= 0) {
+                    startX = ev.getRawX();
+                    startY = ev.getRawY();
+                } else {
+                    startY = -1f;
+                }
+                pulling = false;
+                ready = false;
+            } else if (actEv == MotionEvent.ACTION_MOVE) {
+                if (getScrollY() > 0) {
+                    startY = -1f;
+                    pulling = false;
+                    ready = false;
+                    if (hintView != null && hintView.getVisibility() == View.VISIBLE) {
+                        hintView.setVisibility(View.GONE);
+                    }
+                } else if (startY >= 0f) {
+                    float dx = Math.abs(ev.getRawX() - startX);
+                    float dy = ev.getRawY() - startY;
+                    if (!pulling && dy > slopPx && dy > dx * 1.25f) {
+                        pulling = true;
+                        MotionEvent cancel = MotionEvent.obtain(ev);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                    }
+                    if (pulling) {
+                        if (dy > slopPx) {
+                            ready = dy >= thresholdPx;
+                            if (hintView != null) {
+                                hintView.setVisibility(View.VISIBLE);
+                                hintView.setText(ready ? releaseText : pullText);
+                            }
+                        } else {
+                            ready = false;
+                            if (hintView != null) hintView.setVisibility(View.GONE);
+                        }
+                        return true;
+                    }
+                }
+            } else if (actEv == MotionEvent.ACTION_UP || actEv == MotionEvent.ACTION_CANCEL) {
+                boolean wasPulling = pulling;
+                boolean doRefresh = (actEv == MotionEvent.ACTION_UP) && ready;
+                startY = -1f;
+                pulling = false;
+                ready = false;
+                if (hintView != null) hintView.setVisibility(View.GONE);
+                if (doRefresh && onRefresh != null) {
+                    onRefresh.run();
+                }
+                if (wasPulling) {
+                    return true;
+                }
+            }
+            return super.dispatchTouchEvent(ev);
+        }
+    }
+
     public static Runnable populateStoreTab(Activity act, boolean isDark, ScrollView scrollView, LinearLayout host, Runnable onInstalled) {
         final Palette pal = new Palette(isDark);
         host.removeAllViews();
@@ -408,46 +495,12 @@ public final class RoutineStoreUiHelper {
 
         btnAuth.setOnClickListener(v -> showGithubLoginDialog(act, isDark, refreshAuthLabel));
         btnRefresh.setOnClickListener(v -> loadCatalog.run());
-        if (scrollView != null) {
-            final float threshold = dp(act, 68);
-            final float[] startY = new float[] { -1f };
-            final boolean[] ready = new boolean[] { false };
-            scrollView.setOnTouchListener((v, ev) -> {
-                int actEv = ev.getActionMasked();
-                if (actEv == MotionEvent.ACTION_DOWN) {
-                    startY[0] = (scrollView.getScrollY() <= 0) ? ev.getRawY() : -1f;
-                    ready[0] = false;
-                } else if (actEv == MotionEvent.ACTION_MOVE) {
-                    if (scrollView.getScrollY() > 0) {
-                        startY[0] = -1f;
-                        ready[0] = false;
-                        if (tvPullHint.getVisibility() == View.VISIBLE) tvPullHint.setVisibility(View.GONE);
-                    } else if (startY[0] < 0f) {
-                        startY[0] = ev.getRawY();
-                    } else {
-                        float dy = ev.getRawY() - startY[0];
-                        if (dy > dp(act, 18)) {
-                            tvPullHint.setVisibility(View.VISIBLE);
-                            ready[0] = dy >= threshold;
-                            tvPullHint.setText(act.getString(ready[0]
-                                    ? R.string.msg_store_release_refresh
-                                    : R.string.msg_store_pull_refresh));
-                        } else if (tvPullHint.getVisibility() == View.VISIBLE) {
-                            tvPullHint.setVisibility(View.GONE);
-                            ready[0] = false;
-                        }
-                    }
-                } else if (actEv == MotionEvent.ACTION_UP || actEv == MotionEvent.ACTION_CANCEL) {
-                    boolean doRefresh = (actEv == MotionEvent.ACTION_UP) && ready[0];
-                    startY[0] = -1f;
-                    ready[0] = false;
-                    tvPullHint.setVisibility(View.GONE);
-                    if (doRefresh) {
-                        loadCatalog.run();
-                    }
-                }
-                return false;
-            });
+        if (scrollView instanceof PullRefreshScrollView) {
+            ((PullRefreshScrollView) scrollView).configurePullRefresh(
+                    tvPullHint,
+                    act.getString(R.string.msg_store_pull_refresh),
+                    act.getString(R.string.msg_store_release_refresh),
+                    loadCatalog);
         }
         etSearch.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -723,6 +776,59 @@ public final class RoutineStoreUiHelper {
         });
     }
 
+    private static void showCodePreviewDialog(Activity act, boolean isDark, RoutineStoreHelper.StoreRoutine item) {
+        final Palette pal = new Palette(isDark);
+        int theme = isDark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+
+        LinearLayout wrap = new LinearLayout(act);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(act, 14), dp(act, 10), dp(act, 14), dp(act, 6));
+
+        ScrollView vScroll = new ScrollView(act);
+        HorizontalScrollView hScroll = new HorizontalScrollView(act);
+        final TextView tvCode = new TextView(act);
+        tvCode.setTypeface(Typeface.MONOSPACE);
+        tvCode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        tvCode.setTextColor(pal.textPrimary);
+        tvCode.setTextIsSelectable(true);
+        tvCode.setText(act.getString(R.string.msg_store_loading));
+        tvCode.setPadding(dp(act, 10), dp(act, 10), dp(act, 10), dp(act, 10));
+        hScroll.addView(tvCode, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        vScroll.addView(hScroll, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        vScroll.setBackground(roundedBg(pal.surface2, pal.outline, dp(act, 10), dp(act, 1)));
+        wrap.addView(vScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(act, 380)));
+
+        final String[] loadedCode = new String[] { "" };
+        AlertDialog dlg = new AlertDialog.Builder(act, theme)
+                .setTitle(item.name + " · " + act.getString(R.string.btn_store_preview_code))
+                .setView(wrap)
+                .setPositiveButton(act.getString(R.string.btn_close), null)
+                .setNeutralButton(act.getString(R.string.btn_copy), (d, w) -> {
+                    if (!loadedCode[0].isEmpty()) {
+                        copyText(act, loadedCode[0]);
+                        Toast.makeText(act, act.getString(R.string.toast_copied, item.name), Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .create();
+        dlg.show();
+
+        EXEC.execute(() -> {
+            try {
+                JSONObject full = RoutineStoreHelper.fetchRoutineJson(item);
+                String code = full.optString("code", "");
+                loadedCode[0] = code;
+                MAIN.post(() -> tvCode.setText(code));
+            } catch (Throwable t) {
+                MAIN.post(() -> tvCode.setText("Error: " + t.getMessage()));
+            }
+        });
+    }
+
     private static void showRoutineDetailDialog(
             Activity act, boolean isDark, RoutineStoreHelper.StoreRoutine item,
             Runnable onInstalled, Runnable onAuthChanged) {
@@ -826,39 +932,10 @@ public final class RoutineStoreUiHelper {
         iLp.rightMargin = dp(act, 8);
         actionRow.addView(btnInstall, iLp);
 
-        final TextView tvCode = new TextView(act);
-        tvCode.setVisibility(View.GONE);
-        tvCode.setTypeface(Typeface.MONOSPACE);
-        tvCode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        tvCode.setTextColor(pal.textPrimary);
-        tvCode.setBackground(roundedBg(pal.surface2, pal.outline, dp(act, 10), dp(act, 1)));
-        tvCode.setPadding(dp(act, 10), dp(act, 10), dp(act, 10), dp(act, 10));
-
         Button btnPreview = makePillBtn(act, pal, act.getString(R.string.btn_store_preview_code), false);
-        btnPreview.setOnClickListener(v -> {
-            if (tvCode.getVisibility() == View.VISIBLE) {
-                tvCode.setVisibility(View.GONE);
-                return;
-            }
-            tvCode.setVisibility(View.VISIBLE);
-            tvCode.setText("...");
-            EXEC.execute(() -> {
-                try {
-                    JSONObject full = RoutineStoreHelper.fetchRoutineJson(item);
-                    String code = full.optString("code", "");
-                    MAIN.post(() -> tvCode.setText(code));
-                } catch (Throwable t) {
-                    MAIN.post(() -> tvCode.setText("Error: " + t.getMessage()));
-                }
-            });
-        });
+        btnPreview.setOnClickListener(v -> showCodePreviewDialog(act, isDark, item));
         actionRow.addView(btnPreview, new LinearLayout.LayoutParams(0, dp(act, 40), 1f));
         infoCard.addView(actionRow, arLp);
-
-        LinearLayout.LayoutParams codeLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        codeLp.topMargin = dp(act, 10);
-        infoCard.addView(tvCode, codeLp);
 
         if (RoutineStoreHelper.isLoggedIn(act)
                 && RoutineStoreHelper.getGithubUser(act).equalsIgnoreCase(item.author)) {

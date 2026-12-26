@@ -3176,9 +3176,19 @@ public class MainActivity extends Activity {
 
     // Tab 4-Store: 루틴 스토어 (즐겨찾기 다음 탭)
     private View buildTabRoutineStore() {
-        LinearLayout[] holder = new LinearLayout[1];
-        ScrollView page = makeTabScrollPage(holder, true);
-        LinearLayout root = holder[0];
+        RoutineStoreUiHelper.PullRefreshScrollView page = new RoutineStoreUiHelper.PullRefreshScrollView(this);
+        page.setFillViewport(false);
+        page.setClipToPadding(false);
+        int topPad = dp(4);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), topPad, dp(16), dp(76) + navBarBottomInset);
+        tabScrollRoots.add(root);
+        tabScrollTopPads.add(topPad);
+        tabScrollIsComposite.add(true);
+        page.addView(root, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT));
         routineStoreTabLoader = RoutineStoreUiHelper.populateStoreTab(this, isDark, page, root, () -> {
             lastAutomationsSignature = null;
             refreshAutomationsCard();
