@@ -177,6 +177,15 @@ public final class RoutineStoreUiHelper {
         return et;
     }
 
+    private static void showCentered(AlertDialog dlg) {
+        if (dlg == null) return;
+        dlg.show();
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setGravity(Gravity.CENTER);
+        }
+    }
+
     private static Dialog createFullscreenDialog(Activity act, Palette pal, View content) {
         Dialog dlg = new Dialog(act, pal.dark
                 ? android.R.style.Theme_DeviceDefault_NoActionBar
@@ -544,7 +553,7 @@ public final class RoutineStoreUiHelper {
                 labels[i + 1] = getCategoryLabel(act, ck) + " (" + c + ")";
                 if (ck.equalsIgnoreCase(activeFilter[0])) checkedIdx = i + 1;
             }
-            new AlertDialog.Builder(act, dlgTheme)
+            showCentered(new AlertDialog.Builder(act, dlgTheme)
                     .setTitle(act.getString(R.string.label_store_category))
                     .setSingleChoiceItems(labels, checkedIdx, (d, which) -> {
                         activeFilter[0] = keys[which];
@@ -552,7 +561,7 @@ public final class RoutineStoreUiHelper {
                         if (renderRef[0] != null) renderRef[0].run();
                     })
                     .setNegativeButton(act.getString(R.string.btn_cancel), null)
-                    .show();
+                    .create());
         });
         updateChipStyles.run();
 
@@ -1175,7 +1184,7 @@ public final class RoutineStoreUiHelper {
                     if (cats[i].equalsIgnoreCase(item.category)) curIdx = i;
                 }
                 final int[] selIdx = new int[] { curIdx };
-                new AlertDialog.Builder(act, dlgTheme)
+                showCentered(new AlertDialog.Builder(act, dlgTheme)
                         .setTitle(act.getString(R.string.dlg_store_edit_category_title))
                         .setSingleChoiceItems(labels, curIdx, (d, which) -> selIdx[0] = which)
                         .setPositiveButton(act.getString(R.string.btn_store_submit), (d, w) -> {
@@ -1200,7 +1209,7 @@ public final class RoutineStoreUiHelper {
                             });
                         })
                         .setNegativeButton(act.getString(R.string.btn_cancel), null)
-                        .show();
+                        .create());
             });
             LinearLayout.LayoutParams ecLp = new LinearLayout.LayoutParams(0, dp(act, 40), 1f);
             ecLp.rightMargin = dp(act, 8);
@@ -1213,7 +1222,7 @@ public final class RoutineStoreUiHelper {
                 int dlgTheme = isDark
                         ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
-                new AlertDialog.Builder(act, dlgTheme)
+                showCentered(new AlertDialog.Builder(act, dlgTheme)
                         .setTitle(act.getString(R.string.dlg_store_delete_title))
                         .setMessage(act.getString(R.string.dlg_store_delete_msg_fmt, item.name))
                         .setPositiveButton(act.getString(R.string.btn_store_delete_mine), (d, w) -> {
@@ -1234,7 +1243,7 @@ public final class RoutineStoreUiHelper {
                             });
                         })
                         .setNegativeButton(act.getString(R.string.btn_cancel), null)
-                        .show();
+                        .create());
             });
             ownerRow.addView(btnDeleteMine, new LinearLayout.LayoutParams(0, dp(act, 40), 1f));
             infoCard.addView(ownerRow, orLp);
@@ -1436,7 +1445,7 @@ public final class RoutineStoreUiHelper {
                 : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
 
         if (RoutineStoreHelper.isLoggedIn(act)) {
-            new AlertDialog.Builder(act, theme)
+            showCentered(new AlertDialog.Builder(act, theme)
                     .setTitle(act.getString(R.string.title_store_github_account))
                     .setMessage(act.getString(R.string.msg_store_logged_in_fmt, RoutineStoreHelper.getGithubUser(act)))
                     .setPositiveButton(act.getString(R.string.btn_store_logout), (d, w) -> {
@@ -1445,7 +1454,7 @@ public final class RoutineStoreUiHelper {
                         if (onAuthChanged != null) onAuthChanged.run();
                     })
                     .setNegativeButton(act.getString(R.string.btn_cancel), null)
-                    .show();
+                    .create());
             return;
         }
 
@@ -1473,13 +1482,13 @@ public final class RoutineStoreUiHelper {
             return;
         }
 
-        new AlertDialog.Builder(act, theme)
+        showCentered(new AlertDialog.Builder(act, theme)
                 .setTitle(act.getString(R.string.btn_store_github_login))
                 .setMessage(act.getString(R.string.msg_store_oauth_not_ready))
                 .setPositiveButton(act.getString(R.string.btn_store_open_github), (d, w) ->
                         openUrl(act, "https://github.com/" + RoutineStoreHelper.STORE_REPO))
                 .setNegativeButton(act.getString(R.string.btn_cancel), null)
-                .show();
+                .create());
     }
 
     public static void showSubmitRoutineDialog(Activity act, boolean isDark, AutomationStore.Routine r) {
@@ -1535,7 +1544,7 @@ public final class RoutineStoreUiHelper {
         btnPickCat.setTextColor(pal.textPrimary);
         btnPickCat.setBackground(roundedBg(pal.surface2, pal.outline, dp(act, 10), dp(act, 1)));
         btnPickCat.setPadding(dp(act, 12), dp(act, 10), dp(act, 12), dp(act, 10));
-        btnPickCat.setOnClickListener(v -> new AlertDialog.Builder(act, theme)
+        btnPickCat.setOnClickListener(v -> showCentered(new AlertDialog.Builder(act, theme)
                 .setTitle(act.getString(R.string.label_store_category))
                 .setSingleChoiceItems(catLabels, selectedCatIdx[0], (d, which) -> {
                     selectedCatIdx[0] = which;
@@ -1543,7 +1552,7 @@ public final class RoutineStoreUiHelper {
                     d.dismiss();
                 })
                 .setNegativeButton(act.getString(R.string.btn_cancel), null)
-                .show());
+                .create()));
         LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         spLp.topMargin = dp(act, 4);
@@ -1563,10 +1572,12 @@ public final class RoutineStoreUiHelper {
             lkLp.topMargin = dp(act, 12);
             box.addView(tvLinked, lkLp);
 
+            android.content.res.ColorStateList cbTint = android.content.res.ColorStateList.valueOf(pal.primary);
             for (ScheduledTaskStore.Task t : linkedTasks) {
                 CheckBox cb = new CheckBox(act);
                 cb.setText("⏰ " + t.name);
                 cb.setTextColor(pal.textPrimary);
+                cb.setButtonTintList(cbTint);
                 cb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                 cb.setChecked(true);
                 taskChecks.add(cb);
@@ -1576,6 +1587,7 @@ public final class RoutineStoreUiHelper {
                 CheckBox cb = new CheckBox(act);
                 cb.setText("⚡ " + tr.name);
                 cb.setTextColor(pal.textPrimary);
+                cb.setButtonTintList(cbTint);
                 cb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                 cb.setChecked(true);
                 triggerChecks.add(cb);
@@ -1587,7 +1599,7 @@ public final class RoutineStoreUiHelper {
         dlgScroll.addView(box, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        new AlertDialog.Builder(act, theme)
+        showCentered(new AlertDialog.Builder(act, theme)
                 .setTitle(act.getString(R.string.title_store_submit_fmt, r.name))
                 .setView(dlgScroll)
                 .setPositiveButton(act.getString(R.string.btn_store_submit), (d, w) -> {
@@ -1627,7 +1639,7 @@ public final class RoutineStoreUiHelper {
                     }
                 })
                 .setNegativeButton(act.getString(R.string.btn_cancel), null)
-                .show();
+                .create());
     }
 
     private static void copyText(Context ctx, String text) {
