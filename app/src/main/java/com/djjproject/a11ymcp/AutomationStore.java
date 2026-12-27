@@ -265,6 +265,12 @@ public final class AutomationStore {
             existing.tags = new ArrayList<>(incoming.tags);
             existing.storeId = incoming.storeId;
             existing.storeVersion = incoming.storeVersion;
+            if (incoming.forkedFrom != null && !incoming.forkedFrom.isEmpty()) {
+                existing.forkedFrom = incoming.forkedFrom;
+            }
+            if (incoming.forkedFromAuthor != null && !incoming.forkedFromAuthor.isEmpty()) {
+                existing.forkedFromAuthor = incoming.forkedFromAuthor;
+            }
             existing.updatedMs = now;
             saveAll(ctx, all);
             return existing;
@@ -513,6 +519,20 @@ public final class AutomationStore {
         List<Routine> all = list(ctx);
         for (int i = 0; i < all.size(); i++) {
             if (incoming.id.equals(all.get(i).id)) {
+                Routine prev = all.get(i);
+                if ((incoming.forkedFrom == null || incoming.forkedFrom.isEmpty())
+                        && prev.forkedFrom != null && !prev.forkedFrom.isEmpty()) {
+                    incoming.forkedFrom = prev.forkedFrom;
+                }
+                if ((incoming.forkedFromAuthor == null || incoming.forkedFromAuthor.isEmpty())
+                        && prev.forkedFromAuthor != null && !prev.forkedFromAuthor.isEmpty()) {
+                    incoming.forkedFromAuthor = prev.forkedFromAuthor;
+                }
+                if ((incoming.storeId == null || incoming.storeId.isEmpty())
+                        && prev.storeId != null && !prev.storeId.isEmpty()) {
+                    incoming.storeId = prev.storeId;
+                    incoming.storeVersion = prev.storeVersion;
+                }
                 all.set(i, incoming);
                 saveAll(ctx, all);
                 return true;
