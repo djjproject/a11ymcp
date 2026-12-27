@@ -141,16 +141,27 @@ public final class EdgeLightingOverlay {
     }
 
     private static volatile String activeClientLabel = "";
+    private static volatile String activeToolLabel = "";
 
     public static void pulse(AccessibilityService svc, boolean isAction) {
-        pulse(svc, isAction, null);
+        pulse(svc, isAction, null, null);
     }
 
     public static void pulse(AccessibilityService svc, boolean isAction, String clientName) {
+        pulse(svc, isAction, clientName, null);
+    }
+
+    public static void pulse(AccessibilityService svc, boolean isAction, String clientName, String toolName) {
         if (svc == null) return;
         final String formatted = clientName != null ? OtpAuthManager.formatFriendlyClientName(clientName) : "";
         if (!formatted.isEmpty() && !"MCP Client".equals(formatted)) {
             activeClientLabel = formatted.length() > 16 ? formatted.substring(0, 16) + "…" : formatted;
+        }
+        if (toolName != null) {
+            String t = toolName.trim();
+            if (!t.isEmpty()) {
+                activeToolLabel = t.length() > 22 ? t.substring(0, 21) + "…" : t;
+            }
         }
         final Context ctx = AppLanguage.wrap(svc.getApplicationContext());
         final boolean edgeOn = isEnabled(ctx);
@@ -250,10 +261,10 @@ public final class EdgeLightingOverlay {
             }
             if (rem > 0) return;
             touchPassthrough = false;
-            ignoreStopClickUntilMs = SystemClock.uptimeMillis() + 500L;
+            ignoreStopClickUntilMs = SystemClock.uptimeMillis() + 800L;
             mainHandler.removeCallbacks(reattachStopPillRunnable);
             mainHandler.post(() -> syncWindowParamsOnMain());
-            mainHandler.postDelayed(reattachStopPillRunnable, 120L);
+            mainHandler.postDelayed(reattachStopPillRunnable, 250L);
         }
     }
 
@@ -393,6 +404,18 @@ public final class EdgeLightingOverlay {
         if (dev == null || dev.isVirtual()) {
             return false;
         }
+        if (ev.getPointerCount() > 0) {
+            int toolType = ev.getToolType(0);
+            if (toolType != MotionEvent.TOOL_TYPE_FINGER && toolType != MotionEvent.TOOL_TYPE_STYLUS) {
+                return false;
+            }
+        }
+        if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
+            long dur = ev.getEventTime() - ev.getDownTime();
+            if (dur < 25L) {
+                return false;
+            }
+        }
         return true;
     }
 
@@ -418,17 +441,67 @@ public final class EdgeLightingOverlay {
             bg.setStroke(Math.max(1, Math.round(d)), Color.parseColor("#FCA5A5"));
             chip.setBackground(bg);
             final boolean[] humanDownAccepted = new boolean[]{false};
+            final boolean[] longPressTriggered = new boolean[]{false};
+            final long[] lastTapUpMs = new long[]{0L};
+            final Runnable resetConfirmLabel = () -> {
+                if (stopPillView == chip) {
+                    chip.setText(R.string.overlay_emergency_stop);
+                }
+            };
+            final Runnable triggerEmergencyPause = () -> {
+                mainHandler.removeCallbacks(resetConfirmLabel);
+                McpBridgeService.setPaused(ctx, true);
+                hide();
+                try {
+                    DeviceControlHelper.vibrate(ctx, 180L);
+                } catch (Throwable ignored) {
+                }
+                android.widget.Toast.makeText(
+                        ctx.getApplicationContext(),
+                        R.string.toast_overlay_emergency_stopped,
+                        android.widget.Toast.LENGTH_SHORT).show();
+            };
+            final Runnable longPressTask = () -> {
+                if (!humanDownAccepted[0] || touchPassthrough || passthroughDepth.get() > 0) {
+                    return;
+                }
+                longPressTriggered[0] = true;
+                humanDownAccepted[0] = false;
+                triggerEmergencyPause.run();
+            };
             chip.setOnTouchListener((v, ev) -> {
                 int act = ev.getActionMasked();
                 if (act == MotionEvent.ACTION_DOWN) {
                     humanDownAccepted[0] = isRealHumanTouch(ev);
+                    longPressTriggered[0] = false;
+                    mainHandler.removeCallbacks(longPressTask);
+                    if (humanDownAccepted[0]) {
+                        mainHandler.postDelayed(longPressTask, 500L);
+                    }
                     return humanDownAccepted[0];
+                }
+                if (act == MotionEvent.ACTION_MOVE) {
+                    if (!humanDownAccepted[0]) return false;
+                    float x = ev.getX();
+                    float y = ev.getY();
+                    if (x < -12 * d || y < -12 * d || x > v.getWidth() + 12 * d || y > v.getHeight() + 12 * d) {
+                        humanDownAccepted[0] = false;
+                        mainHandler.removeCallbacks(longPressTask);
+                    }
+                    return true;
                 }
                 if (act == MotionEvent.ACTION_CANCEL) {
                     humanDownAccepted[0] = false;
+                    longPressTriggered[0] = false;
+                    mainHandler.removeCallbacks(longPressTask);
                     return false;
                 }
                 if (act == MotionEvent.ACTION_UP) {
+                    mainHandler.removeCallbacks(longPressTask);
+                    if (longPressTriggered[0]) {
+                        longPressTriggered[0] = false;
+                        return true;
+                    }
                     boolean accepted = humanDownAccepted[0] && isRealHumanTouch(ev);
                     humanDownAccepted[0] = false;
                     if (!accepted) return false;
@@ -437,16 +510,16 @@ public final class EdgeLightingOverlay {
                     if (x < -12 * d || y < -12 * d || x > v.getWidth() + 12 * d || y > v.getHeight() + 12 * d) {
                         return false;
                     }
-                    McpBridgeService.setPaused(ctx, true);
-                    hide();
-                    try {
-                        DeviceControlHelper.vibrate(ctx, 180L);
-                    } catch (Throwable ignored) {
+                    long now = SystemClock.uptimeMillis();
+                    if (lastTapUpMs[0] > 0L && (now - lastTapUpMs[0]) <= 650L) {
+                        lastTapUpMs[0] = 0L;
+                        triggerEmergencyPause.run();
+                    } else {
+                        lastTapUpMs[0] = now;
+                        chip.setText(R.string.overlay_emergency_stop_confirm);
+                        mainHandler.removeCallbacks(resetConfirmLabel);
+                        mainHandler.postDelayed(resetConfirmLabel, 700L);
                     }
-                    android.widget.Toast.makeText(
-                            ctx.getApplicationContext(),
-                            R.string.toast_overlay_emergency_stopped,
-                            android.widget.Toast.LENGTH_SHORT).show();
                     return true;
                 }
                 return humanDownAccepted[0];
@@ -571,8 +644,12 @@ public final class EdgeLightingOverlay {
         private final Paint pillStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint labelPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint toolBadgeTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint toolBadgeFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint toolBadgeStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint hintPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF pillRect = new RectF();
+        private final RectF toolBadgeRect = new RectF();
         private long lastTapUpMs = 0L;
         private float lastTapX = 0f;
         private float lastTapY = 0f;
@@ -610,6 +687,17 @@ public final class EdgeLightingOverlay {
             labelPaint.setColor(LABEL_TEXT);
             labelPaint.setTextSize(13.5f * dm.scaledDensity);
             labelPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+
+            toolBadgeFillPaint.setStyle(Paint.Style.FILL);
+            toolBadgeFillPaint.setColor(Color.parseColor("#E01E3A5F"));
+
+            toolBadgeStrokePaint.setStyle(Paint.Style.STROKE);
+            toolBadgeStrokePaint.setColor(Color.parseColor("#CC38BDF8"));
+            toolBadgeStrokePaint.setStrokeWidth(1.1f * density);
+
+            toolBadgeTextPaint.setColor(Color.parseColor("#7DD3FC"));
+            toolBadgeTextPaint.setTextSize(11.5f * dm.scaledDensity);
+            toolBadgeTextPaint.setTypeface(Typeface.MONOSPACE);
 
             hintPaint.setColor(0x88E2E8F0);
             hintPaint.setTextSize(11.5f * dm.scaledDensity);
@@ -804,17 +892,56 @@ public final class EdgeLightingOverlay {
                 canvas.drawPath(outlinePath, corePaint);
             }
 
-            // 3. Dynamic Island-style status pill ("A11yMCP 제어 중 · <client>") with rotating Gemini rim
-            String statusLabel = getStatusLabel();
-            float textW = labelPaint.measureText(statusLabel);
+            // 3. Dynamic Island-style status pill ("<client> · [tool]" or "A11yMCP 제어 중") with rotating Gemini rim
+            String curTool = activeToolLabel;
+            boolean hasTool = curTool != null && !curTool.isEmpty();
+            String statusLabel;
+            if (hasTool) {
+                String c = activeClientLabel;
+                statusLabel = (c != null && !c.isEmpty()) ? c : "A11yMCP";
+            } else {
+                statusLabel = getStatusLabel();
+            }
+            String closeSuffix = (hasTool && activeBlackMode) ? "  ✕" : "";
+
             Paint.FontMetrics fm = labelPaint.getFontMetrics();
             float textH = fm.descent - fm.ascent;
+            Paint.FontMetrics tfm = toolBadgeTextPaint.getFontMetrics();
+            float toolTextH = tfm.descent - tfm.ascent;
+
             float dotR = 4.2f * density;
             float padX = 14f * density;
             float padY = 8f * density;
             float gap = 8f * density;
-            float pillW = padX * 2 + dotR * 2 + gap + textW;
-            float pillH = Math.max(34f * density, textH + padY * 2);
+            float badgePadX = 8f * density;
+            float badgePadY = 3.5f * density;
+            float sepGap = 7f * density;
+
+            float maxPillW = Math.max(160f * density, getWidth() - 28f * density);
+            float labelW = labelPaint.measureText(statusLabel);
+            float closeW = closeSuffix.isEmpty() ? 0f : labelPaint.measureText(closeSuffix);
+            float sepW = hasTool ? labelPaint.measureText("·") : 0f;
+            float toolTextW = hasTool ? toolBadgeTextPaint.measureText(curTool) : 0f;
+            float badgeW = hasTool ? (toolTextW + badgePadX * 2) : 0f;
+            float badgeH = Math.max(22f * density, toolTextH + badgePadY * 2);
+
+            float pillW = padX * 2 + dotR * 2 + gap + labelW
+                    + (hasTool ? (sepGap + sepW + sepGap + badgeW) : 0f) + closeW;
+            if (pillW > maxPillW && hasTool) {
+                float availTool = maxPillW - (padX * 2 + dotR * 2 + gap + labelW + sepGap * 2 + sepW + badgePadX * 2 + closeW);
+                if (availTool >= 40f * density) {
+                    curTool = android.text.TextUtils.ellipsize(curTool, toolBadgeTextPaint, availTool, android.text.TextUtils.TruncateAt.END).toString();
+                    toolTextW = toolBadgeTextPaint.measureText(curTool);
+                    badgeW = toolTextW + badgePadX * 2;
+                    pillW = padX * 2 + dotR * 2 + gap + labelW + sepGap * 2 + sepW + badgeW + closeW;
+                } else {
+                    hasTool = false;
+                    statusLabel = getStatusLabel();
+                    labelW = labelPaint.measureText(statusLabel);
+                    pillW = Math.min(maxPillW, padX * 2 + dotR * 2 + gap + labelW);
+                }
+            }
+            float pillH = Math.max(36f * density, Math.max(textH + padY * 2, badgeH + 10f * density));
 
             float cx = getWidth() * 0.5f;
             float bottomBase = getHeight() - Math.max(navBottomInset, (int) (18f * density)) - 18f * density;
@@ -838,12 +965,40 @@ public final class EdgeLightingOverlay {
             pillStrokePaint.setAlpha(Math.round(255 * masterAlpha));
             canvas.drawRoundRect(pillRect, pillRadius, pillRadius, pillStrokePaint);
 
+            float cursorX = pillRect.left + padX;
             dotPaint.setAlpha(Math.round(255 * masterAlpha));
-            canvas.drawCircle(pillRect.left + padX + dotR, pillRect.centerY(), dotR, dotPaint);
+            canvas.drawCircle(cursorX + dotR, pillRect.centerY(), dotR, dotPaint);
+            cursorX += dotR * 2 + gap;
 
             labelPaint.setAlpha(Math.round(255 * masterAlpha));
             float textY = pillRect.centerY() - (fm.ascent + fm.descent) * 0.5f;
-            canvas.drawText(statusLabel, pillRect.left + padX + dotR * 2 + gap, textY, labelPaint);
+            canvas.drawText(statusLabel, cursorX, textY, labelPaint);
+            cursorX += labelW;
+
+            if (hasTool) {
+                cursorX += sepGap;
+                labelPaint.setAlpha(Math.round(150 * masterAlpha));
+                canvas.drawText("·", cursorX, textY, labelPaint);
+                cursorX += sepW + sepGap;
+
+                float bTop = pillRect.centerY() - badgeH * 0.5f;
+                toolBadgeRect.set(cursorX, bTop, cursorX + badgeW, bTop + badgeH);
+                float bRad = 7f * density;
+                toolBadgeFillPaint.setAlpha(Math.round(224 * masterAlpha));
+                canvas.drawRoundRect(toolBadgeRect, bRad, bRad, toolBadgeFillPaint);
+                toolBadgeStrokePaint.setAlpha(Math.round(204 * masterAlpha));
+                canvas.drawRoundRect(toolBadgeRect, bRad, bRad, toolBadgeStrokePaint);
+
+                toolBadgeTextPaint.setAlpha(Math.round(255 * masterAlpha));
+                float toolTextY = pillRect.centerY() - (tfm.ascent + tfm.descent) * 0.5f;
+                canvas.drawText(curTool, cursorX + badgePadX, toolTextY, toolBadgeTextPaint);
+                cursorX += badgeW;
+
+                if (!closeSuffix.isEmpty()) {
+                    labelPaint.setAlpha(Math.round(255 * masterAlpha));
+                    canvas.drawText(closeSuffix, cursorX, textY, labelPaint);
+                }
+            }
 
             if (activeBlackMode) {
                 hintPaint.setAlpha(Math.round(0x88 * masterAlpha));

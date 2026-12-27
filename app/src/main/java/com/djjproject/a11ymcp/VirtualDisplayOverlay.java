@@ -1010,7 +1010,7 @@ public class VirtualDisplayOverlay {
         islandStepTv.setTextSize(11f);
         islandStepTv.setSingleLine(true);
         islandStepTv.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams stepLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f);
+        LinearLayout.LayoutParams stepLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         stepLp.rightMargin = dp(8);
         pillRow.addView(islandStepTv, stepLp);
 
@@ -1021,7 +1021,9 @@ public class VirtualDisplayOverlay {
         islandAppTv.setSingleLine(true);
         islandAppTv.setEllipsize(TextUtils.TruncateAt.END);
         islandAppTv.setGravity(Gravity.END);
-        LinearLayout.LayoutParams appLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.85f);
+        islandAppTv.setMaxWidth(dp(84));
+        LinearLayout.LayoutParams appLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         pillRow.addView(islandAppTv, appLp);
 
         bubbleView.addView(pillRow, new FrameLayout.LayoutParams(

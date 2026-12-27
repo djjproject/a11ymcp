@@ -3820,7 +3820,7 @@ public class McpHttpServer {
             if (ok) {
                 McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
                 if (a11y != null && !useVd) {
-                    EdgeLightingOverlay.pulse(a11y, true, authCtx != null ? authCtx.clientName : null);
+                    EdgeLightingOverlay.pulse(a11y, true, authCtx != null ? authCtx.clientName : null, "a11y_launch_app");
                 } else if (useVd && !pkg.trim().isEmpty()) {
                     VirtualDisplayOverlay.notifyTargetApp(ctx, pkg.trim());
                 }
@@ -3938,7 +3938,7 @@ public class McpHttpServer {
                     || "a11y_click_node".equals(name)
                     || "a11y_set_text".equals(name)
                     || "a11y_global_action".equals(name);
-            EdgeLightingOverlay.pulse(svc, isActionCall, authCtx != null ? authCtx.clientName : null);
+            EdgeLightingOverlay.pulse(svc, isActionCall, authCtx != null ? authCtx.clientName : null, name);
         }
 
         switch (name) {
@@ -4880,7 +4880,7 @@ public class McpHttpServer {
             if (ok) {
                 McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
                 if (a11y != null && !useVd) {
-                    EdgeLightingOverlay.pulse(a11y, true, authCtx != null ? authCtx.clientName : null);
+                    EdgeLightingOverlay.pulse(a11y, true, authCtx != null ? authCtx.clientName : null, "a11y_open_url");
                 } else if (useVd && !pkg.trim().isEmpty()) {
                     VirtualDisplayOverlay.notifyTargetApp(ctx, pkg.trim());
                 }
@@ -6448,7 +6448,7 @@ public class McpHttpServer {
                 McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
                 McpAccessibilityService a11y = McpAccessibilityService.getInstance();
                 if (a11y != null && !useVd) {
-                    EdgeLightingOverlay.pulse(a11y, true, authCtx != null ? authCtx.clientName : null);
+                    EdgeLightingOverlay.pulse(a11y, true, authCtx != null ? authCtx.clientName : null, "launch_app");
                 }
             }
             res.put("ok", ok);
@@ -6486,7 +6486,7 @@ public class McpHttpServer {
             McpBridgeService.clearControlling();
         } else {
             McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
-            EdgeLightingOverlay.pulse(svc, "POST".equals(method), authCtx != null ? authCtx.clientName : null);
+            EdgeLightingOverlay.pulse(svc, "POST".equals(method), authCtx != null ? authCtx.clientName : null, path != null && path.startsWith("/api/") ? path.substring(5) : path);
         }
         if ("GET".equals(method) && "/api/dump".equals(path)) {
             ShizukuBridge.ensureActivePkgOnVirtualDisplay(ctx);

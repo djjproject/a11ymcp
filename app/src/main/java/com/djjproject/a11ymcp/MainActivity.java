@@ -2016,7 +2016,7 @@ public class MainActivity extends Activity {
         guardDivider.setBackgroundColor(colOutline);
         LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
-        divLp.topMargin = dp(8);
+        divLp.topMargin = dp(16);
         divLp.bottomMargin = dp(6);
         guardGroupBox.addView(guardDivider, divLp);
 

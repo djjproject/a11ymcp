@@ -1694,6 +1694,8 @@
     <string name="ai_trace_suggest_title_default">🤖 AI 기록 루틴</string>
     <string name="ai_trace_suggest_title_pkg_fmt">🤖 %1$s 자동화</string>
     <string name="ai_trace_suggest_title_steps_fmt">🤖 AI 기록 (%1$d스텝)</string>
+    <string name="overlay_emergency_stop_confirm">■ 한 번 더 탭</string>
 </resources>
+
 
 

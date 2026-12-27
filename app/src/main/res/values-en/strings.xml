@@ -1694,6 +1694,8 @@ Proceed?</string>
     <string name="ai_trace_suggest_title_default">🤖 AI Trace Routine</string>
     <string name="ai_trace_suggest_title_pkg_fmt">🤖 %1$s Automation</string>
     <string name="ai_trace_suggest_title_steps_fmt">🤖 AI Trace (%1$d steps)</string>
+    <string name="overlay_emergency_stop_confirm">■ Tap again</string>
 </resources>
+
 
 
