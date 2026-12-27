@@ -173,6 +173,13 @@ public class MainActivity extends Activity {
     private LinearLayout localLlmCustomListContainer;
     private TextView tvLocalLlmTestOutput;
     private VoiceCommandManager.VoiceListener localLlmVoiceListener;
+    private LinearLayout segLocalLlmSubTab;
+    private LinearLayout localLlmSecAgent;
+    private LinearLayout localLlmSecVision;
+    private LinearLayout localLlmSecModels;
+    private TextView tvVisionStatusBanner;
+    private LinearLayout visionQuickActionsBox;
+    private String localLlmSubTabSelection = "agent";
     private TextView tvInlineDlStatus;
     private android.widget.ProgressBar pbInlineDl;
     private String inlineDlFile = "";
@@ -4558,8 +4565,41 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
-        // Card 1: Engine status & performance settings
-        LinearLayout cardEngine = makeCard(root, getString(R.string.local_llm_engine_title));
+        segLocalLlmSubTab = makeSegmentedSection(
+                root,
+                null,
+                new String[]{
+                        getString(R.string.local_llm_subtab_agent),
+                        getString(R.string.local_llm_subtab_vision),
+                        getString(R.string.local_llm_subtab_models)
+                },
+                new String[]{"agent", "vision", "models"},
+                this::selectLocalLlmSubTab);
+        LinearLayout.LayoutParams subTabLp = (LinearLayout.LayoutParams) segLocalLlmSubTab.getLayoutParams();
+        if (subTabLp != null) {
+            subTabLp.bottomMargin = dp(4);
+            segLocalLlmSubTab.setLayoutParams(subTabLp);
+        }
+
+        localLlmSecAgent = new LinearLayout(this);
+        localLlmSecAgent.setOrientation(LinearLayout.VERTICAL);
+        root.addView(localLlmSecAgent, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        localLlmSecVision = new LinearLayout(this);
+        localLlmSecVision.setOrientation(LinearLayout.VERTICAL);
+        localLlmSecVision.setVisibility(View.GONE);
+        root.addView(localLlmSecVision, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        localLlmSecModels = new LinearLayout(this);
+        localLlmSecModels.setOrientation(LinearLayout.VERTICAL);
+        localLlmSecModels.setVisibility(View.GONE);
+        root.addView(localLlmSecModels, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        // Card 1: Engine status & performance settings (in Models & Engine sub-tab)
+        LinearLayout cardEngine = makeCard(localLlmSecModels, getString(R.string.local_llm_engine_title));
         buildLocalLlmDashboard(cardEngine);
 
         LinearLayout segGpu = makeSegmentedSection(
@@ -4693,8 +4733,8 @@ public class MainActivity extends Activity {
         toLp.topMargin = dp(10);
         tvLocalLlmTestOutput.setLayoutParams(toLp);
 
-        // Card 1.5: On-device Local LLM -> A11y MCP Agent runner
-        LinearLayout cardAgent = makeCard(root, getString(R.string.local_llm_agent_title));
+        // Card 1.5: On-device Local LLM -> A11y MCP Agent runner (in Agent sub-tab)
+        LinearLayout cardAgent = makeCard(localLlmSecAgent, getString(R.string.local_llm_agent_title));
         TextView tvAgentHint = makeBodyText(cardAgent, 12f, false);
         tvAgentHint.setText(R.string.local_llm_agent_hint);
 
@@ -5057,8 +5097,249 @@ public class MainActivity extends Activity {
         };
         VoiceCommandManager.addListener(localLlmVoiceListener);
 
-        // Card 1.8: Custom LLM Training Dataset Export (custom_dataset.jsonl)
-        LinearLayout cardDataset = makeCard(root, getString(R.string.local_llm_dataset_title));
+
+        // --- Sub-tab 2: Dedicated Vision GUI Hub (Sico-GUI 2B / 4B) ---
+        LinearLayout cardVisionStatus = makeCard(localLlmSecVision, getString(R.string.local_llm_vision_hub_title));
+        TextView tvVisionDesc = makeBodyText(cardVisionStatus, 12f, false);
+        tvVisionDesc.setText(R.string.local_llm_vision_hub_desc);
+
+        tvVisionStatusBanner = makeBodyText(cardVisionStatus, 12.5f, true);
+        tvVisionStatusBanner.setPadding(dp(12), dp(10), dp(12), dp(10));
+        tvVisionStatusBanner.setBackground(makePillDrawable(colSurfaceAlt, colOutline, 12));
+        LinearLayout.LayoutParams vsbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vsbLp.topMargin = dp(8);
+        tvVisionStatusBanner.setLayoutParams(vsbLp);
+
+        visionQuickActionsBox = new LinearLayout(this);
+        visionQuickActionsBox.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams vqaLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vqaLp.topMargin = dp(8);
+        cardVisionStatus.addView(visionQuickActionsBox, vqaLp);
+
+        LinearLayout cardVisionRun = makeCard(localLlmSecVision, getString(R.string.local_llm_vision_run_title));
+        TextView tvVisionRunHint = makeBodyText(cardVisionRun, 12f, false);
+        tvVisionRunHint.setText(R.string.local_llm_vision_run_hint);
+
+        LinearLayout visionPromptRow = new LinearLayout(this);
+        visionPromptRow.setOrientation(LinearLayout.HORIZONTAL);
+        visionPromptRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams vprLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vprLp.topMargin = dp(8);
+        cardVisionRun.addView(visionPromptRow, vprLp);
+
+        EditText etVisionPrompt = new EditText(this);
+        etVisionPrompt.setHint(R.string.local_llm_vision_prompt_hint);
+        etVisionPrompt.setSingleLine(true);
+        etVisionPrompt.setTextSize(12.5f);
+        etVisionPrompt.setTextColor(colTextPrimary);
+        etVisionPrompt.setHintTextColor(colTextSecondary);
+        etVisionPrompt.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable vEtBg = new GradientDrawable();
+        vEtBg.setCornerRadius(dp(10));
+        vEtBg.setColor(colSurfaceAlt);
+        vEtBg.setStroke(dp(1), colOutline);
+        etVisionPrompt.setBackground(vEtBg);
+        LinearLayout.LayoutParams vEtLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        vEtLp.rightMargin = dp(6);
+        visionPromptRow.addView(etVisionPrompt, vEtLp);
+
+        Button btnVisionVoice = makeBalancedPillButton("🎤", Style.TONAL, false);
+        btnVisionVoice.setPadding(0, 0, 0, 0);
+        btnVisionVoice.setMinWidth(dp(44));
+        btnVisionVoice.setMinimumWidth(dp(44));
+        LinearLayout.LayoutParams vvLp = new LinearLayout.LayoutParams(dp(44), dp(42));
+        visionPromptRow.addView(btnVisionVoice, vvLp);
+        btnVisionVoice.setOnClickListener(v -> {
+            if (!VoiceCommandManager.hasAudioPermission(this)) {
+                requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 9201);
+                Toast.makeText(this, R.string.voice_cmd_perm_required, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            VoiceCommandManager.State st = VoiceCommandManager.getState();
+            if (st == VoiceCommandManager.State.LISTENING) {
+                VoiceCommandManager.stopListeningOnly();
+            } else {
+                VoiceCommandManager.startListening(this, VoiceCommandManager.isContinuousMode(this));
+            }
+        });
+
+        LinearLayout visionChipRow = new LinearLayout(this);
+        visionChipRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams vcrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vcrLp.topMargin = dp(6);
+        cardVisionRun.addView(visionChipRow, vcrLp);
+
+        Button btnChipSummarize = makeBalancedPillButton(getString(R.string.local_llm_vision_chip_summary), Style.OUTLINED, false);
+        btnChipSummarize.setTextSize(11.5f);
+        LinearLayout.LayoutParams c1Lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        c1Lp.rightMargin = dp(4);
+        visionChipRow.addView(btnChipSummarize, c1Lp);
+        btnChipSummarize.setOnClickListener(v -> etVisionPrompt.setText(R.string.local_llm_vision_chip_summary_prompt));
+
+        Button btnChipButtons = makeBalancedPillButton(getString(R.string.local_llm_vision_chip_buttons), Style.OUTLINED, false);
+        btnChipButtons.setTextSize(11.5f);
+        LinearLayout.LayoutParams c2Lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        c2Lp.leftMargin = dp(4);
+        visionChipRow.addView(btnChipButtons, c2Lp);
+        btnChipButtons.setOnClickListener(v -> etVisionPrompt.setText(R.string.local_llm_vision_chip_buttons_prompt));
+
+        LinearLayout visionStepRow = new LinearLayout(this);
+        visionStepRow.setOrientation(LinearLayout.HORIZONTAL);
+        visionStepRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams vsrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vsrLp.topMargin = dp(8);
+        cardVisionRun.addView(visionStepRow, vsrLp);
+
+        TextView tvVisionStepLbl = makeBodyText(visionStepRow, 12f, false);
+        tvVisionStepLbl.setText(R.string.local_llm_agent_max_steps);
+        LinearLayout.LayoutParams vslLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vslLp.rightMargin = dp(8);
+        tvVisionStepLbl.setLayoutParams(vslLp);
+
+        EditText etVisionSteps = new EditText(this);
+        etVisionSteps.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        etVisionSteps.setSingleLine(true);
+        etVisionSteps.setGravity(android.view.Gravity.CENTER);
+        etVisionSteps.setTextSize(12.5f);
+        etVisionSteps.setTextColor(colTextPrimary);
+        etVisionSteps.setPadding(dp(8), dp(6), dp(8), dp(6));
+        etVisionSteps.setBackground(makePillDrawable(colSurfaceAlt, colOutline, 10));
+        etVisionSteps.setText(String.valueOf(LocalLlmManager.getAgentMaxSteps(this)));
+        LinearLayout.LayoutParams vstLp = new LinearLayout.LayoutParams(dp(56), LinearLayout.LayoutParams.WRAP_CONTENT);
+        visionStepRow.addView(etVisionSteps, vstLp);
+
+        LinearLayout visionBtnRow = new LinearLayout(this);
+        visionBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams vbrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vbrLp.topMargin = dp(10);
+        cardVisionRun.addView(visionBtnRow, vbrLp);
+
+        Button btnVisionRun = makeBalancedPillButton(getString(R.string.local_llm_vision_run_btn), Style.FILLED, false);
+        LinearLayout.LayoutParams vrLp = new LinearLayout.LayoutParams(0, dp(42), 1.4f);
+        vrLp.rightMargin = dp(4);
+        visionBtnRow.addView(btnVisionRun, vrLp);
+
+        Button btnVisionStop = makeBalancedPillButton(getString(R.string.local_llm_agent_stop), Style.OUTLINED, false);
+        btnVisionStop.setEnabled(false);
+        LinearLayout.LayoutParams vsLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        vsLp.leftMargin = dp(4);
+        vsLp.rightMargin = dp(4);
+        visionBtnRow.addView(btnVisionStop, vsLp);
+
+        Button btnVisionClear = makeBalancedPillButton(getString(R.string.local_llm_agent_clear), Style.OUTLINED, false);
+        btnVisionClear.setEnabled(false);
+        LinearLayout.LayoutParams vcLp = new LinearLayout.LayoutParams(0, dp(42), 0.9f);
+        vcLp.leftMargin = dp(4);
+        visionBtnRow.addView(btnVisionClear, vcLp);
+
+        TextView tvVisionLog = makeBodyText(cardVisionRun, 12f, false);
+        tvVisionLog.setVisibility(View.GONE);
+        tvVisionLog.setTextColor(colTextPrimary);
+        tvVisionLog.setLineSpacing(dp(2), 1.0f);
+        tvVisionLog.setPadding(dp(12), dp(10), dp(12), dp(10));
+        tvVisionLog.setBackground(makePillDrawable(colSurfaceAlt, colOutline, 12));
+        LinearLayout.LayoutParams vLogLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vLogLp.topMargin = dp(8);
+        tvVisionLog.setLayoutParams(vLogLp);
+
+        btnVisionClear.setOnClickListener(v -> {
+            tvVisionLog.setText("");
+            tvVisionLog.setVisibility(View.GONE);
+            btnVisionClear.setEnabled(false);
+        });
+
+        btnVisionStop.setOnClickListener(v -> {
+            btnVisionStop.setEnabled(false);
+            btnVisionStop.setText(R.string.local_llm_agent_stopping);
+            LocalLlmAgent.cancel();
+        });
+
+        btnVisionRun.setOnClickListener(v -> {
+            String goal = etVisionPrompt.getText() != null ? etVisionPrompt.getText().toString().trim() : "";
+            if (goal.isEmpty()) {
+                Toast.makeText(this, R.string.local_llm_agent_instruction_required, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (!LocalLlmManager.isActiveModelVisionCapable(this)) {
+                String foundVision = null;
+                for (LocalLlmManager.ModelPreset p : LocalLlmManager.PRESETS) {
+                    if (p.isVisionModel() && LocalLlmManager.isPresetInstalled(this, p)) {
+                        foundVision = p.fileName;
+                        break;
+                    }
+                }
+                if (foundVision != null) {
+                    LocalLlmManager.setActiveModelName(this, foundVision);
+                    refreshLocalLlmUi();
+                } else {
+                    Toast.makeText(this, R.string.local_llm_vision_need_model, Toast.LENGTH_LONG).show();
+                    selectLocalLlmSubTab("models");
+                    return;
+                }
+            }
+            if (LocalLlmAgent.isRunning()) {
+                Toast.makeText(this, R.string.local_llm_agent_already_running, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            btnVisionRun.setEnabled(false);
+            btnVisionRun.setText(R.string.local_llm_agent_running);
+            btnVisionStop.setEnabled(true);
+            btnVisionStop.setText(R.string.local_llm_agent_stop);
+            btnVisionClear.setEnabled(false);
+            tvVisionLog.setVisibility(View.VISIBLE);
+            StringBuilder logBuf = new StringBuilder();
+            String startTs = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+            logBuf.append("[").append(startTs).append("] [Vision] ").append(getString(R.string.local_llm_goal_prefix_fmt, goal));
+            tvVisionLog.setText(logBuf.toString());
+
+            int chosenSteps = LocalLlmManager.getAgentMaxSteps(this);
+            try {
+                String sStr = etVisionSteps.getText() != null ? etVisionSteps.getText().toString().trim() : "";
+                if (!sStr.isEmpty()) {
+                    chosenSteps = Math.max(1, Math.min(30, Integer.parseInt(sStr)));
+                }
+            } catch (Exception ignored) {
+            }
+            etVisionSteps.setText(String.valueOf(chosenSteps));
+            LocalLlmManager.setAgentMaxSteps(this, chosenSteps);
+            final int runMaxSteps = chosenSteps;
+
+            new Thread(() -> {
+                org.json.JSONObject res = LocalLlmAgent.run(this, goal, runMaxSteps, 0.1f, (step, maxSteps, msg) -> {
+                    final String stepTs = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                    runOnUiThread(() -> {
+                        logBuf.append("\n[").append(stepTs).append("] [").append(step).append("/").append(maxSteps).append("] ").append(msg);
+                        tvVisionLog.setText(logBuf.toString());
+                    });
+                });
+                runOnUiThread(() -> {
+                    btnVisionRun.setEnabled(true);
+                    btnVisionRun.setText(R.string.local_llm_vision_run_btn);
+                    btnVisionStop.setEnabled(false);
+                    btnVisionStop.setText(R.string.local_llm_agent_stop);
+                    btnVisionClear.setEnabled(true);
+                    refreshLocalLlmUi();
+                    if (!res.optBoolean("ok", false)) {
+                        String err = res.optString("error", getString(R.string.common_failed));
+                        String errTs = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                        logBuf.append("\n[").append(errTs).append("] ").append(getString(R.string.error_fmt, err));
+                        tvVisionLog.setText(logBuf.toString());
+                    }
+                });
+            }, "local-llm-vision-agent").start();
+        });
+
+        // Card 1.8: Custom LLM Training Dataset Export (custom_dataset.jsonl, in Models & Engine sub-tab)
+        LinearLayout cardDataset = makeCard(localLlmSecModels, getString(R.string.local_llm_dataset_title));
         TextView tvDsHint = makeBodyText(cardDataset, 12f, false);
         tvDsHint.setText(getString(R.string.local_llm_dataset_hint_fmt, AiTraceRecorder.MAX_SESSIONS));
 
@@ -5098,8 +5379,8 @@ public class MainActivity extends Activity {
         btnDsClear.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.95f));
         btnDsClear.setOnClickListener(v -> confirmClearAllAiTraces());
 
-        // Card 2: Recommended GGUF Models
-        LinearLayout cardPresets = makeCard(root, getString(R.string.local_llm_recommended_models_title));
+        // Card 2: Recommended GGUF Models (in Models & Engine sub-tab)
+        LinearLayout cardPresets = makeCard(localLlmSecModels, getString(R.string.local_llm_recommended_models_title));
         TextView tvPresetHint = makeBodyText(cardPresets, 12f, false);
         tvPresetHint.setText(R.string.local_llm_preset_hint);
 
@@ -5136,8 +5417,8 @@ public class MainActivity extends Activity {
         pcLp.topMargin = dp(8);
         cardPresets.addView(localLlmPresetContainer, pcLp);
 
-        // Card 3: Custom GGUF URL / Local file import
-        LinearLayout cardCustom = makeCard(root, getString(R.string.local_llm_add_custom_gguf));
+        // Card 3: Custom GGUF URL / Local file import (in Models & Engine sub-tab)
+        LinearLayout cardCustom = makeCard(localLlmSecModels, getString(R.string.local_llm_add_custom_gguf));
         EditText etCustomUrl = new EditText(this);
         etCustomUrl.setHint("https://huggingface.co/.../model.gguf");
         etCustomUrl.setSingleLine(true);
@@ -5199,9 +5480,93 @@ public class MainActivity extends Activity {
         clLp.topMargin = dp(8);
         cardCustom.addView(localLlmCustomListContainer, clLp);
 
+        selectLocalLlmSubTab(localLlmSubTabSelection);
         refreshLocalLlmUi();
         return page;
     }
+
+    private void selectLocalLlmSubTab(String tag) {
+        if (tag == null || tag.isEmpty()) tag = "agent";
+        localLlmSubTabSelection = tag;
+        if (segLocalLlmSubTab != null) {
+            setSelectedSegmentByTag(segLocalLlmSubTab, tag);
+        }
+        if (localLlmSecAgent != null) {
+            localLlmSecAgent.setVisibility("agent".equals(tag) ? View.VISIBLE : View.GONE);
+        }
+        if (localLlmSecVision != null) {
+            localLlmSecVision.setVisibility("vision".equals(tag) ? View.VISIBLE : View.GONE);
+        }
+        if (localLlmSecModels != null) {
+            localLlmSecModels.setVisibility("models".equals(tag) ? View.VISIBLE : View.GONE);
+        }
+        if ("vision".equals(tag)) {
+            refreshVisionHubUi();
+        }
+    }
+
+    private void refreshVisionHubUi() {
+        if (tvVisionStatusBanner == null || visionQuickActionsBox == null) return;
+        String active = LocalLlmManager.getActiveModelName(this);
+        boolean activeIsVision = LocalLlmManager.isActiveModelVisionCapable(this);
+        java.util.List<LocalLlmManager.ModelPreset> installedVision = new java.util.ArrayList<>();
+        for (LocalLlmManager.ModelPreset p : LocalLlmManager.PRESETS) {
+            if (p.isVisionModel() && LocalLlmManager.isPresetInstalled(this, p)) {
+                installedVision.add(p);
+            }
+        }
+        visionQuickActionsBox.removeAllViews();
+        if (activeIsVision) {
+            tvVisionStatusBanner.setText(getString(R.string.local_llm_vision_status_ready_fmt, active));
+            tvVisionStatusBanner.setTextColor(colPrimary);
+            if (installedVision.size() > 1) {
+                for (int i = 0; i < installedVision.size(); i++) {
+                    LocalLlmManager.ModelPreset p = installedVision.get(i);
+                    boolean isAct = p.fileName.equals(active);
+                    Button b = makeBalancedPillButton(
+                            isAct ? ("✓ " + p.id.toUpperCase(java.util.Locale.US)) : p.id.toUpperCase(java.util.Locale.US),
+                            isAct ? Style.TONAL : Style.OUTLINED, false);
+                    b.setTextSize(11.5f);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+                    if (i > 0) lp.leftMargin = dp(6);
+                    visionQuickActionsBox.addView(b, lp);
+                    if (!isAct) {
+                        b.setOnClickListener(v -> {
+                            LocalLlmManager.setActiveModelName(this, p.fileName);
+                            refreshLocalLlmUi();
+                        });
+                    }
+                }
+            }
+        } else if (!installedVision.isEmpty()) {
+            tvVisionStatusBanner.setText(getString(R.string.local_llm_vision_status_switch_fmt,
+                    active.isEmpty() ? "-" : active));
+            tvVisionStatusBanner.setTextColor(colTextPrimary);
+            for (int i = 0; i < installedVision.size(); i++) {
+                LocalLlmManager.ModelPreset p = installedVision.get(i);
+                Button b = makeBalancedPillButton(
+                        getString(R.string.local_llm_vision_use_fmt, p.id.equals("sico-gui-2b") ? "Sico-GUI 2B" : "Sico-GUI 4B"),
+                        Style.FILLED, false);
+                b.setTextSize(11.5f);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+                if (i > 0) lp.leftMargin = dp(6);
+                visionQuickActionsBox.addView(b, lp);
+                b.setOnClickListener(v -> {
+                    LocalLlmManager.setActiveModelName(this, p.fileName);
+                    refreshLocalLlmUi();
+                });
+            }
+        } else {
+            tvVisionStatusBanner.setText(R.string.local_llm_vision_status_none);
+            tvVisionStatusBanner.setTextColor(colTextSecondary);
+            Button btnGoDl = makeBalancedPillButton(getString(R.string.local_llm_vision_go_download), Style.FILLED, false);
+            btnGoDl.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+            visionQuickActionsBox.addView(btnGoDl);
+            btnGoDl.setOnClickListener(v -> selectLocalLlmSubTab("models"));
+        }
+    }
+
 
     private boolean isLocalLlmPresetFile(String fileName) {
         if (fileName == null || fileName.isEmpty()) return false;
@@ -5814,6 +6179,7 @@ public class MainActivity extends Activity {
 
     private void refreshLocalLlmUi() {
         updateLocalLlmDatasetSummaryUi();
+        refreshVisionHubUi();
         if (tvLocalLlmStatus == null) return;
         org.json.JSONObject st = (LocalLlmManager.isInferenceBusy() || LocalLlmAgent.isRunning())
                 ? LocalLlmManager.getLiveStatusJson(this)
