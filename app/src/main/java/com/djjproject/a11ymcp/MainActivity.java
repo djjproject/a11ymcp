@@ -3021,9 +3021,9 @@ public class MainActivity extends Activity {
         whRowLp.topMargin = dp(8);
         whActionRow.setLayoutParams(whRowLp);
 
-        Button btnSaveWebhook = makeCompactPillButton(getString(R.string.btn_save_webhook), Style.TONAL);
-        LinearLayout.LayoutParams w1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f);
-        w1Lp.rightMargin = dp(6);
+        Button btnSaveWebhook = makeBalancedPillButton(getString(R.string.btn_save_webhook), Style.TONAL, false);
+        LinearLayout.LayoutParams w1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        w1Lp.rightMargin = dp(4);
         btnSaveWebhook.setOnClickListener(v -> {
             String u = etWebhookUrl.getText().toString().trim();
             if (!u.isEmpty() && !WebhookDispatcher.isSafeWebhookUrl(u)) {
@@ -3037,8 +3037,9 @@ public class MainActivity extends Activity {
             refreshUi();
         });
 
-        Button btnTestWebhook = makeCompactPillButton(getString(R.string.btn_test_webhook), Style.OUTLINED);
+        Button btnTestWebhook = makeBalancedPillButton(getString(R.string.btn_test_webhook), Style.OUTLINED, false);
         LinearLayout.LayoutParams w2Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        w2Lp.leftMargin = dp(4);
         btnTestWebhook.setOnClickListener(v -> {
             String u = etWebhookUrl.getText().toString().trim();
             if (u.isEmpty()) {
