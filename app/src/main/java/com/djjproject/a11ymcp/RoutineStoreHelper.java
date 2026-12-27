@@ -44,6 +44,8 @@ public final class RoutineStoreHelper {
 
     private static final String PREFS = "a11ymcp_routine_store";
     private static final String KEY_GH_TOKEN = "gh_token";
+    private static final String KEY_GH_REFRESH_TOKEN = "gh_refresh_token";
+    private static final String KEY_GH_EXPIRES_AT = "gh_expires_at_ms";
     private static final String KEY_GH_USER = "gh_user";
     private static final String KEY_OAUTH_CLIENT_ID = "gh_oauth_client_id";
     private static final String KEY_OAUTH_STATE = "gh_oauth_state";
@@ -216,16 +218,104 @@ public final class RoutineStoreHelper {
     }
 
     public static void saveGithubAuth(Context ctx, String token, String username) {
+        saveGithubAuth(ctx, token, "", 0L, username);
+    }
+
+    public static void saveGithubAuth(Context ctx, String token, String refreshToken, long expiresInSec, String username) {
         if (ctx == null) return;
-        prefs(ctx).edit()
+        SharedPreferences.Editor ed = prefs(ctx).edit()
                 .putString(KEY_GH_TOKEN, token != null ? token.trim() : "")
-                .putString(KEY_GH_USER, username != null ? username.trim() : "")
-                .apply();
+                .putString(KEY_GH_USER, username != null ? username.trim() : "");
+        if (refreshToken != null && !refreshToken.trim().isEmpty()) {
+            ed.putString(KEY_GH_REFRESH_TOKEN, refreshToken.trim());
+        }
+        if (expiresInSec > 0L) {
+            ed.putLong(KEY_GH_EXPIRES_AT, System.currentTimeMillis() + (expiresInSec * 1000L));
+        } else {
+            ed.remove(KEY_GH_EXPIRES_AT);
+        }
+        ed.apply();
     }
 
     public static void logout(Context ctx) {
         if (ctx == null) return;
-        prefs(ctx).edit().remove(KEY_GH_TOKEN).remove(KEY_GH_USER).apply();
+        prefs(ctx).edit()
+                .remove(KEY_GH_TOKEN)
+                .remove(KEY_GH_REFRESH_TOKEN)
+                .remove(KEY_GH_EXPIRES_AT)
+                .remove(KEY_GH_USER)
+                .apply();
+    }
+
+    private static synchronized String refreshGithubToken(Context ctx) throws Exception {
+        SharedPreferences sp = prefs(ctx);
+        String refreshToken = sp.getString(KEY_GH_REFRESH_TOKEN, "").trim();
+        if (refreshToken.isEmpty()) {
+            return "";
+        }
+        String clientId = getOAuthClientId(ctx);
+        String endpoint = !DEFAULT_OAUTH_TOKEN_EXCHANGE_URL.isEmpty()
+                ? DEFAULT_OAUTH_TOKEN_EXCHANGE_URL
+                : "https://github.com/login/oauth/access_token";
+        StringBuilder form = new StringBuilder();
+        form.append("client_id=").append(URLEncoder.encode(clientId, "UTF-8"));
+        if (!DEFAULT_OAUTH_CLIENT_SECRET.isEmpty() && DEFAULT_OAUTH_TOKEN_EXCHANGE_URL.isEmpty()) {
+            form.append("&client_secret=").append(URLEncoder.encode(DEFAULT_OAUTH_CLIENT_SECRET, "UTF-8"));
+        }
+        form.append("&grant_type=refresh_token");
+        form.append("&refresh_token=").append(URLEncoder.encode(refreshToken, "UTF-8"));
+
+        String raw = httpPostForm(endpoint, form.toString());
+        JSONObject jo = new JSONObject(raw);
+        if (jo.has("error")) {
+            return "";
+        }
+        String newAccess = jo.optString("access_token", "").trim();
+        if (newAccess.isEmpty()) {
+            return "";
+        }
+        String newRefresh = jo.optString("refresh_token", "").trim();
+        long expiresIn = jo.optLong("expires_in", 0L);
+        String user = getGithubUser(ctx);
+        saveGithubAuth(ctx, newAccess, !newRefresh.isEmpty() ? newRefresh : refreshToken, expiresIn, user);
+        return newAccess;
+    }
+
+    private static String getValidGithubToken(Context ctx) {
+        String token = getGithubToken(ctx);
+        if (token.isEmpty()) return "";
+        long expAt = prefs(ctx).getLong(KEY_GH_EXPIRES_AT, 0L);
+        if (expAt > 0L && System.currentTimeMillis() >= (expAt - 300_000L)) {
+            try {
+                String refreshed = refreshGithubToken(ctx);
+                if (!refreshed.isEmpty()) return refreshed;
+            } catch (Throwable ignored) {}
+        }
+        return token;
+    }
+
+    private static String httpPostJsonWithAutoRefresh(Context ctx, String urlStr, String jsonBody) throws Exception {
+        String token = getValidGithubToken(ctx);
+        if (token.isEmpty()) {
+            throw new IllegalStateException(AppLanguage.wrap(ctx).getString(R.string.store_err_github_login_required));
+        }
+        try {
+            return httpPostJson(urlStr, jsonBody, token);
+        } catch (IllegalStateException e) {
+            String msg = e.getMessage() != null ? e.getMessage() : "";
+            if (msg.startsWith("HTTP 401")) {
+                String refreshed = "";
+                try {
+                    refreshed = refreshGithubToken(ctx);
+                } catch (Throwable ignored) {}
+                if (!refreshed.isEmpty()) {
+                    return httpPostJson(urlStr, jsonBody, refreshed);
+                }
+                logout(ctx);
+                throw new IllegalStateException(AppLanguage.wrap(ctx).getString(R.string.store_err_github_session_expired));
+            }
+            throw e;
+        }
     }
 
     public static String buildWebDiscussionUrl(int issueNumber) {
@@ -581,9 +671,11 @@ public final class RoutineStoreHelper {
                 if (accessToken.isEmpty()) {
                     throw new IllegalStateException(AppLanguage.wrap(appCtx).getString(R.string.store_err_oauth_token_failed));
                 }
+                String refreshToken = jo.optString("refresh_token", "").trim();
+                long expiresIn = jo.optLong("expires_in", 0L);
                 String userRaw = httpGet("https://api.github.com/user", accessToken);
                 String login = new JSONObject(userRaw).optString("login", "github-user");
-                saveGithubAuth(appCtx, accessToken, login);
+                saveGithubAuth(appCtx, accessToken, refreshToken, expiresIn, login);
                 OAuthCallbackListener l = oauthListener;
                 if (l != null) {
                     main.post(() -> l.onOAuthSuccess(login));
@@ -648,9 +740,11 @@ public final class RoutineStoreHelper {
         if (accessToken.isEmpty()) {
             return "pending";
         }
+        String refreshToken = jo.optString("refresh_token", "").trim();
+        long expiresIn = jo.optLong("expires_in", 0L);
         String userRaw = httpGet("https://api.github.com/user", accessToken);
         String login = new JSONObject(userRaw).optString("login", "github-user");
-        saveGithubAuth(ctx, accessToken, login);
+        saveGithubAuth(ctx, accessToken, refreshToken, expiresIn, login);
         return "ok";
     }
 
@@ -677,8 +771,9 @@ public final class RoutineStoreHelper {
         }
         JSONObject payload = new JSONObject();
         payload.put("body", sb.toString());
-        httpPostJson("https://api.github.com/repos/" + STORE_REPO + "/issues/" + item.issueNumber + "/comments",
-                payload.toString(), token);
+        httpPostJsonWithAutoRefresh(ctx,
+                "https://api.github.com/repos/" + STORE_REPO + "/issues/" + item.issueNumber + "/comments",
+                payload.toString());
     }
 
     public static String buildSubmissionBody(
@@ -753,7 +848,8 @@ public final class RoutineStoreHelper {
         JSONObject payload = new JSONObject();
         payload.put("title", "[Submit] " + (r.name != null ? r.name.trim() : r.id));
         payload.put("body", body);
-        String resp = httpPostJson("https://api.github.com/repos/" + STORE_REPO + "/issues", payload.toString(), token);
+        String resp = httpPostJsonWithAutoRefresh(ctx,
+                "https://api.github.com/repos/" + STORE_REPO + "/issues", payload.toString());
         String safeId = (r.storeId != null && !r.storeId.isEmpty() ? r.storeId : r.id)
                 .toLowerCase(Locale.US).replaceAll("[^a-z0-9_-]", "_");
         AutomationStore.markUploadedToStore(ctx, r.id, safeId, Math.max(1, r.storeVersion + 1));
@@ -776,7 +872,8 @@ public final class RoutineStoreHelper {
         JSONObject payload = new JSONObject();
         payload.put("title", "[Category] " + item.id + " " + cat);
         payload.put("body", "Author @" + user + " updated category of `" + item.id + "` to `" + cat + "`.");
-        httpPostJson("https://api.github.com/repos/" + STORE_REPO + "/issues", payload.toString(), token);
+        httpPostJsonWithAutoRefresh(ctx,
+                "https://api.github.com/repos/" + STORE_REPO + "/issues", payload.toString());
     }
 
     public static void requestDeleteRoutine(Context ctx, StoreRoutine item) throws Exception {
@@ -794,7 +891,8 @@ public final class RoutineStoreHelper {
         JSONObject payload = new JSONObject();
         payload.put("title", "[Delete] " + item.id);
         payload.put("body", "Author @" + user + " requested removal of routine `" + item.id + "` (" + item.name + ") from the Routine Store.");
-        httpPostJson("https://api.github.com/repos/" + STORE_REPO + "/issues", payload.toString(), token);
+        httpPostJsonWithAutoRefresh(ctx,
+                "https://api.github.com/repos/" + STORE_REPO + "/issues", payload.toString());
     }
 
     private static String sha256Hex(String s) throws Exception {

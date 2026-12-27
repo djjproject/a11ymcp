@@ -1631,6 +1631,7 @@ Proceed?</string>
     <string name="store_err_oauth_token_failed">Failed to issue GitHub access token.</string>
     <string name="store_err_device_code_failed">Failed to issue GitHub Device Code.</string>
     <string name="store_err_github_login_required">GitHub sign-in is required.</string>
+    <string name="store_err_github_session_expired">GitHub sign-in session expired. Please sign in again in the Store tab.</string>
     <string name="store_err_discussion_missing">Discussion issue for this routine has not been created yet.</string>
     <string name="store_err_rating_or_comment_required">Please enter a rating or comment.</string>
     <string name="store_err_routine_id_missing">Routine ID is missing.</string>

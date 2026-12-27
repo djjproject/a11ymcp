@@ -1631,6 +1631,7 @@
     <string name="store_err_oauth_token_failed">GitHub 액세스 토큰 발급 실패</string>
     <string name="store_err_device_code_failed">GitHub Device Code 발급 실패</string>
     <string name="store_err_github_login_required">GitHub 로그인이 필요합니다.</string>
+    <string name="store_err_github_session_expired">GitHub 로그인 세션이 만료되었습니다. 스토어에서 다시 로그인해 주세요.</string>
     <string name="store_err_discussion_missing">이 루틴의 토론 이슈가 아직 생성되지 않았습니다.</string>
     <string name="store_err_rating_or_comment_required">별점 또는 댓글 내용을 입력하세요.</string>
     <string name="store_err_routine_id_missing">루틴 ID가 없습니다.</string>
