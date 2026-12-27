@@ -4565,21 +4565,7 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
-        segLocalLlmSubTab = makeSegmentedSection(
-                root,
-                null,
-                new String[]{
-                        getString(R.string.local_llm_subtab_agent),
-                        getString(R.string.local_llm_subtab_vision),
-                        getString(R.string.local_llm_subtab_models)
-                },
-                new String[]{"agent", "vision", "models"},
-                this::selectLocalLlmSubTab);
-        LinearLayout.LayoutParams subTabLp = (LinearLayout.LayoutParams) segLocalLlmSubTab.getLayoutParams();
-        if (subTabLp != null) {
-            subTabLp.bottomMargin = dp(4);
-            segLocalLlmSubTab.setLayoutParams(subTabLp);
-        }
+        segLocalLlmSubTab = buildLocalLlmSubTabBar(root);
 
         localLlmSecAgent = new LinearLayout(this);
         localLlmSecAgent.setOrientation(LinearLayout.VERTICAL);
@@ -4757,10 +4743,11 @@ public class MainActivity extends Activity {
         agEtBg.setCornerRadius(dp(10));
         agEtBg.setColor(colSurfaceAlt);
         agEtBg.setStroke(dp(1), colOutline);
+        etAgentPrompt.setMinHeight(dp(42));
         etAgentPrompt.setBackground(agEtBg);
         LinearLayout.LayoutParams agEtLp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        agEtLp.rightMargin = dp(6);
+        agEtLp.rightMargin = dp(8);
         agentPromptRow.addView(etAgentPrompt, agEtLp);
 
         Button btnAgentVoice = makeBalancedPillButton("🎤", Style.TONAL, false);
@@ -4808,26 +4795,19 @@ public class MainActivity extends Activity {
         agentBtnRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams agBrLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        agBrLp.topMargin = dp(8);
+        agBrLp.topMargin = dp(10);
         cardAgent.addView(agentBtnRow, agBrLp);
 
-        Button btnAgentRun = makeMaterialButton(agentBtnRow, getString(R.string.local_llm_agent_run), Style.FILLED);
-        btnAgentRun.setTextSize(12f);
-        LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f);
-        arLp.rightMargin = dp(6);
-        btnAgentRun.setLayoutParams(arLp);
+        Button btnAgentRun = makeBalancedPillButton(getString(R.string.local_llm_agent_run), Style.FILLED, false);
+        LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        arLp.rightMargin = dp(4);
+        agentBtnRow.addView(btnAgentRun, arLp);
 
-        Button btnAgentStop = makeMaterialButton(agentBtnRow, getString(R.string.local_llm_agent_stop), Style.OUTLINED);
-        btnAgentStop.setTextSize(12f);
+        Button btnAgentStop = makeBalancedPillButton(getString(R.string.local_llm_agent_stop), Style.OUTLINED, false);
         btnAgentStop.setEnabled(false);
-        LinearLayout.LayoutParams asLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.55f);
-        asLp.rightMargin = dp(6);
-        btnAgentStop.setLayoutParams(asLp);
-
-        Button btnAgentClear = makeMaterialButton(agentBtnRow, getString(R.string.local_llm_agent_clear), Style.OUTLINED);
-        btnAgentClear.setTextSize(12f);
-        btnAgentClear.setEnabled(false);
-        btnAgentClear.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.55f));
+        LinearLayout.LayoutParams asLp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        asLp.leftMargin = dp(4);
+        agentBtnRow.addView(btnAgentStop, asLp);
 
         TextView tvAgentLog = makeBodyText(cardAgent, 12f, false);
         tvAgentLog.setVisibility(View.GONE);
@@ -4837,13 +4817,30 @@ public class MainActivity extends Activity {
         tvAgentLog.setBackground(makePillDrawable(colSurfaceAlt, colOutline, 12));
         LinearLayout.LayoutParams agLogLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        agLogLp.topMargin = dp(8);
+        agLogLp.topMargin = dp(10);
         tvAgentLog.setLayoutParams(agLogLp);
+
+        LinearLayout agentLogFooter = new LinearLayout(this);
+        agentLogFooter.setOrientation(LinearLayout.HORIZONTAL);
+        agentLogFooter.setGravity(android.view.Gravity.END);
+        LinearLayout.LayoutParams agLfLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        agLfLp.topMargin = dp(6);
+        cardAgent.addView(agentLogFooter, agLfLp);
+
+        Button btnAgentClear = makeBalancedPillButton(getString(R.string.local_llm_agent_clear), Style.OUTLINED, false);
+        btnAgentClear.setTextSize(11.5f);
+        btnAgentClear.setPadding(dp(14), 0, dp(14), 0);
+        btnAgentClear.setEnabled(false);
+        btnAgentClear.setVisibility(View.GONE);
+        agentLogFooter.addView(btnAgentClear, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)));
 
         btnAgentClear.setOnClickListener(v -> {
             tvAgentLog.setText("");
             tvAgentLog.setVisibility(View.GONE);
             btnAgentClear.setEnabled(false);
+            btnAgentClear.setVisibility(View.GONE);
         });
 
         btnAgentStop.setOnClickListener(v -> {
@@ -4899,6 +4896,7 @@ public class MainActivity extends Activity {
                     btnAgentStop.setEnabled(false);
                     btnAgentStop.setText(R.string.local_llm_agent_stop);
                     btnAgentClear.setEnabled(true);
+                    btnAgentClear.setVisibility(View.VISIBLE);
                     refreshLocalLlmUi();
                     if (!res.optBoolean("ok", false)) {
                         String err = res.optString("error", getString(R.string.common_failed));
@@ -5092,6 +5090,7 @@ public class MainActivity extends Activity {
                 tvAgentLog.setVisibility(View.VISIBLE);
                 tvAgentLog.setText(voiceLogBuf.toString());
                 btnAgentClear.setEnabled(true);
+                btnAgentClear.setVisibility(View.VISIBLE);
                 refreshLocalLlmUi();
             }
         };
@@ -5141,10 +5140,11 @@ public class MainActivity extends Activity {
         vEtBg.setCornerRadius(dp(10));
         vEtBg.setColor(colSurfaceAlt);
         vEtBg.setStroke(dp(1), colOutline);
+        etVisionPrompt.setMinHeight(dp(42));
         etVisionPrompt.setBackground(vEtBg);
         LinearLayout.LayoutParams vEtLp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        vEtLp.rightMargin = dp(6);
+        vEtLp.rightMargin = dp(8);
         visionPromptRow.addView(etVisionPrompt, vEtLp);
 
         Button btnVisionVoice = makeBalancedPillButton("🎤", Style.TONAL, false);
@@ -5171,19 +5171,31 @@ public class MainActivity extends Activity {
         visionChipRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams vcrLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        vcrLp.topMargin = dp(6);
+        vcrLp.topMargin = dp(8);
         cardVisionRun.addView(visionChipRow, vcrLp);
 
-        Button btnChipSummarize = makeBalancedPillButton(getString(R.string.local_llm_vision_chip_summary), Style.OUTLINED, false);
+        TextView btnChipSummarize = new TextView(this);
+        btnChipSummarize.setText("✦ " + getString(R.string.local_llm_vision_chip_summary));
+        btnChipSummarize.setGravity(android.view.Gravity.CENTER);
         btnChipSummarize.setTextSize(11.5f);
-        LinearLayout.LayoutParams c1Lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        btnChipSummarize.setTextColor(colTextSecondary);
+        btnChipSummarize.setSingleLine(true);
+        btnChipSummarize.setBackground(makePillDrawable(colSurfaceAlt, colOutline, 16));
+        btnChipSummarize.setPadding(dp(10), 0, dp(10), 0);
+        LinearLayout.LayoutParams c1Lp = new LinearLayout.LayoutParams(0, dp(32), 1f);
         c1Lp.rightMargin = dp(4);
         visionChipRow.addView(btnChipSummarize, c1Lp);
         btnChipSummarize.setOnClickListener(v -> etVisionPrompt.setText(R.string.local_llm_vision_chip_summary_prompt));
 
-        Button btnChipButtons = makeBalancedPillButton(getString(R.string.local_llm_vision_chip_buttons), Style.OUTLINED, false);
+        TextView btnChipButtons = new TextView(this);
+        btnChipButtons.setText("✦ " + getString(R.string.local_llm_vision_chip_buttons));
+        btnChipButtons.setGravity(android.view.Gravity.CENTER);
         btnChipButtons.setTextSize(11.5f);
-        LinearLayout.LayoutParams c2Lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        btnChipButtons.setTextColor(colTextSecondary);
+        btnChipButtons.setSingleLine(true);
+        btnChipButtons.setBackground(makePillDrawable(colSurfaceAlt, colOutline, 16));
+        btnChipButtons.setPadding(dp(10), 0, dp(10), 0);
+        LinearLayout.LayoutParams c2Lp = new LinearLayout.LayoutParams(0, dp(32), 1f);
         c2Lp.leftMargin = dp(4);
         visionChipRow.addView(btnChipButtons, c2Lp);
         btnChipButtons.setOnClickListener(v -> etVisionPrompt.setText(R.string.local_llm_vision_chip_buttons_prompt));
@@ -5193,15 +5205,15 @@ public class MainActivity extends Activity {
         visionStepRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams vsrLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        vsrLp.topMargin = dp(8);
+        vsrLp.topMargin = dp(10);
         cardVisionRun.addView(visionStepRow, vsrLp);
 
-        TextView tvVisionStepLbl = makeBodyText(visionStepRow, 12f, false);
+        TextView tvVisionStepLbl = new TextView(this);
         tvVisionStepLbl.setText(R.string.local_llm_agent_max_steps);
-        LinearLayout.LayoutParams vslLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        vslLp.rightMargin = dp(8);
-        tvVisionStepLbl.setLayoutParams(vslLp);
+        tvVisionStepLbl.setTextSize(12f);
+        tvVisionStepLbl.setTextColor(colTextSecondary);
+        visionStepRow.addView(tvVisionStepLbl, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         EditText etVisionSteps = new EditText(this);
         etVisionSteps.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -5210,10 +5222,17 @@ public class MainActivity extends Activity {
         etVisionSteps.setTextSize(12.5f);
         etVisionSteps.setTextColor(colTextPrimary);
         etVisionSteps.setPadding(dp(8), dp(6), dp(8), dp(6));
-        etVisionSteps.setBackground(makePillDrawable(colSurfaceAlt, colOutline, 10));
+        etVisionSteps.setBackground(makePillDrawable(colSurfaceAlt, colOutline, 8));
         etVisionSteps.setText(String.valueOf(LocalLlmManager.getAgentMaxSteps(this)));
-        LinearLayout.LayoutParams vstLp = new LinearLayout.LayoutParams(dp(56), LinearLayout.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams vstLp = new LinearLayout.LayoutParams(dp(64), LinearLayout.LayoutParams.WRAP_CONTENT);
+        vstLp.rightMargin = dp(6);
         visionStepRow.addView(etVisionSteps, vstLp);
+
+        TextView tvVisionStepUnit = new TextView(this);
+        tvVisionStepUnit.setText(R.string.local_llm_agent_step_unit);
+        tvVisionStepUnit.setTextSize(12f);
+        tvVisionStepUnit.setTextColor(colTextSecondary);
+        visionStepRow.addView(tvVisionStepUnit);
 
         LinearLayout visionBtnRow = new LinearLayout(this);
         visionBtnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -5223,22 +5242,15 @@ public class MainActivity extends Activity {
         cardVisionRun.addView(visionBtnRow, vbrLp);
 
         Button btnVisionRun = makeBalancedPillButton(getString(R.string.local_llm_vision_run_btn), Style.FILLED, false);
-        LinearLayout.LayoutParams vrLp = new LinearLayout.LayoutParams(0, dp(42), 1.4f);
+        LinearLayout.LayoutParams vrLp = new LinearLayout.LayoutParams(0, dp(44), 1f);
         vrLp.rightMargin = dp(4);
         visionBtnRow.addView(btnVisionRun, vrLp);
 
         Button btnVisionStop = makeBalancedPillButton(getString(R.string.local_llm_agent_stop), Style.OUTLINED, false);
         btnVisionStop.setEnabled(false);
-        LinearLayout.LayoutParams vsLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        LinearLayout.LayoutParams vsLp = new LinearLayout.LayoutParams(0, dp(44), 1f);
         vsLp.leftMargin = dp(4);
-        vsLp.rightMargin = dp(4);
         visionBtnRow.addView(btnVisionStop, vsLp);
-
-        Button btnVisionClear = makeBalancedPillButton(getString(R.string.local_llm_agent_clear), Style.OUTLINED, false);
-        btnVisionClear.setEnabled(false);
-        LinearLayout.LayoutParams vcLp = new LinearLayout.LayoutParams(0, dp(42), 0.9f);
-        vcLp.leftMargin = dp(4);
-        visionBtnRow.addView(btnVisionClear, vcLp);
 
         TextView tvVisionLog = makeBodyText(cardVisionRun, 12f, false);
         tvVisionLog.setVisibility(View.GONE);
@@ -5248,13 +5260,30 @@ public class MainActivity extends Activity {
         tvVisionLog.setBackground(makePillDrawable(colSurfaceAlt, colOutline, 12));
         LinearLayout.LayoutParams vLogLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        vLogLp.topMargin = dp(8);
+        vLogLp.topMargin = dp(10);
         tvVisionLog.setLayoutParams(vLogLp);
+
+        LinearLayout visionLogFooter = new LinearLayout(this);
+        visionLogFooter.setOrientation(LinearLayout.HORIZONTAL);
+        visionLogFooter.setGravity(android.view.Gravity.END);
+        LinearLayout.LayoutParams vLfLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vLfLp.topMargin = dp(6);
+        cardVisionRun.addView(visionLogFooter, vLfLp);
+
+        Button btnVisionClear = makeBalancedPillButton(getString(R.string.local_llm_agent_clear), Style.OUTLINED, false);
+        btnVisionClear.setTextSize(11.5f);
+        btnVisionClear.setPadding(dp(14), 0, dp(14), 0);
+        btnVisionClear.setEnabled(false);
+        btnVisionClear.setVisibility(View.GONE);
+        visionLogFooter.addView(btnVisionClear, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)));
 
         btnVisionClear.setOnClickListener(v -> {
             tvVisionLog.setText("");
             tvVisionLog.setVisibility(View.GONE);
             btnVisionClear.setEnabled(false);
+            btnVisionClear.setVisibility(View.GONE);
         });
 
         btnVisionStop.setOnClickListener(v -> {
@@ -5327,6 +5356,7 @@ public class MainActivity extends Activity {
                     btnVisionStop.setEnabled(false);
                     btnVisionStop.setText(R.string.local_llm_agent_stop);
                     btnVisionClear.setEnabled(true);
+                    btnVisionClear.setVisibility(View.VISIBLE);
                     refreshLocalLlmUi();
                     if (!res.optBoolean("ok", false)) {
                         String err = res.optString("error", getString(R.string.common_failed));
@@ -5485,11 +5515,98 @@ public class MainActivity extends Activity {
         return page;
     }
 
+    private LinearLayout buildLocalLlmSubTabBar(LinearLayout parent) {
+        LinearLayout track = new LinearLayout(this);
+        track.setOrientation(LinearLayout.HORIZONTAL);
+        track.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        track.setPadding(dp(4), dp(4), dp(4), dp(4));
+        track.setMinimumHeight(dp(44));
+        GradientDrawable trackBg = new GradientDrawable();
+        trackBg.setCornerRadius(dp(22));
+        trackBg.setColor(isDark ? 0xFF171A20 : 0xFFE8EDF5);
+        trackBg.setStroke(dp(1), colOutline);
+        track.setBackground(trackBg);
+
+        LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        trackLp.topMargin = dp(8);
+        trackLp.bottomMargin = dp(10);
+        parent.addView(track, trackLp);
+
+        String[] labels = new String[]{
+                getString(R.string.local_llm_subtab_agent),
+                getString(R.string.local_llm_subtab_vision),
+                getString(R.string.local_llm_subtab_models)
+        };
+        String[] tags = new String[]{"agent", "vision", "models"};
+        int[] icons = new int[]{
+                R.drawable.ic_llm_agent,
+                R.drawable.ic_llm_vision,
+                R.drawable.ic_llm_models
+        };
+
+        for (int i = 0; i < tags.length; i++) {
+            final String t = tags[i];
+            LinearLayout item = new LinearLayout(this);
+            item.setTag(t);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(android.view.Gravity.CENTER);
+            item.setClickable(true);
+            item.setFocusable(true);
+            item.setPadding(dp(6), dp(6), dp(6), dp(6));
+
+            android.widget.ImageView iv = new android.widget.ImageView(this);
+            iv.setImageResource(icons[i]);
+            LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(dp(15), dp(15));
+            ivLp.rightMargin = dp(5);
+            item.addView(iv, ivLp);
+
+            TextView tv = new TextView(this);
+            tv.setText(labels[i]);
+            tv.setTextSize(12.5f);
+            tv.setSingleLine(true);
+            tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            item.addView(tv);
+
+            LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+            if (i > 0) itemLp.leftMargin = dp(2);
+            track.addView(item, itemLp);
+            item.setOnClickListener(v -> selectLocalLlmSubTab(t));
+        }
+        return track;
+    }
+
     private void selectLocalLlmSubTab(String tag) {
         if (tag == null || tag.isEmpty()) tag = "agent";
         localLlmSubTabSelection = tag;
         if (segLocalLlmSubTab != null) {
-            setSelectedSegmentByTag(segLocalLlmSubTab, tag);
+            for (int i = 0; i < segLocalLlmSubTab.getChildCount(); i++) {
+                View child = segLocalLlmSubTab.getChildAt(i);
+                if (!(child instanceof LinearLayout)) continue;
+                LinearLayout item = (LinearLayout) child;
+                boolean selected = tag.equals(item.getTag());
+                if (selected) {
+                    GradientDrawable pill = new GradientDrawable();
+                    pill.setCornerRadius(dp(18));
+                    pill.setColor(isDark ? 0xFF23334B : 0xFFFFFFFF);
+                    pill.setStroke(dp(1), colPrimary);
+                    item.setBackground(pill);
+                    item.setElevation(dp(2));
+                } else {
+                    item.setBackground(null);
+                    item.setElevation(0f);
+                }
+                for (int j = 0; j < item.getChildCount(); j++) {
+                    View sub = item.getChildAt(j);
+                    if (sub instanceof android.widget.ImageView) {
+                        ((android.widget.ImageView) sub).setColorFilter(selected ? colPrimary : colTextSecondary);
+                    } else if (sub instanceof TextView) {
+                        TextView tv = (TextView) sub;
+                        tv.setTextColor(selected ? colPrimary : colTextSecondary);
+                        tv.setTypeface(Typeface.create("sans-serif-medium", selected ? Typeface.BOLD : Typeface.NORMAL));
+                    }
+                }
+            }
         }
         if (localLlmSecAgent != null) {
             localLlmSecAgent.setVisibility("agent".equals(tag) ? View.VISIBLE : View.GONE);
@@ -5523,12 +5640,14 @@ public class MainActivity extends Activity {
                 for (int i = 0; i < installedVision.size(); i++) {
                     LocalLlmManager.ModelPreset p = installedVision.get(i);
                     boolean isAct = p.fileName.equals(active);
+                    String shortName = "sico-gui-2b".equals(p.id) ? "Sico-GUI 2B"
+                            : ("sico-gui-4b".equals(p.id) ? "Sico-GUI 4B" : p.id);
                     Button b = makeBalancedPillButton(
-                            isAct ? ("✓ " + p.id.toUpperCase(java.util.Locale.US)) : p.id.toUpperCase(java.util.Locale.US),
+                            isAct ? ("✓ " + shortName) : shortName,
                             isAct ? Style.TONAL : Style.OUTLINED, false);
-                    b.setTextSize(11.5f);
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1f);
-                    if (i > 0) lp.leftMargin = dp(6);
+                    b.setTextSize(12f);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+                    if (i > 0) lp.leftMargin = dp(8);
                     visionQuickActionsBox.addView(b, lp);
                     if (!isAct) {
                         b.setOnClickListener(v -> {

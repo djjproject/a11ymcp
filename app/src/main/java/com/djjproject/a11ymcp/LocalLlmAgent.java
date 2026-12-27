@@ -984,10 +984,13 @@ public final class LocalLlmAgent {
             }
 
             emit(listener, step, limit, ctx.getString(R.string.agent_vision_capturing));
-            McpAccessibilityService svc = McpAccessibilityService.getInstance();
-            android.graphics.Bitmap rawBmp = svc != null ? svc.takeScreenshotBitmap() : null;
+            String[] capErr = new String[1];
+            android.graphics.Bitmap rawBmp = captureVisionScreenshot(ctx, capErr);
             if (rawBmp == null) {
-                summary = ctx.getString(R.string.agent_vision_screenshot_failed);
+                String baseErr = ctx.getString(R.string.agent_vision_screenshot_failed);
+                summary = (capErr[0] != null && !capErr[0].isEmpty())
+                        ? (baseErr + " (" + capErr[0] + ")")
+                        : baseErr;
                 emit(listener, step, limit, summary);
                 out.put("ok", false);
                 out.put("error", summary);
@@ -1094,6 +1097,65 @@ public final class LocalLlmAgent {
         out.put("steps", stepsLog);
         out.put("steps_executed", stepsLog.length());
         return out;
+    }
+
+    private static android.graphics.Bitmap captureVisionScreenshot(Context ctx, String[] errorOut) {
+        String lastReason = "";
+        McpAccessibilityService svc = McpAccessibilityService.getInstance();
+        if (svc != null) {
+            android.graphics.Bitmap bmp = svc.takeScreenshotBitmap();
+            if (bmp != null) return bmp;
+            String code = svc.getLastScreenshotErrorCode();
+            lastReason = svc.getLastScreenshotErrorMessage();
+            if ("invalid_display".equals(code)) {
+                bmp = svc.takeScreenshotBitmapOnDisplay(android.view.Display.DEFAULT_DISPLAY);
+                if (bmp != null) return bmp;
+                String d0Err = svc.getLastScreenshotErrorMessage();
+                if (d0Err != null && !d0Err.isEmpty()) lastReason = d0Err;
+            } else if ("rate_limited".equals(code)) {
+                try { Thread.sleep(1100L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                bmp = svc.takeScreenshotBitmap();
+                if (bmp != null) return bmp;
+                String retryErr = svc.getLastScreenshotErrorMessage();
+                if (retryErr != null && !retryErr.isEmpty()) lastReason = retryErr;
+            }
+        } else {
+            lastReason = "Accessibility service inactive";
+        }
+        // Fallback: Shizuku screencap (works even when Accessibility service is off or VD is inactive)
+        try {
+            int did = McpAccessibilityService.getTargetDisplayId();
+            String cmd = did > 0
+                    ? ("screencap -d " + did + " -p | base64 -w 0")
+                    : "screencap -p | base64 -w 0";
+            String shOut = ShizukuBridge.execShell(ctx, cmd);
+            JSONObject shObj = new JSONObject(shOut);
+            if (shObj.optInt("exit", -1) == 0) {
+                String b64 = shObj.optString("stdout", "").trim();
+                if (!b64.isEmpty()) {
+                    byte[] raw = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                    android.graphics.Bitmap shBmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
+                    if (shBmp != null) return shBmp;
+                }
+            }
+            if (did > 0) {
+                String shOut0 = ShizukuBridge.execShell(ctx, "screencap -p | base64 -w 0");
+                JSONObject shObj0 = new JSONObject(shOut0);
+                if (shObj0.optInt("exit", -1) == 0) {
+                    String b64 = shObj0.optString("stdout", "").trim();
+                    if (!b64.isEmpty()) {
+                        byte[] raw = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                        android.graphics.Bitmap shBmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
+                        if (shBmp != null) return shBmp;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        if (errorOut != null && errorOut.length > 0) {
+            errorOut[0] = lastReason != null ? lastReason : "";
+        }
+        return null;
     }
 
     private static byte[] compressScreenshotForVision(android.graphics.Bitmap raw, int maxDim, int quality) {

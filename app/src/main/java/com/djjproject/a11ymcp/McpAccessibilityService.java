@@ -3445,9 +3445,18 @@ public class McpAccessibilityService extends AccessibilityService {
     }
 
     public Bitmap takeScreenshotBitmap() {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) {
+            lastScreenshotErrorCode = "invalid_display";
+            lastScreenshotErrorMessage = "Target display is not active.";
+            return null;
+        }
+        return takeScreenshotBitmapOnDisplay(displayId);
+    }
+
+    public Bitmap takeScreenshotBitmapOnDisplay(int displayId) {
         lastScreenshotErrorCode = "";
         lastScreenshotErrorMessage = "";
-        int displayId = getTargetDisplayId();
         if (displayId < 0) {
             lastScreenshotErrorCode = "invalid_display";
             lastScreenshotErrorMessage = "Target display is not active.";
@@ -3542,15 +3551,23 @@ public class McpAccessibilityService extends AccessibilityService {
                 EdgeLightingOverlay.setTemporarilyHidden(false);
             }
         }
-        if (result.get() == null && displayId > 0) {
+        if (result.get() == null) {
             try {
-                String out = ShizukuBridge.execShell(this, "screencap -d " + displayId + " -p | base64 -w 0");
+                String cmd = displayId > 0
+                        ? ("screencap -d " + displayId + " -p | base64 -w 0")
+                        : "screencap -p | base64 -w 0";
+                String out = ShizukuBridge.execShell(this, cmd);
                 JSONObject obj = new JSONObject(out);
                 if (obj.optInt("exit", -1) == 0) {
                     String b64 = obj.optString("stdout", "").trim();
                     if (!b64.isEmpty()) {
                         byte[] raw = Base64.decode(b64, Base64.DEFAULT);
-                        return android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
+                        Bitmap shizukuBmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
+                        if (shizukuBmp != null) {
+                            lastScreenshotErrorCode = "";
+                            lastScreenshotErrorMessage = "";
+                            return shizukuBmp;
+                        }
                     }
                 }
             } catch (Exception ignored) {
