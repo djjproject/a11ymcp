@@ -153,7 +153,7 @@ public final class LocalLlmAgent {
             + "- a11y_scroll: {\"direction\":\"down|up|left|right\"}\n"
             + "- a11y_global_action: {\"action\":\"back|home|recents|notifications|quick_settings|enter\"}\n"
             + "- a11y_find_tools: {\"query\":\"tool name or keyword\"} (get exact args for any other tool listed below)\n"
-            + "- done: {\"summary\":\"short Korean summary\"}\n"
+            + "- done: {\"summary\":\"short summary in the selected app language\"}\n"
             + "Rules: Always prefer Core tools directly (e.g. Wi-Fi/BT/data/DND/airplane/NFC -> a11y_set_connectivity). "
             + "Do not call a11y_dump unless you need to see the screen. "
             + "For any other tool in the catalog below, call a11y_find_tools first to inspect its exact args. "
@@ -176,12 +176,16 @@ public final class LocalLlmAgent {
         try {
             if (userGoal == null || userGoal.trim().isEmpty()) {
                 out.put("ok", false);
-                out.put("error", "prompt is required");
+                out.put("error_code", "invalid_prompt");
+                out.put("error", ctx.getString(R.string.agent_error_invalid_prompt));
+                out.put("hint", ctx.getString(R.string.agent_error_invalid_prompt));
                 return out;
             }
             if (!running.compareAndSet(false, true)) {
                 out.put("ok", false);
-                out.put("error", "이미 로컬 AI 에이전트가 실행 중입니다.");
+                out.put("error_code", "agent_already_running");
+                out.put("error", ctx.getString(R.string.agent_already_running));
+                out.put("hint", ctx.getString(R.string.agent_already_running));
                 return out;
             }
             cancelRequested.set(false);
@@ -213,25 +217,28 @@ public final class LocalLlmAgent {
             try {
                 for (int step = 1; step <= limit; step++) {
                     if (cancelRequested.get()) {
-                        summary = "사용자가 에이전트를 중지했습니다.";
+                        summary = ctx.getString(R.string.agent_summary_stopped);
                         emit(listener, step, limit, summary);
                         break;
                     }
 
                     if (needsScreenRefresh) {
-                        emit(listener, step, limit, "화면 정보 수집 중...");
+                        emit(listener, step, limit, ctx.getString(R.string.agent_progress_screen_capture));
                         ScreenCapture cap = captureCompactScreen(ctx);
                         lastScreenSummary = cap.summary;
                         needsScreenRefresh = false;
-                        emit(listener, step, limit, "화면 수집: " + cap.label);
+                        emit(listener, step, limit, ctx.getString(R.string.agent_screen_captured_fmt, cap.label));
                         if (cancelRequested.get()) {
-                            summary = "사용자가 에이전트를 중지했습니다.";
+                            summary = ctx.getString(R.string.agent_summary_stopped);
                             emit(listener, step, limit, summary);
                             break;
                         }
                     }
 
                     StringBuilder sysBuf = new StringBuilder(BASE_SYSTEM_PROMPT);
+                    sysBuf.append("\nWhen returning tool=done, the summary must be a ")
+                            .append(ctx.getString(R.string.agent_summary_language_instruction))
+                            .append(".");
                     if (!otherToolsCatalog.isEmpty()) {
                         sysBuf.append("\nOther available tools (call a11y_find_tools to get args): ")
                                 .append(otherToolsCatalog);
@@ -255,23 +262,27 @@ public final class LocalLlmAgent {
                         prompt.append("\n[History]\n").append(history);
                     }
                     if (lastStepSucceeded) {
-                        prompt.append("\nLast step SUCCEEDED. If [Goal] is now complete, you MUST return {\"tool\":\"done\",\"args\":{\"summary\":\"<short Korean summary>\"}} and do NOT repeat the same tool.");
+                        prompt.append("\nLast step SUCCEEDED. If [Goal] is now complete, you MUST return {\"tool\":\"done\",\"args\":{\"summary\":\"<" + ctx.getString(R.string.agent_summary_language_instruction) + ">\"}} and do NOT repeat the same tool.");
                     }
                     prompt.append("\nStep ").append(step).append("/").append(limit)
                             .append(". Return ONLY JSON: {\"tool\":\"...\",\"args\":{...}} /no_think");
 
-                    emit(listener, step, limit, "로컬 LLM 판단 중...");
+                    emit(listener, step, limit, ctx.getString(R.string.agent_progress_local_llm));
                     JSONObject gen = LocalLlmManager.generate(ctx, sysBuf.toString(), prompt.toString(), 512, temp, true);
                     if (cancelRequested.get() || gen.optBoolean("cancelled", false)) {
-                        summary = "사용자가 에이전트를 중지했습니다.";
+                        summary = ctx.getString(R.string.agent_summary_stopped);
                         emit(listener, step, limit, summary);
                         break;
                     }
                     if (!gen.optBoolean("ok", false)) {
-                        String err = gen.optString("hint", gen.optString("error", "로컬 LLM 추론 실패"));
-                        emit(listener, step, limit, "실패: " + err);
+                        String err = gen.optString("hint", ctx.getString(R.string.agent_error_inference_default));
+                        String errorCode = gen.optString("error_code",
+                                gen.optString("error", "local_llm_inference_failed"));
+                        emit(listener, step, limit, ctx.getString(R.string.agent_error_prefix_fmt, err));
                         out.put("ok", false);
+                        out.put("error_code", errorCode);
                         out.put("error", err);
+                        out.put("hint", err);
                         out.put("steps", stepsLog);
                         out.put("steps_executed", stepsLog.length());
                         return out;
@@ -289,7 +300,7 @@ public final class LocalLlmAgent {
                         stepRec.put("raw", preview);
                         stepsLog.put(stepRec);
                         history.append(step).append(". invalid JSON output, retry with strict JSON only.\n");
-                        emit(listener, step, limit, "JSON 파싱 실패 (재시도): " + preview);
+                        emit(listener, step, limit, ctx.getString(R.string.agent_json_retry_fmt, preview));
                         continue;
                     }
 
@@ -298,14 +309,14 @@ public final class LocalLlmAgent {
 
                     if (toolName.isEmpty() || "done".equalsIgnoreCase(toolName) || "finish".equalsIgnoreCase(toolName)
                             || decision.optBoolean("done", false)) {
-                        summary = toolArgs.optString("summary", decision.optString("summary", "작업을 완료했습니다."));
+                        summary = toolArgs.optString("summary", decision.optString("summary", ctx.getString(R.string.agent_task_complete)));
                         finished = true;
                         JSONObject stepRec = new JSONObject();
                         stepRec.put("step", step);
                         stepRec.put("tool", "done");
                         stepRec.put("summary", summary);
                         stepsLog.put(stepRec);
-                        emit(listener, step, limit, "완료: " + summary);
+                        emit(listener, step, limit, ctx.getString(R.string.agent_done_prefix_fmt, summary));
                         break;
                     }
 
@@ -319,7 +330,7 @@ public final class LocalLlmAgent {
                             inspectedTools.put(e.getKey(), e.getValue());
                         }
                         String foundNames = found.isEmpty()
-                                ? "일치하는 툴 없음"
+                                ? ctx.getString(R.string.agent_no_matching_tools)
                                 : String.join(", ", found.keySet());
                         JSONObject stepRec = new JSONObject();
                         stepRec.put("step", step);
@@ -331,13 +342,13 @@ public final class LocalLlmAgent {
                         history.append(step).append(". a11y_find_tools(").append(q).append(") -> ")
                                 .append(foundNames).append("\n");
                         lastStepSucceeded = false;
-                        emit(listener, step, limit, "툴 스키마 조회(" + q + "): " + foundNames);
+                        emit(listener, step, limit, ctx.getString(R.string.agent_tool_schema_lookup_fmt, q, foundNames));
                         continue;
                     }
 
                     // Explicit on-demand screen dump
                     if ("a11y_dump".equalsIgnoreCase(toolName) || "dump".equalsIgnoreCase(toolName)) {
-                        emit(listener, step, limit, "화면 정보 수집 중...");
+                        emit(listener, step, limit, ctx.getString(R.string.agent_progress_screen_capture));
                         ScreenCapture cap = captureCompactScreen(ctx);
                         lastScreenSummary = cap.summary;
                         needsScreenRefresh = false;
@@ -355,7 +366,7 @@ public final class LocalLlmAgent {
                         stepsLog.put(stepRec);
                         history.append(step).append(". a11y_dump() -> ").append(cap.label).append("\n");
                         lastStepSucceeded = false;
-                        emit(listener, step, limit, "화면 수집: " + cap.label);
+                        emit(listener, step, limit, ctx.getString(R.string.agent_screen_captured_fmt, cap.label));
                         continue;
                     }
 
@@ -365,7 +376,7 @@ public final class LocalLlmAgent {
                     toolArgs = stripNullValues(norm.args);
 
                     if (BLOCKED_TOOLS.contains(toolName) || !toolName.startsWith("a11y_")) {
-                        String err = "호출할 수 없는 툴: " + toolName;
+                        String err = ctx.getString(R.string.agent_tool_unavailable_fmt, toolName);
                         JSONObject stepRec = new JSONObject();
                         stepRec.put("step", step);
                         stepRec.put("tool", toolName);
@@ -378,14 +389,14 @@ public final class LocalLlmAgent {
                     }
 
                     if (cancelRequested.get()) {
-                        summary = "사용자가 에이전트를 중지했습니다.";
+                        summary = ctx.getString(R.string.agent_summary_stopped);
                         emit(listener, step, limit, summary);
                         break;
                     }
 
                     String callSig = toolName + "|" + toolArgs.toString();
                     if (lastStepSucceeded && !UI_MUTATING_TOOLS.contains(toolName) && callSig.equals(lastSuccessSig)) {
-                        summary = "이미 완료됨: " + toolName
+                        summary = ctx.getString(R.string.agent_summary_completed_prefix_fmt, toolName)
                                 + (lastSuccessBrief.isEmpty() ? "" : " · " + lastSuccessBrief);
                         finished = true;
                         JSONObject stepRec = new JSONObject();
@@ -394,14 +405,14 @@ public final class LocalLlmAgent {
                         stepRec.put("auto_completed", true);
                         stepRec.put("summary", summary);
                         stepsLog.put(stepRec);
-                        emit(listener, step, limit, "완료: " + summary);
+                        emit(listener, step, limit, ctx.getString(R.string.agent_done_prefix_fmt, summary));
                         break;
                     }
 
-                    emit(listener, step, limit, "실행: " + toolName + "(" + compactJson(toolArgs, 90) + ")");
+                    emit(listener, step, limit, ctx.getString(R.string.agent_tool_running_fmt, toolName, compactJson(toolArgs, 90)));
                     JSONObject toolRes = McpHttpServer.runInternalTool(ctx, toolName, toolArgs);
                     boolean toolOk = toolRes.optBoolean("ok", !toolRes.optBoolean("isError", false));
-                    String resBrief = summarizeToolResult(toolRes);
+                    String resBrief = summarizeToolResult(ctx, toolRes);
 
                     JSONObject stepRec = new JSONObject();
                     stepRec.put("step", step);
@@ -416,7 +427,7 @@ public final class LocalLlmAgent {
                             .append(toolName).append("(").append(compactJson(toolArgs, 70)).append(") -> ")
                             .append(toolOk ? "OK" : "ERR (do not repeat)").append(": ").append(resBrief).append("\n");
                     emit(listener, step, limit,
-                            (toolOk ? "성공: " : "오류: ") + toolName + " · " + resBrief);
+                            (toolOk ? ctx.getString(R.string.agent_tool_success_prefix) : ctx.getString(R.string.agent_tool_error_prefix)) + toolName + " · " + resBrief);
 
                     if (!toolOk) {
                         lastStepSucceeded = false;
@@ -429,7 +440,7 @@ public final class LocalLlmAgent {
                             consecutiveSameFail = 1;
                         }
                         if (consecutiveSameFail >= 2) {
-                            summary = "동일한 툴 호출(" + toolName + ")이 연속 실패해 중단했습니다: " + resBrief;
+                            summary = ctx.getString(R.string.agent_repeated_tool_failure_fmt, toolName, resBrief);
                             emit(listener, step, limit, summary);
                             break;
                         }
@@ -453,7 +464,7 @@ public final class LocalLlmAgent {
                 }
 
                 if (!finished && summary.isEmpty()) {
-                    summary = "최대 단계(" + limit + "회)에 도달했습니다.";
+                    summary = ctx.getString(R.string.agent_max_steps_fmt, limit);
                     emit(listener, limit, limit, summary);
                 }
 
@@ -473,7 +484,10 @@ public final class LocalLlmAgent {
             running.set(false);
             try {
                 out.put("ok", false);
-                out.put("error", t.getMessage() != null ? t.getMessage() : t.toString());
+                out.put("error_code", "agent_internal_error");
+                out.put("error", ctx.getString(R.string.agent_error_unexpected));
+                out.put("hint", ctx.getString(R.string.agent_error_unexpected));
+                out.put("detail", t.getClass().getSimpleName());
             } catch (Exception ignored) {
             }
             return out;
@@ -647,16 +661,18 @@ public final class LocalLlmAgent {
         return new java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date());
     }
 
-    private static String formatDisplayLabel(String mode, int displayId, String pkg) {
-        String mKo;
+    private static String formatDisplayLabel(Context ctx, String mode, int displayId, String pkg) {
+        String label;
         if (displayId > 0) {
-            mKo = ShizukuBridge.MODE_DESKTOP.equals(mode) ? "데스크톱 #" + displayId : "가상 #" + displayId;
+            label = ShizukuBridge.MODE_DESKTOP.equals(mode)
+                    ? ctx.getString(R.string.agent_display_desktop_fmt, displayId)
+                    : ctx.getString(R.string.agent_display_virtual_fmt, displayId);
         } else if (displayId == 0) {
-            mKo = "전체화면 #0";
+            label = ctx.getString(R.string.agent_display_fullscreen);
         } else {
-            mKo = "미활성";
+            label = ctx.getString(R.string.agent_display_inactive);
         }
-        return (pkg != null && !pkg.isEmpty()) ? (mKo + " · " + pkg) : mKo;
+        return (pkg != null && !pkg.isEmpty()) ? (label + " · " + pkg) : label;
     }
 
     private static ScreenCapture captureCompactScreen(Context ctx) {
@@ -672,7 +688,7 @@ public final class LocalLlmAgent {
                 }
             }
         }
-        return new ScreenCapture(summary, formatDisplayLabel(mode, did, pkg));
+        return new ScreenCapture(summary, formatDisplayLabel(ctx, mode, did, pkg));
     }
 
     private static String captureCompactScreenSummary(Context ctx) {
@@ -685,10 +701,10 @@ public final class LocalLlmAgent {
             JSONObject dumpRes = McpHttpServer.runInternalTool(ctx, "a11y_dump", dumpArgs);
             if (!dumpRes.optBoolean("ok", false)) {
                 String reason = dumpRes.optString("error", dumpRes.optString("text", "screen unavailable"));
-                if (reason.contains("Virtual display is not active")) {
-                    return "(Virtual display has no app open yet. Use direct system tools or call a11y_launch_app first.)";
+                if (McpAccessibilityService.getTargetDisplayId() < 0) {
+                    return ctx.getString(R.string.agent_virtual_display_no_app_open);
                 }
-                return "(Screen unavailable: " + reason + ")";
+                return ctx.getString(R.string.agent_screen_unavailable_fmt, reason);
             }
             int did = dumpRes.optInt("display_id", McpAccessibilityService.getTargetDisplayId());
             String dMode = dumpRes.optString("display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
@@ -715,7 +731,7 @@ public final class LocalLlmAgent {
                 if (!raw.isEmpty()) {
                     sb.append(raw.length() > 900 ? raw.substring(0, 900) : raw);
                 } else {
-                    sb.append("(표시할 노드 없음)");
+                    sb.append(ctx.getString(R.string.agent_screen_no_nodes));
                 }
                 return sb.toString();
             }
@@ -757,11 +773,12 @@ public final class LocalLlmAgent {
                 shown++;
             }
             if (shown == 0) {
-                sb.append("(텍스트/클릭 가능한 요소 없음)");
+                sb.append(ctx.getString(R.string.agent_screen_no_interactive_elements));
             }
             return sb.toString().trim();
         } catch (Throwable t) {
-            return "(화면 수집 오류: " + t.getMessage() + ")";
+            return ctx.getString(R.string.agent_screen_capture_error_fmt,
+                    t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName());
         }
     }
 
@@ -964,7 +981,7 @@ public final class LocalLlmAgent {
         }
     }
 
-    private static String summarizeToolResult(JSONObject res) {
+    private static String summarizeToolResult(Context ctx, JSONObject res) {
         if (res == null) return "empty";
         String err = res.optString("error", "");
         if (!err.isEmpty()) {
@@ -978,7 +995,7 @@ public final class LocalLlmAgent {
             String m = res.optString("mode", "");
             int did = res.optInt("display_id", -1);
             String fg = res.optString("foreground_package", res.optString("package_name", ""));
-            String lbl = formatDisplayLabel(m, did, fg);
+            String lbl = formatDisplayLabel(ctx, m, did, fg);
             return (res.optBoolean("ok", true) ? "ok" : "failed") + " (" + lbl + ")";
         }
         String pkg = res.optString("package", res.optString("package_name", ""));

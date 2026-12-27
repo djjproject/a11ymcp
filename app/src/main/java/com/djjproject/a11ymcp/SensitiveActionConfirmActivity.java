@@ -1,6 +1,7 @@
 package com.djjproject.a11ymcp;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -27,6 +28,11 @@ import android.widget.TextView;
  * Styled to match the app's Material 3 dark/light surface palette with safe bottom insets.
  */
 public class SensitiveActionConfirmActivity extends Activity {
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(AppLanguage.wrap(newBase));
+    }
+
     public static final String EXTRA_REQ_ID = "req_id";
     public static final String EXTRA_TARGET_LABEL = "target_label";
     public static final String EXTRA_KEYWORD = "keyword";

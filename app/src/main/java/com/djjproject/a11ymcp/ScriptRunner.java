@@ -57,8 +57,9 @@ public final class ScriptRunner {
         return activeScreenLeaseHeld;
     }
 
-    public static String getActiveLeaseLabel() {
-        return activeLeaseLabel != null ? activeLeaseLabel : "자동화";
+    public static String getActiveLeaseLabel(Context ctx) {
+        return activeLeaseLabel != null ? activeLeaseLabel
+                : AppLanguage.wrap(ctx).getString(R.string.script_lease_label_default);
     }
 
     public static String getActiveCallerClientId() {
@@ -207,15 +208,16 @@ public final class ScriptRunner {
         }
         String token = tokSb.toString();
 
+        Context localizedCtx = AppLanguage.wrap(ctx);
         String srcLabel = source != null ? source : "ai";
         String rId = routineId != null ? routineId : "";
         String mode = AutomationStore.normalizeDisplayMode(displayMode);
-        String leaseLabel = "자동화 (" + srcLabel + ")";
+        String leaseLabel = localizedCtx.getString(R.string.script_lease_label_source_fmt, srcLabel);
         if (!rId.isEmpty()) {
             try {
                 AutomationStore.Routine r = AutomationStore.getById(ctx, rId);
                 if (r != null && r.name != null && !r.name.trim().isEmpty()) {
-                    leaseLabel = "자동화: " + r.name.trim();
+                    leaseLabel = localizedCtx.getString(R.string.script_lease_label_routine_fmt, r.name.trim());
                 }
             } catch (Throwable ignored) {
             }
@@ -258,8 +260,8 @@ public final class ScriptRunner {
                 res.put("holder_tool", leaseRes.holderTool);
                 res.put("retry_after_ms", leaseRes.retryAfterMs);
                 res.put("error", isTrigger
-                        ? ("화면 사용 중으로 트리거 건너뜀: " + leaseRes.holderClientName)
-                        : ("화면이 다른 클라이언트에 의해 사용 중입니다: " + leaseRes.holderClientName));
+                        ? localizedCtx.getString(R.string.script_error_trigger_screen_busy_fmt, leaseRes.holderClientName)
+                        : localizedCtx.getString(R.string.script_error_screen_busy_fmt, leaseRes.holderClientName));
                 return res;
             }
             preAcquiredLease = true;
@@ -361,22 +363,23 @@ public final class ScriptRunner {
     }
 
     public static JSONObject getScriptApiSpec(Context ctx) throws Exception {
+        Context localizedCtx = ctx != null ? AppLanguage.wrap(ctx) : null;
         JSONObject api = new JSONObject();
         api.put("engine", "goja (ES5.1/ES6+ JavaScript)");
         api.put("timeout_sec", "default 0 (unlimited), or >= 5");
 
         JSONArray globals = new JSONArray();
-        globals.put(fnDoc("call(toolName, args?)", "동기 MCP 도구 호출. 파싱된 JSON 결과 객체 반환."));
-        globals.put(fnDoc("runRoutine(idOrName, args?)", "저장된 다른 루틴을 동일 goja 컨텍스트에서 서브루틴으로 즉시 실행(데드락 없음, 최대 깊이 8)."));
-        globals.put(fnDoc("sleep(ms)", "밀리초 대기 (중지/VolumePause 시 즉시 깨어남)."));
-        globals.put(fnDoc("log(...items)", "실행 로그 기록 (최대 200줄, 앱 로그/루틴에서 확인)."));
-        globals.put(fnDoc("getVar(key, defaultVal?)", "SQLite 영속 KV 저장소에서 필요 시 1건씩 값 읽기 (용량·키 제한 없음)."));
-        globals.put(fnDoc("setVar(key, value)", "영속 KV 저장소에 JSON 값 저장."));
-        globals.put(fnDoc("delVar(key)", "영속 KV 저장소에서 키 삭제."));
-        globals.put(fnDoc("listVars(query?)", "SQLite 영속 KV 저장소에 저장된 변수 키 목록 반환."));
-        globals.put(fnDoc("nowMs()", "현재 Unix Epoch 밀리초 반환."));
-        globals.put(fnDoc("waitForText(text, timeoutMs?)", "a11y_wait_for_node 축약 헬퍼."));
-        globals.put(fnDoc("env", "읽기 전용 메타 객체: { flavor, run_id, source, display_mode, args }."));
+        globals.put(fnDoc("call(toolName, args?)", scriptApiText(localizedCtx, R.string.script_api_call_desc, "Synchronous MCP tool call. Returns a parsed JSON result object.")));
+        globals.put(fnDoc("runRoutine(idOrName, args?)", scriptApiText(localizedCtx, R.string.script_api_run_routine_desc, "Immediately run another saved routine as a subroutine in the same goja context (no deadlock; max depth 8).")));
+        globals.put(fnDoc("sleep(ms)", scriptApiText(localizedCtx, R.string.script_api_sleep_desc, "Wait milliseconds (wakes immediately on stop/VolumePause).")));
+        globals.put(fnDoc("log(...items)", scriptApiText(localizedCtx, R.string.script_api_log_desc, "Write execution log entries (max 200 lines; visible in app logs/routine).")));
+        globals.put(fnDoc("getVar(key, defaultVal?)", scriptApiText(localizedCtx, R.string.script_api_get_var_desc, "Read a value from the SQLite persistent KV store on demand (no size/key limit).")));
+        globals.put(fnDoc("setVar(key, value)", scriptApiText(localizedCtx, R.string.script_api_set_var_desc, "Save a JSON value to the persistent KV store.")));
+        globals.put(fnDoc("delVar(key)", scriptApiText(localizedCtx, R.string.script_api_del_var_desc, "Delete a key from the persistent KV store.")));
+        globals.put(fnDoc("listVars(query?)", scriptApiText(localizedCtx, R.string.script_api_list_vars_desc, "List variable keys in the SQLite persistent KV store.")));
+        globals.put(fnDoc("nowMs()", scriptApiText(localizedCtx, R.string.script_api_now_ms_desc, "Return the current Unix epoch time in milliseconds.")));
+        globals.put(fnDoc("waitForText(text, timeoutMs?)", scriptApiText(localizedCtx, R.string.script_api_wait_for_text_desc, "Shortcut helper for a11y_wait_for_node.")));
+        globals.put(fnDoc("env", scriptApiText(localizedCtx, R.string.script_api_env_desc, "Read-only metadata object: { flavor, run_id, source, display_mode, args }.")));
         api.put("globals", globals);
 
         JSONArray blocked = new JSONArray(ctx != null
@@ -385,28 +388,32 @@ public final class ScriptRunner {
         api.put("blocked_recursive_tools", blocked);
 
         JSONObject leasePolicy = new JSONObject();
-        leasePolicy.put("non_screen_routines", "비화면 루틴(화면 도구/runRoutine 미사용 및 display_mode=default)은 화면 리스 없이 즉시 실행");
-        leasePolicy.put("trigger_screen_routines", "트리거(trigger:*) 화면 루틴은 화면 사용 중이면 대기 없이 즉시 건너뜀(one_shot/cooldown 미소모)");
-        leasePolicy.put("schedule_screen_routines", "예약 작업(schedule) 화면 루틴은 화면 사용 중이면 최대 60초 대기 후 리스 해제 시 실행");
-        leasePolicy.put("ai_or_manual", "동일 AI 클라이언트 호출은 통과, 다른 주체 점유 중이면 즉시 busy 반환");
+        leasePolicy.put("non_screen_routines", scriptApiText(localizedCtx, R.string.script_api_lease_non_screen, "Non-screen routines (no screen tools/runRoutine and display_mode=default) run immediately without a screen lease."));
+        leasePolicy.put("trigger_screen_routines", scriptApiText(localizedCtx, R.string.script_api_lease_trigger_screen, "Screen routines from triggers (trigger:*) are skipped immediately without waiting while the screen is in use (one_shot/cooldown not consumed)."));
+        leasePolicy.put("schedule_screen_routines", scriptApiText(localizedCtx, R.string.script_api_lease_schedule_screen, "Screen routines from scheduled tasks (schedule) wait up to 60 seconds for the screen lease to be released."));
+        leasePolicy.put("ai_or_manual", scriptApiText(localizedCtx, R.string.script_api_lease_ai_manual, "Calls from the same AI client pass through; if another actor holds the lease, return busy immediately."));
         api.put("screen_lease_policy", leasePolicy);
 
         JSONObject examples = new JSONObject();
         examples.put("daily_attendance",
                 "const today = new Date().toISOString().slice(0, 10);\n"
-                + "if (getVar('last_checkin') === today) { log('이미 완료됨'); return { skipped: true }; }\n"
+                + "if (getVar('last_checkin') === today) { log('" + scriptApiText(localizedCtx, R.string.script_api_example_already_done, "Already completed") + "'); return { skipped: true }; }\n"
                 + "call('a11y_launch_app', { package_name: 'com.example.app', wait_package: 'com.example.app' });\n"
                 + "sleep(1200);\n"
-                + "const r = call('a11y_click_node', { text: '출석체크' });\n"
+                + "const r = call('a11y_click_node', { text: '" + scriptApiText(localizedCtx, R.string.script_api_example_checkin_label, "Check in") + "' });\n"
                 + "if (r && !r.isError) setVar('last_checkin', today);\n"
                 + "return r;");
         examples.put("battery_guard",
                 "const st = call('a11y_device_status', {});\n"
-                + "log('배터리:', st.battery_pct);\n"
+                + "log('" + scriptApiText(localizedCtx, R.string.script_api_example_battery_label, "Battery:") + "', st.battery_pct);\n"
                 + "if (st.battery_pct < 20) call('a11y_power_save', { enabled: true });\n"
                 + "return st;");
         api.put("examples", examples);
         return api;
+    }
+
+    private static String scriptApiText(Context localizedCtx, int resourceId, String fallback) {
+        return localizedCtx != null ? localizedCtx.getString(resourceId) : fallback;
     }
 
     private static JSONObject fnDoc(String signature, String desc) throws Exception {

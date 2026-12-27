@@ -418,7 +418,8 @@ public class ShizukuControlService extends Binder {
                 if (android.os.Build.VERSION.SDK_INT < 34) {
                     obj.put("ok", false);
                     obj.put("backend", "vdm");
-                    obj.put("error", "VDM 백엔드는 Android 14 이상에서 지원됩니다.");
+                    obj.put("error_code", "vdm_backend_unsupported");
+                    obj.put("error", AppLanguage.wrap(ctx).getString(R.string.vdm_backend_unsupported_error));
                     return obj.toString();
                 }
                 String vdmErr = createViaVdm(reqW, reqH, reqDpi, surface, screenOffRun, desktopMode, isolateFocus, obj);
@@ -426,7 +427,8 @@ public class ShizukuControlService extends Binder {
                     destroyVirtualDisplay();
                     obj.put("ok", false);
                     obj.put("backend", "vdm");
-                    obj.put("error", "VDM 생성 실패: " + vdmErr);
+                    obj.put("error_code", "virtual_display_creation_failed");
+                    obj.put("error", AppLanguage.wrap(ctx).getString(R.string.vdm_create_failed_error_fmt, vdmErr));
                     return obj.toString();
                 }
                 vdBackendRequested = reqBackend;

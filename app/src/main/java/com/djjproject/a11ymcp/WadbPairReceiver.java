@@ -26,34 +26,35 @@ public class WadbPairReceiver extends BroadcastReceiver {
 
     public static void postPairingNotification(Context ctx, String host, int port) {
         if (ctx == null) return;
-        ensureChannel(ctx);
+        Context uiCtx = AppLanguage.wrap(ctx);
+        ensureChannel(uiCtx);
         RemoteInput remoteInput = new RemoteInput.Builder(KEY_REMOTE_INPUT)
-                .setLabel("6자리 페어링 코드 입력")
+                .setLabel(uiCtx.getString(R.string.wadb_pair_code_label))
                 .build();
 
-        Intent intent = new Intent(ctx, WadbPairReceiver.class);
+        Intent intent = new Intent(uiCtx, WadbPairReceiver.class);
         intent.setAction(ACTION_SUBMIT_CODE);
         intent.putExtra(EXTRA_HOST, host);
         intent.putExtra(EXTRA_PORT, port);
 
         int flags = PendingIntent.FLAG_UPDATE_CURRENT
                 | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-        PendingIntent pi = PendingIntent.getBroadcast(ctx, 201, intent, flags);
+        PendingIntent pi = PendingIntent.getBroadcast(uiCtx, 201, intent, flags);
 
         Notification.Action action = new Notification.Action.Builder(
-                android.R.drawable.ic_menu_send, "코드 입력", pi)
+                android.R.drawable.ic_menu_send, uiCtx.getString(R.string.wadb_pair_code_action), pi)
                 .addRemoteInput(remoteInput)
                 .build();
 
-        Notification notif = new Notification.Builder(ctx, CHANNEL_ID)
-                .setContentTitle("무선 디버깅 페어링 포트 감지됨 (:" + port + ")")
-                .setContentText("화면에 표시된 6자리 페어링 코드를 여기에 입력하세요.")
+        Notification notif = new Notification.Builder(uiCtx, CHANNEL_ID)
+                .setContentTitle(uiCtx.getString(R.string.wadb_pair_port_title_fmt, port))
+                .setContentText(uiCtx.getString(R.string.wadb_pair_code_body))
                 .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
                 .addAction(action)
                 .setAutoCancel(true)
                 .build();
 
-        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        NotificationManager nm = uiCtx.getSystemService(NotificationManager.class);
         if (nm != null) {
             nm.notify(NOTIF_ID, notif);
         }
@@ -72,7 +73,7 @@ public class WadbPairReceiver extends BroadcastReceiver {
         if (code.isEmpty() || port <= 0) return;
 
         final PendingResult pr = goAsync();
-        final Context appCtx = context.getApplicationContext();
+        final Context appCtx = AppLanguage.wrap(context.getApplicationContext());
         final String finalHost = host;
         new Thread(() -> {
             try {
@@ -89,24 +90,26 @@ public class WadbPairReceiver extends BroadcastReceiver {
     }
 
     private static void postResultNotification(Context ctx, boolean ok, String err) {
-        ensureChannel(ctx);
-        Notification notif = new Notification.Builder(ctx, CHANNEL_ID)
-                .setContentTitle(ok ? "무선 디버깅 페어링 성공" : "무선 디버깅 페어링 실패")
-                .setContentText(ok ? "내장 WADB 셸이 활성화되었습니다." : ("오류: " + err))
+        Context uiCtx = AppLanguage.wrap(ctx);
+        ensureChannel(uiCtx);
+        Notification notif = new Notification.Builder(uiCtx, CHANNEL_ID)
+                .setContentTitle(uiCtx.getString(ok ? R.string.wadb_pair_success_title : R.string.wadb_pair_failure_title))
+                .setContentText(ok ? uiCtx.getString(R.string.wadb_pair_success_body) : uiCtx.getString(R.string.wadb_pair_error_fmt, err))
                 .setSmallIcon(ok ? android.R.drawable.stat_sys_data_bluetooth : android.R.drawable.stat_notify_error)
                 .setAutoCancel(true)
                 .build();
-        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        NotificationManager nm = uiCtx.getSystemService(NotificationManager.class);
         if (nm != null) {
             nm.notify(NOTIF_ID, notif);
         }
     }
 
     private static void ensureChannel(Context ctx) {
+        Context uiCtx = AppLanguage.wrap(ctx);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID, "A11yMCP WADB 페어링", NotificationManager.IMPORTANCE_HIGH);
-            NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+                    CHANNEL_ID, uiCtx.getString(R.string.wadb_pair_channel), NotificationManager.IMPORTANCE_HIGH);
+            NotificationManager nm = uiCtx.getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(ch);
         }
     }

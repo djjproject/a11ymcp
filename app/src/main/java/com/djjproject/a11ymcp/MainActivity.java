@@ -3802,7 +3802,7 @@ public class MainActivity extends Activity {
                 }
 
                 String displayVal = formattedVal.length() > 8000
-                        ? formattedVal.substring(0, 8000) + "\n\n... (총 " + formattedVal.length() + "자)"
+                        ? formattedVal.substring(0, 8000) + "\n\n" + getString(R.string.truncation_total_chars_fmt, formattedVal.length())
                         : formattedVal;
                 TextView tvVal = new TextView(this);
                 tvVal.setText(displayVal);
@@ -3925,7 +3925,7 @@ public class MainActivity extends Activity {
         ScrollView page = makeTabScrollPage(holder, true);
         LinearLayout root = holder[0];
 
-        LinearLayout card = makeCard(root, "AI 실행 기록 (원클릭 루틴 변환)");
+        LinearLayout card = makeCard(root, getString(R.string.ai_trace_title));
         LinearLayout topRow = new LinearLayout(this);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -3934,7 +3934,7 @@ public class MainActivity extends Activity {
         tvAiTracesSummary.setTextColor(colTextSecondary);
         tvAiTracesSummary.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        Button btnExportJsonl = makeMaterialButton(topRow, "JSONL 내보내기", Style.TONAL);
+        Button btnExportJsonl = makeMaterialButton(topRow, getString(R.string.ai_trace_export_jsonl), Style.TONAL);
         btnExportJsonl.setMinHeight(dp(36));
         btnExportJsonl.setMinimumHeight(dp(36));
         btnExportJsonl.setPadding(dp(12), 0, dp(12), 0);
@@ -3948,7 +3948,7 @@ public class MainActivity extends Activity {
         btnExportJsonl.setLayoutParams(expLp);
         btnExportJsonl.setOnClickListener(v -> startExportCustomDatasetSave());
 
-        Button btnClearAll = makeMaterialButton(topRow, "전체 지우기", Style.OUTLINED);
+        Button btnClearAll = makeMaterialButton(topRow, getString(R.string.ai_trace_clear_all), Style.OUTLINED);
         btnClearAll.setMinHeight(dp(36));
         btnClearAll.setMinimumHeight(dp(36));
         btnClearAll.setPadding(dp(12), 0, dp(12), 0);
@@ -3978,12 +3978,12 @@ public class MainActivity extends Activity {
         if (aiTracesListContainer == null) return;
         List<AiTraceRecorder.TraceSession> sessions = AiTraceRecorder.listSessions(this);
         if (tvAiTracesSummary != null) {
-            tvAiTracesSummary.setText("기록된 AI 세션 " + sessions.size() + "개 · 최대 " + AiTraceRecorder.MAX_SESSIONS + "개 자동 보관");
+            tvAiTracesSummary.setText(getString(R.string.ai_trace_summary_fmt, sessions.size(), AiTraceRecorder.MAX_SESSIONS));
         }
         aiTracesListContainer.removeAllViews();
         if (sessions.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("아직 기록된 AI 작업이 없습니다.\n외부 AI가 MCP로 앱을 조작하면 자동으로 기록되어 여기서 바로 루틴으로 저장할 수 있습니다.");
+            empty.setText(R.string.ai_trace_empty_message);
             empty.setTextSize(13f);
             empty.setTextColor(colTextSecondary);
             empty.setPadding(dp(4), dp(12), dp(4), dp(8));
@@ -4011,8 +4011,9 @@ public class MainActivity extends Activity {
             itemCard.addView(tvTitle);
 
             TextView tvMeta = new TextView(this);
-            tvMeta.setText(sess.clientName + " · " + fmt.format(new Date(sess.startedMs))
-                    + " · " + sess.steps.size() + "스텝" + (sess.finished ? " · 완료" : " · 진행 중"));
+            tvMeta.setText(getString(R.string.ai_trace_meta_fmt, sess.clientName,
+                    fmt.format(new Date(sess.startedMs)), sess.steps.size(), getString(R.string.ai_trace_steps),
+                    getString(sess.finished ? R.string.ai_trace_complete : R.string.ai_trace_in_progress)));
             tvMeta.setTextSize(12f);
             tvMeta.setTextColor(colTextSecondary);
             LinearLayout.LayoutParams metaLp = new LinearLayout.LayoutParams(
@@ -4057,7 +4058,8 @@ public class MainActivity extends Activity {
 
             if (hasMoreSteps || isTraceExpanded) {
                 TextView tvToggle = new TextView(this);
-                tvToggle.setText(isTraceExpanded ? "접기 ▴" : ("전체 " + sess.steps.size() + "스텝 보기 ▾"));
+                tvToggle.setText(isTraceExpanded ? getString(R.string.ai_trace_collapse)
+                        : getString(R.string.ai_trace_view_all_steps_fmt, sess.steps.size()));
                 tvToggle.setTextSize(11.5f);
                 tvToggle.setTextColor(colPrimary);
                 LinearLayout.LayoutParams tgLp = new LinearLayout.LayoutParams(
@@ -4084,7 +4086,7 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             brLp.topMargin = dp(10);
 
-            Button btnSave = makeMaterialButton(btnRow, "루틴 저장", Style.FILLED);
+            Button btnSave = makeMaterialButton(btnRow, getString(R.string.ai_trace_save_routine), Style.FILLED);
             btnSave.setMinHeight(dp(38));
             btnSave.setMinimumHeight(dp(38));
             btnSave.setPadding(dp(10), 0, dp(10), 0);
@@ -4095,7 +4097,7 @@ public class MainActivity extends Activity {
             btnSave.setLayoutParams(new LinearLayout.LayoutParams(0, dp(38), 1.2f));
             btnSave.setOnClickListener(v -> showSaveTraceAsRoutineDialog(sess));
 
-            Button btnCode = makeMaterialButton(btnRow, "코드", Style.OUTLINED);
+            Button btnCode = makeMaterialButton(btnRow, getString(R.string.ai_trace_code), Style.OUTLINED);
             btnCode.setMinHeight(dp(38));
             btnCode.setMinimumHeight(dp(38));
             btnCode.setPadding(dp(10), 0, dp(10), 0);
@@ -4108,7 +4110,7 @@ public class MainActivity extends Activity {
             btnCode.setLayoutParams(codeLp);
             btnCode.setOnClickListener(v -> showTraceCodeDialog(sess));
 
-            Button btnDel = makeMaterialButton(btnRow, "삭제", Style.OUTLINED);
+            Button btnDel = makeMaterialButton(btnRow, getString(R.string.ai_trace_delete), Style.OUTLINED);
             btnDel.setMinHeight(dp(38));
             btnDel.setMinimumHeight(dp(38));
             btnDel.setPadding(dp(10), 0, dp(10), 0);
@@ -4134,8 +4136,8 @@ public class MainActivity extends Activity {
         }
         if (sessions.size() > renderLimit) {
             TextView tvMore = new TextView(this);
-            tvMore.setText("최근 " + renderLimit + "개 세션만 표시됩니다. 전체 " + sessions.size()
-                    + "개 세션은 custom_dataset.jsonl 내보내기에 모두 포함됩니다.");
+            tvMore.setText(getString(R.string.ai_trace_recent_limit_fmt, renderLimit) + " "
+                    + getString(R.string.ai_trace_recent_export_note_fmt, sessions.size()));
             tvMore.setTextSize(12f);
             tvMore.setTextColor(colTextSecondary);
             tvMore.setPadding(dp(4), dp(12), dp(4), dp(4));
@@ -4157,8 +4159,8 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(AiTraceRecorder.suggestRoutineTitle(sess))
                 .setView(sv)
-                .setPositiveButton("루틴 저장", (d, w) -> showSaveTraceAsRoutineDialog(sess))
-                .setNegativeButton("닫기", null)
+                .setPositiveButton(R.string.ai_trace_save_routine, (d, w) -> showSaveTraceAsRoutineDialog(sess))
+                .setNegativeButton(R.string.ai_trace_close, null)
                 .show();
     }
 
@@ -4168,14 +4170,14 @@ public class MainActivity extends Activity {
         box.setPadding(dp(18), dp(12), dp(18), dp(8));
 
         EditText etTitle = new EditText(this);
-        etTitle.setHint("루틴 이름 (예: 🤖 출석체크)");
-        etTitle.setText(AiTraceRecorder.suggestRoutineTitle(sess));
+        etTitle.setHint(R.string.ai_trace_routine_name_hint);
+        etTitle.setText(AiTraceRecorder.suggestRoutineTitle(this, sess));
         etTitle.setSingleLine(true);
         box.addView(etTitle);
 
         EditText etDesc = new EditText(this);
-        etDesc.setHint("설명");
-        etDesc.setText(sess.clientName + " AI 실행 기록에서 변환됨 (" + sess.steps.size() + "스텝)");
+        etDesc.setHint(R.string.ai_trace_description_hint);
+        etDesc.setText(getString(R.string.ai_trace_converted_desc_fmt, sess.clientName, sess.steps.size()));
         etDesc.setMinLines(2);
         LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -4183,11 +4185,11 @@ public class MainActivity extends Activity {
         box.addView(etDesc, dLp);
 
         new AlertDialog.Builder(this)
-                .setTitle("AI 기록 → 루틴 저장")
+                .setTitle(R.string.ai_trace_dialog_title)
                 .setView(box)
-                .setPositiveButton("저장", (d, w) -> {
+                .setPositiveButton(R.string.ai_trace_save, (d, w) -> {
                     String title = etTitle.getText().toString().trim();
-                    if (title.isEmpty()) title = AiTraceRecorder.suggestRoutineTitle(sess);
+                    if (title.isEmpty()) title = AiTraceRecorder.suggestRoutineTitle(this, sess);
                     String desc = etDesc.getText().toString().trim();
                     String code = AiTraceRecorder.generateGojaScript(sess);
                     try {
@@ -4196,20 +4198,20 @@ public class MainActivity extends Activity {
                         org.json.JSONObject res = AutomationStore.saveRoutine(
                                 this, "", title, desc, code, 120, tags, "default");
                         if (res.optBoolean("ok", false)) {
-                            Toast.makeText(this, "루틴으로 저장되었습니다: " + title, Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, getString(R.string.ai_trace_saved_routine_fmt, title), Toast.LENGTH_SHORT).show();
                             refreshUi();
                             if (pager != null) {
                                 pager.goToPage(8, true);
                                 updatePageSelection(8);
                             }
                         } else {
-                            Toast.makeText(this, "저장 실패: " + res.optString("error", ""), Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, getString(R.string.ai_trace_save_failed_fmt, res.optString("error", "")), Toast.LENGTH_SHORT).show();
                         }
                     } catch (Exception e) {
-                        Toast.makeText(this, "저장 오류: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, getString(R.string.ai_trace_save_error_fmt, e.getMessage()), Toast.LENGTH_SHORT).show();
                     }
                 })
-                .setNegativeButton("취소", null)
+                .setNegativeButton(R.string.ai_trace_cancel, null)
                 .show();
     }
 
@@ -4545,13 +4547,13 @@ public class MainActivity extends Activity {
         LinearLayout root = holder[0];
 
         // Card 1: Engine status & performance settings
-        LinearLayout cardEngine = makeCard(root, "로컬 LLM 엔진 · 성능");
+        LinearLayout cardEngine = makeCard(root, getString(R.string.local_llm_engine_title));
         buildLocalLlmDashboard(cardEngine);
 
         LinearLayout segGpu = makeSegmentedSection(
                 cardEngine,
-                "가속 백엔드 (자동: Vulkan → OpenCL → CPU)",
-                new String[]{"자동", "Vulkan", "OpenCL", "CPU"},
+                getString(R.string.local_llm_backend_label),
+                new String[]{getString(R.string.local_llm_backend_auto), "Vulkan", "OpenCL", "CPU"},
                 new String[]{
                         LocalLlmManager.GPU_MODE_AUTO,
                         LocalLlmManager.GPU_MODE_VULKAN,
@@ -4561,14 +4563,14 @@ public class MainActivity extends Activity {
                 tag -> {
                     LocalLlmManager.setGpuMode(this, tag);
                     refreshLocalLlmUi();
-                    unloadLocalLlmSafely("로컬 LLM 백엔드: " + tag);
+                    unloadLocalLlmSafely(getString(R.string.local_llm_backend_unload_reason_fmt, tag));
                 });
         setSelectedSegmentByTag(segGpu, LocalLlmManager.getGpuMode(this));
 
         LinearLayout segUnload = makeSegmentedSection(
                 cardEngine,
-                "자동 메모리 해제 (유휴 대기 시간)",
-                new String[]{"30초", "60초", "3분", "유지"},
+                getString(R.string.local_llm_idle_unload_label),
+                new String[]{getString(R.string.local_llm_idle_30_seconds), getString(R.string.local_llm_idle_60_seconds), getString(R.string.local_llm_idle_3_minutes), getString(R.string.local_llm_idle_keep_loaded)},
                 new String[]{"30", "60", "180", "0"},
                 tag -> {
                     int sec = 60;
@@ -4580,14 +4582,14 @@ public class MainActivity extends Activity {
 
         LinearLayout segCtx = makeSegmentedSection(
                 cardEngine,
-                "컨텍스트 크기 (RAM 사용량에 영향)",
-                new String[]{"2048 (권장)", "4096"},
+                getString(R.string.local_llm_context_size_label),
+                new String[]{getString(R.string.local_llm_context_2048_recommended), "4096"},
                 new String[]{"2048", "4096"},
                 tag -> {
                     int ctxSz = "4096".equals(tag) ? 4096 : 2048;
                     LocalLlmManager.setContextSize(this, ctxSz);
                     refreshLocalLlmUi();
-                    unloadLocalLlmSafely("컨텍스트 크기: " + ctxSz);
+                    unloadLocalLlmSafely(getString(R.string.local_llm_context_unload_reason_fmt, ctxSz));
                 });
         setSelectedSegmentByTag(segCtx, String.valueOf(LocalLlmManager.getContextSize(this)));
 
@@ -4598,26 +4600,26 @@ public class MainActivity extends Activity {
         actLp.topMargin = dp(10);
         cardEngine.addView(actionRow, actLp);
 
-        Button btnUnload = makeMaterialButton(actionRow, "메모리 즉시 해제", Style.OUTLINED);
+        Button btnUnload = makeMaterialButton(actionRow, getString(R.string.local_llm_unload_now), Style.OUTLINED);
         btnUnload.setTextSize(12f);
         LinearLayout.LayoutParams uLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         uLp.rightMargin = dp(6);
         btnUnload.setLayoutParams(uLp);
-        btnUnload.setOnClickListener(v -> unloadLocalLlmSafely("로컬 LLM 메모리를 해제했습니다."));
+        btnUnload.setOnClickListener(v -> unloadLocalLlmSafely(getString(R.string.local_llm_memory_released)));
 
-        Button btnTest = makeMaterialButton(actionRow, "빠른 테스트", Style.FILLED);
+        Button btnTest = makeMaterialButton(actionRow, getString(R.string.local_llm_quick_test), Style.FILLED);
         btnTest.setTextSize(12f);
         btnTest.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         btnTest.setOnClickListener(v -> {
             if (tvLocalLlmTestOutput != null) {
                 tvLocalLlmTestOutput.setVisibility(View.VISIBLE);
-                tvLocalLlmTestOutput.setText("추론 중... (최초 로드 시 몇 초 걸릴 수 있습니다)");
+                tvLocalLlmTestOutput.setText(R.string.local_llm_inference_loading);
             }
             new Thread(() -> {
                 org.json.JSONObject res = LocalLlmManager.generate(
                         this,
-                        "한 문장으로 짧고 친절하게 답하세요.",
-                        "안녕! 지금 정상 동작 중인지 알려줘.",
+                        getString(R.string.local_llm_test_sys_prompt),
+                        getString(R.string.local_llm_test_user_prompt),
                         96,
                         0.2f,
                         false);
@@ -4631,14 +4633,14 @@ public class MainActivity extends Activity {
                             String fb = res.optString("fallback_trace", "");
                             double tps = res.optDouble("tok_per_sec", 0.0);
                             long ms = res.optLong("elapsed_ms", 0L);
-                            String bkLabel = fb.isEmpty() ? bk : (bk + " · 폴백: " + fb);
+                            String bkLabel = fb.isEmpty() ? bk : (bk + " · " + getString(R.string.local_llm_status_fallback_fmt, fb));
                             tvLocalLlmTestOutput.setText(String.format(
                                     java.util.Locale.US,
                                     "[%s · %.1f tok/s · %dms]\n%s",
                                     bkLabel, tps, ms, txt));
                         } else {
-                            String err = res.optString("hint", res.optString("error", "실패"));
-                            tvLocalLlmTestOutput.setText("테스트 실패: " + err);
+                            String err = res.optString("hint", res.optString("error", getString(R.string.common_failed)));
+                            tvLocalLlmTestOutput.setText(getString(R.string.local_llm_test_failed_fmt, err));
                         }
                     }
                 });
@@ -4661,12 +4663,12 @@ public class MainActivity extends Activity {
         tvLocalLlmTestOutput.setLayoutParams(toLp);
 
         // Card 1.5: On-device Local LLM -> A11y MCP Agent runner
-        LinearLayout cardAgent = makeCard(root, "로컬 AI로 폰 제어 (MCP 에이전트)");
+        LinearLayout cardAgent = makeCard(root, getString(R.string.local_llm_agent_title));
         TextView tvAgentHint = makeBodyText(cardAgent, 12f, false);
-        tvAgentHint.setText("자연어로 지시하면 로컬 LLM이 현재 화면을 읽고 a11y_* MCP 툴을 단계별로 직접 호출합니다. (Hammer 2.1 / Qwen 3 추천)");
+        tvAgentHint.setText(R.string.local_llm_agent_hint);
 
         EditText etAgentPrompt = new EditText(this);
-        etAgentPrompt.setHint("예: 설정 앱 열어서 Wi-Fi 메뉴 눌러줘");
+        etAgentPrompt.setHint(R.string.local_llm_agent_prompt_hint);
         etAgentPrompt.setSingleLine(true);
         etAgentPrompt.setTextSize(12.5f);
         etAgentPrompt.setTextColor(colTextPrimary);
@@ -4691,7 +4693,7 @@ public class MainActivity extends Activity {
         cardAgent.addView(agentStepRow, agStLp);
 
         TextView tvStepLbl = new TextView(this);
-        tvStepLbl.setText("최대 실행 횟수 (1~30)");
+        tvStepLbl.setText(R.string.local_llm_agent_max_steps);
         tvStepLbl.setTextSize(12f);
         tvStepLbl.setTextColor(colTextSecondary);
         agentStepRow.addView(tvStepLbl, new LinearLayout.LayoutParams(
@@ -4711,7 +4713,7 @@ public class MainActivity extends Activity {
         agentStepRow.addView(etAgentSteps, stEtLp);
 
         TextView tvStepUnit = new TextView(this);
-        tvStepUnit.setText("회");
+        tvStepUnit.setText(R.string.local_llm_agent_step_unit);
         tvStepUnit.setTextSize(12f);
         tvStepUnit.setTextColor(colTextSecondary);
         agentStepRow.addView(tvStepUnit);
@@ -4723,20 +4725,20 @@ public class MainActivity extends Activity {
         agBrLp.topMargin = dp(8);
         cardAgent.addView(agentBtnRow, agBrLp);
 
-        Button btnAgentRun = makeMaterialButton(agentBtnRow, "에이전트 실행", Style.FILLED);
+        Button btnAgentRun = makeMaterialButton(agentBtnRow, getString(R.string.local_llm_agent_run), Style.FILLED);
         btnAgentRun.setTextSize(12f);
         LinearLayout.LayoutParams arLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f);
         arLp.rightMargin = dp(6);
         btnAgentRun.setLayoutParams(arLp);
 
-        Button btnAgentStop = makeMaterialButton(agentBtnRow, "중지", Style.OUTLINED);
+        Button btnAgentStop = makeMaterialButton(agentBtnRow, getString(R.string.local_llm_agent_stop), Style.OUTLINED);
         btnAgentStop.setTextSize(12f);
         btnAgentStop.setEnabled(false);
         LinearLayout.LayoutParams asLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.55f);
         asLp.rightMargin = dp(6);
         btnAgentStop.setLayoutParams(asLp);
 
-        Button btnAgentClear = makeMaterialButton(agentBtnRow, "지우기", Style.OUTLINED);
+        Button btnAgentClear = makeMaterialButton(agentBtnRow, getString(R.string.local_llm_agent_clear), Style.OUTLINED);
         btnAgentClear.setTextSize(12f);
         btnAgentClear.setEnabled(false);
         btnAgentClear.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.55f));
@@ -4760,29 +4762,29 @@ public class MainActivity extends Activity {
 
         btnAgentStop.setOnClickListener(v -> {
             btnAgentStop.setEnabled(false);
-            btnAgentStop.setText("중지 중...");
+            btnAgentStop.setText(R.string.local_llm_agent_stopping);
             LocalLlmAgent.cancel();
         });
 
         btnAgentRun.setOnClickListener(v -> {
             String goal = etAgentPrompt.getText() != null ? etAgentPrompt.getText().toString().trim() : "";
             if (goal.isEmpty()) {
-                Toast.makeText(this, "실행할 명령을 입력해 주세요.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.local_llm_agent_instruction_required, Toast.LENGTH_SHORT).show();
                 return;
             }
             if (LocalLlmAgent.isRunning()) {
-                Toast.makeText(this, "이미 에이전트가 실행 중입니다.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.local_llm_agent_already_running, Toast.LENGTH_SHORT).show();
                 return;
             }
             btnAgentRun.setEnabled(false);
-            btnAgentRun.setText("실행 중...");
+            btnAgentRun.setText(R.string.local_llm_agent_running);
             btnAgentStop.setEnabled(true);
-            btnAgentStop.setText("중지");
+            btnAgentStop.setText(R.string.local_llm_agent_stop);
             btnAgentClear.setEnabled(false);
             tvAgentLog.setVisibility(View.VISIBLE);
             StringBuilder logBuf = new StringBuilder();
             String startTs = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
-            logBuf.append("[").append(startTs).append("] 목표: ").append(goal);
+            logBuf.append("[").append(startTs).append("] ").append(getString(R.string.local_llm_goal_prefix_fmt, goal));
             tvAgentLog.setText(logBuf.toString());
 
             int chosenSteps = LocalLlmManager.getAgentMaxSteps(this);
@@ -4807,15 +4809,15 @@ public class MainActivity extends Activity {
                 });
                 runOnUiThread(() -> {
                     btnAgentRun.setEnabled(true);
-                    btnAgentRun.setText("에이전트 실행");
+                    btnAgentRun.setText(R.string.local_llm_agent_run);
                     btnAgentStop.setEnabled(false);
-                    btnAgentStop.setText("중지");
+                    btnAgentStop.setText(R.string.local_llm_agent_stop);
                     btnAgentClear.setEnabled(true);
                     refreshLocalLlmUi();
                     if (!res.optBoolean("ok", false)) {
-                        String err = res.optString("error", "실패");
+                        String err = res.optString("error", getString(R.string.common_failed));
                         String errTs = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
-                        logBuf.append("\n[").append(errTs).append("] 오류: ").append(err);
+                        logBuf.append("\n[").append(errTs).append("] ").append(getString(R.string.error_fmt, err));
                         tvAgentLog.setText(logBuf.toString());
                     }
                 });
@@ -4823,10 +4825,9 @@ public class MainActivity extends Activity {
         });
 
         // Card 1.8: Custom LLM Training Dataset Export (custom_dataset.jsonl)
-        LinearLayout cardDataset = makeCard(root, "커스텀 모델 학습 데이터 (Colab용)");
+        LinearLayout cardDataset = makeCard(root, getString(R.string.local_llm_dataset_title));
         TextView tvDsHint = makeBodyText(cardDataset, 12f, false);
-        tvDsHint.setText("성공한 MCP 조작 로그를 Colab 파인튜닝용 custom_dataset.jsonl로 내보냅니다. (최대 "
-                + AiTraceRecorder.MAX_SESSIONS + "세션 자동 보관)");
+        tvDsHint.setText(getString(R.string.local_llm_dataset_hint_fmt, AiTraceRecorder.MAX_SESSIONS));
 
         tvLocalLlmDatasetSummary = makeBodyText(cardDataset, 12.5f, true);
         tvLocalLlmDatasetSummary.setTextColor(colPrimary);
@@ -4842,7 +4843,7 @@ public class MainActivity extends Activity {
         dsBrLp.topMargin = dp(10);
         cardDataset.addView(dsBtnRow, dsBrLp);
 
-        Button btnDsSave = makeMaterialButton(dsBtnRow, "JSONL 저장", Style.FILLED);
+        Button btnDsSave = makeMaterialButton(dsBtnRow, getString(R.string.local_llm_dataset_save), Style.FILLED);
         btnDsSave.setTextSize(12f);
         btnDsSave.setSingleLine(true);
         LinearLayout.LayoutParams dsSaveLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f);
@@ -4850,7 +4851,7 @@ public class MainActivity extends Activity {
         btnDsSave.setLayoutParams(dsSaveLp);
         btnDsSave.setOnClickListener(v -> startExportCustomDatasetSave());
 
-        Button btnDsShare = makeMaterialButton(dsBtnRow, "공유", Style.TONAL);
+        Button btnDsShare = makeMaterialButton(dsBtnRow, getString(R.string.local_llm_dataset_share), Style.TONAL);
         btnDsShare.setTextSize(12f);
         btnDsShare.setSingleLine(true);
         LinearLayout.LayoutParams dsShareLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.75f);
@@ -4858,16 +4859,16 @@ public class MainActivity extends Activity {
         btnDsShare.setLayoutParams(dsShareLp);
         btnDsShare.setOnClickListener(v -> shareCustomDatasetJsonl());
 
-        Button btnDsClear = makeMaterialButton(dsBtnRow, "전체 지우기", Style.OUTLINED);
+        Button btnDsClear = makeMaterialButton(dsBtnRow, getString(R.string.local_llm_dataset_clear_all), Style.OUTLINED);
         btnDsClear.setTextSize(12f);
         btnDsClear.setSingleLine(true);
         btnDsClear.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.95f));
         btnDsClear.setOnClickListener(v -> confirmClearAllAiTraces());
 
         // Card 2: Recommended GGUF Models
-        LinearLayout cardPresets = makeCard(root, "추천 GGUF 모델 다운로드");
+        LinearLayout cardPresets = makeCard(root, getString(R.string.local_llm_recommended_models_title));
         TextView tvPresetHint = makeBodyText(cardPresets, 12f, false);
-        tvPresetHint.setText("루틴에서 call(\"a11y_local_llm\", {prompt, json}) 호출 시 선택한 모델이 자동 로드됩니다.");
+        tvPresetHint.setText(R.string.local_llm_preset_hint);
 
         tvLocalLlmDownloadStatus = makeBodyText(cardPresets, 12f, true);
         tvLocalLlmDownloadStatus.setVisibility(View.GONE);
@@ -4879,7 +4880,7 @@ public class MainActivity extends Activity {
         pbLp.topMargin = dp(6);
         cardPresets.addView(pbLocalLlmDownload, pbLp);
 
-        btnLocalLlmCancelDownload = makeMaterialButton(cardPresets, "다운로드 취소", Style.OUTLINED);
+        btnLocalLlmCancelDownload = makeMaterialButton(cardPresets, getString(R.string.local_llm_cancel_download), Style.OUTLINED);
         btnLocalLlmCancelDownload.setVisibility(View.GONE);
         btnLocalLlmCancelDownload.setTextSize(12f);
         LinearLayout.LayoutParams cdLp = new LinearLayout.LayoutParams(
@@ -4888,9 +4889,9 @@ public class MainActivity extends Activity {
         btnLocalLlmCancelDownload.setLayoutParams(cdLp);
         btnLocalLlmCancelDownload.setOnClickListener(v -> {
             btnLocalLlmCancelDownload.setEnabled(false);
-            btnLocalLlmCancelDownload.setText("취소 중...");
+            btnLocalLlmCancelDownload.setText(R.string.local_llm_cancelling);
             if (tvLocalLlmDownloadStatus != null) {
-                tvLocalLlmDownloadStatus.setText("다운로드 취소 중...");
+                tvLocalLlmDownloadStatus.setText(R.string.local_llm_cancelling_download);
             }
             LocalLlmManager.cancelDownload();
         });
@@ -4903,7 +4904,7 @@ public class MainActivity extends Activity {
         cardPresets.addView(localLlmPresetContainer, pcLp);
 
         // Card 3: Custom GGUF URL / Local file import
-        LinearLayout cardCustom = makeCard(root, "커스텀 GGUF 추가");
+        LinearLayout cardCustom = makeCard(root, getString(R.string.local_llm_add_custom_gguf));
         EditText etCustomUrl = new EditText(this);
         etCustomUrl.setHint("https://huggingface.co/.../model.gguf");
         etCustomUrl.setSingleLine(true);
@@ -4926,7 +4927,7 @@ public class MainActivity extends Activity {
         cbLp.topMargin = dp(8);
         cardCustom.addView(customBtnRow, cbLp);
 
-        Button btnUrlDl = makeMaterialButton(customBtnRow, "URL 다운로드", Style.FILLED);
+        Button btnUrlDl = makeMaterialButton(customBtnRow, getString(R.string.local_llm_download_from_url), Style.FILLED);
         btnUrlDl.setTextSize(12f);
         LinearLayout.LayoutParams udlLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         udlLp.rightMargin = dp(6);
@@ -4934,7 +4935,7 @@ public class MainActivity extends Activity {
         btnUrlDl.setOnClickListener(v -> {
             String url = etCustomUrl.getText() != null ? etCustomUrl.getText().toString().trim() : "";
             if (!url.startsWith("http://") && !url.startsWith("https://")) {
-                Toast.makeText(this, "유효한 http/https GGUF URL을 입력해 주세요.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.local_llm_invalid_gguf_url, Toast.LENGTH_SHORT).show();
                 return;
             }
             String fname = url.substring(url.lastIndexOf('/') + 1);
@@ -4944,7 +4945,7 @@ public class MainActivity extends Activity {
             startLocalLlmDownload(url, fname);
         });
 
-        Button btnPickGguf = makeMaterialButton(customBtnRow, "기기 파일 가져오기", Style.OUTLINED);
+        Button btnPickGguf = makeMaterialButton(customBtnRow, getString(R.string.local_llm_import_file_device), Style.OUTLINED);
         btnPickGguf.setTextSize(12f);
         btnPickGguf.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         btnPickGguf.setOnClickListener(v -> {
@@ -4954,7 +4955,7 @@ public class MainActivity extends Activity {
             try {
                 startActivityForResult(intent, REQ_PICK_LLM_GGUF);
             } catch (Exception e) {
-                Toast.makeText(this, "파일 선택기를 열 수 없습니다.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.local_llm_file_picker_unavailable, Toast.LENGTH_SHORT).show();
             }
         });
 
@@ -4979,20 +4980,20 @@ public class MainActivity extends Activity {
 
     private void startLocalLlmDownload(String url, String fileName) {
         if (LocalLlmManager.isDownloading()) {
-            Toast.makeText(this, "이미 다른 모델을 다운로드 중입니다. 먼저 취소하거나 완료될 때까지 기다려 주세요.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.local_llm_download_already_running, Toast.LENGTH_SHORT).show();
             return;
         }
         boolean isPreset = isLocalLlmPresetFile(fileName);
         if (isPreset) {
             hideLocalLlmDownloadBar();
             inlineDlFile = fileName;
-            inlineDlText = "다운로드 준비 중...";
+            inlineDlText = getString(R.string.local_llm_download_preparing);
             inlineDlPercent = 0;
         } else {
             inlineDlFile = "";
             if (tvLocalLlmDownloadStatus != null) {
                 tvLocalLlmDownloadStatus.setVisibility(View.VISIBLE);
-                tvLocalLlmDownloadStatus.setText("다운로드 준비 중: " + fileName);
+                tvLocalLlmDownloadStatus.setText(getString(R.string.local_llm_download_preparing_file_fmt, fileName));
             }
             if (pbLocalLlmDownload != null) {
                 pbLocalLlmDownload.setVisibility(View.VISIBLE);
@@ -5000,7 +5001,7 @@ public class MainActivity extends Activity {
             }
             if (btnLocalLlmCancelDownload != null) {
                 btnLocalLlmCancelDownload.setEnabled(true);
-                btnLocalLlmCancelDownload.setText("다운로드 취소");
+                btnLocalLlmCancelDownload.setText(R.string.local_llm_cancel_download);
                 btnLocalLlmCancelDownload.setVisibility(View.VISIBLE);
             }
         }
@@ -5010,8 +5011,8 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     double dlMb = downloadedBytes / (1024.0 * 1024.0);
                     String txt = totalBytes > 0
-                            ? String.format(java.util.Locale.US, "다운로드 중 (%d%%): %.0f / %.0f MB", percent, dlMb, totalBytes / (1024.0 * 1024.0))
-                            : String.format(java.util.Locale.US, "다운로드 중: %.0f MB", dlMb);
+                            ? String.format(java.util.Locale.US, getString(R.string.local_llm_download_progress_total_fmt), percent, dlMb, totalBytes / (1024.0 * 1024.0))
+                            : String.format(java.util.Locale.US, getString(R.string.local_llm_download_progress_mb_fmt), dlMb);
                     if (isPreset && fn.equals(inlineDlFile)) {
                         inlineDlText = txt;
                         inlineDlPercent = Math.max(0, percent);
@@ -5039,7 +5040,7 @@ public class MainActivity extends Activity {
                     inlineDlText = "";
                     inlineDlPercent = 0;
                     hideLocalLlmDownloadBar();
-                    Toast.makeText(MainActivity.this, "모델 다운로드 완료: " + fn, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, getString(R.string.local_llm_download_complete_fmt, fn), Toast.LENGTH_SHORT).show();
                     refreshLocalLlmUi();
                 });
             }
@@ -5053,8 +5054,10 @@ public class MainActivity extends Activity {
                         inlineDlPercent = 0;
                         hideLocalLlmDownloadBar();
                     }
-                    String prefix = (errorMessage != null && errorMessage.contains("취소")) ? "" : "다운로드 실패: ";
-                    Toast.makeText(MainActivity.this, prefix + errorMessage, Toast.LENGTH_SHORT).show();
+                    String detail = errorMessage != null ? errorMessage : "";
+                    boolean cancelled = detail.contains("취소") || detail.toLowerCase(java.util.Locale.US).contains("cancel");
+                    String displayMessage = cancelled ? detail : getString(R.string.local_llm_download_failed_fmt, detail);
+                    Toast.makeText(MainActivity.this, displayMessage, Toast.LENGTH_SHORT).show();
                     refreshLocalLlmUi();
                 });
             }
@@ -5247,7 +5250,7 @@ public class MainActivity extends Activity {
 
         // Row 2: Active model highlight
         TextView tvModelLbl = new TextView(this);
-        tvModelLbl.setText("활성 모델");
+        tvModelLbl.setText(R.string.local_llm_active_model_label);
         tvModelLbl.setTextSize(10.5f);
         tvModelLbl.setTextColor(colTextSecondary);
         dash.addView(tvModelLbl);
@@ -5291,9 +5294,9 @@ public class MainActivity extends Activity {
         srLp.topMargin = dp(8);
         dash.addView(statRow, srLp);
 
-        tvLocalLlmStatAppRam = makeStatColumn(statRow, "앱 메모리", true);
-        tvLocalLlmStatModelRam = makeStatColumn(statRow, "모델 메모리", true);
-        tvLocalLlmStatFreeRam = makeStatColumn(statRow, "기기 여유", false);
+        tvLocalLlmStatAppRam = makeStatColumn(statRow, getString(R.string.local_llm_app_ram_label), true);
+        tvLocalLlmStatModelRam = makeStatColumn(statRow, getString(R.string.local_llm_model_ram_label), true);
+        tvLocalLlmStatFreeRam = makeStatColumn(statRow, getString(R.string.local_llm_available_ram_label), false);
 
         // Optional warning / crash / error notice pill
         tvLocalLlmNotice = new TextView(this);
@@ -5338,43 +5341,47 @@ public class MainActivity extends Activity {
         int dotColor = colGreen;
         String title;
         String sub;
-        String badgeText = "대기";
+        String badgeText = getString(R.string.local_llm_status_idle);
         int badgeBg = isDark ? 0xFF2B3447 : 0xFFE2E8F0;
         int badgeFg = isDark ? 0xFFD3E3FD : 0xFF334155;
 
         if (!hasNative) {
             dotColor = colRed;
-            title = "엔진 미탑재";
-            sub = "정식 릴리즈 APK 설치 필요";
+            title = getString(R.string.local_llm_status_engine_missing);
+            sub = getString(R.string.local_llm_status_install_official_apk);
             badgeText = "OFF";
             badgeBg = colDangerBg;
             badgeFg = colOnDanger;
         } else if ("loading".equals(runState)) {
             dotColor = colPrimary;
-            title = "모델 로드 중...";
-            sub = "메모리에 가중치를 올리는 중";
+            title = getString(R.string.local_llm_status_model_loading);
+            sub = getString(R.string.local_llm_status_loading_weights);
             badgeText = "LOADING";
             badgeBg = colTonalBg;
             badgeFg = colOnTonal;
         } else if ("generating".equals(runState)) {
             dotColor = colPrimary;
-            title = "추론 실행 중...";
+            title = getString(R.string.local_llm_status_inference_running);
             String bk = lastBk.isEmpty() ? loadedBk : lastBk;
-            sub = fbTrace.isEmpty() ? ("가속 백엔드: " + bk) : ("폴백: " + fbTrace);
+            sub = fbTrace.isEmpty()
+                    ? getString(R.string.local_llm_status_acceleration_backend_fmt, bk)
+                    : getString(R.string.local_llm_status_fallback_fmt, fbTrace);
             badgeText = bk.isEmpty() || "none".equals(bk) ? "RUN" : bk.toUpperCase(java.util.Locale.US);
             badgeBg = colTonalBg;
             badgeFg = colOnTonal;
         } else if (loaded) {
             dotColor = colGreen;
-            title = "메모리 로드됨";
-            sub = remainSec > 0 ? (remainSec + "초 후 자동 메모리 해제") : "메모리 상주 유지 중";
+            title = getString(R.string.local_llm_status_model_loaded);
+            sub = remainSec > 0
+                    ? getString(R.string.local_llm_status_unload_remaining_fmt, remainSec)
+                    : getString(R.string.local_llm_status_memory_resident);
             badgeText = loadedBk.isEmpty() || "none".equals(loadedBk) ? "LOADED" : loadedBk.toUpperCase(java.util.Locale.US);
             badgeBg = isDark ? 0x2634D399 : 0x1F059669;
             badgeFg = colGreen;
         } else {
             dotColor = activeModel.isEmpty() ? colAmber : colGreen;
-            title = "llama.cpp 준비됨";
-            sub = activeModel.isEmpty() ? "아래에서 모델을 먼저 다운로드하세요" : "언로드됨 · 호출 시 자동 로드";
+            title = getString(R.string.local_llm_status_llama_ready);
+            sub = activeModel.isEmpty() ? getString(R.string.local_llm_download_model_hint) : getString(R.string.local_llm_status_unloaded_auto_load);
             if (!lastBk.isEmpty()) {
                 badgeText = lastBk.toUpperCase(java.util.Locale.US);
                 badgeBg = colTonalBg;
@@ -5393,37 +5400,37 @@ public class MainActivity extends Activity {
             tvLocalLlmStateBadge.setBackground(makePillDrawable(badgeBg, 0, 99));
         }
         if (tvLocalLlmModelName != null) {
-            tvLocalLlmModelName.setText(activeModel.isEmpty() ? "선택된 모델 없음" : activeModel);
+            tvLocalLlmModelName.setText(activeModel.isEmpty() ? getString(R.string.local_llm_status_no_model_selected) : activeModel);
             tvLocalLlmModelName.setTextColor(activeModel.isEmpty() ? colTextSecondary : colTextPrimary);
         }
 
         if (tvLocalLlmOpenClState != null && tvLocalLlmOpenClSub != null) {
             if (hasNative && openclAvail) {
-                tvLocalLlmOpenClState.setText("● 지원");
+                tvLocalLlmOpenClState.setText("● " + getString(R.string.local_llm_status_supported));
                 tvLocalLlmOpenClState.setTextColor(colGreen);
                 String nm = compactGpuName(openclName);
-                tvLocalLlmOpenClSub.setText(nm.isEmpty() ? "GPU 가속 가능" : nm);
+                tvLocalLlmOpenClSub.setText(nm.isEmpty() ? getString(R.string.local_llm_status_gpu_acceleration_available) : nm);
             } else {
-                tvLocalLlmOpenClState.setText("○ 미지원");
+                tvLocalLlmOpenClState.setText("○ " + getString(R.string.local_llm_status_not_supported));
                 tvLocalLlmOpenClState.setTextColor(colTextSecondary);
-                tvLocalLlmOpenClSub.setText(hasNative ? "CPU/다른 백엔드" : "엔진 필요");
+                tvLocalLlmOpenClSub.setText(hasNative ? getString(R.string.local_llm_status_cpu_other_backend) : getString(R.string.local_llm_status_engine_required));
             }
         }
         if (tvLocalLlmVulkanState != null && tvLocalLlmVulkanSub != null) {
             if (hasNative && vulkanAvail) {
-                tvLocalLlmVulkanState.setText("● 지원");
+                tvLocalLlmVulkanState.setText("● " + getString(R.string.local_llm_status_supported));
                 tvLocalLlmVulkanState.setTextColor(colGreen);
                 String nm = compactGpuName(vulkanName);
-                tvLocalLlmVulkanSub.setText(nm.isEmpty() ? "GPU 가속 가능" : nm);
+                tvLocalLlmVulkanSub.setText(nm.isEmpty() ? getString(R.string.local_llm_status_gpu_acceleration_available) : nm);
             } else if (hasNative && gpuAvail && !openclAvail) {
-                tvLocalLlmVulkanState.setText("● 지원");
+                tvLocalLlmVulkanState.setText("● " + getString(R.string.local_llm_status_supported));
                 tvLocalLlmVulkanState.setTextColor(colGreen);
                 String nm = compactGpuName(gpuName);
-                tvLocalLlmVulkanSub.setText(nm.isEmpty() ? "GPU 가속 가능" : nm);
+                tvLocalLlmVulkanSub.setText(nm.isEmpty() ? getString(R.string.local_llm_status_gpu_acceleration_available) : nm);
             } else {
-                tvLocalLlmVulkanState.setText("○ 미지원");
+                tvLocalLlmVulkanState.setText("○ " + getString(R.string.local_llm_status_not_supported));
                 tvLocalLlmVulkanState.setTextColor(colTextSecondary);
-                tvLocalLlmVulkanSub.setText(hasNative ? "CPU/다른 백엔드" : "엔진 필요");
+                tvLocalLlmVulkanSub.setText(hasNative ? getString(R.string.local_llm_status_cpu_other_backend) : getString(R.string.local_llm_status_engine_required));
             }
         }
 
@@ -5436,7 +5443,7 @@ public class MainActivity extends Activity {
             } else if (loaded && modelMb > 0) {
                 tvLocalLlmStatModelRam.setText("~" + formatMbOrGb(modelMb));
             } else {
-                tvLocalLlmStatModelRam.setText(loaded ? "로드됨" : "-");
+                tvLocalLlmStatModelRam.setText(loaded ? getString(R.string.local_llm_loaded_label) : "-");
             }
         }
         if (tvLocalLlmStatFreeRam != null) {
@@ -5447,17 +5454,17 @@ public class MainActivity extends Activity {
             StringBuilder notice = new StringBuilder();
             if (!hasNative) {
                 String nerr = st.optString("native_error", "");
-                if (!nerr.isEmpty()) notice.append("오류: ").append(nerr);
+                if (!nerr.isEmpty()) notice.append(getString(R.string.error_fmt, nerr));
             }
             if (!fbTrace.isEmpty() && !"generating".equals(runState)) {
                 if (notice.length() > 0) notice.append("\n");
-                notice.append("폴백 이력: ").append(fbTrace);
+                notice.append(getString(R.string.local_llm_status_fallback_history_fmt, fbTrace));
             }
             if (vkCrashed || clCrashed) {
                 if (notice.length() > 0) notice.append("\n");
-                notice.append("이전 크래시 감지: ");
-                if (vkCrashed) notice.append("Vulkan 건너뜀 ");
-                if (clCrashed) notice.append("OpenCL 건너뜀");
+                notice.append(getString(R.string.local_llm_status_previous_crash));
+                if (vkCrashed) notice.append(getString(R.string.local_llm_status_vulkan_skipped));
+                if (clCrashed) notice.append(getString(R.string.local_llm_status_opencl_skipped));
             }
             if (notice.length() > 0) {
                 tvLocalLlmNotice.setText(notice.toString().trim());
@@ -5476,7 +5483,7 @@ public class MainActivity extends Activity {
             LocalLlmManager.cancelGeneration();
         }
         if (busy) {
-            Toast.makeText(this, "진행 중인 추론이 끝나면 자동 적용됩니다...", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.local_llm_apply_after_inference_hint, Toast.LENGTH_SHORT).show();
         }
         LocalLlmManager.unloadAsync(() -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
@@ -5493,19 +5500,19 @@ public class MainActivity extends Activity {
             LocalLlmAgent.cancel();
         }
         if (busy) {
-            Toast.makeText(this, "진행 중인 추론이 끝나면 모델을 삭제합니다...", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.local_llm_delete_after_inference_hint, Toast.LENGTH_SHORT).show();
         }
         LocalLlmManager.deleteModelAsync(this, fileName, () -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             refreshLocalLlmUi();
-            Toast.makeText(this, "모델을 삭제했습니다.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_deleted, Toast.LENGTH_SHORT).show();
         }));
     }
 
     private void startExportCustomDatasetSave() {
         AiTraceRecorder.DatasetExportStats stats = AiTraceRecorder.getTrainingDatasetStats(this);
         if (stats.totalSamples <= 0) {
-            Toast.makeText(this, "내보낼 성공 MCP 조작 로그가 아직 없습니다.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.local_llm_dataset_no_export, Toast.LENGTH_SHORT).show();
             return;
         }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -5518,7 +5525,7 @@ public class MainActivity extends Activity {
     private void shareCustomDatasetJsonl() {
         AiTraceRecorder.DatasetExportStats stats = AiTraceRecorder.getTrainingDatasetStats(this);
         if (stats.totalSamples <= 0) {
-            Toast.makeText(this, "공유할 성공 MCP 조작 로그가 아직 없습니다.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.local_llm_dataset_no_share, Toast.LENGTH_SHORT).show();
             return;
         }
         new Thread(() -> {
@@ -5536,11 +5543,11 @@ public class MainActivity extends Activity {
                     share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     startActivity(Intent.createChooser(
                             share,
-                            "custom_dataset.jsonl 공유 (세션 " + res.exportedSessions + "개 · " + res.totalSamples + "건)"));
+                            getString(R.string.local_llm_dataset_share_chooser_fmt, res.exportedSessions, res.totalSamples)));
                 });
             } catch (Throwable e) {
                 runOnUiThread(() -> Toast.makeText(this,
-                        "데이터셋 공유 실패: " + e.getMessage(),
+                        getString(R.string.local_llm_dataset_share_failed_fmt, e.getMessage()),
                         Toast.LENGTH_SHORT).show());
             }
         }, "share-llm-dataset").start();
@@ -5549,29 +5556,27 @@ public class MainActivity extends Activity {
     private void confirmClearAllAiTraces() {
         AiTraceRecorder.DatasetExportStats stats = AiTraceRecorder.getTrainingDatasetStats(this);
         if (stats.totalSessions <= 0) {
-            Toast.makeText(this, "삭제할 AI 실행 기록이 없습니다.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.ai_trace_no_records_to_delete, Toast.LENGTH_SHORT).show();
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle("AI 실행 기록 전체 지우기")
-                .setMessage("저장된 AI 실행 기록 " + stats.totalSessions + "개 세션(학습 샘플 "
-                        + stats.totalSamples + "건)을 모두 삭제할까요? 이 작업은 되돌릴 수 없습니다.")
-                .setPositiveButton("전체 지우기", (d, w) -> {
+                .setTitle(R.string.ai_trace_clear_confirm_title)
+                .setMessage(getString(R.string.ai_trace_clear_confirm_message, stats.totalSessions, stats.totalSamples))
+                .setPositiveButton(R.string.ai_trace_clear_all, (d, w) -> {
                     expandedTraceIds.clear();
                     AiTraceRecorder.clearAll(this);
                     refreshAiTracesUi();
                     refreshLocalLlmUi();
-                    Toast.makeText(this, "AI 실행 기록을 모두 삭제했습니다.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.ai_trace_clear_success, Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("취소", null)
+                .setNegativeButton(R.string.ai_trace_cancel, null)
                 .show();
     }
 
     private void updateLocalLlmDatasetSummaryUi() {
         if (tvLocalLlmDatasetSummary == null) return;
         AiTraceRecorder.DatasetExportStats stats = AiTraceRecorder.getTrainingDatasetStats(this);
-        tvLocalLlmDatasetSummary.setText("수집된 기록: 세션 " + stats.exportedSessions + "개 · 학습 샘플 "
-                + stats.totalSamples + "건 (보관 " + stats.totalSessions + "/" + AiTraceRecorder.MAX_SESSIONS + ")");
+        tvLocalLlmDatasetSummary.setText(getString(R.string.local_llm_dataset_summary_fmt, stats.exportedSessions, stats.totalSamples, stats.totalSessions, AiTraceRecorder.MAX_SESSIONS));
     }
 
     private void refreshLocalLlmUi() {
@@ -5610,21 +5615,23 @@ public class MainActivity extends Activity {
                 localLlmPresetContainer.addView(row, rLp);
 
                 TextView tvName = makeBodyText(row, 13.5f, true);
-                tvName.setText(preset.displayName + (isActive ? "  [사용 중]" : ""));
+                tvName.setText(preset.getLocalizedDisplayName(this) + (isActive ? getString(R.string.local_llm_in_use_suffix_spaced) : ""));
 
                 TextView tvMeta = makeBodyText(row, 11.5f, true);
                 tvMeta.setTextColor(colPrimary);
-                tvMeta.setText(preset.sizeLabel + " · " + preset.badge);
+                tvMeta.setText(preset.sizeLabel + " · " + preset.getLocalizedBadge(this));
 
-                if (preset.recommendedSpec != null && !preset.recommendedSpec.isEmpty()) {
+                String localizedSpec = preset.getLocalizedRecommendedSpec(this);
+                if (localizedSpec != null && !localizedSpec.isEmpty()) {
                     TextView tvSpec = makeBodyText(row, 11f, false);
                     tvSpec.setTextColor(colTextSecondary);
-                    tvSpec.setText(preset.recommendedSpec);
+                    tvSpec.setText(localizedSpec);
                 }
-                if (preset.description != null && !preset.description.isEmpty()) {
+                String localizedDesc = preset.getLocalizedDescription(this);
+                if (localizedDesc != null && !localizedDesc.isEmpty()) {
                     TextView tvDesc = makeBodyText(row, 11.5f, false);
                     tvDesc.setTextColor(colTextPrimary);
-                    tvDesc.setText(preset.description);
+                    tvDesc.setText(localizedDesc);
                     LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                     dLp.topMargin = dp(3);
@@ -5642,7 +5649,7 @@ public class MainActivity extends Activity {
                     TextView dlTxt = makeBodyText(row, 12f, true);
                     dlTxt.setText(!inlineDlText.isEmpty()
                             ? inlineDlText
-                            : ("다운로드 중 (" + LocalLlmManager.getActiveDownloadPercent() + "%)"));
+                            : getString(R.string.local_llm_download_progress_percent_fmt, LocalLlmManager.getActiveDownloadPercent()));
                     LinearLayout.LayoutParams dtLp = new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                     dtLp.topMargin = dp(6);
@@ -5659,14 +5666,14 @@ public class MainActivity extends Activity {
                     row.addView(dlPb, dpLp);
                     pbInlineDl = dlPb;
 
-                    Button btnCancel = makeMaterialButton(btns, "다운로드 취소", Style.OUTLINED);
+                    Button btnCancel = makeMaterialButton(btns, getString(R.string.local_llm_cancel_download), Style.OUTLINED);
                     btnCancel.setTextSize(12f);
                     btnCancel.setLayoutParams(new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
                     btnCancel.setOnClickListener(v -> {
                         btnCancel.setEnabled(false);
-                        btnCancel.setText("취소 중...");
-                        inlineDlText = "다운로드 취소 중...";
+                        btnCancel.setText(R.string.local_llm_cancelling);
+                        inlineDlText = getString(R.string.local_llm_cancelling_download);
                         if (tvInlineDlStatus != null) {
                             tvInlineDlStatus.setText(inlineDlText);
                         }
@@ -5674,7 +5681,7 @@ public class MainActivity extends Activity {
                     });
                 } else if (!installed) {
                     Button btnDl = makeMaterialButton(btns,
-                            anyDownloading ? "다른 모델 다운로드 중..." : ("다운로드 (" + preset.sizeLabel + ")"),
+                            anyDownloading ? getString(R.string.local_llm_another_model_downloading) : getString(R.string.local_llm_download_size_fmt, preset.sizeLabel),
                             Style.FILLED);
                     btnDl.setTextSize(12f);
                     btnDl.setEnabled(!anyDownloading);
@@ -5683,7 +5690,7 @@ public class MainActivity extends Activity {
                             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
                     btnDl.setOnClickListener(v -> startLocalLlmDownload(preset.url, preset.fileName));
                 } else {
-                    Button btnUse = makeMaterialButton(btns, isActive ? "선택됨" : "이 모델 사용", isActive ? Style.OUTLINED : Style.FILLED);
+                    Button btnUse = makeMaterialButton(btns, getString(isActive ? R.string.local_llm_selected : R.string.local_llm_use_this_model), isActive ? Style.OUTLINED : Style.FILLED);
                     btnUse.setEnabled(!isActive);
                     btnUse.setTextSize(12f);
                     LinearLayout.LayoutParams useLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -5691,11 +5698,11 @@ public class MainActivity extends Activity {
                     btnUse.setLayoutParams(useLp);
                     btnUse.setOnClickListener(v -> {
                         LocalLlmManager.setActiveModelName(this, preset.fileName);
-                        unloadLocalLlmSafely("활성 모델 변경: " + preset.displayName);
+                        unloadLocalLlmSafely(getString(R.string.local_llm_active_model_changed_fmt, preset.displayName));
                         refreshLocalLlmUi();
                     });
 
-                    Button btnDel = makeMaterialButton(btns, "삭제", Style.OUTLINED);
+                    Button btnDel = makeMaterialButton(btns, getString(R.string.btn_delete), Style.OUTLINED);
                     btnDel.setTextSize(12f);
                     btnDel.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f));
                     btnDel.setOnClickListener(v -> deleteLocalLlmModelSafely(preset.fileName));
@@ -5717,19 +5724,19 @@ public class MainActivity extends Activity {
 
                     TextView tv = makeBodyText(row, 12f, isActive);
                     long mb = Math.round(f.length() / (1024.0 * 1024.0));
-                    tv.setText(f.getName() + " (" + mb + " MB)" + (isActive ? " [사용 중]" : ""));
+                    tv.setText(f.getName() + " (" + mb + " MB)" + (isActive ? getString(R.string.local_llm_in_use_suffix) : ""));
                     tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
                     if (!isActive) {
-                        Button bSel = makeMaterialButton(row, "선택", Style.OUTLINED);
+                        Button bSel = makeMaterialButton(row, getString(R.string.auto_dialog_select), Style.OUTLINED);
                         bSel.setTextSize(11f);
                         bSel.setOnClickListener(v -> {
                             LocalLlmManager.setActiveModelName(this, f.getName());
-                            unloadLocalLlmSafely("활성 모델 변경: " + f.getName());
+                            unloadLocalLlmSafely(getString(R.string.local_llm_active_model_changed_fmt, f.getName()));
                             refreshLocalLlmUi();
                         });
                     }
-                    Button bDel = makeMaterialButton(row, "삭제", Style.OUTLINED);
+                    Button bDel = makeMaterialButton(row, getString(R.string.btn_delete), Style.OUTLINED);
                     bDel.setTextSize(11f);
                     bDel.setOnClickListener(v -> deleteLocalLlmModelSafely(f.getName()));
                 }
@@ -6401,7 +6408,7 @@ public class MainActivity extends Activity {
                 shizukuPillVal = vdId > 0 ? ("OK · VD" + vdId) : "OK";
                 shizukuPillState = 2;
             } else {
-                shizukuPillVal = "권한필요";
+                shizukuPillVal = getString(R.string.local_llm_permission_needed_compact);
                 shizukuPillState = 1;
             }
         }
@@ -6557,7 +6564,7 @@ public class MainActivity extends Activity {
         if (tvAuthAcceptNote != null) {
             if (!authAlways && authWindow) {
                 tvAuthAcceptNote.setVisibility(View.VISIBLE);
-                setTextIfChanged(tvAuthAcceptNote, "● 1회용 인증 허용 중 · " + authWinRem + "초 남음");
+                setTextIfChanged(tvAuthAcceptNote, getString(R.string.auth_one_time_remaining_fmt, authWinRem));
             } else {
                 tvAuthAcceptNote.setVisibility(View.GONE);
             }
@@ -6623,7 +6630,7 @@ public class MainActivity extends Activity {
         if (tvTsUrlChip != null) {
             if (!ts.authUrl.isEmpty()) {
                 String dispAuthUrl = maskTsDisplay ? maskTailscaleText(ts.authUrl) : ts.authUrl;
-                setTextIfChanged(tvTsUrlChip, "로그인 필요: " + dispAuthUrl);
+                setTextIfChanged(tvTsUrlChip, getString(R.string.login_required_fmt, dispAuthUrl));
                 tvTsUrlChip.setVisibility(View.VISIBLE);
             } else if (!ts.funnelUrl.isEmpty()) {
                 String dispFunnelUrl = maskTsDisplay ? maskTailscaleText(ts.funnelUrl) : ts.funnelUrl;
@@ -6636,7 +6643,7 @@ public class MainActivity extends Activity {
         if (tvTsErrorBanner != null) {
             if (!ts.error.isEmpty()) {
                 String dispErr = maskTsDisplay ? maskTailscaleText(ts.error) : ts.error;
-                setTextIfChanged(tvTsErrorBanner, "오류: " + dispErr);
+                setTextIfChanged(tvTsErrorBanner, getString(R.string.error_fmt, dispErr));
                 tvTsErrorBanner.setVisibility(View.VISIBLE);
             } else {
                 tvTsErrorBanner.setVisibility(View.GONE);
@@ -7572,7 +7579,7 @@ public class MainActivity extends Activity {
         final AlertDialog[] dlgRef = new AlertDialog[1];
 
         if (allowAll) {
-            Button btnAll = makeCompactPillButton("전체 앱 (비우기)", Style.OUTLINED);
+            Button btnAll = makeCompactPillButton(getString(R.string.local_llm_all_apps_clear_selection), Style.OUTLINED);
             LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             aLp.rightMargin = dp(6);
             btnAll.setLayoutParams(aLp);
@@ -7583,7 +7590,7 @@ public class MainActivity extends Activity {
             quickRow.addView(btnAll);
         }
 
-        Button btnManual = makeCompactPillButton("직접 입력", Style.TONAL);
+        Button btnManual = makeCompactPillButton(getString(R.string.local_llm_enter_manually), Style.TONAL);
         LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         btnManual.setLayoutParams(mLp);
         btnManual.setOnClickListener(v -> {
@@ -7596,7 +7603,7 @@ public class MainActivity extends Activity {
             AlertDialog mDlg = new AlertDialog.Builder(this,
                     isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                             : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                    .setTitle("패키지명 직접 입력")
+                    .setTitle(getString(R.string.package_name_manual))
                     .setView(mBox)
                     .setPositiveButton(getString(R.string.btn_save), (d, w) -> {
                         if (onPicked != null) onPicked.accept(etMan.getText().toString().trim());
@@ -7718,7 +7725,7 @@ public class MainActivity extends Activity {
         dlgRef[0] = new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                .setTitle("앱 선택")
+                .setTitle(getString(R.string.app_select))
                 .setView(root)
                 .setNegativeButton(getString(R.string.btn_cancel), null)
                 .create();
@@ -8378,7 +8385,7 @@ public class MainActivity extends Activity {
                 schedDesc = getString(R.string.sched_daily_fmt, t.hour, t.minute);
             }
             String nextStr = t.nextRunMs > 0 ? getString(R.string.sched_next_fmt, sdf.format(new java.util.Date(t.nextRunMs))) : getString(R.string.sched_disabled);
-            String displayStatus = t.lastStatus != null ? t.lastStatus : "";
+            String displayStatus = (t.lastStatus == null || "대기 중".equals(t.lastStatus)) ? getString(R.string.state_idle) : t.lastStatus;
             try {
                 java.util.regex.Matcher msM = java.util.regex.Pattern.compile("(\\d+)ms").matcher(displayStatus);
                 StringBuffer sbMs = new StringBuffer();
@@ -9050,7 +9057,7 @@ public class MainActivity extends Activity {
             if (!r.tags.isEmpty()) {
                 meta.append("#").append(String.join(" #", r.tags)).append(" · ");
             }
-            meta.append(r.lastStatus != null ? r.lastStatus : getString(R.string.state_idle));
+            meta.append((r.lastStatus == null || "대기 중".equals(r.lastStatus)) ? getString(R.string.state_idle) : r.lastStatus);
             if (r.lastRunMs > 0) {
                 meta.append(" · ").append(formatDurationSec(r.lastDurationMs)).append(" · ").append(sdf.format(new Date(r.lastRunMs)));
             }
@@ -9643,7 +9650,7 @@ public class MainActivity extends Activity {
             if (!pkg.isEmpty()) sb.append(pkg);
             if (!ttl.isEmpty()) {
                 if (sb.length() > 0) sb.append(" · ");
-                sb.append("제목:").append(ttl);
+                sb.append(getString(R.string.trig_sum_noti_title_prefix)).append(ttl);
             }
             if (!txt.isEmpty()) {
                 if (sb.length() > 0) sb.append(orM && !ttl.isEmpty() ? " OR " : " · ");
@@ -9717,7 +9724,10 @@ public class MainActivity extends Activity {
         if ("time".equals(t)) {
             return c.optString("start", "09:00") + " ~ " + c.optString("end", "18:00");
         } else if ("days".equals(t)) {
-            String[] dn = new String[]{"", "월", "화", "수", "목", "금", "토", "일"};
+            String[] dn = new String[]{
+                    "", getString(R.string.dow_mon), getString(R.string.dow_tue), getString(R.string.dow_wed),
+                    getString(R.string.dow_thu), getString(R.string.dow_fri), getString(R.string.dow_sat), getString(R.string.dow_sun)
+            };
             StringBuilder sb = new StringBuilder();
             for (String tok : c.optString("days", "").split(",")) {
                 try {
@@ -9728,21 +9738,25 @@ public class MainActivity extends Activity {
                     }
                 } catch (Exception ignored) {}
             }
-            return sb.length() > 0 ? sb.toString() : "매일";
+            return sb.length() > 0 ? sb.toString() : getString(R.string.cond_sum_every_day);
         } else if ("battery".equals(t)) {
-            return c.optInt("level", 20) + "% " + ("gte".equals(c.optString("op", "lte")) ? "이상" : "이하");
+            return c.optInt("level", 20) + "% " + ("gte".equals(c.optString("op", "lte"))
+                    ? getString(R.string.cond_sum_bat_gte) : getString(R.string.cond_sum_bat_lte));
         } else if ("charging".equals(t)) {
-            return "not_charging".equals(c.optString("state", "charging")) ? "미충전 상태" : "충전 중";
+            return "not_charging".equals(c.optString("state", "charging"))
+                    ? getString(R.string.cond_sum_not_charging) : getString(R.string.cond_sum_charging);
         } else if ("wifi".equals(t)) {
-            String st = "disconnected".equals(c.optString("state", "connected")) ? "미연결" : "연결됨";
+            String st = "disconnected".equals(c.optString("state", "connected"))
+                    ? getString(R.string.cond_sum_wifi_disconnected) : getString(R.string.cond_sum_wifi_connected);
             String ssid = c.optString("ssid", "").trim();
-            return (ssid.isEmpty() ? "아무 Wi-Fi" : ssid) + " " + st;
+            return (ssid.isEmpty() ? getString(R.string.cond_sum_any_wifi) : ssid) + " " + st;
         } else if ("screen".equals(t)) {
-            return "off".equals(c.optString("state", "on")) ? "화면 꺼짐" : "화면 켜짐";
+            return "off".equals(c.optString("state", "on"))
+                    ? getString(R.string.cond_sum_screen_off) : getString(R.string.cond_sum_screen_on);
         } else if ("cooldown".equals(t)) {
-            return c.optLong("sec", 60L) + "초 대기";
+            return getString(R.string.cond_sum_cooldown_fmt, c.optLong("sec", 60L));
         } else if ("once_per_day".equals(t)) {
-            return "하루 1회만 실행";
+            return getString(R.string.cond_sum_once_per_day);
         }
         return t;
     }
@@ -11308,7 +11322,7 @@ public class MainActivity extends Activity {
     private String buildRoutineLogText(AutomationStore.Routine r) {
         StringBuilder logSb = new StringBuilder();
         logSb.append(getString(R.string.dlg_log_status_fmt,
-                r.lastStatus != null ? r.lastStatus : getString(R.string.state_idle),
+                (r.lastStatus == null || "대기 중".equals(r.lastStatus)) ? getString(R.string.state_idle) : r.lastStatus,
                 formatDurationSec(r.lastDurationMs)));
         if (r.runHistory != null && !r.runHistory.isEmpty()) {
             SimpleDateFormat sdfRun = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
@@ -11520,7 +11534,7 @@ public class MainActivity extends Activity {
                             AutomationStore.clearLogs(this, r.id);
                             r.lastRunMs = 0L;
                             r.lastDurationMs = 0L;
-                            r.lastStatus = "대기 중";
+                            r.lastStatus = getString(R.string.common_idle_waiting);
                             if (r.lastLogs != null) r.lastLogs.clear();
                             if (r.runHistory != null) r.runHistory.clear();
                             curLogText[0] = buildRoutineLogText(r);
@@ -12418,7 +12432,7 @@ public class MainActivity extends Activity {
                     result.put("error", "unauthorized_provision_hash");
                     android.util.Log.i("A11yMCPProvision", "RESULT:" + result.toString());
                     runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                            "보안 차단: ADB 해시 검증 실패", Toast.LENGTH_LONG).show());
+                            getString(R.string.security_adb_hash_failed), Toast.LENGTH_LONG).show());
                     return;
                 }
                 if (consumed.contains(actualHash)) {
@@ -12696,7 +12710,7 @@ public class MainActivity extends Activity {
                     if (etHostname != null && !finalTsHost.isEmpty()) etHostname.setText(finalTsHost);
                     if (etAuthKey != null && !finalTsKey.isEmpty()) etAuthKey.setText(finalTsKey);
                     Toast.makeText(MainActivity.this,
-                            "사전 설정 적용 완료 (routines: " + result.optInt("imported_routines", 0) + ")",
+                            getString(R.string.preset_applied_fmt, result.optInt("imported_routines", 0)),
                             Toast.LENGTH_LONG).show();
                     refreshUi();
                 });
@@ -12707,7 +12721,7 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {}
                 android.util.Log.i("A11yMCPProvision", "RESULT:" + result.toString());
                 runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                        "사전 설정 오류: " + e.getMessage(),
+                        getString(R.string.preset_error_fmt, e.getMessage()),
                         Toast.LENGTH_LONG).show());
             } finally {
                 provisionInFlight = false;
@@ -12950,11 +12964,11 @@ public class MainActivity extends Activity {
                     if (os == null) throw new java.io.IOException("Cannot open output stream");
                     AiTraceRecorder.DatasetExportStats res = AiTraceRecorder.writeTrainingDatasetJsonl(this, os);
                     runOnUiThread(() -> Toast.makeText(this,
-                            "custom_dataset.jsonl 저장 완료 (세션 " + res.exportedSessions + "개 · 학습 샘플 " + res.totalSamples + "건)",
+                            getString(R.string.local_llm_dataset_save_complete_fmt, res.exportedSessions, res.totalSamples),
                             Toast.LENGTH_LONG).show());
                 } catch (Throwable e) {
                     runOnUiThread(() -> Toast.makeText(this,
-                            "custom_dataset.jsonl 저장 실패: " + e.getMessage(),
+                            getString(R.string.local_llm_dataset_save_failed_fmt, e.getMessage()),
                             Toast.LENGTH_SHORT).show());
                 }
             }, "save-llm-dataset").start();
@@ -12962,7 +12976,7 @@ public class MainActivity extends Activity {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 if (tvLocalLlmDownloadStatus != null) {
                     tvLocalLlmDownloadStatus.setVisibility(View.VISIBLE);
-                    tvLocalLlmDownloadStatus.setText("GGUF 파일 가져오는 중...");
+                    tvLocalLlmDownloadStatus.setText(R.string.gguf_importing);
                 }
                 if (pbLocalLlmDownload != null) {
                     pbLocalLlmDownload.setVisibility(View.VISIBLE);
@@ -12979,7 +12993,7 @@ public class MainActivity extends Activity {
                     public void onComplete(String fn, java.io.File file) {
                         runOnUiThread(() -> {
                             hideLocalLlmDownloadBar();
-                            Toast.makeText(MainActivity.this, "GGUF 가져오기 완료: " + fn, Toast.LENGTH_SHORT).show();
+                            Toast.makeText(MainActivity.this, getString(R.string.local_llm_import_complete_fmt, fn), Toast.LENGTH_SHORT).show();
                             refreshLocalLlmUi();
                         });
                     }
@@ -12987,7 +13001,7 @@ public class MainActivity extends Activity {
                     public void onError(String fn, String err) {
                         runOnUiThread(() -> {
                             hideLocalLlmDownloadBar();
-                            Toast.makeText(MainActivity.this, "가져오기 실패: " + err, Toast.LENGTH_LONG).show();
+                            Toast.makeText(MainActivity.this, getString(R.string.local_llm_import_failed_fmt, err), Toast.LENGTH_LONG).show();
                         });
                     }
                 });

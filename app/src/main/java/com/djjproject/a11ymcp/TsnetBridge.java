@@ -9,6 +9,7 @@ public class TsnetBridge {
     private static volatile boolean loaded = false;
     private static volatile String lastDnsCsv = "";
     private static volatile String loadError = null;
+    private static volatile Context appCtxRef = null;
     private static final Object loadLock = new Object();
 
     public static boolean ensureLoaded() {
@@ -108,6 +109,7 @@ public class TsnetBridge {
     }
 
     public static void updateSystemDns(Context ctx) {
+        if (ctx != null) appCtxRef = ctx.getApplicationContext();
         if (ctx == null || !loaded) return;
         try {
             android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
@@ -187,14 +189,21 @@ public class TsnetBridge {
     public static String formatStartError(String raw) {
         if (raw == null || raw.trim().isEmpty()) return "";
         String lower = raw.toLowerCase(java.util.Locale.US);
+        Context c = appCtxRef;
         if (lower.contains("ipv6") || lower.contains("no ip") || lower.contains("address not available")) {
-            return "IPv6/Tailnet 주소 할당 실패 — Tailscale 관리 콘솔에서 기기 승인 상태를 확인하거나 노드를 초기화하세요. (" + raw + ")";
+            return c != null
+                    ? AppLanguage.wrap(c).getString(R.string.tsnet_err_ipv6_fmt, raw)
+                    : ("IPv6/Tailnet address assignment failed — check device approval in the Tailscale admin console or reset the node. (" + raw + ")");
         }
         if (lower.contains("acme") || lower.contains("certificate") || lower.contains("timeout") || lower.contains("dns")) {
-            return "HTTPS 인증서 발급 지연/실패 — Tailscale 콘솔의 HTTPS·MagicDNS 활성화 및 네트워크 상태를 확인하세요. (" + raw + ")";
+            return c != null
+                    ? AppLanguage.wrap(c).getString(R.string.tsnet_err_cert_fmt, raw)
+                    : ("HTTPS certificate issuance delayed/failed — check HTTPS/MagicDNS settings in the Tailscale console and your network. (" + raw + ")");
         }
         if (lower.contains("unauthorized") || lower.contains("auth") || lower.contains("expired")) {
-            return "Tailscale 인증 만료 — 노드를 초기화하고 다시 로그인하세요. (" + raw + ")";
+            return c != null
+                    ? AppLanguage.wrap(c).getString(R.string.tsnet_err_auth_fmt, raw)
+                    : ("Tailscale authentication expired — reset the node and sign in again. (" + raw + ")");
         }
         return raw;
     }

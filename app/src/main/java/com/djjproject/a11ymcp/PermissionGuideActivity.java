@@ -24,6 +24,11 @@ import android.widget.Toast;
  * then automatically returns to MainActivity once granted.
  */
 public class PermissionGuideActivity extends Activity {
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(AppLanguage.wrap(newBase));
+    }
+
     public static final String EXTRA_KIND = "guide_kind";
     public static final String KIND_ACCESSIBILITY = "accessibility";
     public static final String KIND_OVERLAY = "overlay";

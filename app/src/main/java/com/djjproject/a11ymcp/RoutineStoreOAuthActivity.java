@@ -1,6 +1,7 @@
 package com.djjproject.a11ymcp;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -11,6 +12,11 @@ import android.os.Bundle;
  * - a11ymcp://store/routine/<id> (Open specific routine in Routine Store)
  */
 public class RoutineStoreOAuthActivity extends Activity {
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(AppLanguage.wrap(newBase));
+    }
+
     public static final String EXTRA_OPEN_STORE_ROUTINE_ID = "open_store_routine_id";
 
     @Override

@@ -245,7 +245,7 @@ public final class UserGuideOverlay {
     private static JSONObject startAsync(Context rawCtx, Options opts) {
         JSONObject out = new JSONObject();
         try {
-            Context ctx = rawCtx.getApplicationContext();
+            Context ctx = AppLanguage.wrap(rawCtx.getApplicationContext());
             if (!ensureOverlayPermission(ctx)) {
                 out.put("ok", false);
                 out.put("error_code", "overlay_permission_required");
@@ -459,7 +459,7 @@ public final class UserGuideOverlay {
     private static JSONObject updateInPlace(Context rawCtx, Options opts) {
         JSONObject out = new JSONObject();
         try {
-            Context ctx = rawCtx.getApplicationContext();
+            Context ctx = AppLanguage.wrap(rawCtx.getApplicationContext());
             if (!ensureOverlayPermission(ctx)) {
                 out.put("ok", false);
                 out.put("error_code", "overlay_permission_required");
@@ -510,7 +510,7 @@ public final class UserGuideOverlay {
         JSONObject out = new JSONObject();
         long t0 = System.currentTimeMillis();
         try {
-            Context ctx = rawCtx.getApplicationContext();
+            Context ctx = AppLanguage.wrap(rawCtx.getApplicationContext());
             if (!ensureOverlayPermission(ctx)) {
                 out.put("ok", false);
                 out.put("error_code", "overlay_permission_required");
@@ -726,7 +726,7 @@ public final class UserGuideOverlay {
 
         final String msg = (opts.message != null && !opts.message.trim().isEmpty())
                 ? opts.message.trim()
-                : (opts.compact ? "조작 후 완료" : "표시된 위치를 조작한 뒤 완료를 눌러주세요.");
+                : (opts.compact ? ctx.getString(R.string.user_guide_instruction_compact) : ctx.getString(R.string.user_guide_instruction_full));
         final String cleanTitle = opts.title != null ? opts.title.trim() : "";
 
         final boolean hasCustomBannerCoords = opts.bannerX >= 0f || opts.bannerY >= 0f;
@@ -791,14 +791,14 @@ public final class UserGuideOverlay {
             tvLp.rightMargin = Math.round(10f * d);
             banner.addView(textCol, tvLp);
 
-            Button btnDone = makeActionButton(ctx, "완료", 0xFF00C853, Color.WHITE, d, opts.compact);
+            Button btnDone = makeActionButton(ctx, ctx.getString(R.string.btn_done), 0xFF00C853, Color.WHITE, d, opts.compact);
             LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 0f);
             doneLp.rightMargin = Math.round(6f * d);
             banner.addView(btnDone, doneLp);
 
-            Button btnCancel = makeActionButton(ctx, "취소", 0xFF455A64, Color.WHITE, d, opts.compact);
+            Button btnCancel = makeActionButton(ctx, ctx.getString(R.string.btn_cancel), 0xFF455A64, Color.WHITE, d, opts.compact);
             LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 0f);

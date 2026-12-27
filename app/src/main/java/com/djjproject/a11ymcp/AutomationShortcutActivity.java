@@ -1,6 +1,7 @@
 package com.djjproject.a11ymcp;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Toast;
@@ -11,18 +12,23 @@ import android.widget.Toast;
  */
 public class AutomationShortcutActivity extends Activity {
     @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(AppLanguage.wrap(newBase));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Intent intent = getIntent();
         String autoId = intent != null ? intent.getStringExtra(McpBridgeService.EXTRA_AUTOMATION_ID) : null;
         if (autoId == null || autoId.trim().isEmpty()) {
-            Toast.makeText(this, "잘못된 자동화 바로가기입니다.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.shortcut_invalid), Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
         AutomationStore.Routine routine = AutomationStore.getById(this, autoId.trim());
         if (routine == null) {
-            Toast.makeText(this, "삭제된 자동화 루틴입니다.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.shortcut_deleted), Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
@@ -30,7 +36,7 @@ public class AutomationShortcutActivity extends Activity {
         svc.setAction(McpBridgeService.ACTION_RUN_AUTOMATION);
         svc.putExtra(McpBridgeService.EXTRA_AUTOMATION_ID, routine.id);
         startForegroundService(svc);
-        Toast.makeText(this, "자동화 실행: " + routine.name, Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, getString(R.string.shortcut_running_fmt, routine.name), Toast.LENGTH_SHORT).show();
         finish();
     }
 }

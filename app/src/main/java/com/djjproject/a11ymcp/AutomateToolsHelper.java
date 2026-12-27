@@ -223,7 +223,7 @@ public class AutomateToolsHelper {
         int theme = dark
                 ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                 : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
-        return new ContextThemeWrapper(ctx.getApplicationContext(), theme);
+        return new ContextThemeWrapper(AppLanguage.wrap(ctx.getApplicationContext()), theme);
     }
 
     private static boolean ensureOverlayPermission(Context ctx) {
@@ -297,13 +297,13 @@ public class AutomateToolsHelper {
         mainHandler.post(() -> {
             try {
                 AlertDialog dlg = new AlertDialog.Builder(themedOverlayContext(ctx))
-                        .setTitle(title != null && !title.isEmpty() ? title : "확인")
+                        .setTitle(title != null && !title.isEmpty() ? title : AppLanguage.wrap(ctx).getString(R.string.auto_dialog_ok))
                         .setMessage(message != null ? message : "")
-                        .setPositiveButton(positiveLabel != null && !positiveLabel.isEmpty() ? positiveLabel : "확인", (d, w) -> {
+                        .setPositiveButton(positiveLabel != null && !positiveLabel.isEmpty() ? positiveLabel : AppLanguage.wrap(ctx).getString(R.string.auto_dialog_ok), (d, w) -> {
                             choiceRef.set("yes");
                             latch.countDown();
                         })
-                        .setNegativeButton(negativeLabel != null && !negativeLabel.isEmpty() ? negativeLabel : "취소", (d, w) -> {
+                        .setNegativeButton(negativeLabel != null && !negativeLabel.isEmpty() ? negativeLabel : AppLanguage.wrap(ctx).getString(R.string.auto_dialog_cancel), (d, w) -> {
                             choiceRef.set("no");
                             latch.countDown();
                         })
@@ -448,15 +448,15 @@ public class AutomateToolsHelper {
                 box.addView(et);
 
                 AlertDialog dlg = new AlertDialog.Builder(themed)
-                        .setTitle(title != null && !title.isEmpty() ? title : "입력")
+                        .setTitle(title != null && !title.isEmpty() ? title : AppLanguage.wrap(ctx).getString(R.string.auto_dialog_input))
                         .setMessage(message != null && !message.isEmpty() ? message : null)
                         .setView(box)
-                        .setPositiveButton("확인", (d, w) -> {
+                        .setPositiveButton(AppLanguage.wrap(ctx).getString(R.string.auto_dialog_ok), (d, w) -> {
                             valueRef.set(et.getText().toString());
                             statusRef.set("submitted");
                             latch.countDown();
                         })
-                        .setNegativeButton("취소", (d, w) -> {
+                        .setNegativeButton(AppLanguage.wrap(ctx).getString(R.string.auto_dialog_cancel), (d, w) -> {
                             statusRef.set("canceled");
                             latch.countDown();
                         })
@@ -522,13 +522,13 @@ public class AutomateToolsHelper {
         mainHandler.post(() -> {
             try {
                 AlertDialog dlg = new AlertDialog.Builder(themedOverlayContext(ctx))
-                        .setTitle(title != null && !title.isEmpty() ? title : "선택")
+                        .setTitle(title != null && !title.isEmpty() ? title : AppLanguage.wrap(ctx).getString(R.string.auto_dialog_select))
                         .setItems(items, (d, which) -> {
                             indexRef.set(which);
                             statusRef.set("selected");
                             latch.countDown();
                         })
-                        .setNegativeButton("취소", (d, w) -> {
+                        .setNegativeButton(AppLanguage.wrap(ctx).getString(R.string.auto_dialog_cancel), (d, w) -> {
                             statusRef.set("canceled");
                             latch.countDown();
                         })
@@ -745,7 +745,7 @@ public class AutomateToolsHelper {
                 AlertDialog dlg = new AlertDialog.Builder(themed)
                         .setTitle(title != null && !title.isEmpty() ? title : "A11yMCP")
                         .setView(wv)
-                        .setPositiveButton("닫기", (d, w) -> {
+                        .setPositiveButton(AppLanguage.wrap(ctx).getString(R.string.auto_dialog_close), (d, w) -> {
                             statusRef.set("closed");
                             latch.countDown();
                         })

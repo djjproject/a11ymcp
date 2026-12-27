@@ -216,13 +216,15 @@ public class AppAccessConfig {
     }
 
     public static String buildBlockedMessage(Context ctx, String pkg, boolean fromForeground) {
+        Context localizedCtx = AppLanguage.wrap(ctx);
         String mode = getMode(ctx);
-        String modeDesc = MODE_ALLOWLIST.equals(mode) ? "허용 목록 모드(allowlist)" : "차단 목록 모드(blocklist)";
+        String modeDesc = MODE_ALLOWLIST.equals(mode)
+                ? localizedCtx.getString(R.string.app_access_mode_allowlist_label)
+                : localizedCtx.getString(R.string.app_access_mode_blocklist_label);
         if (fromForeground) {
-            return "Blocked: active app '" + pkg + "' is restricted by A11yMCP App Access Control ("
-                    + modeDesc + "). Even if opened via another launcher, A11y control is denied.";
+            return localizedCtx.getString(R.string.app_access_blocked_active_fmt, pkg, modeDesc);
         }
-        return "Blocked: app '" + pkg + "' is restricted by A11yMCP App Access Control (" + modeDesc + ").";
+        return localizedCtx.getString(R.string.app_access_blocked_fmt, pkg, modeDesc);
     }
 
     public static String getSummaryLabel(Context ctx) {

@@ -298,7 +298,8 @@ public class DeviceControlHelper {
     }
 
     public static JSONObject showNotification(Context ctx, String title, String text, int id) throws Exception {
-        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        Context uiCtx = AppLanguage.wrap(ctx);
+        NotificationManager nm = (NotificationManager) uiCtx.getSystemService(Context.NOTIFICATION_SERVICE);
         JSONObject res = new JSONObject();
         if (nm == null) {
             res.put("ok", false);
@@ -307,16 +308,16 @@ public class DeviceControlHelper {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
-                    ALERT_CHANNEL_ID, "A11y MCP 루틴 알림", NotificationManager.IMPORTANCE_HIGH);
-            ch.setDescription("루틴 및 작업 완료 알림을 팝업(헤드업)으로 표시합니다.");
+                    ALERT_CHANNEL_ID, uiCtx.getString(R.string.device_channel_name), NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription(uiCtx.getString(R.string.device_channel_desc));
             ch.enableVibration(true);
             ch.enableLights(true);
             ch.setShowBadge(true);
             nm.createNotificationChannel(ch);
         }
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(ctx, ALERT_CHANNEL_ID)
-                : new Notification.Builder(ctx);
+                ? new Notification.Builder(uiCtx, ALERT_CHANNEL_ID)
+                : new Notification.Builder(uiCtx);
         b.setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(title != null && !title.isEmpty() ? title : "a11ymcp")
                 .setContentText(text != null ? text : "")

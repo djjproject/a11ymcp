@@ -1925,7 +1925,7 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_result_sheet", "Show a non-blocking bottom result summary sheet over any app with Copy/Close buttons and automatic notification fallback.", rsProps));
 
         JSONObject hoProps = new JSONObject();
-        hoProps.put("reason", propDef("string", "Instruction shown to the user (e.g. '보안문자(캡차)를 입력해 주세요' or 'SMS 인증번호를 입력해 주세요')"));
+        hoProps.put("reason", propDef("string", "Instruction shown to the user (e.g. 'Please enter the CAPTCHA/security code' or 'Please enter the SMS verification code')"));
         hoProps.put("timeout_sec", propDef("integer", "Max seconds to wait for user completion (default 120, max 300)"));
         addIncludeDiffProp(hoProps);
         tools.put(toolDef("a11y_handover", "Hand over control temporarily to the user for CAPTCHA, OTP, biometric, or login screens via a non-blocking top banner; resumes automatically when the user taps Done.", hoProps));
@@ -2026,8 +2026,8 @@ public class McpHttpServer {
         JSONObject dlgConfirmProps = new JSONObject();
         dlgConfirmProps.put("title", propDef("string", "Dialog title"));
         dlgConfirmProps.put("message", propDef("string", "Confirmation question to show on device"));
-        dlgConfirmProps.put("positive_label", propDef("string", "Confirm button label (default 확인)"));
-        dlgConfirmProps.put("negative_label", propDef("string", "Cancel button label (default 취소)"));
+        dlgConfirmProps.put("positive_label", propDef("string", "Confirm button label (default: Confirm)"));
+        dlgConfirmProps.put("negative_label", propDef("string", "Cancel button label (default: Cancel)"));
         dlgConfirmProps.put("timeout_ms", propDef("integer", "Max wait in ms (default 60000)"));
         dlgConfirmProps.put("bring_to_front", propDef("boolean", "Bring A11yMCP to front before showing dialog so protected foreground apps cannot hide it (default false)"));
         tools.put(toolDef("a11y_dialog_confirm", "Show an on-screen Yes/No confirmation popup and wait for user approval.", dlgConfirmProps));
@@ -2317,7 +2317,7 @@ public class McpHttpServer {
         batchProps.put("return_final_tree", propDef("boolean", "Include compact final UI tree/diff after batch completes (default true)"));
         batchProps.put("diff_wait_ms", propDef("integer", "Optional max wait in ms before capturing final_tree (0-3000, or up to 10000 with diff_wait_until/diff_wait_gone)"));
         batchProps.put("diff_wait_until", propDef("string", "Optional target text/description to wait for before capturing final_tree (returns immediately once present)"));
-        batchProps.put("diff_wait_gone", propDef("string", "Optional loading text (e.g. '로딩중...') to wait to disappear before capturing final_tree (returns immediately once gone)"));
+        batchProps.put("diff_wait_gone", propDef("string", "Optional loading text (e.g. 'Loading…') to wait to disappear before capturing final_tree (returns immediately once gone)"));
         batchProps.put("diff_interactive_only", propDef("boolean", "When true (default), final_tree includes only interactive nodes; set false for all static text nodes"));
         batchProps.put("diff_max_nodes", propDef("integer", "Optional max nodes/changes returned in final_tree (alias max_nodes; 0 = unlimited, e.g. 50-120 for large screens)"));
         tools.put(toolDef("a11y_batch", "Execute up to 50 UI/wait/query steps in a single round-trip with per-step conditional branching (if_text/if_not_text/optional) and conditional final UI tree.", batchProps));
@@ -2709,10 +2709,10 @@ public class McpHttpServer {
         o.put("ok", false);
         if (st == McpNotificationListenerService.ListenerState.GRANTED_UNBOUND) {
             o.put("error_code", "notification_listener_unbound");
-            o.put("error", "알림 접근 권한은 켜져 있으나 Android가 서비스를 바인딩하지 않았습니다. 알림 접근 설정에서 A11yMCP를 껐다가 다시 켜주세요.");
+            o.put("error", AppLanguage.wrap(ctx).getString(R.string.mcp_notification_listener_unbound_error));
         } else {
             o.put("error_code", "notification_listener_disabled");
-            o.put("error", "NotificationListenerService is not enabled on device.");
+            o.put("error", AppLanguage.wrap(ctx).getString(R.string.mcp_notification_listener_disabled_error));
         }
         return o.toString();
     }
@@ -2775,14 +2775,14 @@ public class McpHttpServer {
         String activeRunId = ScriptRunner.getActiveRunId();
         if (ScreenLeaseManager.isScreenTool(cleanTool) && !ScriptRunner.hasActiveScreenLease()) {
             ScreenLeaseManager.LeaseResult dynLease = leaseManager.acquireAutomation(
-                    activeRunId, ScriptRunner.getActiveLeaseLabel(), ScriptRunner.getActiveCallerClientId(),
+                    activeRunId, ScriptRunner.getActiveLeaseLabel(ctx), ScriptRunner.getActiveCallerClientId(),
                     "user".equals(ScriptRunner.getActiveSource()));
             if (!dynLease.granted) {
                 err.put("ok", false);
                 err.put("isError", true);
                 err.put("error_code", "busy");
                 err.put("holder", dynLease.holderClientName);
-                err.put("error", "화면이 다른 클라이언트에 의해 사용 중입니다: " + dynLease.holderClientName);
+                err.put("error", AppLanguage.wrap(ctx).getString(R.string.mcp_screen_busy_error_fmt, dynLease.holderClientName));
                 return err;
             }
             ScriptRunner.markActiveScreenLeaseHeld();
@@ -3586,7 +3586,7 @@ public class McpHttpServer {
         props.put("include_diff", propDef("boolean", "Return compact UI diff (ui_diff) after event-driven settle wait so you can skip a separate a11y_dump (default true for MCP clients, false for local goja scripts/batch steps)."));
         props.put("diff_wait_ms", propDef("integer", "Optional max wait in ms before capturing ui_diff (0-3000 default 250, or up to 10000 default 3000 when diff_wait_until/diff_wait_gone is set)."));
         props.put("diff_wait_until", propDef("string", "Optional target text/description to wait for before capturing ui_diff. Returns ui_diff immediately as soon as it appears (early exit without waiting full settle time)."));
-        props.put("diff_wait_gone", propDef("string", "Optional loading text (e.g. '로딩중...') to wait to disappear before capturing ui_diff. Returns ui_diff immediately once gone."));
+        props.put("diff_wait_gone", propDef("string", "Optional loading text (e.g. 'Loading…') to wait to disappear before capturing ui_diff. Returns ui_diff immediately once gone."));
         props.put("diff_interactive_only", propDef("boolean", "When true (default), ui_diff includes only clickable/editable/scrollable/checkable nodes for minimal payload/tokens. Set false to include all static text nodes."));
         props.put("diff_max_nodes", propDef("integer", "Optional max nodes/changes returned in ui_diff (alias max_nodes; 0 = unlimited, e.g. 50-120 to cap large screens with truncated=true)."));
     }
@@ -3628,7 +3628,7 @@ public class McpHttpServer {
                 && VirtualDisplayOverlay.isOpen()) {
             VirtualDisplayOverlay.notifyStep(
                     ctx,
-                    formatIslandStepLabel(name),
+                    formatIslandStepLabel(ctx, name),
                     authCtx != null ? authCtx.clientName : null);
         }
         JSONObject resolvedNodeForTrace = null;
@@ -3715,8 +3715,8 @@ public class McpHttpServer {
         return res;
     }
 
-    private static String formatIslandStepLabel(String toolName) {
-        if (toolName == null || toolName.isEmpty()) return "실행 중";
+    private static String formatIslandStepLabel(Context ctx, String toolName) {
+        if (toolName == null || toolName.isEmpty()) return AppLanguage.wrap(ctx).getString(R.string.mcp_step_running);
         if (toolName.startsWith("a11y_")) {
             return toolName.substring(5);
         }
@@ -3795,7 +3795,7 @@ public class McpHttpServer {
                 JSONObject errOut = new JSONObject();
                 errOut.put("ok", false);
                 errOut.put("error", "missing_package_name");
-                errOut.put("hint", "package_name 파라미터가 비어 있습니다. 예: {\"package_name\":\"com.example.app\"}");
+                errOut.put("hint", AppLanguage.wrap(ctx).getString(R.string.mcp_missing_package_hint));
                 content.put(textContent(errOut.toString()));
                 res.put("isError", true);
                 res.put("content", content);
@@ -3838,8 +3838,8 @@ public class McpHttpServer {
                     out.put("vd_error_detail", vdDetail);
                 }
                 out.put("hint", targetDid > 0
-                        ? "가상 디스플레이는 활성 상태이나 앱/URL 실행에 실패했습니다."
-                        : "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
+                        ? AppLanguage.wrap(ctx).getString(R.string.mcp_vd_launch_failed_hint)
+                        : AppLanguage.wrap(ctx).getString(R.string.mcp_vd_unavailable_hint));
             }
             boolean isAsync = args.optBoolean("async", false);
             if (isAsync) {
@@ -3866,8 +3866,8 @@ public class McpHttpServer {
                         boolean vdAlive = ShizukuBridge.getVirtualDisplayId() > 0;
                         out.put("vd_alive", vdAlive);
                         out.put("hint", vdAlive
-                                ? "VD는 활성 상태지만 대상 앱이 포그라운드에 도달하지 못했습니다. 런처 액티비티 또는 보안폴더 user_id를 확인하세요."
-                                : "가상 디스플레이가 실행 직후 종료되었습니다. a11y_launch_app을 다시 호출하세요.");
+                                ? AppLanguage.wrap(ctx).getString(R.string.mcp_vd_foreground_failed_hint)
+                                : AppLanguage.wrap(ctx).getString(R.string.mcp_vd_terminated_hint));
                     }
                 }
                 if (ok && a11y != null && args.optBoolean("wait_settled", true)) {
@@ -3899,7 +3899,7 @@ public class McpHttpServer {
         }
         if (svc == null) {
             res.put("isError", true);
-            content.put(textContent("AccessibilityService is not enabled on device."));
+            content.put(textContent(AppLanguage.wrap(ctx).getString(R.string.mcp_accessibility_service_disabled)));
             res.put("content", content);
             return res;
         }
@@ -3907,7 +3907,7 @@ public class McpHttpServer {
                 && "lock_screen".equalsIgnoreCase(args.optString("action", "").trim());
         if (!isLockScreen && McpAccessibilityService.getTargetDisplayId() < 0) {
             res.put("isError", true);
-            content.put(textContent("Virtual display is not active. Call a11y_launch_app first."));
+            content.put(textContent(AppLanguage.wrap(ctx).getString(R.string.mcp_virtual_display_inactive)));
             res.put("content", content);
             return res;
         }
@@ -4835,7 +4835,7 @@ public class McpHttpServer {
                 JSONObject errOut = new JSONObject();
                 errOut.put("ok", false);
                 errOut.put("error", "missing_url");
-                errOut.put("hint", "url 파라미터가 비어 있습니다.");
+                errOut.put("hint", AppLanguage.wrap(ctx).getString(R.string.mcp_missing_url_hint));
                 content.put(textContent(errOut.toString()));
                 res.put("isError", true);
                 res.put("content", content);
@@ -4898,8 +4898,8 @@ public class McpHttpServer {
                     out.put("vd_error_detail", vdDetail);
                 }
                 out.put("hint", targetDid > 0
-                        ? "가상 디스플레이는 활성 상태이나 앱/URL 실행에 실패했습니다."
-                        : "Shizuku/WADB 권한이 없거나 가상 디스플레이 생성에 실패했습니다. 메인 디스플레이 폴백이 차단되었습니다.");
+                        ? AppLanguage.wrap(ctx).getString(R.string.mcp_vd_launch_failed_hint)
+                        : AppLanguage.wrap(ctx).getString(R.string.mcp_vd_unavailable_hint));
             }
             boolean isAsync = args.optBoolean("async", false);
             if (isAsync) {
@@ -5139,8 +5139,8 @@ public class McpHttpServer {
             JSONObject out = new JSONObject();
             ScheduledTaskStore.Task t = new ScheduledTaskStore.Task();
             t.id = ScheduledTaskStore.newTaskId();
-            t.name = args.optString("name", "예약 작업").trim();
-            if (t.name.isEmpty()) t.name = "예약 작업";
+            t.name = args.optString("name", AppLanguage.wrap(ctx).getString(R.string.mcp_scheduled_task_default_name)).trim();
+            if (t.name.isEmpty()) t.name = AppLanguage.wrap(ctx).getString(R.string.mcp_scheduled_task_default_name);
             t.enabled = args.optBoolean("enabled", true);
             String reqMode = args.optString("mode", "batch");
             t.mode = ("webhook".equals(reqMode) || "automation".equals(reqMode) || "script".equals(reqMode))
@@ -5577,11 +5577,11 @@ public class McpHttpServer {
         }
         if ("a11y_dialog_confirm".equals(name)) {
             JSONObject out = AutomateToolsHelper.dialogConfirm(
-                    ctx,
-                    args.optString("title", "확인"),
+                    AppLanguage.wrap(ctx),
+                    args.optString("title", AppLanguage.wrap(ctx).getString(R.string.mcp_dialog_default_confirm_title)),
                     args.optString("message", ""),
-                    args.optString("positive_label", "확인"),
-                    args.optString("negative_label", "취소"),
+                    args.optString("positive_label", AppLanguage.wrap(ctx).getString(R.string.mcp_dialog_default_positive)),
+                    args.optString("negative_label", AppLanguage.wrap(ctx).getString(R.string.mcp_dialog_default_negative)),
                     args.optLong("timeout_ms", 60_000L),
                     args.optBoolean("bring_to_front", false));
             content.put(textContent(out.toString()));
@@ -5595,8 +5595,8 @@ public class McpHttpServer {
                 inputType = "multiline";
             }
             JSONObject out = AutomateToolsHelper.dialogInput(
-                    ctx,
-                    args.optString("title", "입력"),
+                    AppLanguage.wrap(ctx),
+                    args.optString("title", AppLanguage.wrap(ctx).getString(R.string.mcp_dialog_default_input_title)),
                     args.optString("message", ""),
                     args.optString("hint", ""),
                     args.optString("default_text", ""),
@@ -5612,8 +5612,8 @@ public class McpHttpServer {
         }
         if ("a11y_dialog_choice".equals(name)) {
             JSONObject out = AutomateToolsHelper.dialogChoice(
-                    ctx,
-                    args.optString("title", "선택"),
+                    AppLanguage.wrap(ctx),
+                    args.optString("title", AppLanguage.wrap(ctx).getString(R.string.mcp_dialog_default_choice_title)),
                     args.optJSONArray("items"),
                     args.optLong("timeout_ms", 60_000L),
                     args.optBoolean("bring_to_front", false));
@@ -5839,14 +5839,14 @@ public class McpHttpServer {
                 out = LocalLlmManager.getStatusJson(ctx);
             } else if ("agent".equals(action)) {
                 out = LocalLlmAgent.run(
-                        ctx,
+                        AppLanguage.wrap(ctx),
                         args.optString("prompt", ""),
                         args.optInt("max_steps", 6),
                         (float) args.optDouble("temperature", 0.1),
                         ACTIVE_AGENT_LISTENER.get());
             } else {
                 out = LocalLlmManager.generate(
-                        ctx,
+                        AppLanguage.wrap(ctx),
                         args.optString("system", ""),
                         args.optString("prompt", ""),
                         args.optInt("max_tokens", 256),
@@ -6463,11 +6463,11 @@ public class McpHttpServer {
             svc = McpAccessibilityService.getInstance();
         }
         if (svc == null) {
-            sendError(out, 503, "AccessibilityService is not enabled");
+            sendError(out, 503, AppLanguage.wrap(ctx).getString(R.string.mcp_accessibility_service_disabled));
             return;
         }
         if (McpAccessibilityService.getTargetDisplayId() < 0) {
-            sendError(out, 503, "Virtual display is not active. Call /api/launch first.");
+            sendError(out, 503, AppLanguage.wrap(ctx).getString(R.string.mcp_api_virtual_display_inactive));
             return;
         }
         boolean isApiEscapeKey = "POST".equals(method) && "/api/key".equals(path)

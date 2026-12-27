@@ -97,7 +97,7 @@ public class VirtualDisplayOverlay {
     private static final long BLACK_RECOVER_COOLDOWN_MS = 5000L;
     private static long lastBlackRecoverMs = 0L;
     private static android.content.BroadcastReceiver screenWakeReceiver = null;
-    private static volatile String currentIslandStep = "대기";
+    private static volatile String currentIslandStep = "";
     private static volatile String currentIslandClient = "";
     private static volatile String currentIslandApp = "VD";
     private static volatile android.os.IBinder ownerBinder = null;
@@ -187,7 +187,7 @@ public class VirtualDisplayOverlay {
     }
 
     public static void setWindowMode(Context rawCtx, String mode, boolean persistPref) {
-        final Context appCtx = rawCtx != null ? rawCtx.getApplicationContext() : null;
+        final Context appCtx = rawCtx != null ? AppLanguage.wrap(rawCtx.getApplicationContext()) : null;
         final String norm = (ShizukuBridge.VD_WIN_ON.equals(mode)
                 || ShizukuBridge.VD_WIN_PILL.equals(mode)
                 || ShizukuBridge.VD_WIN_BUBBLE.equals(mode)
@@ -428,7 +428,7 @@ public class VirtualDisplayOverlay {
     }
 
     public static void openHeadless(Context rawCtx, String launchPkg, boolean desktopMode) {
-        final Context appCtx = rawCtx.getApplicationContext();
+        final Context appCtx = AppLanguage.wrap(rawCtx.getApplicationContext());
         appContextRef = appCtx;
         final long openGen = vdLifecycleGen.incrementAndGet();
         lastOpenStage = "open_headless_queued";
@@ -526,7 +526,7 @@ public class VirtualDisplayOverlay {
                     }
                 } else {
                     String rawErr = obj.optString("error", "").trim();
-                    final String err = rawErr.isEmpty() ? "가상 디스플레이 생성 실패" : rawErr;
+                    final String err = rawErr.isEmpty() ? appCtx.getString(R.string.vdo_create_failed) : rawErr;
                     mainHandler.post(() -> Toast.makeText(appCtx, err, Toast.LENGTH_LONG).show());
                 }
             } catch (Exception ignored) {
@@ -540,7 +540,7 @@ public class VirtualDisplayOverlay {
     }
 
     public static void open(Context rawCtx, String launchPkg, boolean desktopMode, Boolean showWindowOverride) {
-        final Context appCtx = rawCtx.getApplicationContext();
+        final Context appCtx = AppLanguage.wrap(rawCtx.getApplicationContext());
         appContextRef = appCtx;
         final long openGen = vdLifecycleGen.incrementAndGet();
         lastOpenStage = "open_start";
@@ -587,7 +587,7 @@ public class VirtualDisplayOverlay {
     }
 
     public static void close(Context rawCtx) {
-        final Context appCtx = rawCtx != null ? rawCtx.getApplicationContext() : null;
+        final Context appCtx = rawCtx != null ? AppLanguage.wrap(rawCtx.getApplicationContext()) : null;
         final long closeGen = vdLifecycleGen.incrementAndGet();
         ShizukuBridge.invalidateVirtualDisplayCache();
         mainHandler.post(() -> {
@@ -966,7 +966,7 @@ public class VirtualDisplayOverlay {
                 }
                 final String finalMovedPkg = movedPkg;
                 mainHandler.post(() -> {
-                    Toast.makeText(appCtx, "전체화면으로 이동", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(appCtx, R.string.vdo_move_fullscreen, Toast.LENGTH_SHORT).show();
                     removeOverlayOnMain(appCtx, false);
                     showReturnPipPillOnMain(appCtx, finalMovedPkg, wasDesktop);
                 });
@@ -1005,7 +1005,7 @@ public class VirtualDisplayOverlay {
         pillRow.setPadding(dp(12), dp(4), dp(12), dp(4));
 
         islandStepTv = new TextView(appCtx);
-        islandStepTv.setText(currentIslandStep);
+        islandStepTv.setText((currentIslandStep == null || currentIslandStep.isEmpty()) ? AppLanguage.wrap(appCtx).getString(R.string.vd_island_idle) : currentIslandStep);
         islandStepTv.setTextColor(0xFFF1F5F9);
         islandStepTv.setTextSize(11f);
         islandStepTv.setSingleLine(true);
@@ -1084,7 +1084,7 @@ public class VirtualDisplayOverlay {
                             }
                         } else {
                             String rawErr = obj.optString("error", "").trim();
-                            final String err = rawErr.isEmpty() ? "가상 디스플레이 생성 실패" : rawErr;
+                            final String err = rawErr.isEmpty() ? appCtx.getString(R.string.vdo_create_failed) : rawErr;
                             mainHandler.post(() -> {
                                 Toast.makeText(appCtx, err, Toast.LENGTH_LONG).show();
                                 removeOverlayOnMain(appCtx, false);
@@ -1683,7 +1683,8 @@ public class VirtualDisplayOverlay {
 
     /** Flashes the Dynamic Island pill border 3 times and shows completion state. */
     public static void notifyCompleted() {
-        currentIslandStep = "완료";
+        Context cRef = appContextRef;
+        currentIslandStep = cRef != null ? AppLanguage.wrap(cRef).getString(R.string.vd_island_done) : "Done";
         mainHandler.post(() -> {
             if (islandStepTv != null) {
                 islandStepTv.setText(currentIslandStep);
@@ -2030,7 +2031,7 @@ public class VirtualDisplayOverlay {
         pill.setElevation(dp(6));
 
         TextView tvReturn = new TextView(appCtx);
-        tvReturn.setText("PiP로");
+        tvReturn.setText(R.string.vdo_to_pip);
         tvReturn.setTextColor(Color.WHITE);
         tvReturn.setTextSize(12.5f);
         tvReturn.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
@@ -2064,7 +2065,7 @@ public class VirtualDisplayOverlay {
                 } catch (Throwable ignored) {
                 }
                 dismissReturnPipPillOnMain();
-                Toast.makeText(appCtx, "PiP 버튼 숨김", Toast.LENGTH_SHORT).show();
+                Toast.makeText(appCtx, R.string.vdo_hide_pip, Toast.LENGTH_SHORT).show();
             };
 
             @Override
@@ -2145,7 +2146,7 @@ public class VirtualDisplayOverlay {
             open(appCtx, "", desktop, null);
             int vdId = ShizukuBridge.awaitVirtualDisplayReady(4000L);
             if (vdId <= 0) {
-                mainHandler.post(() -> Toast.makeText(appCtx, "가상 디스플레이 준비 실패", Toast.LENGTH_SHORT).show());
+                mainHandler.post(() -> Toast.makeText(appCtx, R.string.vdo_prepare_failed, Toast.LENGTH_SHORT).show());
                 return;
             }
             boolean moved = false;
@@ -2168,7 +2169,7 @@ public class VirtualDisplayOverlay {
                 } catch (Throwable ignored) {
                 }
             }
-            mainHandler.post(() -> Toast.makeText(appCtx, "PiP로 이동", Toast.LENGTH_SHORT).show());
+            mainHandler.post(() -> Toast.makeText(appCtx, R.string.vdo_move_pip, Toast.LENGTH_SHORT).show());
         }, "vd-return-pip").start();
     }
 }

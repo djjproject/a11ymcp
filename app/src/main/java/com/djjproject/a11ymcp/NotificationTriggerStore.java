@@ -754,7 +754,7 @@ public final class NotificationTriggerStore {
             for (String tok : days.split(",")) {
                 if (String.valueOf(isoDow).equals(tok.trim())) return null;
             }
-            return "요일 제한 (" + days + ")";
+            return AppLanguage.wrap(ctx).getString(R.string.trig_guard_days_fmt, days);
         } else if ("time".equals(type)) {
             String ts = c.optString("start", "").trim();
             String te = c.optString("end", "").trim();
@@ -765,39 +765,40 @@ public final class NotificationTriggerStore {
             boolean inRange = (startMin <= endMin)
                     ? (curMin >= startMin && curMin <= endMin)
                     : (curMin >= startMin || curMin <= endMin);
-            return inRange ? null : ("시간대 제한 (" + ts + "~" + te + ")");
+            return inRange ? null : AppLanguage.wrap(ctx).getString(R.string.trig_guard_time_fmt, ts, te);
         } else if ("battery".equals(type)) {
             int pct = getBatteryPercent(ctx);
             if (pct < 0) return null;
             String op = c.optString("op", "lte").trim().toLowerCase(Locale.ROOT);
             int level = Math.max(1, Math.min(100, c.optInt("level", 20)));
             boolean ok = "gte".equals(op) ? (pct >= level) : (pct <= level);
-            return ok ? null : ("배터리 조건 불일치 (현재 " + pct + "% / 조건 " + ("gte".equals(op) ? ">=" : "<=") + level + "%)");
+            return ok ? null : AppLanguage.wrap(ctx).getString(R.string.trig_guard_battery_fmt, pct, "gte".equals(op) ? ">=" : "<=", level);
         } else if ("charging".equals(type)) {
             boolean chg = isDeviceCharging(ctx);
             String want = c.optString("state", "charging").trim().toLowerCase(Locale.ROOT);
             boolean wantChg = !"not_charging".equals(want);
-            return (chg == wantChg) ? null : (wantChg ? "충전 중 아님" : "충전 중임");
+            return (chg == wantChg) ? null : AppLanguage.wrap(ctx).getString(wantChg ? R.string.trig_guard_not_charging : R.string.trig_guard_charging);
         } else if ("wifi".equals(type)) {
             String want = c.optString("state", "connected").trim().toLowerCase(Locale.ROOT);
             String ssid = c.optString("ssid", "").trim();
             boolean conn = isWifiConnectedMatching(ctx, ssid);
             if ("disconnected".equals(want)) {
-                return !conn ? null : ("Wi-Fi 연결됨" + (!ssid.isEmpty() ? (" (" + ssid + ")") : ""));
+                return !conn ? null : (AppLanguage.wrap(ctx).getString(R.string.trig_guard_wifi_connected) + (!ssid.isEmpty() ? (" (" + ssid + ")") : ""));
             }
-            return conn ? null : ("Wi-Fi 조건 불일치" + (!ssid.isEmpty() ? (" (" + ssid + ")") : ""));
+            return conn ? null : (AppLanguage.wrap(ctx).getString(R.string.trig_guard_wifi_mismatch) + (!ssid.isEmpty() ? (" (" + ssid + ")") : ""));
         } else if ("screen".equals(type)) {
             boolean on = isScreenInteractive(ctx);
             String want = c.optString("state", "on").trim().toLowerCase(Locale.ROOT);
             boolean wantOn = !"off".equals(want);
-            return (on == wantOn) ? null : (wantOn ? "화면 꺼짐 상태" : "화면 켜짐 상태");
+            return (on == wantOn) ? null : AppLanguage.wrap(ctx).getString(wantOn ? R.string.trig_guard_screen_off : R.string.trig_guard_screen_on);
         }
         return null;
     }
 
     public static String getGuardBlockReason(Context ctx, Trigger t, long nowMs) {
-        if (t == null || !t.enabled) return "비활성화";
-        if (t.automationId == null || t.automationId.isEmpty()) return "대상 루틴 없음";
+        final Context lctx = AppLanguage.wrap(ctx);
+        if (t == null || !t.enabled) return lctx.getString(R.string.trig_guard_disabled);
+        if (t.automationId == null || t.automationId.isEmpty()) return lctx.getString(R.string.trig_guard_no_routine);
         JSONArray conds = t.getEffectiveConditions();
         String today = todayDateStr(nowMs);
         List<JSONObject> stateConds = new ArrayList<>();
@@ -809,10 +810,10 @@ public final class NotificationTriggerStore {
                 long cd = Math.max(0L, c.optLong("sec", 0L));
                 if (cd > 0L && t.lastTriggeredMs > 0L) {
                     long remSec = ((cd * 1000L) - (nowMs - t.lastTriggeredMs) + 999L) / 1000L;
-                    if (remSec > 0L) return "쿨다운 대기 (" + remSec + "초 남음)";
+                    if (remSec > 0L) return lctx.getString(R.string.trig_guard_cooldown_fmt, remSec);
                 }
             } else if ("once_per_day".equals(ct)) {
-                if (today.equals(t.lastTriggeredDate)) return "하루 1회 제한";
+                if (today.equals(t.lastTriggeredDate)) return lctx.getString(R.string.trig_guard_once_per_day);
             } else {
                 stateConds.add(c);
             }
@@ -826,7 +827,7 @@ public final class NotificationTriggerStore {
                 if (r == null) return null; // OR: at least one condition passed!
                 reasons.add(r);
             }
-            return "OR 조건 미충족 (" + String.join(", ", reasons) + ")";
+            return lctx.getString(R.string.trig_guard_or_unmet_fmt, String.join(", ", reasons));
         } else {
             for (JSONObject c : stateConds) {
                 String r = evaluateSingleCondition(ctx, t, c, nowMs);
@@ -909,7 +910,7 @@ public final class NotificationTriggerStore {
             if (blockReason != null) {
                 String tLabel = (t.name != null && !t.name.isEmpty()) ? t.name : t.id;
                 McpBridgeService.appendLog(ctx, "TRIGGER",
-                        "가드 차단: " + tLabel + " (" + normType + ") — " + blockReason);
+                        AppLanguage.wrap(ctx).getString(R.string.trig_log_guard_blocked_fmt, tLabel, normType, blockReason));
                 continue;
             }
             AutomationStore.Routine targetRoutine = AutomationStore.getById(ctx, t.automationId);
@@ -919,7 +920,7 @@ public final class NotificationTriggerStore {
                 String tLabel = (t.name != null && !t.name.isEmpty()) ? t.name : t.id;
                 String holder = ScreenLeaseManager.getInstance().getHolderName();
                 McpBridgeService.appendLog(ctx, "TRIGGER",
-                        "건너뜀: " + tLabel + " (" + normType + ") — 화면 사용 중"
+                        AppLanguage.wrap(ctx).getString(R.string.trig_log_skipped_busy_fmt, tLabel, normType)
                                 + (!holder.isEmpty() ? (" (" + holder + ")") : ""));
                 continue;
             }
@@ -965,8 +966,7 @@ public final class NotificationTriggerStore {
             }
         }
         McpBridgeService.appendLog(ctx, "TRIGGER",
-                "발동: " + tLabel + " (" + t.getEffectiveType() + ") → " + rName
-                        + " (#" + t.triggerCount + ")" + extra);
+                AppLanguage.wrap(ctx).getString(R.string.trig_log_fired_fmt, tLabel, t.getEffectiveType(), rName, t.triggerCount) + extra);
     }
 
     public static synchronized boolean fireById(Context ctx, String triggerId, JSONObject eventPayload, boolean ignoreGuards) {
@@ -982,7 +982,7 @@ public final class NotificationTriggerStore {
                 if (blockReason != null) {
                     String tLabel = (t.name != null && !t.name.isEmpty()) ? t.name : t.id;
                     McpBridgeService.appendLog(ctx, "TRIGGER",
-                            "가드 차단: " + tLabel + " (" + t.getEffectiveType() + ") — " + blockReason);
+                            AppLanguage.wrap(ctx).getString(R.string.trig_log_guard_blocked_fmt, tLabel, t.getEffectiveType(), blockReason));
                     return false;
                 }
                 AutomationStore.Routine targetRoutine = AutomationStore.getById(ctx, t.automationId);
@@ -992,7 +992,7 @@ public final class NotificationTriggerStore {
                     String tLabel = (t.name != null && !t.name.isEmpty()) ? t.name : t.id;
                     String holder = ScreenLeaseManager.getInstance().getHolderName();
                     McpBridgeService.appendLog(ctx, "TRIGGER",
-                            "건너뜀: " + tLabel + " (" + t.getEffectiveType() + ") — 화면 사용 중"
+                            AppLanguage.wrap(ctx).getString(R.string.trig_log_skipped_busy_fmt, tLabel, t.getEffectiveType())
                                     + (!holder.isEmpty() ? (" (" + holder + ")") : ""));
                     return false;
                 }

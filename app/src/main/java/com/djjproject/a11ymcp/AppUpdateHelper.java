@@ -151,24 +151,24 @@ public class AppUpdateHelper {
 
     public static String getStatusSummary(Context ctx) {
         UpdateInfo info = getCachedInfo(ctx);
-        String cur = info.currentVersion != null && !info.currentVersion.isEmpty() ? ("v" + info.currentVersion) : "알 수 없음";
+        String cur = info.currentVersion != null && !info.currentVersion.isEmpty() ? ("v" + info.currentVersion) : AppLanguage.wrap(ctx).getString(R.string.update_status_unknown);
         if (info.checking) {
-            return cur + " (최신 확인 중…)";
+            return AppLanguage.wrap(ctx).getString(R.string.update_status_checking_fmt, cur);
         }
         if (!info.checked) {
             return cur;
         }
         if (info.error != null && !info.error.isEmpty()) {
-            return cur + " (확인 실패)";
+            return AppLanguage.wrap(ctx).getString(R.string.update_status_failed_fmt, cur);
         }
         if (info.updateAvailable && info.latestTag != null && !info.latestTag.isEmpty()) {
-            return cur + " (업데이트 가능: " + info.latestTag + ")";
+            return AppLanguage.wrap(ctx).getString(R.string.update_status_available_fmt, cur, info.latestTag);
         }
-        return cur + " (최신)";
+        return AppLanguage.wrap(ctx).getString(R.string.update_status_latest_fmt, cur);
     }
 
     public static void checkLatestAsync(Context rawCtx, boolean force, Runnable onDone) {
-        final Context appCtx = rawCtx.getApplicationContext();
+        final Context appCtx = AppLanguage.wrap(rawCtx.getApplicationContext());
         UpdateInfo existing = cachedInfo;
         long now = System.currentTimeMillis();
         if (existing.checking) {
@@ -223,14 +223,14 @@ public class AppUpdateHelper {
                 if (code == 403 || code == 429) {
                     // Unauthenticated api.github.com is rate-limited (60/hr/IP); fallback to web redirect (no rate limit).
                     if (!fallbackCheckViaWebRedirect(next, targetAsset)) {
-                        next.error = "GitHub API 요청 한도 초과 (HTTP " + code + ")";
+                        next.error = appCtx.getString(R.string.update_error_rate_limit_fmt, code);
                     }
                 } else if (code < 200 || code >= 300) {
                     next.error = "GitHub API HTTP " + code;
                 } else {
                     JSONObject obj = pickHighestVersionRelease(new String(baos.toByteArray(), StandardCharsets.UTF_8), targetAsset);
                     if (obj == null) {
-                        next.error = "유효한 릴리즈 정보를 찾을 수 없습니다";
+                        next.error = appCtx.getString(R.string.update_error_invalid_release);
                     } else {
                         String tag = obj.optString("tag_name", "").trim();
                         next.latestTag = tag;
@@ -264,7 +264,7 @@ public class AppUpdateHelper {
     }
 
     public static void fetchRecentReleasesAsync(Context rawCtx, ReleaseListCallback cb) {
-        final Context appCtx = rawCtx.getApplicationContext();
+        final Context appCtx = AppLanguage.wrap(rawCtx.getApplicationContext());
         final boolean isLite = McpToolConfig.isLiteFlavor(appCtx);
         final String targetAsset = isLite ? "a11ymcp-lite.apk" : "a11ymcp-full.apk";
         new Thread(() -> {
@@ -289,12 +289,12 @@ public class AppUpdateHelper {
                 }
                 conn.disconnect();
                 if (code < 200 || code >= 300) {
-                    if ((code == 403 || code == 429) && fallbackFetchReleasesViaWeb(list, targetAsset)) {
+                    if ((code == 403 || code == 429) && fallbackFetchReleasesViaWeb(appCtx, list, targetAsset)) {
                         if (cb != null) mainHandler.post(() -> cb.onComplete(true, list, ""));
                         return;
                     }
                     final String errMsg = (code == 403 || code == 429)
-                            ? "GitHub API 요청 한도 초과 (HTTP " + code + ")"
+                            ? appCtx.getString(R.string.update_error_rate_limit_fmt, code)
                             : ("GitHub API HTTP " + code);
                     if (cb != null) mainHandler.post(() -> cb.onComplete(false, list, errMsg));
                     return;
@@ -363,7 +363,7 @@ public class AppUpdateHelper {
         }
     }
 
-    private static boolean fallbackFetchReleasesViaWeb(java.util.List<ReleaseEntry> out, String targetAsset) {
+    private static boolean fallbackFetchReleasesViaWeb(Context appCtx, java.util.List<ReleaseEntry> out, String targetAsset) {
         try {
             HttpURLConnection conn = (HttpURLConnection) new URL("https://github.com/" + REPO + "/releases").openConnection();
             conn.setConnectTimeout(8000);
@@ -396,7 +396,7 @@ public class AppUpdateHelper {
                     e.name = "A11yMCP " + tag;
                     e.htmlUrl = "https://github.com/" + REPO + "/releases/tag/" + tag;
                     e.downloadUrl = "https://github.com/" + REPO + "/releases/download/" + tag + "/" + targetAsset;
-                    e.body = "(GitHub API 한도 초과로 웹 목록에서 불러왔습니다. 상세 노트는 'GitHub에서 보기'를 눌러 확인하세요.)";
+                    e.body = appCtx.getString(R.string.update_release_web_fallback_note);
                     out.add(e);
                 }
             }
@@ -408,7 +408,7 @@ public class AppUpdateHelper {
 
     public static void cleanupStaleUpdateApk(Context rawCtx) {
         if (rawCtx == null) return;
-        final Context appCtx = rawCtx.getApplicationContext();
+        final Context appCtx = AppLanguage.wrap(rawCtx.getApplicationContext());
         new Thread(() -> {
             try {
                 if (isDownloading || installRunning) return;
@@ -449,7 +449,7 @@ public class AppUpdateHelper {
     }
 
     public static File getDownloadedApkFile(Context rawCtx) {
-        Context appCtx = rawCtx.getApplicationContext();
+        Context appCtx = AppLanguage.wrap(rawCtx.getApplicationContext());
         File dir = appCtx.getExternalCacheDir();
         if (dir == null) dir = appCtx.getCacheDir();
         return new File(dir, "a11ymcp-update.apk");
@@ -457,7 +457,7 @@ public class AppUpdateHelper {
 
     private static File downloadApkFile(Context appCtx, String downloadUrl, InstallCallback cb) throws Exception {
         isDownloading = true;
-        postProgress(cb, "최신 APK 다운로드 중…");
+        postProgress(cb, appCtx.getString(R.string.update_progress_download_start));
         File apkFile = getDownloadedApkFile(appCtx);
         if (apkFile.exists()) apkFile.delete();
 
@@ -466,7 +466,7 @@ public class AppUpdateHelper {
             conn = openFollowingRedirects(downloadUrl);
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) {
-                throw new IllegalStateException("APK 다운로드 실패 (HTTP " + code + ")");
+                throw new IllegalStateException(appCtx.getString(R.string.update_error_download_http_fmt, code));
             }
             long total = conn.getContentLengthLong();
             long downloaded = 0L;
@@ -483,9 +483,9 @@ public class AppUpdateHelper {
                         lastNotify = now;
                         if (total > 0) {
                             int pct = (int) Math.min(100, (downloaded * 100L) / total);
-                            postProgress(cb, "APK 다운로드 중… " + pct + "%");
+                            postProgress(cb, appCtx.getString(R.string.update_progress_download_percent_fmt, pct));
                         } else {
-                            postProgress(cb, "APK 다운로드 중… " + (downloaded / 1024) + " KB");
+                            postProgress(cb, appCtx.getString(R.string.update_progress_download_kb_fmt, downloaded / 1024));
                         }
                     }
                 }
@@ -497,7 +497,7 @@ public class AppUpdateHelper {
 
         long size = apkFile.length();
         if (size < 100_000L) {
-            throw new IllegalStateException("다운로드된 APK 크기가 비정상입니다 (" + size + " bytes)");
+            throw new IllegalStateException(appCtx.getString(R.string.update_error_download_size_fmt, size));
         }
         verifyDownloadedApk(appCtx, apkFile, downloadUrl);
         return apkFile;
@@ -568,11 +568,11 @@ public class AppUpdateHelper {
                     : pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
             if (archiveInfo == null) {
                 apkFile.delete();
-                throw new IllegalStateException("다운로드된 APK를 파싱할 수 없습니다 (손상된 파일)");
+                throw new IllegalStateException(appCtx.getString(R.string.update_error_apk_parse));
             }
             if (archiveInfo.packageName != null && !archiveInfo.packageName.equals(appCtx.getPackageName())) {
                 apkFile.delete();
-                throw new IllegalStateException("패키지 불일치: " + archiveInfo.packageName);
+                throw new IllegalStateException(appCtx.getString(R.string.update_error_package_mismatch_fmt, archiveInfo.packageName));
             }
             String apkVer = normalizeVersion(archiveInfo.versionName);
             String expectedVer = extractVersionFromDownloadUrl(downloadUrl);
@@ -585,8 +585,7 @@ public class AppUpdateHelper {
             if (!apkVer.isEmpty() && !expectedVer.isEmpty() && compareVersions(apkVer, expectedVer) < 0) {
                 apkFile.delete();
                 throw new IllegalStateException(
-                        "릴리즈 APK가 구버전입니다 (다운로드: v" + apkVer + " / 대상: v" + expectedVer
-                                + "). 최신 APK 빌드가 포함된 릴리즈가 필요합니다.");
+                        appCtx.getString(R.string.update_error_release_old_fmt, apkVer, expectedVer));
             }
         } catch (IllegalStateException e) {
             throw e;
@@ -595,9 +594,9 @@ public class AppUpdateHelper {
     }
 
     public static void installViaShizukuAsync(Context rawCtx, String downloadUrl, InstallCallback cb) {
-        final Context appCtx = rawCtx.getApplicationContext();
+        final Context appCtx = AppLanguage.wrap(rawCtx.getApplicationContext());
         if (installRunning) {
-            if (cb != null) mainHandler.post(() -> cb.onComplete(false, "이미 업데이트가 진행 중입니다."));
+            if (cb != null) mainHandler.post(() -> cb.onComplete(false, appCtx.getString(R.string.update_error_install_running)));
             return;
         }
         installRunning = true;
@@ -605,7 +604,7 @@ public class AppUpdateHelper {
             try {
                 File apkFile = downloadApkFile(appCtx, downloadUrl, cb);
                 long size = apkFile.length();
-                postProgress(cb, "Shizuku로 APK 설치 중… (잠시 후 앱이 재시작됩니다)");
+                postProgress(cb, appCtx.getString(R.string.update_progress_install_shizuku));
                 String escaped = apkFile.getAbsolutePath().replace("'", "'\\''");
                 int userId = android.os.Process.myUid() / 100000;
                 String pkg = appCtx.getPackageName();
@@ -619,7 +618,7 @@ public class AppUpdateHelper {
                 JSONObject cpRes = new JSONObject(cpJson);
                 if (cpRes.optInt("exit", -1) != 0) {
                     String cpErr = cpRes.optString("stderr", cpRes.optString("stdout", "cp failed")).trim();
-                    postComplete(cb, false, "APK 스테이징 실패: " + cpErr);
+                    postComplete(cb, false, appCtx.getString(R.string.update_error_apk_stage_fmt, cpErr));
                     return;
                 }
 
@@ -663,13 +662,13 @@ public class AppUpdateHelper {
                             "if [ -f '" + errFlag + "' ]; then cat '" + outLog + "'; else echo PENDING; fi");
                     String chkOut = new JSONObject(chkJson).optString("stdout", "").trim();
                     if (!"PENDING".equals(chkOut) && !chkOut.isEmpty()) {
-                        postComplete(cb, false, "Shizuku 설치 실패: " + chkOut);
+                        postComplete(cb, false, appCtx.getString(R.string.update_error_shizuku_install_fmt, chkOut));
                         return;
                     }
                 }
-                postComplete(cb, true, "업데이트 설치 요청 완료 — 잠시 후 앱이 재시작됩니다.");
+                postComplete(cb, true, appCtx.getString(R.string.update_complete_shizuku));
             } catch (Throwable t) {
-                postComplete(cb, false, "업데이트 오류: " + (t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()));
+                postComplete(cb, false, appCtx.getString(R.string.update_error_install_fmt, t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()));
             } finally {
                 installRunning = false;
             }
@@ -677,16 +676,16 @@ public class AppUpdateHelper {
     }
 
     public static void downloadAndInstallPromptAsync(Context rawCtx, String downloadUrl, InstallCallback cb) {
-        final Context appCtx = rawCtx.getApplicationContext();
+        final Context appCtx = AppLanguage.wrap(rawCtx.getApplicationContext());
         if (installRunning) {
-            if (cb != null) mainHandler.post(() -> cb.onComplete(false, "이미 다운로드가 진행 중입니다."));
+            if (cb != null) mainHandler.post(() -> cb.onComplete(false, appCtx.getString(R.string.update_error_download_running)));
             return;
         }
         installRunning = true;
         new Thread(() -> {
             try {
                 downloadApkFile(appCtx, downloadUrl, cb);
-                postProgress(cb, "다운로드 완료 — 설치 화면 여는 중…");
+                postProgress(cb, appCtx.getString(R.string.update_progress_install_open));
                 mainHandler.post(() -> {
                     try {
                         Uri apkUri = ApkFileProvider.getApkUri(appCtx);
@@ -697,8 +696,8 @@ public class AppUpdateHelper {
                         boolean canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O
                                 || appCtx.getPackageManager().canRequestPackageInstalls();
                         String doneMsg = canInstall
-                                ? "설치 화면을 열었습니다. 안내에 따라 업데이트를 완료하세요."
-                                : "설치 화면을 열었습니다. 처음 설치 시 '이 출처 허용'을 켜고 진행하세요.";
+                                ? appCtx.getString(R.string.update_complete_installer)
+                                : appCtx.getString(R.string.update_complete_installer_source_permission);
                         if (cb != null) cb.onComplete(true, doneMsg);
                     } catch (Throwable t) {
                         // Fallback to browser download if PackageInstaller launch fails
@@ -706,15 +705,15 @@ public class AppUpdateHelper {
                             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl));
                             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                             appCtx.startActivity(i);
-                            if (cb != null) cb.onComplete(true, "브라우저로 APK 다운로드를 열었습니다.");
+                            if (cb != null) cb.onComplete(true, appCtx.getString(R.string.update_complete_browser_download));
                         } catch (Throwable t2) {
                             String err = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
-                            if (cb != null) cb.onComplete(false, "설치 화면 열기 실패: " + err);
+                            if (cb != null) cb.onComplete(false, appCtx.getString(R.string.update_error_installer_open_fmt, err));
                         }
                     }
                 });
             } catch (Throwable t) {
-                postComplete(cb, false, "다운로드 오류: " + (t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()));
+                postComplete(cb, false, appCtx.getString(R.string.update_error_download_fmt, t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()));
             } finally {
                 installRunning = false;
             }
@@ -727,7 +726,7 @@ public class AppUpdateHelper {
             if (dm != null) {
                 DownloadManager.Request req = new DownloadManager.Request(Uri.parse(downloadUrl));
                 req.setTitle(fileName);
-                req.setDescription("다운로드 완료 후 알림을 눌러 설치하세요");
+                req.setDescription(AppLanguage.wrap(ctx).getString(R.string.update_notification_download_desc));
                 req.setMimeType("application/vnd.android.package-archive");
                 req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);

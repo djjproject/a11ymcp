@@ -69,6 +69,64 @@ public final class LocalLlmManager {
             this.recommendedSpec = recommendedSpec;
             this.description = description;
         }
+
+        public String getLocalizedDisplayName(Context ctx) {
+            if (ctx != null && "exaone-3.5-2.4b".equals(id)) {
+                return AppLanguage.wrap(ctx).getString(R.string.llm_preset_exaone_2_4b_title);
+            }
+            return displayName;
+        }
+
+        public String getLocalizedBadge(Context ctx) {
+            if (ctx == null) return badge;
+            Context lctx = AppLanguage.wrap(ctx);
+            switch (id) {
+                case "hammer2.1-1.5b": return lctx.getString(R.string.llm_preset_hammer_1_5b_badge);
+                case "mcp-dispatch-qwen3-1.7b": return lctx.getString(R.string.llm_preset_mcp_dispatch_badge);
+                case "qwen3-1.7b": return lctx.getString(R.string.llm_preset_qwen3_1_7b_badge);
+                case "qwen2.5-1.5b": return lctx.getString(R.string.llm_preset_qwen2_5_1_5b_badge);
+                case "exaone-3.5-2.4b": return lctx.getString(R.string.llm_preset_exaone_2_4b_badge);
+                case "hammer2.1-3b": return lctx.getString(R.string.llm_preset_hammer_3b_badge);
+                case "qwen3-4b": return lctx.getString(R.string.llm_preset_qwen3_4b_badge);
+                case "gemma-4-e2b": return lctx.getString(R.string.llm_preset_gemma4_e2b_badge);
+                case "gemma-4-e4b": return lctx.getString(R.string.llm_preset_gemma4_e4b_badge);
+                default: return badge;
+            }
+        }
+
+        public String getLocalizedRecommendedSpec(Context ctx) {
+            if (ctx == null) return recommendedSpec;
+            Context lctx = AppLanguage.wrap(ctx);
+            switch (id) {
+                case "hammer2.1-1.5b": return lctx.getString(R.string.llm_preset_hammer_1_5b_spec);
+                case "mcp-dispatch-qwen3-1.7b": return lctx.getString(R.string.llm_preset_mcp_dispatch_spec);
+                case "qwen3-1.7b": return lctx.getString(R.string.llm_preset_qwen3_1_7b_spec);
+                case "qwen2.5-1.5b": return lctx.getString(R.string.llm_preset_qwen2_5_1_5b_spec);
+                case "exaone-3.5-2.4b": return lctx.getString(R.string.llm_preset_exaone_2_4b_spec);
+                case "hammer2.1-3b": return lctx.getString(R.string.llm_preset_hammer_3b_spec);
+                case "qwen3-4b": return lctx.getString(R.string.llm_preset_qwen3_4b_spec);
+                case "gemma-4-e2b": return lctx.getString(R.string.llm_preset_gemma4_e2b_spec);
+                case "gemma-4-e4b": return lctx.getString(R.string.llm_preset_gemma4_e4b_spec);
+                default: return recommendedSpec;
+            }
+        }
+
+        public String getLocalizedDescription(Context ctx) {
+            if (ctx == null) return description;
+            Context lctx = AppLanguage.wrap(ctx);
+            switch (id) {
+                case "hammer2.1-1.5b": return lctx.getString(R.string.llm_preset_hammer_1_5b_desc);
+                case "mcp-dispatch-qwen3-1.7b": return lctx.getString(R.string.llm_preset_mcp_dispatch_desc);
+                case "qwen3-1.7b": return lctx.getString(R.string.llm_preset_qwen3_1_7b_desc);
+                case "qwen2.5-1.5b": return lctx.getString(R.string.llm_preset_qwen2_5_1_5b_desc);
+                case "exaone-3.5-2.4b": return lctx.getString(R.string.llm_preset_exaone_2_4b_desc);
+                case "hammer2.1-3b": return lctx.getString(R.string.llm_preset_hammer_3b_desc);
+                case "qwen3-4b": return lctx.getString(R.string.llm_preset_qwen3_4b_desc);
+                case "gemma-4-e2b": return lctx.getString(R.string.llm_preset_gemma4_e2b_desc);
+                case "gemma-4-e4b": return lctx.getString(R.string.llm_preset_gemma4_e4b_desc);
+                default: return description;
+            }
+        }
     }
 
     public static final List<ModelPreset> PRESETS = Collections.unmodifiableList(Arrays.asList(
@@ -455,7 +513,7 @@ public final class LocalLlmManager {
     public static void downloadModelAsync(Context ctx, String urlStr, String fileName, DownloadListener listener) {
         if (!downloading.compareAndSet(false, true)) {
             if (listener != null) {
-                listener.onError(fileName, "이미 다른 모델을 다운로드 중입니다.");
+                listener.onError(fileName, AppLanguage.wrap(ctx).getString(R.string.llm_error_model_download_running));
             }
             return;
         }
@@ -464,7 +522,7 @@ public final class LocalLlmManager {
         activeDownloadFile = safeName;
         activeDownloadPercent = 0;
 
-        Context appCtx = ctx.getApplicationContext();
+        Context appCtx = AppLanguage.wrap(ctx.getApplicationContext());
         Thread t = new Thread(() -> {
             synchronized (DOWNLOAD_LOCK) {
                 activeDownloadThread = Thread.currentThread();
@@ -563,11 +621,11 @@ public final class LocalLlmManager {
                 completedFile = target;
             } catch (InterruptedException ie) {
                 if (part.exists()) part.delete();
-                errorMsg = "다운로드가 취소되었습니다.";
+                errorMsg = appCtx.getString(R.string.llm_error_download_cancelled);
             } catch (Throwable err) {
                 if (part.exists()) part.delete();
                 if (downloadCancelRequested.get()) {
-                    errorMsg = "다운로드가 취소되었습니다.";
+                    errorMsg = appCtx.getString(R.string.llm_error_download_cancelled);
                 } else {
                     errorMsg = err.getMessage() != null ? err.getMessage() : err.toString();
                 }
@@ -590,7 +648,7 @@ public final class LocalLlmManager {
                 if (completedFile != null) {
                     listener.onComplete(safeName, completedFile);
                 } else {
-                    listener.onError(safeName, errorMsg != null ? errorMsg : "다운로드에 실패했습니다.");
+                    listener.onError(safeName, errorMsg != null ? errorMsg : appCtx.getString(R.string.llm_error_download_failed));
                 }
             }
         }, "local-llm-download");
@@ -600,12 +658,12 @@ public final class LocalLlmManager {
     public static void importModelFromUriAsync(Context ctx, Uri uri, DownloadListener listener) {
         if (!downloading.compareAndSet(false, true)) {
             if (listener != null) {
-                listener.onError("", "이미 다른 모델 작업이 진행 중입니다.");
+                listener.onError("", AppLanguage.wrap(ctx).getString(R.string.llm_error_model_operation_running));
             }
             return;
         }
         downloadCancelRequested.set(false);
-        Context appCtx = ctx.getApplicationContext();
+        Context appCtx = AppLanguage.wrap(ctx.getApplicationContext());
         Thread t = new Thread(() -> {
             synchronized (DOWNLOAD_LOCK) {
                 activeDownloadThread = Thread.currentThread();
@@ -626,7 +684,7 @@ public final class LocalLlmManager {
             String errorMsg = null;
             try (InputStream is = appCtx.getContentResolver().openInputStream(uri)) {
                 if (is == null) {
-                    throw new RuntimeException("선택한 파일을 열 수 없습니다.");
+                    throw new RuntimeException(appCtx.getString(R.string.llm_error_file_open));
                 }
                 long total = queryUriFileSize(appCtx, uri);
                 long copied = 0L;
@@ -657,17 +715,17 @@ public final class LocalLlmManager {
                 }
                 if (target.exists()) target.delete();
                 if (!part.renameTo(target)) {
-                    throw new RuntimeException("파일 저장에 실패했습니다.");
+                    throw new RuntimeException(appCtx.getString(R.string.llm_error_file_save));
                 }
                 setActiveModelName(appCtx, target.getName());
                 completedFile = target;
             } catch (InterruptedException ie) {
                 if (part.exists()) part.delete();
-                errorMsg = "가져오기가 취소되었습니다.";
+                errorMsg = appCtx.getString(R.string.llm_error_import_cancelled);
             } catch (Throwable err) {
                 if (part.exists()) part.delete();
                 if (downloadCancelRequested.get()) {
-                    errorMsg = "가져오기가 취소되었습니다.";
+                    errorMsg = appCtx.getString(R.string.llm_error_import_cancelled);
                 } else {
                     errorMsg = err.getMessage() != null ? err.getMessage() : err.toString();
                 }
@@ -683,7 +741,7 @@ public final class LocalLlmManager {
                 if (completedFile != null) {
                     listener.onComplete(safeName, completedFile);
                 } else {
-                    listener.onError(safeName, errorMsg != null ? errorMsg : "가져오기에 실패했습니다.");
+                    listener.onError(safeName, errorMsg != null ? errorMsg : appCtx.getString(R.string.llm_error_import_failed));
                 }
             }
         }, "local-llm-import");
@@ -714,7 +772,7 @@ public final class LocalLlmManager {
     }
 
     public static void deleteModelAsync(Context ctx, String fileName, Runnable onDone) {
-        final Context appCtx = ctx.getApplicationContext();
+        final Context appCtx = AppLanguage.wrap(ctx.getApplicationContext());
         Thread t = new Thread(() -> {
             try {
                 deleteModel(appCtx, fileName);
@@ -989,21 +1047,25 @@ public final class LocalLlmManager {
         try {
             if (userPrompt == null || userPrompt.trim().isEmpty()) {
                 out.put("ok", false);
-                out.put("error", "prompt is required");
+                out.put("error_code", "invalid_prompt");
+                out.put("error", AppLanguage.wrap(ctx).getString(R.string.llm_error_invalid_prompt));
+                out.put("hint", AppLanguage.wrap(ctx).getString(R.string.llm_error_invalid_prompt));
                 return out;
             }
             if (!ensureNativeLoaded()) {
                 out.put("ok", false);
+                out.put("error_code", "native_llm_unavailable");
                 out.put("error", "native_llm_unavailable");
-                out.put("hint", "이 빌드에 llama.cpp 네이티브 엔진(libllama_jni.so)이 포함되어 있지 않습니다. 정식 GitHub 릴리즈 APK를 설치해 주세요.");
+                out.put("hint", AppLanguage.wrap(ctx).getString(R.string.llm_hint_engine_missing));
                 return out;
             }
             String activeName = getActiveModelName(ctx);
             File modelFile = resolveModelFile(ctx, activeName);
             if (modelFile == null || !modelFile.isFile()) {
                 out.put("ok", false);
+                out.put("error_code", "local_llm_model_not_installed");
                 out.put("error", "local_llm_model_not_installed");
-                out.put("hint", "설치된 로컬 LLM 모델이 없습니다. 앱의 [설정 → 로컬 LLM]에서 GGUF 모델을 다운로드해 주세요.");
+                out.put("hint", AppLanguage.wrap(ctx).getString(R.string.llm_hint_no_models));
                 return out;
             }
 
@@ -1039,6 +1101,7 @@ public final class LocalLlmManager {
             if (generationCancelRequested.get()) {
                 out.put("ok", false);
                 out.put("cancelled", true);
+                out.put("error_code", "cancelled");
                 out.put("error", "cancelled");
                 return out;
             }
@@ -1046,6 +1109,7 @@ public final class LocalLlmManager {
                 if (generationCancelRequested.get()) {
                     out.put("ok", false);
                     out.put("cancelled", true);
+                    out.put("error_code", "cancelled");
                     out.put("error", "cancelled");
                     return out;
                 }
@@ -1071,7 +1135,10 @@ public final class LocalLlmManager {
                         loadedModelBytes = 0L;
                         runtimeState = "unloaded";
                         out.put("ok", false);
-                        out.put("error", loadRes.optString("error", "model load failed"));
+                        out.put("error_code", "model_load_failed");
+                        out.put("error", "model_load_failed");
+                        out.put("detail", loadRes.optString("error", ""));
+                        out.put("hint", AppLanguage.wrap(ctx).getString(R.string.llm_error_model_load_failed));
                         return out;
                     }
                     loadedModelPath = absPath;
@@ -1131,13 +1198,22 @@ public final class LocalLlmManager {
                     if (!fb.isEmpty()) {
                         lastFallbackTrace = fb;
                     } else if (GPU_MODE_AUTO.equals(gpuMode) && sp.getBoolean(PREF_VULKAN_CRASHED, false) && !lastBackend.isEmpty()) {
-                        lastFallbackTrace = "vulkan(크래시 건너뜀) → " + lastBackend;
+                        lastFallbackTrace = AppLanguage.wrap(ctx).getString(R.string.local_llm_vulkan_skip_fmt, lastBackend);
                         genRes.put("fallback_trace", lastFallbackTrace);
                     }
                 }
                 scheduleIdleUnloadLocked(ctx);
 
                 if (!genRes.optBoolean("ok", false)) {
+                    if (!genRes.has("error_code")) {
+                        String nativeError = genRes.optString("error", "");
+                        genRes.put("error_code", "local_llm_inference_failed");
+                        genRes.put("error", "local_llm_inference_failed");
+                        if (!nativeError.isEmpty()) genRes.put("detail", nativeError);
+                    }
+                    if (!genRes.has("hint")) {
+                        genRes.put("hint", AppLanguage.wrap(ctx).getString(R.string.llm_error_inference_failed));
+                    }
                     return genRes;
                 }
                 String text = genRes.optString("text", "").trim();
@@ -1151,7 +1227,10 @@ public final class LocalLlmManager {
         } catch (Throwable t) {
             try {
                 out.put("ok", false);
-                out.put("error", t.getMessage() != null ? t.getMessage() : t.toString());
+                out.put("error_code", "local_llm_internal_error");
+                out.put("error", "local_llm_internal_error");
+                out.put("hint", AppLanguage.wrap(ctx).getString(R.string.llm_error_internal));
+                out.put("detail", t.getClass().getSimpleName());
             } catch (Exception ignored) {
             }
             return out;

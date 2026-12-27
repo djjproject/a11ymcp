@@ -24,18 +24,25 @@ public final class RiskGuard {
 
     private static final Pattern TEXT_RULE = Pattern.compile(
             "송금|이체|출금|계좌\\s*보내기|돈\\s*보내기"
-                    + "|\\btransfer\\s*(money|funds)\\b"
+                    + "|\\btransfer\\s*(money|funds|now)\\b"
                     + "|\\bfunds?\\s*transfer\\b"
                     + "|\\bremit\\b|remittance"
-                    + "|wire\\s*transfer|bank\\s*transfer|money\\s*transfer"
-                    + "|send\\s*money|\\bwithdraw(al)?\\b");
+                    + "|\\b(wire|bank|money|instant|internal|external)\\s*transfer\\b"
+                    + "|\\bwire\\s*(money|funds)\\b"
+                    + "|\\bsend\\s*(money|funds|payment|cash)\\b"
+                    + "|\\bcash\\s*out\\b"
+                    + "|\\bpay\\s*bill\\b|\\bmake\\s*(a\\s*)?payment\\b"
+                    + "|\\bconfirm\\s*(transfer|payment|withdrawal)\\b"
+                    + "|\\bwithdraw(al)?\\b");
 
     private static final Pattern ID_RULE = Pattern.compile(
-            "\\b(remit|songgeum|send\\s*money|withdraw(al)?|transfer\\s+(money|bank|account|amount|funds))\\b");
+            "\\b(remit|songgeum|send\\s*(money|funds|payment)|cash\\s*out|wire\\s*transfer|pay\\s*now|withdraw(al)?|transfer\\s+(money|bank|account|amount|funds))\\b");
 
     private static final String[] RISKY_URL_SCHEMES = {
             "supertoss://", "kakaopay://", "kftc-bankpay://",
-            "ispmobile://", "kb-acp://", "shinhan-sr-ansimclick://"
+            "ispmobile://", "kb-acp://", "shinhan-sr-ansimclick://",
+            "paypal://", "venmo://", "cashapp://", "zelle://",
+            "revolut://", "wise://", "upi://"
     };
 
     private RiskGuard() {

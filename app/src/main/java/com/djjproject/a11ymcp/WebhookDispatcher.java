@@ -225,11 +225,11 @@ public final class WebhookDispatcher {
     private static void deliverPayload(Context ctx, String overrideUrl, String body) {
         String rawUrl = (overrideUrl != null && !overrideUrl.trim().isEmpty()) ? overrideUrl.trim() : getUrl(ctx);
         if (rawUrl.isEmpty()) {
-            lastDeliveryStatus = "ERR: URL 미설정";
+            lastDeliveryStatus = AppLanguage.wrap(ctx).getString(R.string.webhook_err_url_unset);
             return;
         }
         if (!isSafeWebhookUrl(rawUrl)) {
-            lastDeliveryStatus = "ERR: 차단된 URL (루프백/비HTTP 불가)";
+            lastDeliveryStatus = AppLanguage.wrap(ctx).getString(R.string.webhook_err_url_blocked);
             return;
         }
 

@@ -575,7 +575,8 @@ public final class AutomationStore {
         for (Routine r : all) {
             if (id.equals(r.id)) {
                 long nowMs = System.currentTimeMillis();
-                String statusStr = ok ? "성공" : ("오류: " + (err != null && !err.isEmpty() ? err : "실패"));
+                Context lctx = AppLanguage.wrap(ctx);
+                String statusStr = ok ? lctx.getString(R.string.auto_status_success) : lctx.getString(R.string.auto_status_err_fmt, (err != null && !err.isEmpty() ? err : lctx.getString(R.string.common_failed)));
                 r.lastRunMs = nowMs;
                 r.lastDurationMs = durationMs;
                 r.lastStatus = statusStr;
@@ -621,7 +622,8 @@ public final class AutomationStore {
         long dur = res.optLong("duration_ms", 0L);
         String err = res.optString("error", "");
         if (skipped && !ok) {
-            recordRun(ctx, r.id, false, dur, "건너뜀: " + (!err.isEmpty() ? err : "화면 사용 중"), res.optJSONArray("logs"));
+            Context lctx = AppLanguage.wrap(ctx);
+            recordRun(ctx, r.id, false, dur, lctx.getString(R.string.auto_status_skipped_fmt, !err.isEmpty() ? err : lctx.getString(R.string.auto_err_screen_in_use)), res.optJSONArray("logs"));
         } else {
             recordRun(ctx, r.id, ok, dur, err, res.optJSONArray("logs"));
         }

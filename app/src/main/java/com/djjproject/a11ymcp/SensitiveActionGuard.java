@@ -21,7 +21,10 @@ public final class SensitiveActionGuard {
     private static final String[] SENSITIVE_KEYWORDS = new String[]{
             "송금", "이체", "결제", "결제하기", "송금하기", "이체하기", "구매하기", "주문하기",
             "회원탈퇴", "계정 삭제", "초기화",
-            "transfer", "send money", "pay now", "checkout", "purchase", "delete account", "factory reset"
+            "transfer", "send money", "pay now", "checkout", "purchase", "buy now",
+            "place order", "complete order", "confirm payment", "confirm purchase",
+            "withdraw", "wire transfer", "cash out", "delete account", "close account",
+            "factory reset", "erase all"
     };
 
     private static final class PendingConfirm {

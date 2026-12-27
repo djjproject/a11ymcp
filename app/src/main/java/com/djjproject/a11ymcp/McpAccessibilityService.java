@@ -1,5 +1,6 @@
 package com.djjproject.a11ymcp;
 
+import android.content.Context;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.accessibilityservice.GestureDescription;
@@ -36,6 +37,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class McpAccessibilityService extends AccessibilityService {
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(AppLanguage.wrap(newBase));
+    }
+
     public static final class NodeRef {
         public final int nodeId;
         public final int generation;
@@ -296,7 +302,7 @@ public class McpAccessibilityService extends AccessibilityService {
             }
             vdGuardHandler.post(() -> android.widget.Toast.makeText(
                     this,
-                    "긴급 일시정지됨 (A11yMCP 앱에서 재개 가능)",
+                    getString(R.string.accessibility_killswitch),
                     android.widget.Toast.LENGTH_SHORT).show());
         }
         return false;

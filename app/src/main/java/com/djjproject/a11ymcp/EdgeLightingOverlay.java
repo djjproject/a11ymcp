@@ -152,7 +152,7 @@ public final class EdgeLightingOverlay {
         if (!formatted.isEmpty() && !"MCP Client".equals(formatted)) {
             activeClientLabel = formatted.length() > 16 ? formatted.substring(0, 16) + "…" : formatted;
         }
-        final Context ctx = svc.getApplicationContext();
+        final Context ctx = AppLanguage.wrap(svc.getApplicationContext());
         final boolean edgeOn = isEnabled(ctx);
         final boolean blackOn = isBlackModeEnabled(ctx);
         if ((!edgeOn && !blackOn) || McpAccessibilityService.getTargetDisplayId() != 0) {
@@ -273,7 +273,7 @@ public final class EdgeLightingOverlay {
             }
             if (ctx != null) {
                 try {
-                    Toast.makeText(ctx.getApplicationContext(), "AMOLED 올블랙 해제됨", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(ctx.getApplicationContext(), ctx.getString(R.string.edge_black_disabled), Toast.LENGTH_SHORT).show();
                 } catch (Throwable ignored) {
                 }
             }
@@ -365,7 +365,7 @@ public final class EdgeLightingOverlay {
                         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             }
             windowManager.addView(view, lp);
-            activeAppCtx = svc.getApplicationContext();
+            activeAppCtx = AppLanguage.wrap(svc.getApplicationContext());
             activeLp = lp;
             activeView = view;
             attachStopPillOnMain(activeAppCtx, windowManager);
@@ -579,7 +579,7 @@ public final class EdgeLightingOverlay {
 
         private String getStatusLabel() {
             String c = activeClientLabel;
-            String base = (c == null || c.isEmpty()) ? "A11yMCP 제어 중" : ("A11yMCP 제어 중 · " + c);
+            String base = (c == null || c.isEmpty()) ? getContext().getString(R.string.edge_controlling) : getContext().getString(R.string.edge_controlling_client_fmt, c);
             return activeBlackMode ? (base + "  ✕") : base;
         }
 
@@ -847,7 +847,7 @@ public final class EdgeLightingOverlay {
 
             if (activeBlackMode) {
                 hintPaint.setAlpha(Math.round(0x88 * masterAlpha));
-                canvas.drawText("화면 더블탭 또는 배지 탭으로 해제", cx, pillRect.top - 10f * density, hintPaint);
+                canvas.drawText(getContext().getString(R.string.edge_dismiss_hint), cx, pillRect.top - 10f * density, hintPaint);
             }
         }
     }

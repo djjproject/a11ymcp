@@ -1,6 +1,7 @@
 package com.djjproject.a11ymcp;
 
 import android.app.Activity;
+import android.content.Context;
 import android.app.PictureInPictureParams;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -36,6 +37,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
 
 public class VirtualDisplayActivity extends Activity implements SurfaceHolder.Callback {
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(AppLanguage.wrap(newBase));
+    }
+
     private static volatile VirtualDisplayActivity activeInstance;
     private int vdWidth = 720;
     private int vdHeight = 1560;
@@ -141,7 +147,7 @@ public class VirtualDisplayActivity extends Activity implements SurfaceHolder.Ca
 
         tvInfo = new TextView(this);
         tvInfo.setTextColor(Color.WHITE);
-        tvInfo.setText("가상 디스플레이 준비 중...");
+        tvInfo.setText(R.string.vd_preparing);
         controlBar.addView(tvInfo);
 
         LinearLayout btnRow = new LinearLayout(this);
@@ -149,17 +155,17 @@ public class VirtualDisplayActivity extends Activity implements SurfaceHolder.Ca
         controlBar.addView(btnRow);
 
         Button btnPip = new Button(this);
-        btnPip.setText("PiP 모드");
+        btnPip.setText(R.string.vd_pip_mode);
         btnPip.setOnClickListener(v -> enterPip());
         btnRow.addView(btnPip);
 
         Button btnMoveMain = new Button(this);
-        btnMoveMain.setText("전체화면 꺼내기");
+        btnMoveMain.setText(R.string.vd_move_fullscreen);
         btnMoveMain.setOnClickListener(v -> moveAppToMain());
         btnRow.addView(btnMoveMain);
 
         Button btnClose = new Button(this);
-        btnClose.setText("종료");
+        btnClose.setText(R.string.vd_close);
         btnClose.setOnClickListener(v -> finish());
         btnRow.addView(btnClose);
 
@@ -220,7 +226,7 @@ public class VirtualDisplayActivity extends Activity implements SurfaceHolder.Ca
         exec.execute(() -> {
             String res = ShizukuBridge.moveToMainDisplay(this, "");
             runOnUiThread(() -> {
-                Toast.makeText(this, "메인 화면 이동: " + res, Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.vd_move_main_fmt, res), Toast.LENGTH_SHORT).show();
                 finish();
             });
         });
@@ -276,16 +282,16 @@ public class VirtualDisplayActivity extends Activity implements SurfaceHolder.Ca
                 }
                 runOnUiThread(() -> {
                     if (ok) {
-                        tvInfo.setText("가상 디스플레이 실행 중 (displayId=" + did + ", ime=" + obj.optString("ime_policy", "?") + ")");
+                        tvInfo.setText(getString(R.string.vd_running_fmt, did, obj.optString("ime_policy", "?")));
                         if (autoPip) {
                             enterPip();
                         }
                     } else {
-                        tvInfo.setText("가상 디스플레이 실패: " + obj.optString("error", res));
+                        tvInfo.setText(getString(R.string.vd_failure_fmt, obj.optString("error", res)));
                     }
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> tvInfo.setText("오류: " + res));
+                runOnUiThread(() -> tvInfo.setText(getString(R.string.vd_error_fmt, res)));
             }
         });
     }

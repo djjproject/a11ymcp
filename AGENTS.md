@@ -3,14 +3,14 @@
 새로운 세션을 시작할 때는 작업 전에 반드시 이 파일(`AGENTS.md`)과 `ARCHITECTURE_AND_HANDOFF.md`를 먼저 읽고 규칙을 따릅니다.
 
 ## 1. 커밋 · 문서 · Lite 동기화 (반복 요청 규칙)
-- **기능 단위 커밋 & 언어 규칙**: 하나의 기능이나 수정을 구현·검증할 때마다 기능 단위로 바로 커밋합니다(여러 기능을 한꺼번에 몰아서 커밋하지 않음). **git 커밋 메시지는 영어**, **annotated tag 및 GitHub Release 노트는 한국어**로 작성합니다.
+- **기능 단위 커밋 & 언어 규칙**: 하나의 기능이나 수정을 구현·검증할 때마다 기능 단위로 바로 커밋합니다(여러 기능을 한꺼번에 몰아서 커밋하지 않음). **git 커밋 메시지, annotated tag, GitHub Release 노트는 모두 영어**로 작성합니다.
 - **Lite 동시 반영**: Full 버전에 기능을 추가하거나 수정할 때 Lite 버전(`AndroidManifest.lite.xml`, `McpToolConfig.isLiteFlavor()`)에도 반영 가능한 내용은 누락 없이 함께 반영합니다.
 - **문서 동시 업데이트**: 기능·UI·권한·도구가 변경되면 `README.md`, `README.en.md`, `ARCHITECTURE_AND_HANDOFF.md`, `docs/index.html`을 함께 최신화합니다.
 - **MCP 도구 수 일치**: 문서 내 MCP 도구 수 표기는 실제 코드(`McpHttpServer.java` / `McpToolConfig.java`)와 반드시 일치시킵니다 (현재 Full **129개** + 게이트웨이 3도구 / Lite **90개**).
 
 ## 2. 빌드 · 설치 · 릴리즈 규칙
 - **온디바이스 빌드 및 스크립트 보존**: APK 빌드는 `bash build_apk.sh`(필요 시 `APP_VERSION_NAME`, `APP_VERSION_CODE` 환경변수 주입)로 서명된 Full(`a11ymcp-full.apk`, `a11ymcp.apk`)과 Lite(`a11ymcp-lite.apk`) arm64-v8a APK를 함께 생성합니다. `versionCode`는 로컬·CI 모두 `build_apk.sh`의 `git rev-list --count HEAD + 200`으로 통일되어 있으므로 별도 오프셋을 수동 주입하거나 `release.yml`에 중복 가산하지 않습니다(`git clone --depth 1` 등 얕은 클론 금지 / `fetch-depth: 0` 유지, 여러 환경에서 동시 작업 시 `git pull --rebase` 사용). Termux 호환성을 위해 `build_apk.sh`는 임의로 수정하지 않으며, 빌드 후 `apksigner verify`로 서명을 검증합니다.
-- **릴리즈 버전·태그 및 APK 분리**: `VERSION`은 KST 기준 `YYYY.MM.DD-NN` 형식을 사용합니다. **APK 파일(`a11ymcp.apk`, `a11ymcp-full.apk`, `a11ymcp-lite.apk`)은 `.gitignore` 처리되어 git 커밋에 포함하지 않고 GitHub Release 자산으로만 배포**합니다. 릴리즈 시 `VERSION` 갱신 후 **한글 annotated tag(`git tag -a vYYYY.MM.DD-NN -m "- 주요 변경사항..."`)만 푸시**해 `.github/workflows/release.yml`의 CI가 공식 키스토어(`secrets.KEYSTORE_BASE64`)로 서명된 Full/Lite APK와 릴리즈 노트를 자동 발행하도록 합니다. **로컬 VM의 임시 키로 빌드한 APK를 GitHub Release에 수동 업로드하지 않습니다**(서명 불일치 및 CI 빌드 스킵 방지).
+- **릴리즈 버전·태그 및 APK 분리**: `VERSION`은 KST 기준 `YYYY.MM.DD-NN` 형식을 사용합니다. **APK 파일(`a11ymcp.apk`, `a11ymcp-full.apk`, `a11ymcp-lite.apk`)은 `.gitignore` 처리되어 git 커밋에 포함하지 않고 GitHub Release 자산으로만 배포**합니다. 릴리즈 시 `VERSION` 갱신 후 **영문 annotated tag(`git tag -a vYYYY.MM.DD-NN -m "- Key changes..."`)만 푸시**해 `.github/workflows/release.yml`의 CI가 공식 키스토어(`secrets.KEYSTORE_BASE64`)로 서명된 Full/Lite APK와 릴리즈 노트를 자동 발행하도록 합니다. **로컬 VM의 임시 키로 빌드한 APK를 GitHub Release에 수동 업로드하지 않습니다**(서명 불일치 및 CI 빌드 스킵 방지).
 - **요청 범위 준수**: 사용자가 "빌드만", "설치만", "어멘드", "새 커밋·릴리즈"를 구분해 요청하면 지시한 범위만 정확히 수행합니다.
 - **테스트 전 푸시 금지**: 사용자가 직접 기기에서 테스트하기 전에는 **커밋·빌드·설치까지만** 진행하고, `git push` 및 릴리즈 태그는 테스트 확인 후에만 실행합니다.
 - **로컬 기기 항상 설치**: 사용자가 `"빌드만"` 등으로 제외하지 않는 한, 빌드·커밋 후에는 항상 로컬 기기(`127.0.0.1:5555`)에 `adb -s 127.0.0.1:5555 install -r a11ymcp-full.apk`로 설치까지 완료합니다. (단, 실행 중인 가상 디스플레이(PiP) 작업이 있으면 앱 프로세스가 재시작됨을 유의)
@@ -44,7 +44,7 @@
 - **v2026.12.20-23**: `HumanHandoverHelper` (`a11y_handover`, 폰유즈 고속 모드 21개 포함), `EdgeLightingOverlay` 1탭 `[■ 중지]` 긴급 정지 칩, Android 13+ 제한된 설정 허용(앱 정보) 버튼 (Full **128개** / Lite **89개**).
 
 ### v2026.12.21-01 ~ 15 업데이트 요약
-- **커밋/태그 언어 규칙**: git 커밋 메시지는 **영어**, annotated tag / GitHub Release 노트는 **한국어**로 작성. `README.md`/`README.en.md`에는 별도 "최근 추가 기능" 변경 이력 섹션을 두지 않음.
+- **커밋/태그 언어 규칙**: git 커밋 메시지, annotated tag, GitHub Release 노트는 모두 **영어**로 작성(2026-12-28 변경). `README.md`/`README.en.md`에는 별도 "최근 추가 기능" 변경 이력 섹션을 두지 않음.
 - **화면 리스 & 수동 루틴 안정화**: 비화면 루틴 리스 우회, 트리거 즉시 스킵, 예약 60초 대기, 수동(`user`) 실행 시 유휴 AI 리스 즉시 선점 + `inFlight` 3초 대기 + `TsnetBridge.ensureLoaded()` + `McpBridgeService` 서버 자동 기동/실패 토스트.
 - **고속 모드 26종 전면 개편**: 전 디스플레이 모드 지원, 초경량 스키마·초압축 덤프(클릭 카드 하위 텍스트 자동 병합), 멀티라인 `UserGuideOverlay`, `tsnet` 프록시 플러시 튜닝, `a11y_set_tool_mode` 자율 전환.
 - **UI/UX·완료음**: 가상 디스플레이 4단 창 표시(`ON/알약/버블/OFF`), `PiP로` 복귀 데드락 수정 및 `✕` 제거(길게 누르기 숨김), 스테레오 완료음 3종(`글래스`/`벨벳`/`펄스`/`OFF`, 출력 `0.30`) + 확장된 진동 패턴.

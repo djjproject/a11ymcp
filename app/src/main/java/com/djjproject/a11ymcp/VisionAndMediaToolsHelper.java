@@ -274,7 +274,7 @@ public final class VisionAndMediaToolsHelper {
 
             out.put("ok", false);
             out.put("error", "ocr_unavailable");
-            out.put("hint", "Google Play 서비스 ML Kit OCR을 사용할 수 없습니다. Play 서비스 상태와 네트워크를 확인하거나 a11y_screenshot으로 이미지를 직접 확인하세요.");
+            out.put("hint", AppLanguage.wrap(ctx).getString(R.string.ocr_error_unavailable_hint));
             return out;
         } finally {
             if (tempShot != null && tempShot.exists()) {
@@ -372,7 +372,7 @@ public final class VisionAndMediaToolsHelper {
                         dlOut.put("engine", "mlkit");
                         dlOut.put("script", script);
                         dlOut.put("error", "ocr_module_downloading");
-                        dlOut.put("hint", "Google Play 서비스에서 OCR(" + script + ") 언어 모델을 다운로드 중입니다. 5~10초 후 다시 호출해 주세요.");
+                        dlOut.put("hint", AppLanguage.wrap(ctx).getString(R.string.ocr_error_module_downloading_hint_fmt, script));
                         return dlOut;
                     }
                 } else {

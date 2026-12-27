@@ -1,6 +1,7 @@
 package com.djjproject.a11ymcp;
 
 import android.app.Activity;
+import android.content.Context;
 import android.app.KeyguardManager;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -16,6 +17,11 @@ import android.view.WindowManager;
  * on Android 13+ / Samsung One UI when background WakeLocks are ignored.
  */
 public class WakeActivity extends Activity {
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(AppLanguage.wrap(newBase));
+    }
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable finishTask = this::finishQuietly;
 

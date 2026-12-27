@@ -29,6 +29,11 @@ import java.util.Collections;
 import java.util.List;
 
 public class McpBridgeService extends Service {
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(AppLanguage.wrap(newBase));
+    }
+
     public static final String ACTION_START = "com.djjproject.a11ymcp.START";
     public static final String ACTION_STOP = "com.djjproject.a11ymcp.STOP";
     public static final String ACTION_START_TSNET = "com.djjproject.a11ymcp.START_TSNET";
@@ -357,7 +362,7 @@ public class McpBridgeService extends Service {
             final String srcInitial = (rawSource != null && !rawSource.isEmpty()) ? rawSource : "user";
             if (!ensureHttpServer(getServerPort(this))) {
                 if ("user".equals(srcInitial)) {
-                    showErrorToast("루틴 실행 실패: 로컬 MCP 서버를 시작할 수 없습니다");
+                    showErrorToast(getString(R.string.bridge_start_local_server_failed));
                 }
                 return START_STICKY;
             }
@@ -382,22 +387,23 @@ public class McpBridgeService extends Service {
                         if (src.startsWith("trigger:")) {
                             AutomationStore.Routine r = AutomationStore.getById(getApplicationContext(), autoId.trim());
                             String rName = (r != null && r.name != null && !r.name.isEmpty()) ? r.name : autoId.trim();
+                            String durSec = String.format(java.util.Locale.US, "%.1f", dur / 1000.0);
                             appendLog(getApplicationContext(), "TRIGGER",
-                                    (ok ? "완료: " : "실패: ") + rName + " (" + src + ", " + String.format(java.util.Locale.US, "%.1fs", dur / 1000.0) + ")"
+                                    getString(ok ? R.string.bridge_log_trigger_done_fmt : R.string.bridge_log_trigger_failed_fmt, rName, src, durSec)
                                             + (!ok && !err.isEmpty() ? (" — " + err) : ""));
                         } else if ("user".equals(src) && !ok) {
                             AutomationStore.Routine r = AutomationStore.getById(getApplicationContext(), autoId.trim());
                             String rName = (r != null && r.name != null && !r.name.isEmpty()) ? r.name : autoId.trim();
                             String reason = "paused".equals(err)
-                                    ? "일시정지 상태입니다 (앱에서 재개 후 실행)"
-                                    : (!err.isEmpty() ? err : "알 수 없는 오류");
-                            showErrorToast("루틴 실행 실패 (" + rName + "): " + reason);
+                                    ? getString(R.string.bridge_paused_guidance)
+                                    : (!err.isEmpty() ? err : getString(R.string.bridge_unknown_error));
+                            showErrorToast(getString(R.string.bridge_routine_failed_fmt, rName, reason));
                         }
                     } catch (Throwable t) {
                         if (srcInitial.startsWith("trigger:")) {
-                            appendLog(getApplicationContext(), "TRIGGER", "오류: " + autoId + " — " + t.getMessage());
+                            appendLog(getApplicationContext(), "TRIGGER", getString(R.string.bridge_log_trigger_err_fmt, autoId, String.valueOf(t.getMessage())));
                         } else if ("user".equals(srcInitial)) {
-                            showErrorToast("루틴 실행 오류: " + (t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()));
+                            showErrorToast(getString(R.string.bridge_routine_error_fmt, t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()));
                         }
                         Log.w(TAG, "Automation run error: " + t.getMessage());
                     } finally {
@@ -555,15 +561,15 @@ public class McpBridgeService extends Service {
 
         boolean paused = McpHttpServer.isPaused();
         String who = controllingClient;
-        String title = paused ? "A11yMCP 일시정지됨"
+        String title = paused ? getString(R.string.bridge_notification_paused_title)
                 : (isControlling
-                ? (who.isEmpty() ? "A11yMCP 제어 중" : ("A11yMCP 제어 중 · " + who))
-                : "A11y MCP + Tailscale Bridge 실행 중");
+                ? (who.isEmpty() ? getString(R.string.bridge_notification_control_title) : getString(R.string.bridge_notification_control_title_client_fmt, who))
+                : getString(R.string.bridge_notification_running_title));
         String body = paused
-                ? "원격 제어가 일시정지되었습니다. 앱에서 재개하세요."
+                ? getString(R.string.bridge_notification_paused_body)
                 : (isControlling
-                ? (who.isEmpty() ? "AI 에이전트가 기기를 조작하고 있습니다" : (who + " 에이전트가 기기를 조작하고 있습니다"))
-                : ("127.0.0.1:" + getServerPort(this) + " (OTP 인증 보호)"));
+                ? (who.isEmpty() ? getString(R.string.bridge_notification_agent_body) : getString(R.string.bridge_notification_agent_client_body_fmt, who))
+                : getString(R.string.bridge_notification_server_body_fmt, getServerPort(this)));
 
         Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle(title)
@@ -572,8 +578,8 @@ public class McpBridgeService extends Service {
                 .setContentIntent(pi)
                 .setOngoing(true);
         if (Build.VERSION.SDK_INT >= 36 && (paused || isControlling)) {
-            String chipText = paused ? "일시정지"
-                    : (!who.isEmpty() && who.length() <= 8 ? who + " 제어" : "제어 중");
+            String chipText = paused ? getString(R.string.bridge_chip_paused)
+                    : (!who.isEmpty() && who.length() <= 8 ? getString(R.string.bridge_chip_control_fmt, who) : getString(R.string.bridge_chip_controlling));
             applyLiveUpdateIfSupported(builder, chipText, isControlling);
         }
         return builder.build();
@@ -630,8 +636,8 @@ public class McpBridgeService extends Service {
                     this, 102, openIntent,
                     android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
             Notification notif = new Notification.Builder(this, CHANNEL_ID)
-                    .setContentTitle("Shizuku 연결 끊김")
-                    .setContentText("백그라운드 Shizuku 재연결 실패 — Lite 모드로 폴백됨. Shizuku 재시작이 필요합니다.")
+                    .setContentTitle(getString(R.string.bridge_shizuku_disconnected_title))
+                    .setContentText(getString(R.string.bridge_shizuku_disconnected_body))
                     .setSmallIcon(android.R.drawable.stat_notify_error)
                     .setContentIntent(pi)
                     .setAutoCancel(true)
@@ -795,8 +801,8 @@ public class McpBridgeService extends Service {
             } else if (!connectionLostAlerted && (now - connectionLostSinceElapsed) >= DISCONNECT_THRESHOLD_MS) {
                 connectionLostAlerted = true;
                 postAlertNotification(NOTIF_DISCONNECT_ALERT_ID,
-                        "A11yMCP 연결 끊김",
-                        "Tailscale/Funnel 연결이 30초 이상 오프라인 상태입니다.");
+                        getString(R.string.bridge_connection_lost_title),
+                        getString(R.string.bridge_connection_lost_body));
             }
         } else {
             connectionLostSinceElapsed = 0L;
@@ -804,8 +810,8 @@ public class McpBridgeService extends Service {
                 connectionLostAlerted = false;
                 cancelAlertNotification(NOTIF_DISCONNECT_ALERT_ID);
                 postAlertNotification(NOTIF_RECOVER_ALERT_ID,
-                        "A11yMCP 연결 복구됨",
-                        "Tailscale/Funnel 연결이 정상적으로 복구되었습니다.");
+                        getString(R.string.bridge_connection_restored_title),
+                        getString(R.string.bridge_connection_restored_body));
             }
         }
     }
@@ -1059,7 +1065,7 @@ public class McpBridgeService extends Service {
                     CHANNEL_ID, "A11y MCP Bridge", NotificationManager.IMPORTANCE_LOW);
             nm.createNotificationChannel(ch);
             NotificationChannel alertCh = new NotificationChannel(
-                    ALERT_CHANNEL_ID, "A11y MCP 연결 알림", NotificationManager.IMPORTANCE_HIGH);
+                    ALERT_CHANNEL_ID, getString(R.string.bridge_channel_name), NotificationManager.IMPORTANCE_HIGH);
             nm.createNotificationChannel(alertCh);
         }
     }

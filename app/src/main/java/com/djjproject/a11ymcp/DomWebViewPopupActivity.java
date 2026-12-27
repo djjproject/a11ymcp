@@ -1,6 +1,7 @@
 package com.djjproject.a11ymcp;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -15,6 +16,11 @@ import android.widget.TextView;
  * Interactive popup WebView viewer ("내장 브라우저 크게 보기") launched via a11y_webview action="show_popup".
  */
 public class DomWebViewPopupActivity extends Activity {
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(AppLanguage.wrap(newBase));
+    }
+
     public static final String EXTRA_URL = "webview_url";
     private WebView webView;
 

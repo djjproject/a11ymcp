@@ -476,16 +476,21 @@ public final class AiTraceRecorder {
     }
 
     public static String suggestRoutineTitle(TraceSession s) {
-        if (s == null) return "🤖 AI 기록 루틴";
+        return suggestRoutineTitle(null, s);
+    }
+
+    public static String suggestRoutineTitle(Context ctx, TraceSession s) {
+        Context lctx = ctx != null ? AppLanguage.wrap(ctx) : null;
+        if (s == null) return lctx != null ? lctx.getString(R.string.ai_trace_suggest_title_default) : "🤖 AI Trace Routine";
         if (s.primaryPackage != null && !s.primaryPackage.isEmpty()) {
             String shortPkg = s.primaryPackage;
             int dot = shortPkg.lastIndexOf('.');
             if (dot >= 0 && dot + 1 < shortPkg.length()) {
                 shortPkg = shortPkg.substring(dot + 1);
             }
-            return "🤖 " + shortPkg + " 자동화";
+            return lctx != null ? lctx.getString(R.string.ai_trace_suggest_title_pkg_fmt, shortPkg) : ("🤖 " + shortPkg + " Automation");
         }
-        return "🤖 AI 기록 (" + s.steps.size() + "스텝)";
+        return lctx != null ? lctx.getString(R.string.ai_trace_suggest_title_steps_fmt, s.steps.size()) : ("🤖 AI Trace (" + s.steps.size() + " steps)");
     }
 
     public static String generateGojaScript(TraceSession s) {

@@ -507,7 +507,7 @@ public final class RoutineStoreHelper {
     public static String startOAuthRedirectUrl(Context ctx) throws Exception {
         String clientId = getOAuthClientId(ctx);
         if (clientId.isEmpty()) {
-            throw new IllegalStateException("GitHub OAuth Client ID가 설정되지 않았습니다.");
+            throw new IllegalStateException(AppLanguage.wrap(ctx).getString(R.string.store_err_oauth_client_id));
         }
         SecureRandom rng = new SecureRandom();
         byte[] stateBytes = new byte[24];
@@ -551,10 +551,10 @@ public final class RoutineStoreHelper {
                 sp.edit().remove(KEY_OAUTH_STATE).remove(KEY_OAUTH_VERIFIER).apply();
 
                 if (code == null || code.isEmpty()) {
-                    throw new IllegalStateException("GitHub 인증 코드가 누락되었습니다.");
+                    throw new IllegalStateException(AppLanguage.wrap(appCtx).getString(R.string.store_err_oauth_code_missing));
                 }
                 if (expectedState.isEmpty() || !expectedState.equals(state)) {
-                    throw new IllegalStateException("OAuth state 검증에 실패했습니다.");
+                    throw new IllegalStateException(AppLanguage.wrap(appCtx).getString(R.string.store_err_oauth_state_invalid));
                 }
 
                 String clientId = getOAuthClientId(appCtx);
@@ -579,7 +579,7 @@ public final class RoutineStoreHelper {
                 }
                 String accessToken = jo.optString("access_token", "").trim();
                 if (accessToken.isEmpty()) {
-                    throw new IllegalStateException("GitHub 액세스 토큰 발급 실패");
+                    throw new IllegalStateException(AppLanguage.wrap(appCtx).getString(R.string.store_err_oauth_token_failed));
                 }
                 String userRaw = httpGet("https://api.github.com/user", accessToken);
                 String login = new JSONObject(userRaw).optString("login", "github-user");
@@ -605,7 +605,7 @@ public final class RoutineStoreHelper {
     public static DeviceCodeInfo requestDeviceCode(Context ctx) throws Exception {
         String clientId = getOAuthClientId(ctx);
         if (clientId.isEmpty()) {
-            throw new IllegalStateException("GitHub OAuth Client ID가 설정되지 않았습니다.");
+            throw new IllegalStateException(AppLanguage.wrap(ctx).getString(R.string.store_err_oauth_client_id));
         }
         String form = "client_id=" + URLEncoder.encode(clientId, "UTF-8")
                 + "&scope=" + URLEncoder.encode("public_repo", "UTF-8");
@@ -621,7 +621,7 @@ public final class RoutineStoreHelper {
         info.expiresIn = jo.optInt("expires_in", 900);
         info.interval = Math.max(5, jo.optInt("interval", 5));
         if (info.deviceCode.isEmpty() || info.userCode.isEmpty()) {
-            throw new IllegalStateException("GitHub Device Code 발급 실패");
+            throw new IllegalStateException(AppLanguage.wrap(ctx).getString(R.string.store_err_device_code_failed));
         }
         return info;
     }
@@ -657,10 +657,10 @@ public final class RoutineStoreHelper {
     public static void postRatingAndComment(Context ctx, StoreRoutine item, int rating, String text) throws Exception {
         String token = getGithubToken(ctx);
         if (token.isEmpty()) {
-            throw new IllegalStateException("GitHub 로그인이 필요합니다.");
+            throw new IllegalStateException(AppLanguage.wrap(ctx).getString(R.string.store_err_github_login_required));
         }
         if (item.issueNumber <= 0) {
-            throw new IllegalStateException("이 루틴의 토론 이슈가 아직 생성되지 않았습니다.");
+            throw new IllegalStateException(AppLanguage.wrap(ctx).getString(R.string.store_err_discussion_missing));
         }
         StringBuilder sb = new StringBuilder();
         if (rating >= 1 && rating <= 5) {
@@ -673,7 +673,7 @@ public final class RoutineStoreHelper {
             sb.append(text.trim());
         }
         if (sb.length() == 0) {
-            throw new IllegalArgumentException("별점 또는 댓글 내용을 입력하세요.");
+            throw new IllegalArgumentException(AppLanguage.wrap(ctx).getString(R.string.store_err_rating_or_comment_required));
         }
         JSONObject payload = new JSONObject();
         payload.put("body", sb.toString());
@@ -734,7 +734,7 @@ public final class RoutineStoreHelper {
                 }
                 if (trArr.length() > 0) obj.put("notification_triggers", trArr);
             }
-            return "### 루틴 설명\n" + obj.optString("description", "")
+            return "### Routine Description\n" + obj.optString("description", "")
                     + "\n\n```json\n" + obj.toString(2) + "\n```\n";
         } catch (Exception e) {
             return "";
@@ -746,7 +746,7 @@ public final class RoutineStoreHelper {
             List<ScheduledTaskStore.Task> linkedTasks, List<NotificationTriggerStore.Trigger> linkedTriggers) throws Exception {
         String token = getGithubToken(ctx);
         if (token.isEmpty()) {
-            throw new IllegalStateException("GitHub 로그인이 필요합니다.");
+            throw new IllegalStateException(AppLanguage.wrap(ctx).getString(R.string.store_err_github_login_required));
         }
         String author = getGithubUser(ctx);
         String body = buildSubmissionBody(r, author, customDesc, tags, category, linkedTasks, linkedTriggers);
@@ -764,13 +764,13 @@ public final class RoutineStoreHelper {
         String token = getGithubToken(ctx);
         String user = getGithubUser(ctx);
         if (token.isEmpty() || user.isEmpty()) {
-            throw new IllegalStateException("GitHub 로그인이 필요합니다.");
+            throw new IllegalStateException(AppLanguage.wrap(ctx).getString(R.string.store_err_github_login_required));
         }
         if (item == null || item.id == null || item.id.isEmpty()) {
-            throw new IllegalArgumentException("루틴 ID가 없습니다.");
+            throw new IllegalArgumentException(AppLanguage.wrap(ctx).getString(R.string.store_err_routine_id_missing));
         }
         if (!user.equalsIgnoreCase(item.author)) {
-            throw new IllegalStateException("작성자(@" + item.author + ") 본인만 카테고리를 수정할 수 있습니다.");
+            throw new IllegalStateException(AppLanguage.wrap(ctx).getString(R.string.store_err_only_author_category_fmt, item.author));
         }
         String cat = (newCategory != null && !newCategory.trim().isEmpty()) ? newCategory.trim() : "general";
         JSONObject payload = new JSONObject();
@@ -783,13 +783,13 @@ public final class RoutineStoreHelper {
         String token = getGithubToken(ctx);
         String user = getGithubUser(ctx);
         if (token.isEmpty() || user.isEmpty()) {
-            throw new IllegalStateException("GitHub 로그인이 필요합니다.");
+            throw new IllegalStateException(AppLanguage.wrap(ctx).getString(R.string.store_err_github_login_required));
         }
         if (item == null || item.id == null || item.id.isEmpty()) {
-            throw new IllegalArgumentException("삭제할 루틴 ID가 없습니다.");
+            throw new IllegalArgumentException(AppLanguage.wrap(ctx).getString(R.string.store_err_delete_routine_id_missing));
         }
         if (!user.equalsIgnoreCase(item.author)) {
-            throw new IllegalStateException("작성자(@" + item.author + ") 본인만 삭제할 수 있습니다.");
+            throw new IllegalStateException(AppLanguage.wrap(ctx).getString(R.string.store_err_only_author_delete_fmt, item.author));
         }
         JSONObject payload = new JSONObject();
         payload.put("title", "[Delete] " + item.id);

@@ -67,7 +67,7 @@ public class MediaAndAppHelper {
             send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(send);
         } else {
-            Intent chooser = Intent.createChooser(send, "공유");
+            Intent chooser = Intent.createChooser(send, AppLanguage.wrap(ctx).getString(R.string.common_share));
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(chooser);
         }
