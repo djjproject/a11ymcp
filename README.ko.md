@@ -12,8 +12,8 @@
 
 <p>
   <strong>🌐 언어:</strong> &nbsp;
-  <a href="./README.md"><strong><img src="https://flagcdn.com/20x15/us.png" width="18" height="13" alt="EN" /> English</strong></a> &nbsp;|&nbsp;
-  <strong><img src="https://flagcdn.com/20x15/kr.png" width="18" height="13" alt="KO" /> 한국어</strong>
+  <a href="./README.md"><strong><img src="./docs/flags/us.png" width="18" height="13" alt="EN" /> English</strong></a> &nbsp;|&nbsp;
+  <strong><img src="./docs/flags/kr.png" width="18" height="13" alt="KO" /> 한국어</strong>
 </p>
 
 **[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[루틴 스토어](https://djjproject.github.io/a11ymcp-routines/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI 에이전트 통합 가이드](./docs/AI_GUIDE.md)** · **[129개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[루틴 제작 가이드](./docs/ROUTINES.md)**

@@ -12,8 +12,8 @@
 
 <p>
   <strong>🌐 Language:</strong> &nbsp;
-  <strong><img src="https://flagcdn.com/20x15/us.png" width="18" height="13" alt="EN" /> English</strong> &nbsp;|&nbsp;
-  <a href="./README.ko.md"><strong><img src="https://flagcdn.com/20x15/kr.png" width="18" height="13" alt="KO" /> 한국어</strong></a>
+  <strong><img src="./docs/flags/us.png" width="18" height="13" alt="EN" /> English</strong> &nbsp;|&nbsp;
+  <a href="./README.ko.md"><strong><img src="./docs/flags/kr.png" width="18" height="13" alt="KO" /> 한국어</strong></a>
 </p>
 
 **[Web Setup Wizard](https://djjproject.github.io/a11ymcp/en/)** · **[Routine Store](https://djjproject.github.io/a11ymcp-routines/?lang=en)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI Agent Guide](./docs/AI_GUIDE.md)** · **[129 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[Routines Guide](./docs/ROUTINES.md)**
