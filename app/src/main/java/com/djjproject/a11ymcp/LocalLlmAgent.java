@@ -235,7 +235,17 @@ public final class LocalLlmAgent {
                         }
                     }
 
-                    StringBuilder sysBuf = new StringBuilder(BASE_SYSTEM_PROMPT);
+                    boolean thinkingEnabled = LocalLlmManager.isThinkingModeEnabled(ctx);
+                    String baseSys = BASE_SYSTEM_PROMPT;
+                    if (thinkingEnabled) {
+                        if (baseSys.startsWith("/no_think\n")) {
+                            baseSys = baseSys.substring("/no_think\n".length());
+                        }
+                        baseSys = baseSys.replace(
+                                "(no markdown, no thinking, no null values)",
+                                "(no markdown, no null values; you may think briefly before ending with the JSON)");
+                    }
+                    StringBuilder sysBuf = new StringBuilder(baseSys);
                     sysBuf.append("\nWhen returning tool=done, the summary must be a ")
                             .append(ctx.getString(R.string.agent_summary_language_instruction))
                             .append(".");
@@ -265,10 +275,13 @@ public final class LocalLlmAgent {
                         prompt.append("\nLast step SUCCEEDED. If [Goal] is now complete, you MUST return {\"tool\":\"done\",\"args\":{\"summary\":\"<" + ctx.getString(R.string.agent_summary_language_instruction) + ">\"}} and do NOT repeat the same tool.");
                     }
                     prompt.append("\nStep ").append(step).append("/").append(limit)
-                            .append(". Return ONLY JSON: {\"tool\":\"...\",\"args\":{...}} /no_think");
+                            .append(thinkingEnabled
+                                    ? ". Return ONLY JSON: {\"tool\":\"...\",\"args\":{...}}"
+                                    : ". Return ONLY JSON: {\"tool\":\"...\",\"args\":{...}} /no_think");
 
                     emit(listener, step, limit, ctx.getString(R.string.agent_progress_local_llm));
-                    JSONObject gen = LocalLlmManager.generate(ctx, sysBuf.toString(), prompt.toString(), 512, temp, true);
+                    int stepMaxTokens = thinkingEnabled ? 1024 : 512;
+                    JSONObject gen = LocalLlmManager.generate(ctx, sysBuf.toString(), prompt.toString(), stepMaxTokens, temp, true);
                     if (cancelRequested.get() || gen.optBoolean("cancelled", false)) {
                         summary = ctx.getString(R.string.agent_summary_stopped);
                         emit(listener, step, limit, summary);
@@ -921,9 +934,13 @@ public final class LocalLlmAgent {
     private static JSONObject parseDecisionJson(String raw) {
         if (raw == null) return null;
         String s = raw.trim();
-        int thinkEnd = s.indexOf("</think>");
+        int thinkEnd = s.lastIndexOf("</think>");
         if (thinkEnd >= 0) {
             s = s.substring(thinkEnd + 8).trim();
+        }
+        int channelEnd = s.lastIndexOf("<channel|>");
+        if (channelEnd >= 0) {
+            s = s.substring(channelEnd + 10).trim();
         }
         if (s.startsWith("```")) {
             int nl = s.indexOf('\n');

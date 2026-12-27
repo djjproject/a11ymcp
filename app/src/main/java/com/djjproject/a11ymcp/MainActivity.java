@@ -1955,8 +1955,8 @@ public class MainActivity extends Activity {
         guardGroupBox.setPadding(dp(12), dp(10), dp(12), dp(10));
         LinearLayout.LayoutParams guardBoxLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        guardBoxLp.topMargin = dp(6);
-        guardBoxLp.bottomMargin = dp(10);
+        guardBoxLp.topMargin = dp(16);
+        guardBoxLp.bottomMargin = dp(6);
         cardSafety.addView(guardGroupBox, guardBoxLp);
 
         TextView tvGuardGroupTitle = new TextView(this);
@@ -4593,6 +4593,20 @@ public class MainActivity extends Activity {
                 });
         setSelectedSegmentByTag(segCtx, String.valueOf(LocalLlmManager.getContextSize(this)));
 
+        LinearLayout segThinking = makeSegmentedSection(
+                cardEngine,
+                getString(R.string.local_llm_thinking_mode_label),
+                new String[]{
+                        getString(R.string.local_llm_thinking_off_fast),
+                        getString(R.string.local_llm_thinking_on_deep)
+                },
+                new String[]{"0", "1"},
+                tag -> {
+                    LocalLlmManager.setThinkingModeEnabled(this, "1".equals(tag));
+                    refreshLocalLlmUi();
+                });
+        setSelectedSegmentByTag(segThinking, LocalLlmManager.isThinkingModeEnabled(this) ? "1" : "0");
+
         LinearLayout actionRow = new LinearLayout(this);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
@@ -4616,11 +4630,16 @@ public class MainActivity extends Activity {
                 tvLocalLlmTestOutput.setText(R.string.local_llm_inference_loading);
             }
             new Thread(() -> {
+                boolean thinkingOn = LocalLlmManager.isThinkingModeEnabled(this);
+                String testUserPrompt = getString(R.string.local_llm_test_user_prompt);
+                if (!thinkingOn) {
+                    testUserPrompt = testUserPrompt + " /no_think";
+                }
                 org.json.JSONObject res = LocalLlmManager.generate(
                         this,
                         getString(R.string.local_llm_test_sys_prompt),
-                        getString(R.string.local_llm_test_user_prompt),
-                        96,
+                        testUserPrompt,
+                        thinkingOn ? 384 : 96,
                         0.2f,
                         false);
                 runOnUiThread(() -> {

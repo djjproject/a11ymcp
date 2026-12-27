@@ -1382,6 +1382,9 @@ Proceed?</string>
     <string name="local_llm_idle_keep_loaded">Keep Loaded</string>
     <string name="local_llm_context_size_label">Model Context Size (affects RAM usage)</string>
     <string name="local_llm_context_2048_recommended">2048 (Recommended)</string>
+    <string name="local_llm_thinking_mode_label">Thinking Mode (Reasoning)</string>
+    <string name="local_llm_thinking_off_fast">OFF (Fast · Recommended)</string>
+    <string name="local_llm_thinking_on_deep">ON (Deep Reasoning)</string>
     <string name="local_llm_unload_now">Unload Memory Now</string>
     <string name="local_llm_quick_test">Quick Test</string>
     <string name="local_llm_inference_loading">Running inference… (Initial loading may take a few seconds)</string>

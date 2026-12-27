@@ -1382,6 +1382,9 @@
     <string name="local_llm_idle_keep_loaded">유지</string>
     <string name="local_llm_context_size_label">컨텍스트 크기 (RAM 사용량에 영향)</string>
     <string name="local_llm_context_2048_recommended">2048 (권장)</string>
+    <string name="local_llm_thinking_mode_label">Thinking 모드 (추론 과정)</string>
+    <string name="local_llm_thinking_off_fast">OFF (빠름 · 권장)</string>
+    <string name="local_llm_thinking_on_deep">ON (깊은 추론)</string>
     <string name="local_llm_unload_now">메모리 즉시 해제</string>
     <string name="local_llm_quick_test">빠른 테스트</string>
     <string name="local_llm_inference_loading">추론 중... (최초 로드 시 몇 초 걸릴 수 있습니다)</string>

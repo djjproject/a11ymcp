@@ -304,7 +304,7 @@ bool try_load_locked(const std::string & path, int n_ctx, const std::string & ba
     }
 }
 
-std::string build_prompt_locked(const std::string & system_prompt, const std::string & user_prompt) {
+std::string build_prompt_locked(const std::string & system_prompt, const std::string & user_prompt, bool enable_thinking) {
     const char * tmpl = llama_model_chat_template(g_model, nullptr);
     std::vector<llama_chat_message> msgs;
     if (!system_prompt.empty()) {
@@ -313,23 +313,37 @@ std::string build_prompt_locked(const std::string & system_prompt, const std::st
     msgs.push_back({"user", user_prompt.c_str()});
 
     if (tmpl && *tmpl) {
+        std::string tmpl_str(tmpl);
         int32_t needed = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, nullptr, 0);
         if (needed > 0) {
             std::string formatted((size_t) needed + 1, '\0');
             int32_t written = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, formatted.data(), (int32_t) formatted.size());
             if (written > 0) {
                 formatted.resize((size_t) written);
+                // Force-skip thinking on Qwen3 / DeepSeek-R1 style <think> templates when disabled
+                if (!enable_thinking && tmpl_str.find("<think>") != std::string::npos) {
+                    if (formatted.find("</think>") == std::string::npos) {
+                        formatted += "<think>\n\n</think>\n\n";
+                    }
+                }
                 return formatted;
             }
         }
         // Gemma 4 Jinja2 template fallback (llama_chat_apply_template returns <= 0 on Gemma 4 Jinja)
-        std::string tmpl_str(tmpl);
         if (tmpl_str.find("<|turn>") != std::string::npos) {
             std::string out;
-            if (!system_prompt.empty()) {
-                out += "<|turn>system\n" + system_prompt + "<turn|>\n";
+            if (enable_thinking) {
+                out += "<|turn>system\n<|think|>";
+                if (!system_prompt.empty()) {
+                    out += "\n" + system_prompt;
+                }
+                out += "<turn|>\n<|turn>user\n" + user_prompt + "<turn|>\n<|turn>model\n";
+            } else {
+                if (!system_prompt.empty()) {
+                    out += "<|turn>system\n" + system_prompt + "<turn|>\n";
+                }
+                out += "<|turn>user\n" + user_prompt + "<turn|>\n<|turn>model\n<|channel>thought\n<channel|>";
             }
-            out += "<|turn>user\n" + user_prompt + "<turn|>\n<|turn>model\n";
             return out;
         }
         if (tmpl_str.find("<start_of_turn>") != std::string::npos) {
@@ -363,7 +377,7 @@ static void batch_set_tokens(llama_batch_ext * batch, const llama_token * tokens
     }
 }
 
-std::string run_generate_locked(const std::string & sys_prompt, const std::string & usr_prompt, int limit, float temperature) {
+std::string run_generate_locked(const std::string & sys_prompt, const std::string & usr_prompt, int limit, float temperature, bool enable_thinking) {
     clear_last_error();
     auto t0 = std::chrono::steady_clock::now();
 
@@ -373,7 +387,7 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
     }
 
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
-    std::string full_prompt = build_prompt_locked(sys_prompt, usr_prompt);
+    std::string full_prompt = build_prompt_locked(sys_prompt, usr_prompt, enable_thinking);
 
     int32_t n_prompt = -llama_tokenize(vocab, full_prompt.c_str(), (int32_t) full_prompt.size(), nullptr, 0, true, true);
     if (n_prompt <= 0) {
@@ -644,7 +658,7 @@ JNIEXPORT jstring JNICALL
 Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGenerate(
         JNIEnv * env, jclass,
         jstring jSystemPrompt, jstring jUserPrompt,
-        jint maxTokens, jfloat temperature) {
+        jint maxTokens, jfloat temperature, jboolean enableThinking) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_model || !g_ctx) {
         return env->NewStringUTF("{\"ok\":false,\"error\":\"model not loaded\"}");
@@ -657,7 +671,7 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGenerate(
 
     std::string res;
     try {
-        res = run_generate_locked(sys_prompt, usr_prompt, limit, (float) temperature);
+        res = run_generate_locked(sys_prompt, usr_prompt, limit, (float) temperature, enableThinking != JNI_FALSE);
     } catch (const std::exception & e) {
         LOGE("run_generate_locked exception (backend=%s): %s", g_active_backend.c_str(), e.what());
         bool retry_cpu = (g_active_backend == "vulkan" || g_active_backend == "opencl");
@@ -696,7 +710,7 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGenerate(
             }
             g_fallback_trace = fb_trace;
             try {
-                res = run_generate_locked(sys_prompt, usr_prompt, limit, (float) temperature);
+                res = run_generate_locked(sys_prompt, usr_prompt, limit, (float) temperature, enableThinking != JNI_FALSE);
             } catch (const std::exception & e) {
                 LOGE("Fallback (%s) exception: %s", next_bk.c_str(), e.what());
                 res = "{\"ok\":false,\"error\":\"" + json_escape(e.what()) + "\"}";

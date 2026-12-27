@@ -36,6 +36,7 @@ public final class LocalLlmManager {
     private static final String PREF_IDLE_UNLOAD_SEC = "llm_idle_unload_sec";
     private static final String PREF_CONTEXT_SIZE = "llm_context_size";
     private static final String PREF_AGENT_MAX_STEPS = "llm_agent_max_steps";
+    private static final String PREF_THINKING_MODE = "llm_thinking_mode";
     private static final String PREF_GPU_IN_FLIGHT = "llm_gpu_in_flight";
     private static final String PREF_VULKAN_CRASHED = "llm_vulkan_crashed";
     private static final String PREF_OPENCL_CRASHED = "llm_opencl_crashed";
@@ -286,7 +287,7 @@ public final class LocalLlmManager {
     private static native String nativeGetStatus();
     private static native String nativeLoadModel(String modelPath, int nCtx, String backendMode, int nThreads);
     private static native void nativeUnload();
-    private static native String nativeGenerate(String systemPrompt, String userPrompt, int maxTokens, float temperature);
+    private static native String nativeGenerate(String systemPrompt, String userPrompt, int maxTokens, float temperature, boolean enableThinking);
     private static native void nativeCancelGeneration();
     private static native void nativeResetCancel();
 
@@ -408,6 +409,14 @@ public final class LocalLlmManager {
 
     public static void setAgentMaxSteps(Context ctx, int steps) {
         prefs(ctx).edit().putInt(PREF_AGENT_MAX_STEPS, Math.max(1, Math.min(30, steps))).apply();
+    }
+
+    public static boolean isThinkingModeEnabled(Context ctx) {
+        return prefs(ctx).getBoolean(PREF_THINKING_MODE, false);
+    }
+
+    public static void setThinkingModeEnabled(Context ctx, boolean enabled) {
+        prefs(ctx).edit().putBoolean(PREF_THINKING_MODE, enabled).apply();
     }
 
     public static File resolveModelFile(Context ctx, String nameOrPath) {
@@ -1017,6 +1026,7 @@ public final class LocalLlmManager {
             out.put("gpu_mode", getGpuMode(ctx));
             out.put("idle_unload_sec", getIdleUnloadSec(ctx));
             out.put("context_size", getContextSize(ctx));
+            out.put("thinking_mode", isThinkingModeEnabled(ctx));
             out.put("downloading", downloading.get());
             if (downloading.get()) {
                 out.put("downloading_file", activeDownloadFile);
@@ -1173,7 +1183,8 @@ public final class LocalLlmManager {
                 }
                 String genRaw;
                 try {
-                    genRaw = nativeGenerate(sys, userPrompt.trim(), clampedMax, clampedTemp);
+                    boolean enableThinking = isThinkingModeEnabled(ctx);
+                    genRaw = nativeGenerate(sys, userPrompt.trim(), clampedMax, clampedTemp, enableThinking);
                 } finally {
                     clearCancelFlag();
                     if (trackGpu) {
