@@ -5,7 +5,7 @@
 ## 1. 커밋 · 문서 · Lite 동기화 (반복 요청 규칙)
 - **기능 단위 커밋 & 언어 규칙**: 하나의 기능이나 수정을 구현·검증할 때마다 기능 단위로 바로 커밋합니다(여러 기능을 한꺼번에 몰아서 커밋하지 않음). **git 커밋 메시지, annotated tag, GitHub Release 노트는 모두 영어**로 작성합니다.
 - **Lite 동시 반영**: Full 버전에 기능을 추가하거나 수정할 때 Lite 버전(`AndroidManifest.lite.xml`, `McpToolConfig.isLiteFlavor()`)에도 반영 가능한 내용은 누락 없이 함께 반영합니다.
-- **문서 동시 업데이트**: 기능·UI·권한·도구가 변경되면 `README.md`, `README.en.md`, `ARCHITECTURE_AND_HANDOFF.md`, `docs/index.html`을 함께 최신화합니다.
+- **문서 동시 업데이트**: 기능·UI·권한·도구가 변경되면 `README.md`, `README.ko.md`, `ARCHITECTURE_AND_HANDOFF.md`, `docs/index.html`, `docs/en/index.html`을 함께 최신화합니다.
 - **MCP 도구 수 일치**: 문서 내 MCP 도구 수 표기는 실제 코드(`McpHttpServer.java` / `McpToolConfig.java`)와 반드시 일치시킵니다 (현재 Full **129개** + 게이트웨이 3도구 / Lite **90개**).
 
 ## 2. 빌드 · 설치 · 릴리즈 규칙
@@ -44,7 +44,7 @@
 - **v2026.12.20-23**: `HumanHandoverHelper` (`a11y_handover`, 폰유즈 고속 모드 21개 포함), `EdgeLightingOverlay` 1탭 `[■ 중지]` 긴급 정지 칩, Android 13+ 제한된 설정 허용(앱 정보) 버튼 (Full **128개** / Lite **89개**).
 
 ### v2026.12.21-01 ~ 15 업데이트 요약
-- **커밋/태그 언어 규칙**: git 커밋 메시지, annotated tag, GitHub Release 노트는 모두 **영어**로 작성(2026-12-28 변경). `README.md`/`README.en.md`에는 별도 "최근 추가 기능" 변경 이력 섹션을 두지 않음.
+- **커밋/태그 언어 규칙**: git 커밋 메시지, annotated tag, GitHub Release 노트는 모두 **영어**로 작성(2026-12-28 변경). `README.md`/`README.ko.md`에는 별도 "최근 추가 기능" 변경 이력 섹션을 두지 않음.
 - **화면 리스 & 수동 루틴 안정화**: 비화면 루틴 리스 우회, 트리거 즉시 스킵, 예약 60초 대기, 수동(`user`) 실행 시 유휴 AI 리스 즉시 선점 + `inFlight` 3초 대기 + `TsnetBridge.ensureLoaded()` + `McpBridgeService` 서버 자동 기동/실패 토스트.
 - **고속 모드 26종 전면 개편**: 전 디스플레이 모드 지원, 초경량 스키마·초압축 덤프(클릭 카드 하위 텍스트 자동 병합), 멀티라인 `UserGuideOverlay`, `tsnet` 프록시 플러시 튜닝, `a11y_set_tool_mode` 자율 전환.
 - **UI/UX·완료음**: 가상 디스플레이 4단 창 표시(`ON/알약/버블/OFF`), `PiP로` 복귀 데드락 수정 및 `✕` 제거(길게 누르기 숨김), 스테레오 완료음 3종(`글래스`/`벨벳`/`펄스`/`OFF`, 출력 `0.30`) + 확장된 진동 패턴.
