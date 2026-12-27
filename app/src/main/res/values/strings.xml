@@ -23,6 +23,7 @@
     <string name="nav_settings_update">설정 ●</string>
     <string name="sub_control">제어</string>
     <string name="sub_display">디스플레이</string>
+    <string name="sub_tools">도구</string>
     <string name="sub_safety">안전</string>
     <string name="sub_auth">인증</string>
     <string name="sub_tailscale">Tailscale</string>
@@ -105,7 +106,7 @@
     <string name="toast_backup_failed_fmt">처리 실패: %1$s</string>
     <string name="toast_clipboard_empty">클립보드가 비어 있습니다</string>
     <string name="toast_import_done_fmt">가져오기 완료 — 루틴 +%1$d/갱신 %2$d · 예약 +%3$d/갱신 %4$d · 트리거 +%5$d/갱신 %6$d · 변수 %7$d</string>
-    <string name="sub_policy">권한·정책</string>
+    <string name="sub_policy">일반·권한</string>
     <string name="sub_local_llm">로컬 LLM</string>
     <string name="sub_version">버전</string>
     <string name="header_update_desc">새 업데이트 있음 — 버전 탭으로 이동</string>

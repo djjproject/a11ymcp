@@ -23,6 +23,7 @@
     <string name="nav_settings_update">Settings ●</string>
     <string name="sub_control">Control</string>
     <string name="sub_display">Display</string>
+    <string name="sub_tools">Tools</string>
     <string name="sub_safety">Safety</string>
     <string name="sub_auth">Auth</string>
     <string name="sub_tailscale">Tailscale</string>
@@ -105,7 +106,7 @@
     <string name="toast_backup_failed_fmt">Failed: %1$s</string>
     <string name="toast_clipboard_empty">Clipboard is empty</string>
     <string name="toast_import_done_fmt">Imported — Routines +%1$d/upd %2$d · Tasks +%3$d/upd %4$d · Triggers +%5$d/upd %6$d · Vars %7$d</string>
-    <string name="sub_policy">Permissions</string>
+    <string name="sub_policy">General</string>
     <string name="sub_local_llm">Local LLM</string>
     <string name="sub_version">Version</string>
     <string name="header_update_desc">New update available — go to Version tab</string>

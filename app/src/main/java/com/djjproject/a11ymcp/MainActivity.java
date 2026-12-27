@@ -132,10 +132,10 @@ public class MainActivity extends Activity {
     private final List<TextView> navLabels = new ArrayList<>();
     private final List<LinearLayout> tabScrollRoots = new ArrayList<>();
     private final List<Integer> tabScrollTopPads = new ArrayList<>();
-    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4 };
-    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 1, 2, 0, 1, 2, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 1, 2, 3 };
+    private static final int[] PAGE_TO_NAV_TAB = new int[] { 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 4, 4, 4, 4 };
+    private static final int[] PAGE_TO_SUB_TAB = new int[] { 0, 1, 2, 3, 0, 1, 2, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 1, 2, 3 };
     private static final String[] PAGE_KEYS = new String[] {
-            "control", "display", "safety",
+            "control", "display", "tools", "safety",
             "auth", "tailscale", "sessions",
             "favorites", "routine_store", "routines", "schedules", "triggers", "vars", "backup", "ai_traces", "routine_settings",
             "logs",
@@ -671,8 +671,8 @@ public class MainActivity extends Activity {
         btnHeaderUpdate.setLayoutParams(updLp);
         btnHeaderUpdate.setVisibility(View.GONE);
         btnHeaderUpdate.setOnClickListener(v -> {
-            pager.goToPage(18, true);
-            updatePageSelection(18);
+            pager.goToPage(19, true);
+            updatePageSelection(19);
         });
         headerTopRow.addView(btnHeaderUpdate);
 
@@ -733,24 +733,25 @@ public class MainActivity extends Activity {
 
         pager.addPage(buildTabStatusAndControl());       // 0: 제어/상태 · 제어
         pager.addPage(buildTabDisplayAndOverlay());      // 1: 제어/상태 · 디스플레이
-        pager.addPage(buildTabSafety());                 // 2: 제어/상태 · 안전
-        pager.addPage(buildTabAuth());                   // 3: 연결 · 인증
-        pager.addPage(buildTabTailscale());              // 4: 연결 · Tailscale
-        pager.addPage(buildTabAuthenticatedList());      // 5: 연결 · 세션목록
-        pager.addPage(buildTabFavoriteRoutines());       // 6: 자동화 · 즐겨찾기
-        pager.addPage(buildTabRoutineStore());           // 7: 자동화 · 스토어
-        pager.addPage(buildTabAutomations());            // 8: 자동화 · 루틴
-        pager.addPage(buildTabScheduledTasks());         // 9: 자동화 · 예약작업
-        pager.addPage(buildTabNotificationTriggers());   // 10: 자동화 · 트리거
-        pager.addPage(buildTabScriptVars());             // 11: 자동화 · 변수
-        pager.addPage(buildTabAutomationBackup());       // 12: 자동화 · 백업·복구
-        pager.addPage(buildTabAiTraces());               // 13: 자동화 · AI 기록
-        pager.addPage(buildTabRoutineSettings());        // 14: 자동화 · 루틴 설정
-        pager.addPage(buildTabLogs());                   // 15: 로그
-        pager.addPage(buildTabPermissions());            // 16: 설정 · 권한·정책
-        pager.addPage(buildTabLocalLlm());               // 17: 설정 · 로컬 LLM
-        pager.addPage(buildTabVersion());                // 18: 설정 · 버전
-        pager.addPage(buildTabLicenses());               // 19: 설정 · 오픈소스 라이선스
+        pager.addPage(buildTabTools());                  // 2: 제어/상태 · 도구
+        pager.addPage(buildTabSafety());                 // 3: 제어/상태 · 안전
+        pager.addPage(buildTabAuth());                   // 4: 연결 · 인증
+        pager.addPage(buildTabTailscale());              // 5: 연결 · Tailscale
+        pager.addPage(buildTabAuthenticatedList());      // 6: 연결 · 세션목록
+        pager.addPage(buildTabFavoriteRoutines());       // 7: 자동화 · 즐겨찾기
+        pager.addPage(buildTabRoutineStore());           // 8: 자동화 · 스토어
+        pager.addPage(buildTabAutomations());            // 9: 자동화 · 루틴
+        pager.addPage(buildTabScheduledTasks());         // 10: 자동화 · 예약작업
+        pager.addPage(buildTabNotificationTriggers());   // 11: 자동화 · 트리거
+        pager.addPage(buildTabScriptVars());             // 12: 자동화 · 변수
+        pager.addPage(buildTabAutomationBackup());       // 13: 자동화 · 백업·복구
+        pager.addPage(buildTabAiTraces());               // 14: 자동화 · AI 기록
+        pager.addPage(buildTabRoutineSettings());        // 15: 자동화 · 루틴 설정
+        pager.addPage(buildTabLogs());                   // 16: 로그
+        pager.addPage(buildTabPermissions());            // 17: 설정 · 일반·권한
+        pager.addPage(buildTabLocalLlm());               // 18: 설정 · 로컬 LLM
+        pager.addPage(buildTabVersion());                // 19: 설정 · 버전
+        pager.addPage(buildTabLicenses());               // 20: 설정 · 오픈소스 라이선스
 
         // Root FrameLayout: full-bleed pager underneath translucent top chrome + floating bottom pill
         android.widget.FrameLayout rootContainer = new android.widget.FrameLayout(this);
@@ -803,7 +804,7 @@ public class MainActivity extends Activity {
 
         int initialPage = 0;
         if (uiPrefs != null) {
-            activeControlSubTab = Math.max(0, Math.min(2, uiPrefs.getInt(PREF_LAST_SUB_0, 0)));
+            activeControlSubTab = Math.max(0, Math.min(3, uiPrefs.getInt(PREF_LAST_SUB_0, 0)));
             activeConnectSubTab = Math.max(0, Math.min(2, uiPrefs.getInt(PREF_LAST_SUB_1, 0)));
             activeAutomationSubTab = Math.max(0, Math.min(8, uiPrefs.getInt(PREF_LAST_SUB_2, 0)));
             activeSettingsSubTab = Math.max(0, Math.min(3, uiPrefs.getInt(PREF_LAST_SUB_4, 0)));
@@ -1010,8 +1011,8 @@ public class MainActivity extends Activity {
         String rid = intent.getStringExtra(RoutineStoreOAuthActivity.EXTRA_OPEN_STORE_ROUTINE_ID);
         if (rid == null || rid.trim().isEmpty()) return;
         intent.removeExtra(RoutineStoreOAuthActivity.EXTRA_OPEN_STORE_ROUTINE_ID);
-        pager.goToPage(7, false);
-        updatePageSelection(7);
+        pager.goToPage(8, false);
+        updatePageSelection(8);
         RoutineStoreUiHelper.openRoutineById(this, isDark, rid.trim(), () -> {
             lastAutomationsSignature = null;
             refreshAutomationsCard();
@@ -1156,15 +1157,15 @@ public class MainActivity extends Activity {
         };
 
         registerSubTabGroup(barWrap, 0, 0,
-                new String[]{getString(R.string.sub_control), getString(R.string.sub_display), getString(R.string.sub_safety)},
-                new int[]{R.drawable.ic_nav_control, R.drawable.ic_sub_display, R.drawable.ic_sub_safety});
-        registerSubTabGroup(barWrap, 1, 3,
+                new String[]{getString(R.string.sub_control), getString(R.string.sub_display), getString(R.string.sub_tools), getString(R.string.sub_safety)},
+                new int[]{R.drawable.ic_nav_control, R.drawable.ic_sub_display, R.drawable.ic_sub_tools, R.drawable.ic_sub_safety});
+        registerSubTabGroup(barWrap, 1, 4,
                 new String[]{getString(R.string.sub_auth), getString(R.string.sub_tailscale), getString(R.string.sub_sessions)},
                 new int[]{R.drawable.ic_sub_auth, R.drawable.ic_sub_tailscale, R.drawable.ic_sub_sessions});
-        registerSubTabGroup(barWrap, 2, 6,
+        registerSubTabGroup(barWrap, 2, 7,
                 new String[]{getString(R.string.sub_favorites), getString(R.string.sub_routine_store), getString(R.string.sub_routine), getString(R.string.sub_schedule), getString(R.string.sub_trigger), getString(R.string.sub_vars), getString(R.string.sub_backup), getString(R.string.sub_ai_traces), getString(R.string.sub_routine_settings)},
                 new int[]{R.drawable.ic_star_filled, R.drawable.ic_sub_backup, R.drawable.ic_sub_routine, R.drawable.ic_sub_schedule, R.drawable.ic_sub_trigger, R.drawable.ic_sub_vars, R.drawable.ic_sub_backup, R.drawable.ic_nav_logs, R.drawable.ic_nav_settings});
-        registerSubTabGroup(barWrap, 4, 16,
+        registerSubTabGroup(barWrap, 4, 17,
                 new String[]{getString(R.string.sub_policy), getString(R.string.sub_local_llm), getString(R.string.sub_version), getString(R.string.sub_licenses)},
                 new int[]{R.drawable.ic_sub_policy, R.drawable.ic_sub_routine, R.drawable.ic_sub_version, R.drawable.ic_sub_licenses});
         return barWrap;
@@ -1234,11 +1235,11 @@ public class MainActivity extends Activity {
     }
 
     private int getTargetPageForNavTab(int navIdx) {
-        if (navIdx == 0) return Math.max(0, Math.min(2, activeControlSubTab));
-        if (navIdx == 1) return 3 + Math.max(0, Math.min(2, activeConnectSubTab));
-        if (navIdx == 2) return 6 + Math.max(0, Math.min(8, activeAutomationSubTab));
-        if (navIdx == 3) return 15;
-        if (navIdx == 4) return 16 + Math.max(0, Math.min(3, activeSettingsSubTab));
+        if (navIdx == 0) return Math.max(0, Math.min(3, activeControlSubTab));
+        if (navIdx == 1) return 4 + Math.max(0, Math.min(2, activeConnectSubTab));
+        if (navIdx == 2) return 7 + Math.max(0, Math.min(8, activeAutomationSubTab));
+        if (navIdx == 3) return 16;
+        if (navIdx == 4) return 17 + Math.max(0, Math.min(3, activeSettingsSubTab));
         return 0;
     }
 
@@ -1251,7 +1252,7 @@ public class MainActivity extends Activity {
         else if (navTab == 1) activeConnectSubTab = subTab;
         else if (navTab == 2) activeAutomationSubTab = subTab;
         else if (navTab == 4) activeSettingsSubTab = subTab;
-        if (pendingBackReturnPage >= 0 && clamped != 8) {
+        if (pendingBackReturnPage >= 0 && clamped != 9) {
             pendingBackReturnPage = -1;
         }
         if (uiPrefs != null) {
@@ -1278,17 +1279,17 @@ public class MainActivity extends Activity {
                 if (hl != null) hl.run();
             }
         }
-        if (clamped == 7 && !routineStoreTabLoaded && routineStoreTabLoader != null) {
+        if (clamped == 8 && !routineStoreTabLoaded && routineStoreTabLoader != null) {
             routineStoreTabLoaded = true;
             routineStoreTabLoader.run();
         }
-        if (clamped == 11) {
+        if (clamped == 12) {
             refreshScriptVarsCard();
         }
-        if (clamped == 13) {
+        if (clamped == 14) {
             refreshAiTracesUi();
         }
-        if (clamped == 15 && svLogs != null) {
+        if (clamped == 16 && svLogs != null) {
             scrollLogsToBottom();
         }
     }
@@ -1642,31 +1643,6 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
-        segPhoneUseFastMode = makeSegmentedSection(
-                cardVd,
-                getString(R.string.card_fast_phone_use),
-                new String[]{
-                        getString(R.string.opt_tools_all),
-                        getString(R.string.opt_tools_phone_use_fast)
-                },
-                new String[]{"all", "fast"},
-                tag -> {
-                    boolean nextFast = "fast".equals(tag);
-                    McpToolConfig.setPhoneUseFastModeEnabled(this, nextFast);
-                    Toast.makeText(this,
-                            getString(nextFast ? R.string.toast_fast_phone_use_on : R.string.toast_fast_phone_use_off,
-                                    McpToolConfig.getPhoneUseFastToolCount(this)),
-                            Toast.LENGTH_SHORT).show();
-                    refreshUi();
-                });
-        tvPhoneUseFastHint = new TextView(this);
-        tvPhoneUseFastHint.setTextSize(11.5f);
-        tvPhoneUseFastHint.setTextColor(colTextSecondary);
-        LinearLayout.LayoutParams fhLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        fhLp.topMargin = dp(6);
-        cardVd.addView(tvPhoneUseFastHint, fhLp);
-
         btnVdPip = makeMaterialButton(cardVd, getString(R.string.btn_open_vd_pip), Style.TONAL);
         btnVdPip.setOnClickListener(v -> {
             if (!ShizukuBridge.hasPermission()) {
@@ -1677,8 +1653,7 @@ public class MainActivity extends Activity {
             refreshUi();
         });
         if (McpToolConfig.isLiteFlavor(this)) {
-            segLaunchMode.setVisibility(View.GONE);
-            btnVdPip.setVisibility(View.GONE);
+            cardVd.setVisibility(View.GONE);
         }
 
         return page;
@@ -1923,7 +1898,72 @@ public class MainActivity extends Activity {
         return page;
     }
 
-    // Tab 0-2: 제어/상태 · 안전 (볼륨 킬스위치 + 안전 가드)
+    // Tab 0-2: 제어/상태 · 도구 (기능·앱 제어 정책 + 3-도구 게이트웨이 + 고속 실행)
+    private View buildTabTools() {
+        LinearLayout[] holder = new LinearLayout[1];
+        ScrollView page = makeTabScrollPage(holder, true);
+        LinearLayout root = holder[0];
+
+        LinearLayout cardPolicies = makeCard(root, getString(R.string.card_policies));
+        btnToolSettings = makeMaterialButton(cardPolicies, getString(R.string.btn_tool_settings), Style.TONAL);
+        btnToolSettings.setOnClickListener(v -> showToolSettingsDialog());
+
+        btnAppAccessSettings = makeMaterialButton(cardPolicies, getString(R.string.btn_app_access_settings), Style.TONAL);
+        btnAppAccessSettings.setOnClickListener(v -> showAppAccessDialog());
+
+        LinearLayout cardGateway = makeCard(root, getString(R.string.card_gateway_mode));
+        segGatewayMode = makeSegmentedSection(
+                cardGateway,
+                getString(R.string.label_gateway_mode_toggle),
+                new String[]{getString(R.string.opt_on), getString(R.string.opt_off)},
+                new String[]{"on", "off"},
+                tag -> {
+                    boolean next = "on".equals(tag);
+                    McpToolConfig.setGatewayModeEnabled(this, next);
+                    Toast.makeText(this,
+                            getString(next ? R.string.toast_gateway_mode_on : R.string.toast_gateway_mode_off),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        TextView tvGwDesc = makeBodyText(cardGateway, 12f, false);
+        tvGwDesc.setText(getString(R.string.desc_gateway_mode));
+        tvGwDesc.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams gwDescLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        gwDescLp.topMargin = dp(6);
+        tvGwDesc.setLayoutParams(gwDescLp);
+
+        LinearLayout cardFastMode = makeCard(root, getString(R.string.card_fast_phone_use));
+        segPhoneUseFastMode = makeSegmentedSection(
+                cardFastMode,
+                null,
+                new String[]{
+                        getString(R.string.opt_tools_all),
+                        getString(R.string.opt_tools_phone_use_fast)
+                },
+                new String[]{"all", "fast"},
+                tag -> {
+                    boolean nextFast = "fast".equals(tag);
+                    McpToolConfig.setPhoneUseFastModeEnabled(this, nextFast);
+                    Toast.makeText(this,
+                            getString(nextFast ? R.string.toast_fast_phone_use_on : R.string.toast_fast_phone_use_off,
+                                    McpToolConfig.getPhoneUseFastToolCount(this)),
+                            Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+        tvPhoneUseFastHint = new TextView(this);
+        tvPhoneUseFastHint.setTextSize(11.5f);
+        tvPhoneUseFastHint.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams fhLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fhLp.topMargin = dp(6);
+        cardFastMode.addView(tvPhoneUseFastHint, fhLp);
+
+        return page;
+    }
+
+    // Tab 0-3: 제어/상태 · 안전 (볼륨 킬스위치 + 안전 가드)
     private View buildTabSafety() {
         LinearLayout[] holder = new LinearLayout[1];
         ScrollView page = makeTabScrollPage(holder, true);
@@ -2933,36 +2973,6 @@ public class MainActivity extends Activity {
                 });
             }).start();
         });
-
-        LinearLayout cardPolicies = makeCard(root, getString(R.string.card_policies));
-        btnToolSettings = makeMaterialButton(cardPolicies, getString(R.string.btn_tool_settings), Style.TONAL);
-        btnToolSettings.setOnClickListener(v -> showToolSettingsDialog());
-
-        btnAppAccessSettings = makeMaterialButton(cardPolicies, getString(R.string.btn_app_access_settings), Style.TONAL);
-        btnAppAccessSettings.setOnClickListener(v -> showAppAccessDialog());
-
-        LinearLayout cardGateway = makeCard(root, getString(R.string.card_gateway_mode));
-        segGatewayMode = makeSegmentedSection(
-                cardGateway,
-                getString(R.string.label_gateway_mode_toggle),
-                new String[]{getString(R.string.opt_on), getString(R.string.opt_off)},
-                new String[]{"on", "off"},
-                tag -> {
-                    boolean next = "on".equals(tag);
-                    McpToolConfig.setGatewayModeEnabled(this, next);
-                    Toast.makeText(this,
-                            getString(next ? R.string.toast_gateway_mode_on : R.string.toast_gateway_mode_off),
-                            Toast.LENGTH_SHORT).show();
-                    refreshUi();
-                });
-
-        TextView tvGwDesc = makeBodyText(cardGateway, 12f, false);
-        tvGwDesc.setText(getString(R.string.desc_gateway_mode));
-        tvGwDesc.setTextColor(colTextSecondary);
-        LinearLayout.LayoutParams gwDescLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        gwDescLp.topMargin = dp(6);
-        tvGwDesc.setLayoutParams(gwDescLp);
 
         if (!McpToolConfig.isLiteFlavor(this)) {
             LinearLayout cardShizukuAuth = makeCard(root, getString(R.string.card_shizuku_auth));
@@ -4202,8 +4212,8 @@ public class MainActivity extends Activity {
                             Toast.makeText(this, getString(R.string.ai_trace_saved_routine_fmt, title), Toast.LENGTH_SHORT).show();
                             refreshUi();
                             if (pager != null) {
-                                pager.goToPage(8, true);
-                                updatePageSelection(8);
+                                pager.goToPage(9, true);
+                                updatePageSelection(9);
                             }
                         } else {
                             Toast.makeText(this, getString(R.string.ai_trace_save_failed_fmt, res.optString("error", "")), Toast.LENGTH_SHORT).show();
@@ -4534,7 +4544,7 @@ public class MainActivity extends Activity {
         updateLogFilterChips();
         refreshUi();
         if (pager != null) {
-            pager.goToPage(15, true);
+            pager.goToPage(16, true);
         }
         if (svLogs != null) {
             scrollLogsToBottom();
@@ -6268,7 +6278,7 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (pendingBackReturnPage >= 0 && currentPage == 8 && pager != null) {
+        if (pendingBackReturnPage >= 0 && currentPage == 9 && pager != null) {
             int ret = pendingBackReturnPage;
             pendingBackReturnPage = -1;
             pager.goToPage(ret, true);
@@ -6304,9 +6314,9 @@ public class MainActivity extends Activity {
     }
 
     private void refreshUi() {
-        if (currentPage == 13) {
+        if (currentPage == 14) {
             refreshAiTracesUi();
-        } else if (currentPage == 17) {
+        } else if (currentPage == 18) {
             refreshLocalLlmStatusText(false);
         }
         boolean a11yOk = McpAccessibilityService.isRunning();
@@ -12304,12 +12314,12 @@ public class MainActivity extends Activity {
         expandedRoutineDescs.add(routineId);
         lastAutomationsSignature = null;
         refreshAutomationsCard();
-        if (currentPage != 8) {
+        if (currentPage != 9) {
             pendingBackReturnPage = currentPage;
         }
         if (pager != null) {
-            pager.goToPage(8, true);
-            updatePageSelection(8);
+            pager.goToPage(9, true);
+            updatePageSelection(9);
         }
         Runnable scrollAction = () -> {
             View targetView = routineRowViews.get(routineId);
@@ -12850,11 +12860,11 @@ public class MainActivity extends Activity {
     private void navigateToBundleTab(AutomationBackupHelper.ParsedBundle bundle) {
         if (bundle == null || pager == null) return;
         if (bundle.routines.isEmpty() && !bundle.scheduledTasks.isEmpty() && bundle.notificationTriggers.isEmpty()) {
-            pager.goToPage(9, true);
-        } else if (bundle.routines.isEmpty() && bundle.scheduledTasks.isEmpty() && !bundle.notificationTriggers.isEmpty()) {
             pager.goToPage(10, true);
+        } else if (bundle.routines.isEmpty() && bundle.scheduledTasks.isEmpty() && !bundle.notificationTriggers.isEmpty()) {
+            pager.goToPage(11, true);
         } else if (!bundle.routines.isEmpty()) {
-            pager.goToPage(8, true);
+            pager.goToPage(9, true);
         }
     }
 
