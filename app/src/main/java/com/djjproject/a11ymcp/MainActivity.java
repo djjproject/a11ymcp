@@ -172,6 +172,7 @@ public class MainActivity extends Activity {
     private LinearLayout localLlmPresetContainer;
     private LinearLayout localLlmCustomListContainer;
     private TextView tvLocalLlmTestOutput;
+    private VoiceCommandManager.VoiceListener localLlmVoiceListener;
     private TextView tvInlineDlStatus;
     private android.widget.ProgressBar pbInlineDl;
     private String inlineDlFile = "";
@@ -4697,6 +4698,14 @@ public class MainActivity extends Activity {
         TextView tvAgentHint = makeBodyText(cardAgent, 12f, false);
         tvAgentHint.setText(R.string.local_llm_agent_hint);
 
+        LinearLayout agentPromptRow = new LinearLayout(this);
+        agentPromptRow.setOrientation(LinearLayout.HORIZONTAL);
+        agentPromptRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams agPrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        agPrLp.topMargin = dp(8);
+        cardAgent.addView(agentPromptRow, agPrLp);
+
         EditText etAgentPrompt = new EditText(this);
         etAgentPrompt.setHint(R.string.local_llm_agent_prompt_hint);
         etAgentPrompt.setSingleLine(true);
@@ -4710,9 +4719,16 @@ public class MainActivity extends Activity {
         agEtBg.setStroke(dp(1), colOutline);
         etAgentPrompt.setBackground(agEtBg);
         LinearLayout.LayoutParams agEtLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        agEtLp.topMargin = dp(8);
-        cardAgent.addView(etAgentPrompt, agEtLp);
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        agEtLp.rightMargin = dp(6);
+        agentPromptRow.addView(etAgentPrompt, agEtLp);
+
+        Button btnAgentVoice = makeBalancedPillButton("🎤", Style.TONAL, false);
+        btnAgentVoice.setPadding(0, 0, 0, 0);
+        btnAgentVoice.setMinWidth(dp(44));
+        btnAgentVoice.setMinimumWidth(dp(44));
+        LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(dp(44), dp(42));
+        agentPromptRow.addView(btnAgentVoice, avLp);
 
         LinearLayout agentStepRow = new LinearLayout(this);
         agentStepRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -4853,6 +4869,193 @@ public class MainActivity extends Activity {
                 });
             }, "local-llm-agent").start();
         });
+
+        View voiceDivider = new View(this);
+        voiceDivider.setBackgroundColor(colOutline);
+        LinearLayout.LayoutParams vdLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+        vdLp.topMargin = dp(14);
+        vdLp.bottomMargin = dp(10);
+        cardAgent.addView(voiceDivider, vdLp);
+
+        TextView tvVoiceSection = makeBodyText(cardAgent, 12.5f, true);
+        tvVoiceSection.setText(R.string.voice_cmd_section_title);
+        tvVoiceSection.setTextColor(colPrimary);
+
+        LinearLayout segVoiceMode = makeSegmentedSection(
+                cardAgent,
+                getString(R.string.voice_cmd_mode_label),
+                new String[]{
+                        getString(R.string.voice_cmd_mode_once),
+                        getString(R.string.voice_cmd_mode_continuous)
+                },
+                new String[]{"0", "1"},
+                tag -> VoiceCommandManager.setContinuousMode(this, "1".equals(tag)));
+        setSelectedSegmentByTag(segVoiceMode, VoiceCommandManager.isContinuousMode(this) ? "1" : "0");
+
+        LinearLayout segVoiceTts = makeSegmentedSection(
+                cardAgent,
+                getString(R.string.voice_cmd_tts_label),
+                new String[]{getString(R.string.opt_on), getString(R.string.opt_off)},
+                new String[]{"1", "0"},
+                tag -> VoiceCommandManager.setTtsEnabled(this, "1".equals(tag)));
+        setSelectedSegmentByTag(segVoiceTts, VoiceCommandManager.isTtsEnabled(this) ? "1" : "0");
+
+        TextView tvWakeLbl = new TextView(this);
+        tvWakeLbl.setText(R.string.voice_cmd_wake_word_label);
+        tvWakeLbl.setTextSize(12f);
+        tvWakeLbl.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams wlLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        wlLp.topMargin = dp(10);
+        wlLp.bottomMargin = dp(4);
+        cardAgent.addView(tvWakeLbl, wlLp);
+
+        EditText etWakeWord = new EditText(this);
+        etWakeWord.setHint(R.string.voice_cmd_wake_word_hint);
+        etWakeWord.setSingleLine(true);
+        etWakeWord.setText(VoiceCommandManager.getWakeWord(this));
+        etWakeWord.setTextSize(12.5f);
+        etWakeWord.setTextColor(colTextPrimary);
+        etWakeWord.setHintTextColor(colTextSecondary);
+        etWakeWord.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable wwBg = new GradientDrawable();
+        wwBg.setCornerRadius(dp(10));
+        wwBg.setColor(colSurfaceAlt);
+        wwBg.setStroke(dp(1), colOutline);
+        etWakeWord.setBackground(wwBg);
+        etWakeWord.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                VoiceCommandManager.setWakeWord(MainActivity.this, s != null ? s.toString() : "");
+            }
+        });
+        cardAgent.addView(etWakeWord, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        Button btnVoiceOverlay = makeBalancedPillButton(
+                getString(VoiceCommandOverlay.isShowing() ? R.string.voice_cmd_overlay_close : R.string.voice_cmd_overlay_open),
+                Style.TONAL,
+                true);
+        LinearLayout.LayoutParams voLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        voLp.topMargin = dp(10);
+        cardAgent.addView(btnVoiceOverlay, voLp);
+
+        TextView tvVoiceTip = makeBodyText(cardAgent, 11.5f, false);
+        tvVoiceTip.setText(R.string.voice_cmd_overlay_tip);
+        tvVoiceTip.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams vtLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vtLp.topMargin = dp(6);
+        tvVoiceTip.setLayoutParams(vtLp);
+
+        btnAgentVoice.setOnClickListener(v -> {
+            if (!VoiceCommandManager.hasAudioPermission(this)) {
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 9201);
+                Toast.makeText(this, R.string.voice_cmd_perm_required, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            VoiceCommandManager.State st = VoiceCommandManager.getState();
+            if (st == VoiceCommandManager.State.LISTENING) {
+                VoiceCommandManager.stopListeningOnly();
+            } else if (st == VoiceCommandManager.State.RUNNING || st == VoiceCommandManager.State.SPEAKING) {
+                VoiceCommandManager.stopAll();
+            } else {
+                VoiceCommandManager.startListening(this, VoiceCommandManager.isContinuousMode(this));
+            }
+        });
+
+        btnVoiceOverlay.setOnClickListener(v -> {
+            if (VoiceCommandOverlay.isShowing()) {
+                VoiceCommandOverlay.hide();
+                btnVoiceOverlay.setText(R.string.voice_cmd_overlay_open);
+            } else {
+                if (!VoiceCommandManager.hasAudioPermission(this)) {
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 9201);
+                    Toast.makeText(this, R.string.voice_cmd_perm_required, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (VoiceCommandOverlay.show(this)) {
+                    btnVoiceOverlay.setText(R.string.voice_cmd_overlay_close);
+                }
+            }
+        });
+
+        if (localLlmVoiceListener != null) {
+            VoiceCommandManager.removeListener(localLlmVoiceListener);
+        }
+        final StringBuilder voiceLogBuf = new StringBuilder();
+        localLlmVoiceListener = new VoiceCommandManager.VoiceListener() {
+            @Override
+            public void onStateChanged(VoiceCommandManager.State state, String detail) {
+                if (isFinishing() || isDestroyed()) return;
+                if (state == VoiceCommandManager.State.LISTENING) {
+                    btnAgentVoice.setText("⏹");
+                    applyButtonStyle(btnAgentVoice, Style.DANGER);
+                } else if (state == VoiceCommandManager.State.RUNNING) {
+                    btnAgentVoice.setText("⚡");
+                    applyButtonStyle(btnAgentVoice, Style.FILLED);
+                    btnAgentRun.setEnabled(false);
+                    btnAgentStop.setEnabled(true);
+                } else {
+                    btnAgentVoice.setText("🎤");
+                    applyButtonStyle(btnAgentVoice, Style.TONAL);
+                    if (!LocalLlmAgent.isRunning()) {
+                        btnAgentRun.setEnabled(true);
+                        btnAgentRun.setText(R.string.local_llm_agent_run);
+                        btnAgentStop.setEnabled(false);
+                        btnAgentStop.setText(R.string.local_llm_agent_stop);
+                    }
+                }
+                btnVoiceOverlay.setText(VoiceCommandOverlay.isShowing()
+                        ? R.string.voice_cmd_overlay_close
+                        : R.string.voice_cmd_overlay_open);
+                setSelectedSegmentByTag(segVoiceMode, VoiceCommandManager.isContinuousMode(MainActivity.this) ? "1" : "0");
+            }
+
+            @Override
+            public void onPartialText(String text) {
+                if (isFinishing() || isDestroyed()) return;
+                etAgentPrompt.setText(text);
+                etAgentPrompt.setSelection(text.length());
+            }
+
+            @Override
+            public void onFinalCommand(String command) {
+                if (isFinishing() || isDestroyed()) return;
+                etAgentPrompt.setText(command);
+                etAgentPrompt.setSelection(command.length());
+                voiceLogBuf.setLength(0);
+                String ts = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                voiceLogBuf.append("[").append(ts).append("] 🎤 ").append(getString(R.string.local_llm_goal_prefix_fmt, command));
+                tvAgentLog.setVisibility(View.VISIBLE);
+                tvAgentLog.setText(voiceLogBuf.toString());
+                btnAgentClear.setEnabled(false);
+            }
+
+            @Override
+            public void onAgentStep(int step, int maxSteps, String msg) {
+                if (isFinishing() || isDestroyed()) return;
+                String ts = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                voiceLogBuf.append("\n[").append(ts).append("] [").append(step).append("/").append(maxSteps).append("] ").append(msg);
+                tvAgentLog.setVisibility(View.VISIBLE);
+                tvAgentLog.setText(voiceLogBuf.toString());
+            }
+
+            @Override
+            public void onAgentFinished(boolean ok, String summary) {
+                if (isFinishing() || isDestroyed()) return;
+                String ts = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                voiceLogBuf.append("\n[").append(ts).append("] ").append(ok ? "✓ " : "✗ ").append(summary);
+                tvAgentLog.setVisibility(View.VISIBLE);
+                tvAgentLog.setText(voiceLogBuf.toString());
+                btnAgentClear.setEnabled(true);
+                refreshLocalLlmUi();
+            }
+        };
+        VoiceCommandManager.addListener(localLlmVoiceListener);
 
         // Card 1.8: Custom LLM Training Dataset Export (custom_dataset.jsonl)
         LinearLayout cardDataset = makeCard(root, getString(R.string.local_llm_dataset_title));
@@ -6311,6 +6514,15 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(refresher);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (localLlmVoiceListener != null) {
+            VoiceCommandManager.removeListener(localLlmVoiceListener);
+            localLlmVoiceListener = null;
+        }
+        super.onDestroy();
     }
 
     private void refreshUi() {

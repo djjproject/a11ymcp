@@ -1,0 +1,548 @@
+package com.djjproject.a11ymcp;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Real-time voice command controller backed by Android SpeechRecognizer (preferring on-device STT)
+ * with optional continuous listening loop, optional wake word filter, and optional TTS summary readout.
+ */
+public final class VoiceCommandManager {
+
+    public enum State {
+        IDLE,
+        LISTENING,
+        RUNNING,
+        SPEAKING
+    }
+
+    public interface VoiceListener {
+        void onStateChanged(State state, String detail);
+        void onPartialText(String text);
+        void onFinalCommand(String command);
+        void onAgentStep(int step, int maxSteps, String msg);
+        void onAgentFinished(boolean ok, String summary);
+    }
+
+    private static final String PREFS_NAME = "a11ymcp_ui_prefs";
+    private static final String PREF_VOICE_CONTINUOUS = "llm_voice_continuous";
+    private static final String PREF_VOICE_TTS = "llm_voice_tts";
+    private static final String PREF_VOICE_WAKE_WORD = "llm_voice_wake_word";
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final CopyOnWriteArrayList<VoiceListener> listeners = new CopyOnWriteArrayList<>();
+
+    private static SpeechRecognizer recognizer;
+    private static TextToSpeech tts;
+    private static boolean ttsReady = false;
+    private static Context appCtx;
+
+    private static volatile State currentState = State.IDLE;
+    private static volatile boolean sessionActive = false;
+    private static volatile boolean continuousSession = false;
+    private static int consecutiveErrors = 0;
+
+    private static final Runnable restartRunnable = () -> {
+        if (!sessionActive || !continuousSession || appCtx == null) return;
+        if (LocalLlmAgent.isRunning() || currentState == State.SPEAKING) return;
+        startRecognizerInternal(appCtx);
+    };
+
+    private VoiceCommandManager() {
+    }
+
+    private static SharedPreferences prefs(Context ctx) {
+        return ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    public static boolean isContinuousMode(Context ctx) {
+        return prefs(ctx).getBoolean(PREF_VOICE_CONTINUOUS, false);
+    }
+
+    public static void setContinuousMode(Context ctx, boolean enabled) {
+        prefs(ctx).edit().putBoolean(PREF_VOICE_CONTINUOUS, enabled).apply();
+        if (!enabled) {
+            continuousSession = false;
+        }
+    }
+
+    public static boolean isTtsEnabled(Context ctx) {
+        return prefs(ctx).getBoolean(PREF_VOICE_TTS, true);
+    }
+
+    public static void setTtsEnabled(Context ctx, boolean enabled) {
+        prefs(ctx).edit().putBoolean(PREF_VOICE_TTS, enabled).apply();
+        if (!enabled) {
+            stopTts();
+        }
+    }
+
+    public static String getWakeWord(Context ctx) {
+        String w = prefs(ctx).getString(PREF_VOICE_WAKE_WORD, "");
+        return w != null ? w.trim() : "";
+    }
+
+    public static void setWakeWord(Context ctx, String wakeWord) {
+        prefs(ctx).edit().putString(PREF_VOICE_WAKE_WORD, wakeWord != null ? wakeWord.trim() : "").apply();
+    }
+
+    public static State getState() {
+        return currentState;
+    }
+
+    public static boolean isActive() {
+        return sessionActive || currentState != State.IDLE;
+    }
+
+    public static boolean isContinuousActive() {
+        return sessionActive && continuousSession;
+    }
+
+    public static boolean hasAudioPermission(Context ctx) {
+        return ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public static void addListener(VoiceListener l) {
+        if (l != null && !listeners.contains(l)) {
+            listeners.add(l);
+        }
+    }
+
+    public static void removeListener(VoiceListener l) {
+        if (l != null) {
+            listeners.remove(l);
+        }
+    }
+
+    public static void startListening(Context ctx, boolean continuous) {
+        if (ctx == null) return;
+        appCtx = ctx.getApplicationContext();
+        if (!hasAudioPermission(appCtx)) {
+            notifyState(State.IDLE, AppLanguage.wrap(appCtx).getString(R.string.voice_cmd_perm_required));
+            return;
+        }
+        if (LocalLlmAgent.isRunning()) {
+            notifyState(State.RUNNING, AppLanguage.wrap(appCtx).getString(R.string.local_llm_agent_running));
+            return;
+        }
+        MAIN.post(() -> {
+            MAIN.removeCallbacks(restartRunnable);
+            stopTts();
+            sessionActive = true;
+            continuousSession = continuous;
+            consecutiveErrors = 0;
+            startRecognizerInternal(appCtx);
+        });
+    }
+
+    public static void stopAll() {
+        MAIN.post(() -> {
+            MAIN.removeCallbacks(restartRunnable);
+            sessionActive = false;
+            continuousSession = false;
+            consecutiveErrors = 0;
+            destroyRecognizerLocked();
+            stopTts();
+            if (LocalLlmAgent.isRunning()) {
+                LocalLlmAgent.cancel();
+            }
+            notifyState(State.IDLE, "");
+        });
+    }
+
+    public static void stopListeningOnly() {
+        MAIN.post(() -> {
+            MAIN.removeCallbacks(restartRunnable);
+            sessionActive = false;
+            continuousSession = false;
+            consecutiveErrors = 0;
+            destroyRecognizerLocked();
+            if (!LocalLlmAgent.isRunning()) {
+                notifyState(State.IDLE, "");
+            }
+        });
+    }
+
+    private static Locale resolveLocale(Context ctx) {
+        String lang = AppLanguage.get(ctx);
+        if (AppLanguage.KOREAN.equals(lang)) {
+            return Locale.KOREA;
+        }
+        if (AppLanguage.ENGLISH.equals(lang)) {
+            return Locale.US;
+        }
+        Locale def = Locale.getDefault();
+        return def != null ? def : Locale.KOREA;
+    }
+
+    private static void destroyRecognizerLocked() {
+        if (recognizer != null) {
+            try {
+                recognizer.cancel();
+            } catch (Throwable ignored) {
+            }
+            try {
+                recognizer.destroy();
+            } catch (Throwable ignored) {
+            }
+            recognizer = null;
+        }
+    }
+
+    private static void startRecognizerInternal(Context ctx) {
+        destroyRecognizerLocked();
+        Context lctx = AppLanguage.wrap(ctx);
+        try {
+            if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)) {
+                recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx);
+            } else if (SpeechRecognizer.isRecognitionAvailable(ctx)) {
+                recognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
+            }
+        } catch (Throwable ignored) {
+            recognizer = null;
+        }
+        if (recognizer == null) {
+            try {
+                recognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (recognizer == null) {
+            sessionActive = false;
+            continuousSession = false;
+            notifyState(State.IDLE, lctx.getString(R.string.voice_cmd_stt_unavailable));
+            return;
+        }
+
+        recognizer.setRecognitionListener(new RecognitionListener() {
+            @Override
+            public void onReadyForSpeech(Bundle params) {
+                consecutiveErrors = 0;
+                String wake = getWakeWord(ctx);
+                String status = wake.isEmpty()
+                        ? lctx.getString(continuousSession ? R.string.voice_cmd_listening_continuous : R.string.voice_cmd_listening)
+                        : lctx.getString(R.string.voice_cmd_listening_wake_fmt, wake);
+                notifyState(State.LISTENING, status);
+            }
+
+            @Override
+            public void onBeginningOfSpeech() {
+            }
+
+            @Override
+            public void onRmsChanged(float rmsdB) {
+            }
+
+            @Override
+            public void onBufferReceived(byte[] buffer) {
+            }
+
+            @Override
+            public void onEndOfSpeech() {
+            }
+
+            @Override
+            public void onError(int error) {
+                destroyRecognizerLocked();
+                if (!sessionActive) {
+                    notifyState(State.IDLE, "");
+                    return;
+                }
+                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                    sessionActive = false;
+                    continuousSession = false;
+                    notifyState(State.IDLE, lctx.getString(R.string.voice_cmd_perm_required));
+                    return;
+                }
+                if (continuousSession) {
+                    consecutiveErrors++;
+                    long delay = (error == SpeechRecognizer.ERROR_NO_MATCH
+                            || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                            ? 350L
+                            : Math.min(2000L, 450L * consecutiveErrors);
+                    MAIN.removeCallbacks(restartRunnable);
+                    MAIN.postDelayed(restartRunnable, delay);
+                } else {
+                    sessionActive = false;
+                    String msg = (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                            ? lctx.getString(R.string.voice_cmd_no_speech)
+                            : lctx.getString(R.string.voice_cmd_stt_error_fmt, error);
+                    notifyState(State.IDLE, msg);
+                }
+            }
+
+            @Override
+            public void onResults(Bundle results) {
+                destroyRecognizerLocked();
+                ArrayList<String> matches = results != null
+                        ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        : null;
+                String spoken = (matches != null && !matches.isEmpty() && matches.get(0) != null)
+                        ? matches.get(0).trim()
+                        : "";
+                if (spoken.isEmpty()) {
+                    if (sessionActive && continuousSession) {
+                        MAIN.postDelayed(restartRunnable, 350L);
+                    } else {
+                        sessionActive = false;
+                        notifyState(State.IDLE, lctx.getString(R.string.voice_cmd_no_speech));
+                    }
+                    return;
+                }
+
+                String command = applyWakeWordFilter(ctx, spoken);
+                if (command == null) {
+                    // Utterance did not contain the configured wake word
+                    notifyPartial(spoken);
+                    if (sessionActive && continuousSession) {
+                        String wake = getWakeWord(ctx);
+                        notifyState(State.LISTENING, lctx.getString(R.string.voice_cmd_listening_wake_fmt, wake));
+                        MAIN.postDelayed(restartRunnable, 350L);
+                    } else {
+                        sessionActive = false;
+                        notifyState(State.IDLE, lctx.getString(R.string.voice_cmd_wake_missed_fmt, getWakeWord(ctx)));
+                    }
+                    return;
+                }
+
+                notifyPartial(command);
+                for (VoiceListener l : listeners) {
+                    try {
+                        l.onFinalCommand(command);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                executeVoiceAgentCommand(ctx, command);
+            }
+
+            @Override
+            public void onPartialResults(Bundle partialResults) {
+                ArrayList<String> partial = partialResults != null
+                        ? partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        : null;
+                if (partial != null && !partial.isEmpty() && partial.get(0) != null) {
+                    String p = partial.get(0).trim();
+                    if (!p.isEmpty()) {
+                        notifyPartial(p);
+                    }
+                }
+            }
+
+            @Override
+            public void onEvent(int eventType, Bundle params) {
+            }
+        });
+
+        Locale loc = resolveLocale(ctx);
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, loc.toLanguageTag());
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+        if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)) {
+            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+        }
+        try {
+            recognizer.startListening(intent);
+            String wake = getWakeWord(ctx);
+            String status = wake.isEmpty()
+                    ? lctx.getString(continuousSession ? R.string.voice_cmd_listening_continuous : R.string.voice_cmd_listening)
+                    : lctx.getString(R.string.voice_cmd_listening_wake_fmt, wake);
+            notifyState(State.LISTENING, status);
+        } catch (Throwable t) {
+            destroyRecognizerLocked();
+            sessionActive = false;
+            continuousSession = false;
+            notifyState(State.IDLE, lctx.getString(R.string.voice_cmd_stt_unavailable));
+        }
+    }
+
+    /**
+     * Returns cleaned command if wake word is empty or matched; returns null if wake word is set and missed.
+     */
+    private static String applyWakeWordFilter(Context ctx, String spoken) {
+        String wake = getWakeWord(ctx);
+        if (wake.isEmpty()) {
+            return spoken;
+        }
+        String lowerSpoken = spoken.toLowerCase(Locale.ROOT);
+        String lowerWake = wake.toLowerCase(Locale.ROOT);
+        int idx = lowerSpoken.indexOf(lowerWake);
+        if (idx < 0) {
+            return null;
+        }
+        String after = spoken.substring(idx + wake.length()).trim();
+        // Strip leading punctuation or polite particle separator like "," or ":"
+        while (!after.isEmpty() && (after.charAt(0) == ',' || after.charAt(0) == ':' || after.charAt(0) == '야' || after.charAt(0) == '아')) {
+            if ((after.charAt(0) == '야' || after.charAt(0) == '아') && after.length() > 1 && after.charAt(1) != ' ') {
+                break;
+            }
+            after = after.substring(1).trim();
+        }
+        return after.isEmpty() ? null : after;
+    }
+
+    private static void executeVoiceAgentCommand(Context ctx, String goal) {
+        Context lctx = AppLanguage.wrap(ctx);
+        notifyState(State.RUNNING, goal);
+        final int maxSteps = LocalLlmManager.getAgentMaxSteps(ctx);
+        new Thread(() -> {
+            JSONObject res = LocalLlmAgent.run(ctx, goal, maxSteps, 0.1f, (step, total, msg) -> {
+                MAIN.post(() -> {
+                    for (VoiceListener l : listeners) {
+                        try {
+                            l.onAgentStep(step, total, msg);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            });
+            boolean ok = res != null && res.optBoolean("ok", false);
+            String summary = res != null
+                    ? res.optString("summary", res.optString("hint", res.optString("error", "")))
+                    : "";
+            if (summary.isEmpty()) {
+                summary = lctx.getString(ok ? R.string.voice_cmd_done : R.string.common_failed);
+            }
+            final String finalSummary = summary;
+            MAIN.post(() -> {
+                for (VoiceListener l : listeners) {
+                    try {
+                        l.onAgentFinished(ok, finalSummary);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                boolean shouldResume = sessionActive && continuousSession;
+                if (isTtsEnabled(ctx) && !finalSummary.isEmpty()) {
+                    speakSummary(ctx, finalSummary, () -> {
+                        if (shouldResume && sessionActive && continuousSession) {
+                            MAIN.postDelayed(restartRunnable, 450L);
+                        } else {
+                            sessionActive = false;
+                            notifyState(State.IDLE, finalSummary);
+                        }
+                    });
+                } else {
+                    if (shouldResume) {
+                        MAIN.postDelayed(restartRunnable, 500L);
+                    } else {
+                        sessionActive = false;
+                        notifyState(State.IDLE, finalSummary);
+                    }
+                }
+            });
+        }, "voice-llm-agent").start();
+    }
+
+    private static void speakSummary(Context ctx, String text, Runnable onDone) {
+        String clipped = text.length() > 160 ? text.substring(0, 160) : text;
+        notifyState(State.SPEAKING, clipped);
+        if (tts == null) {
+            ttsReady = false;
+            try {
+                tts = new TextToSpeech(ctx.getApplicationContext(), status -> {
+                    if (status == TextToSpeech.SUCCESS && tts != null) {
+                        ttsReady = true;
+                        tts.setLanguage(resolveLocale(ctx));
+                        MAIN.post(() -> enqueueSpeak(clipped, onDone));
+                    } else {
+                        ttsReady = false;
+                        if (onDone != null) MAIN.post(onDone);
+                    }
+                });
+            } catch (Throwable t) {
+                if (onDone != null) MAIN.post(onDone);
+            }
+            return;
+        }
+        if (ttsReady) {
+            tts.setLanguage(resolveLocale(ctx));
+            enqueueSpeak(clipped, onDone);
+        } else {
+            if (onDone != null) MAIN.post(onDone);
+        }
+    }
+
+    private static void enqueueSpeak(String text, Runnable onDone) {
+        if (tts == null || !ttsReady) {
+            if (onDone != null) onDone.run();
+            return;
+        }
+        final String uttId = "voice_agent_" + System.currentTimeMillis();
+        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override
+            public void onStart(String utteranceId) {
+            }
+
+            @Override
+            public void onDone(String utteranceId) {
+                if (uttId.equals(utteranceId) && onDone != null) {
+                    MAIN.post(onDone);
+                }
+            }
+
+            @Override
+            public void onError(String utteranceId) {
+                if (uttId.equals(utteranceId) && onDone != null) {
+                    MAIN.post(onDone);
+                }
+            }
+        });
+        try {
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, uttId);
+        } catch (Throwable t) {
+            if (onDone != null) onDone.run();
+        }
+    }
+
+    private static void stopTts() {
+        if (tts != null) {
+            try {
+                tts.stop();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void notifyState(State state, String detail) {
+        currentState = state;
+        MAIN.post(() -> {
+            for (VoiceListener l : listeners) {
+                try {
+                    l.onStateChanged(state, detail != null ? detail : "");
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
+    private static void notifyPartial(String text) {
+        MAIN.post(() -> {
+            for (VoiceListener l : listeners) {
+                try {
+                    l.onPartialText(text != null ? text : "");
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+}
