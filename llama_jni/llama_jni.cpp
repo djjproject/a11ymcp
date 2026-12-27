@@ -2,6 +2,8 @@
 #include <android/log.h>
 #include "llama.h"
 #include "ggml-backend.h"
+#include "mtmd.h"
+#include "mtmd-helper.h"
 
 #include <algorithm>
 #include <atomic>
@@ -38,7 +40,9 @@ std::vector<ggml_backend_dev_t> g_opencl_devices;
 
 llama_model * g_model = nullptr;
 llama_context * g_ctx = nullptr;
+mtmd_context * g_mtmd = nullptr;
 std::string g_model_path;
+std::string g_mmproj_path;
 std::string g_active_backend = "none";
 std::string g_requested_mode = "auto";
 std::string g_fallback_trace;
@@ -191,6 +195,11 @@ void ensure_backend_locked() {
 }
 
 void unload_locked() {
+    if (g_mtmd) {
+        mtmd_free(g_mtmd);
+        g_mtmd = nullptr;
+    }
+    g_mmproj_path.clear();
     if (g_ctx) {
         llama_free(g_ctx);
         g_ctx = nullptr;
@@ -514,6 +523,187 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
     return oss.str();
 }
 
+bool load_mmproj_locked(const std::string & mmproj_path) {
+    if (!g_model || mmproj_path.empty()) return false;
+    if (g_mtmd && g_mmproj_path == mmproj_path) {
+        return true;
+    }
+    if (g_mtmd) {
+        mtmd_free(g_mtmd);
+        g_mtmd = nullptr;
+    }
+    g_mmproj_path.clear();
+
+    bool prefer_gpu = (g_active_backend == "vulkan" || g_active_backend == "opencl");
+    mtmd_context_params mparams = mtmd_context_params_default();
+    mparams.use_gpu = prefer_gpu;
+    mparams.n_threads = g_active_n_threads;
+    mparams.print_timings = false;
+    mparams.warmup = false;
+    mparams.image_max_tokens = 512;
+
+    g_mtmd = mtmd_init_from_file(mmproj_path.c_str(), g_model, mparams);
+    if (!g_mtmd && prefer_gpu) {
+        LOGW("mtmd GPU init failed for %s, retrying on CPU", mmproj_path.c_str());
+        mparams.use_gpu = false;
+        g_mtmd = mtmd_init_from_file(mmproj_path.c_str(), g_model, mparams);
+    }
+    if (g_mtmd) {
+        g_mmproj_path = mmproj_path;
+        LOGI("mtmd vision projector loaded: %s (vision=%d)",
+             mmproj_path.c_str(), mtmd_support_vision(g_mtmd) ? 1 : 0);
+        return true;
+    }
+    LOGE("mtmd_init_from_file failed for %s", mmproj_path.c_str());
+    return false;
+}
+
+std::string run_generate_vision_locked(
+        const std::string & sys_prompt,
+        const std::string & usr_prompt,
+        const unsigned char * img_data,
+        size_t img_len,
+        int limit,
+        float temperature,
+        bool enable_thinking) {
+    clear_last_error();
+    if (!g_mtmd || !mtmd_support_vision(g_mtmd)) {
+        return "{\"ok\":false,\"error\":\"vision projector not loaded\"}";
+    }
+    if (!img_data || img_len == 0) {
+        return "{\"ok\":false,\"error\":\"empty image buffer\"}";
+    }
+
+    auto t0 = std::chrono::steady_clock::now();
+    llama_memory_t mem = llama_get_memory(g_ctx);
+    if (mem) {
+        llama_memory_clear(mem, true);
+    }
+
+    const char * marker = mtmd_default_marker();
+    std::string usr_with_marker = usr_prompt;
+    if (marker && *marker && usr_with_marker.find(marker) == std::string::npos) {
+        usr_with_marker = std::string(marker) + "\n" + usr_with_marker;
+    }
+    std::string full_prompt = build_prompt_locked(sys_prompt, usr_with_marker, enable_thinking);
+
+    mtmd_helper_init_opt hopt = mtmd_helper_init_opt_default();
+    mtmd_helper_bitmap_wrapper bmp_wrap = mtmd_helper_bitmap_init_from_buf(g_mtmd, img_data, img_len, false, hopt);
+    if (!bmp_wrap.bitmap) {
+        return "{\"ok\":false,\"error\":\"failed to decode screenshot image\"}";
+    }
+
+    mtmd_input_chunks * chunks = mtmd_input_chunks_init();
+    mtmd_input_text inp_text;
+    inp_text.text = full_prompt.c_str();
+    inp_text.text_len = full_prompt.size();
+    inp_text.add_special = true;
+    inp_text.parse_special = true;
+    const mtmd_bitmap * bitmaps[1] = { bmp_wrap.bitmap };
+
+    int32_t tok_rc = mtmd_tokenize(g_mtmd, chunks, &inp_text, bitmaps, 1);
+    if (tok_rc != 0) {
+        mtmd_input_chunks_free(chunks);
+        mtmd_bitmap_free(bmp_wrap.bitmap);
+        return "{\"ok\":false,\"error\":\"mtmd_tokenize failed (rc=" + std::to_string(tok_rc) + ")\"}";
+    }
+
+    if (g_cancel_requested.load(std::memory_order_relaxed)) {
+        mtmd_input_chunks_free(chunks);
+        mtmd_bitmap_free(bmp_wrap.bitmap);
+        return "{\"ok\":false,\"cancelled\":true,\"error\":\"cancelled\"}";
+    }
+
+    llama_pos n_past = 0;
+    int32_t eval_rc = mtmd_helper_eval_chunks(g_mtmd, g_ctx, chunks, 0, 0, 256, true, &n_past);
+    mtmd_input_chunks_free(chunks);
+    mtmd_bitmap_free(bmp_wrap.bitmap);
+
+    if (g_cancel_requested.load(std::memory_order_relaxed)) {
+        return "{\"ok\":false,\"cancelled\":true,\"error\":\"cancelled\"}";
+    }
+    if (eval_rc != 0) {
+        std::string detail = get_last_error();
+        std::ostringstream err;
+        err << "vision prompt eval failed (backend=" << g_active_backend << ", rc=" << eval_rc << ")";
+        if (!detail.empty()) err << ": " << detail;
+        return "{\"ok\":false,\"error\":\"" + json_escape(err.str()) + "\",\"backend\":\""
+                + json_escape(g_active_backend) + "\"}";
+    }
+
+    llama_batch_ext * batch = llama_batch_ext_init(g_ctx);
+    if (!batch) {
+        return "{\"ok\":false,\"error\":\"failed to allocate llama_batch_ext\"}";
+    }
+
+    const llama_vocab * vocab = llama_model_get_vocab(g_model);
+    auto sparams = llama_sampler_chain_default_params();
+    llama_sampler * smpl = llama_sampler_chain_init(sparams);
+    if (temperature <= 0.05f) {
+        llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+    } else {
+        llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.90f, 1));
+        llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
+        llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+    }
+
+    std::string generated;
+    llama_pos n_pos = n_past;
+    int32_t n_gen = 0;
+    llama_pos max_pos = (llama_pos) (g_active_n_ctx - 1);
+
+    bool cancelled = false;
+    while (n_gen < limit && n_pos < max_pos) {
+        if (g_cancel_requested.load(std::memory_order_relaxed)) {
+            cancelled = true;
+            break;
+        }
+        llama_token next_tok = llama_sampler_sample(smpl, g_ctx, -1);
+        if (llama_vocab_is_eog(vocab, next_tok)) {
+            break;
+        }
+        char piece[256];
+        int32_t n = llama_token_to_piece(vocab, next_tok, piece, sizeof(piece), 0, false);
+        if (n > 0) {
+            generated.append(piece, (size_t) n);
+        }
+        n_gen++;
+
+        batch_set_tokens(batch, &next_tok, 1, n_pos++, true);
+        if (llama_process(g_ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+            if (g_cancel_requested.load(std::memory_order_relaxed)) {
+                cancelled = true;
+            }
+            break;
+        }
+    }
+
+    llama_sampler_free(smpl);
+    llama_batch_ext_free(batch);
+
+    if (cancelled || g_cancel_requested.load(std::memory_order_relaxed)) {
+        return "{\"ok\":false,\"cancelled\":true,\"error\":\"cancelled\"}";
+    }
+
+    auto t1 = std::chrono::steady_clock::now();
+    long long elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+    double tps = elapsed_ms > 0 ? ((double) n_gen * 1000.0 / (double) elapsed_ms) : 0.0;
+
+    std::ostringstream oss;
+    oss << "{"
+        << "\"ok\":true,"
+        << "\"text\":\"" << json_escape(generated) << "\","
+        << "\"tokens_generated\":" << n_gen << ","
+        << "\"elapsed_ms\":" << elapsed_ms << ","
+        << "\"tok_per_sec\":" << tps << ","
+        << "\"backend\":\"" << json_escape(g_active_backend) << "\","
+        << "\"requested_mode\":\"" << json_escape(g_requested_mode) << "\","
+        << "\"fallback_trace\":\"" << json_escape(g_fallback_trace) << "\","
+        << "\"vision\":true"
+        << "}";
+    return oss.str();
+}
+
 std::string jstr_to_utf8(JNIEnv * env, jstring jstr) {
     if (!jstr) return "";
     const char * chars = env->GetStringUTFChars(jstr, nullptr);
@@ -643,6 +833,7 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeLoadModel(
         << "\"opencl_available\":" << (g_opencl_available ? "true" : "false") << ","
         << "\"vulkan_available\":" << (g_vulkan_available ? "true" : "false") << ","
         << "\"n_ctx\":" << g_active_n_ctx << ","
+        << "\"vision_loaded\":" << (g_mtmd != nullptr ? "true" : "false") << ","
         << "\"native_mem_bytes\":" << g_native_mem_bytes
         << "}";
     return env->NewStringUTF(oss.str().c_str());
@@ -723,6 +914,72 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGenerate(
             }
             failed_bk = next_bk;
         }
+    }
+    return env->NewStringUTF(res.c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_djjproject_a11ymcp_LocalLlmManager_nativeLoadMmproj(
+        JNIEnv * env, jclass, jstring jMmprojPath) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (!g_model || !g_ctx) {
+        return env->NewStringUTF("{\"ok\":false,\"error\":\"model not loaded\"}");
+    }
+    std::string mm_path = jstr_to_utf8(env, jMmprojPath);
+    bool ok = false;
+    try {
+        ok = load_mmproj_locked(mm_path);
+    } catch (const std::exception & e) {
+        return env->NewStringUTF(("{\"ok\":false,\"error\":\"" + json_escape(e.what()) + "\"}").c_str());
+    } catch (...) {
+        return env->NewStringUTF("{\"ok\":false,\"error\":\"unknown exception loading mmproj\"}");
+    }
+    if (!ok) {
+        std::string err = get_last_error();
+        if (err.empty()) err = "failed to load mmproj vision projector";
+        return env->NewStringUTF(("{\"ok\":false,\"error\":\"" + json_escape(err) + "\"}").c_str());
+    }
+    std::ostringstream oss;
+    oss << "{\"ok\":true,\"vision_supported\":" << (mtmd_support_vision(g_mtmd) ? "true" : "false") << "}";
+    return env->NewStringUTF(oss.str().c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGenerateWithImage(
+        JNIEnv * env, jclass,
+        jstring jSystemPrompt, jstring jUserPrompt, jbyteArray jImageBytes,
+        jint maxTokens, jfloat temperature, jboolean enableThinking) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (!g_model || !g_ctx) {
+        return env->NewStringUTF("{\"ok\":false,\"error\":\"model not loaded\"}");
+    }
+    if (!g_mtmd) {
+        return env->NewStringUTF("{\"ok\":false,\"error\":\"vision projector not loaded\"}");
+    }
+    if (!jImageBytes) {
+        return env->NewStringUTF("{\"ok\":false,\"error\":\"imageBytes is null\"}");
+    }
+    jsize len = env->GetArrayLength(jImageBytes);
+    if (len <= 0) {
+        return env->NewStringUTF("{\"ok\":false,\"error\":\"imageBytes is empty\"}");
+    }
+    std::vector<unsigned char> img_buf((size_t) len);
+    env->GetByteArrayRegion(jImageBytes, 0, len, reinterpret_cast<jbyte *>(img_buf.data()));
+
+    std::string sys_prompt = jstr_to_utf8(env, jSystemPrompt);
+    std::string usr_prompt = jstr_to_utf8(env, jUserPrompt);
+    int limit = maxTokens > 0 ? (int) maxTokens : 384;
+    if (limit > 2048) limit = 2048;
+
+    std::string res;
+    try {
+        res = run_generate_vision_locked(
+                sys_prompt, usr_prompt, img_buf.data(), img_buf.size(),
+                limit, (float) temperature, enableThinking != JNI_FALSE);
+    } catch (const std::exception & e) {
+        res = "{\"ok\":false,\"error\":\"" + json_escape(e.what()) + "\"}";
+    } catch (...) {
+        res = "{\"ok\":false,\"error\":\"unknown native exception during vision inference\"}";
     }
     return env->NewStringUTF(res.c_str());
 }

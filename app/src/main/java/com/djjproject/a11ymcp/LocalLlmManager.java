@@ -56,10 +56,19 @@ public final class LocalLlmManager {
         public final String badge;
         public final String recommendedSpec;
         public final String description;
+        public final String mmprojFileName;
+        public final String mmprojUrl;
 
         public ModelPreset(String id, String displayName, String fileName, String url,
                            long approxBytes, String sizeLabel, String badge,
                            String recommendedSpec, String description) {
+            this(id, displayName, fileName, url, approxBytes, sizeLabel, badge, recommendedSpec, description, "", "");
+        }
+
+        public ModelPreset(String id, String displayName, String fileName, String url,
+                           long approxBytes, String sizeLabel, String badge,
+                           String recommendedSpec, String description,
+                           String mmprojFileName, String mmprojUrl) {
             this.id = id;
             this.displayName = displayName;
             this.fileName = fileName;
@@ -69,6 +78,12 @@ public final class LocalLlmManager {
             this.badge = badge;
             this.recommendedSpec = recommendedSpec;
             this.description = description;
+            this.mmprojFileName = mmprojFileName != null ? mmprojFileName : "";
+            this.mmprojUrl = mmprojUrl != null ? mmprojUrl : "";
+        }
+
+        public boolean isVisionModel() {
+            return !mmprojFileName.isEmpty() && !mmprojUrl.isEmpty();
         }
 
         public String getLocalizedDisplayName(Context ctx) {
@@ -91,6 +106,8 @@ public final class LocalLlmManager {
                 case "qwen3-4b": return lctx.getString(R.string.llm_preset_qwen3_4b_badge);
                 case "gemma-4-e2b": return lctx.getString(R.string.llm_preset_gemma4_e2b_badge);
                 case "gemma-4-e4b": return lctx.getString(R.string.llm_preset_gemma4_e4b_badge);
+                case "sico-gui-2b": return lctx.getString(R.string.llm_preset_sico_2b_badge);
+                case "sico-gui-4b": return lctx.getString(R.string.llm_preset_sico_4b_badge);
                 default: return badge;
             }
         }
@@ -108,6 +125,8 @@ public final class LocalLlmManager {
                 case "qwen3-4b": return lctx.getString(R.string.llm_preset_qwen3_4b_spec);
                 case "gemma-4-e2b": return lctx.getString(R.string.llm_preset_gemma4_e2b_spec);
                 case "gemma-4-e4b": return lctx.getString(R.string.llm_preset_gemma4_e4b_spec);
+                case "sico-gui-2b": return lctx.getString(R.string.llm_preset_sico_2b_spec);
+                case "sico-gui-4b": return lctx.getString(R.string.llm_preset_sico_4b_spec);
                 default: return recommendedSpec;
             }
         }
@@ -125,6 +144,8 @@ public final class LocalLlmManager {
                 case "qwen3-4b": return lctx.getString(R.string.llm_preset_qwen3_4b_desc);
                 case "gemma-4-e2b": return lctx.getString(R.string.llm_preset_gemma4_e2b_desc);
                 case "gemma-4-e4b": return lctx.getString(R.string.llm_preset_gemma4_e4b_desc);
+                case "sico-gui-2b": return lctx.getString(R.string.llm_preset_sico_2b_desc);
+                case "sico-gui-4b": return lctx.getString(R.string.llm_preset_sico_4b_desc);
                 default: return description;
             }
         }
@@ -229,6 +250,32 @@ public final class LocalLlmManager {
                     "최고 품질 대형",
                     "권장 폰: RAM 16GB+ · 여유 저장공간 6GB+",
                     "플래그십 폰 전용 대형 모델 · 정밀한 문서 요약, 복잡한 추론, 긴 화면/로그 분석에 최적화"
+            ),
+            new ModelPreset(
+                    "sico-gui-2b",
+                    "Sico-GUI 2B Vision (Q4_K_M + mmproj)",
+                    "Sico-GUI-2B-Q4_K_M.gguf",
+                    "https://huggingface.co/Xylolabs/Sico-GUI-2B-GGUF/resolve/main/Sico-GUI-2B-Q4_K_M.gguf",
+                    1596297216L,
+                    "1.59 GB (Vision)",
+                    "화면 인식 GUI 경량",
+                    "권장 폰: RAM 8GB+ · 여유 저장공간 2.5GB+",
+                    "Microsoft Android 비전 GUI 에이전트 · 스크린샷을 직접 보고 좌표 탭·입력·질문 응답 (본체+mmproj 자동 다운로드)",
+                    "mmproj-Sico-GUI-2B-Q8_0.gguf",
+                    "https://huggingface.co/Xylolabs/Sico-GUI-2B-GGUF/resolve/main/mmproj-Q8_0.gguf"
+            ),
+            new ModelPreset(
+                    "sico-gui-4b",
+                    "Sico-GUI 4B Vision (Q4_K_M + mmproj)",
+                    "Sico-GUI-4B-Q4_K_M.gguf",
+                    "https://huggingface.co/bartowski/Sico-GUI-4B-GGUF/resolve/main/Sico-GUI-4B-Q4_K_M.gguf",
+                    3409006816L,
+                    "3.41 GB (Vision)",
+                    "화면 인식 GUI 고정확",
+                    "권장 폰: RAM 12GB+ · 여유 저장공간 4.5GB+",
+                    "Microsoft Android 비전 GUI 에이전트 4B (AndroidWorld 54.3%) · 웹뷰/앱 화면을 직접 보고 정밀 조작 (본체+mmproj 자동 다운로드)",
+                    "mmproj-Sico-GUI-4B-f16.gguf",
+                    "https://huggingface.co/bartowski/Sico-GUI-4B-GGUF/resolve/main/mmproj-Sico-GUI-4B-f16.gguf"
             )
     ));
 
@@ -288,6 +335,8 @@ public final class LocalLlmManager {
     private static native String nativeLoadModel(String modelPath, int nCtx, String backendMode, int nThreads);
     private static native void nativeUnload();
     private static native String nativeGenerate(String systemPrompt, String userPrompt, int maxTokens, float temperature, boolean enableThinking);
+    private static native String nativeLoadMmproj(String mmprojPath);
+    private static native String nativeGenerateWithImage(String systemPrompt, String userPrompt, byte[] imageBytes, int maxTokens, float temperature, boolean enableThinking);
     private static native void nativeCancelGeneration();
     private static native void nativeResetCancel();
 
@@ -450,7 +499,9 @@ public final class LocalLlmManager {
     public static List<File> listInstalledModels(Context ctx) {
         cleanupStalePartFiles(ctx);
         File dir = getModelsDir(ctx);
-        File[] files = dir.listFiles((d, name) -> name != null && name.toLowerCase(Locale.US).endsWith(".gguf"));
+        File[] files = dir.listFiles((d, name) -> name != null
+                && name.toLowerCase(Locale.US).endsWith(".gguf")
+                && !name.toLowerCase(Locale.US).startsWith("mmproj-"));
         List<File> out = new ArrayList<>();
         if (files != null) {
             for (File f : files) {
@@ -463,9 +514,52 @@ public final class LocalLlmManager {
         return out;
     }
 
+    public static ModelPreset findPresetByFileName(String fileName) {
+        if (fileName == null || fileName.isEmpty()) return null;
+        for (ModelPreset p : PRESETS) {
+            if (p.fileName.equalsIgnoreCase(fileName)) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    public static File findMmprojForModel(Context ctx, String modelFileName) {
+        if (ctx == null || modelFileName == null || modelFileName.trim().isEmpty()) return null;
+        File dir = getModelsDir(ctx);
+        ModelPreset preset = findPresetByFileName(modelFileName.trim());
+        if (preset != null && preset.isVisionModel()) {
+            File mm = new File(dir, preset.mmprojFileName);
+            if (mm.isFile() && mm.length() > 1024 * 1024) {
+                return mm;
+            }
+        }
+        String base = modelFileName.trim();
+        int slash = Math.max(base.lastIndexOf('/'), base.lastIndexOf('\\'));
+        if (slash >= 0) base = base.substring(slash + 1);
+        if (base.toLowerCase(Locale.US).endsWith(".gguf")) {
+            String stem = base.substring(0, base.length() - 5);
+            File sibling = new File(dir, "mmproj-" + stem + ".gguf");
+            if (sibling.isFile() && sibling.length() > 1024 * 1024) {
+                return sibling;
+            }
+        }
+        return null;
+    }
+
+    public static boolean isActiveModelVisionCapable(Context ctx) {
+        String active = getActiveModelName(ctx);
+        return findMmprojForModel(ctx, active) != null;
+    }
+
     public static boolean isPresetInstalled(Context ctx, ModelPreset preset) {
         File f = new File(getModelsDir(ctx), preset.fileName);
-        return f.isFile() && f.length() > 1024 * 1024;
+        if (!(f.isFile() && f.length() > 1024 * 1024)) return false;
+        if (preset.isVisionModel()) {
+            File mm = new File(getModelsDir(ctx), preset.mmprojFileName);
+            return mm.isFile() && mm.length() > 1024 * 1024;
+        }
+        return true;
     }
 
     public static boolean deleteModel(Context ctx, String fileName) {
@@ -477,6 +571,10 @@ public final class LocalLlmManager {
             }
         }
         boolean deleted = f.delete();
+        File mm = findMmprojForModel(ctx, fileName);
+        if (mm != null && mm.exists()) {
+            try { mm.delete(); } catch (Throwable ignored) {}
+        }
         if (deleted && fileName.equals(prefs(ctx).getString(PREF_ACTIVE_MODEL, ""))) {
             prefs(ctx).edit().remove(PREF_ACTIVE_MODEL).apply();
         }
@@ -622,6 +720,74 @@ public final class LocalLlmManager {
                 }
                 if (!part.renameTo(target)) {
                     throw new RuntimeException("Failed to finalize model file");
+                }
+                ModelPreset matchedPreset = findPresetByFileName(safeName);
+                if (matchedPreset != null && matchedPreset.isVisionModel()) {
+                    File mmTarget = new File(getModelsDir(appCtx), matchedPreset.mmprojFileName);
+                    if (!(mmTarget.isFile() && mmTarget.length() > 1024 * 1024)) {
+                        File mmPart = new File(getModelsDir(appCtx), matchedPreset.mmprojFileName + ".part");
+                        if (mmPart.exists()) mmPart.delete();
+                        activeDownloadFile = matchedPreset.mmprojFileName;
+                        activeDownloadPercent = 0;
+                        HttpURLConnection mmConn = null;
+                        try {
+                            URL mmUrl = new URL(matchedPreset.mmprojUrl);
+                            int mmRedir = 0;
+                            while (mmRedir < 6) {
+                                if (downloadCancelRequested.get()) throw new InterruptedException("cancelled");
+                                mmConn = (HttpURLConnection) mmUrl.openConnection();
+                                synchronized (DOWNLOAD_LOCK) { activeDownloadConn = mmConn; }
+                                mmConn.setInstanceFollowRedirects(false);
+                                mmConn.setConnectTimeout(15000);
+                                mmConn.setReadTimeout(15000);
+                                mmConn.setRequestProperty("User-Agent", "A11yMCP-LocalLLM/1.0");
+                                int mc = mmConn.getResponseCode();
+                                if (mc == 301 || mc == 302 || mc == 303 || mc == 307 || mc == 308) {
+                                    String loc = mmConn.getHeaderField("Location");
+                                    mmConn.disconnect();
+                                    if (loc == null || loc.isEmpty()) throw new RuntimeException("mmproj redirect missing Location");
+                                    mmUrl = new URL(mmUrl, loc);
+                                    mmRedir++;
+                                    continue;
+                                }
+                                if (mc < 200 || mc >= 300) throw new RuntimeException("mmproj HTTP " + mc);
+                                break;
+                            }
+                            long mmTotal = mmConn.getContentLengthLong();
+                            long mmDown = 0L;
+                            long mmEmit = 0L;
+                            try (InputStream mis = new BufferedInputStream(mmConn.getInputStream(), 64 * 1024);
+                                 FileOutputStream mfos = new FileOutputStream(mmPart)) {
+                                int mn;
+                                while ((mn = mis.read(buf)) != -1) {
+                                    if (downloadCancelRequested.get()) throw new InterruptedException("cancelled");
+                                    mfos.write(buf, 0, mn);
+                                    mmDown += mn;
+                                    long now = System.currentTimeMillis();
+                                    if (now - mmEmit >= 250L) {
+                                        mmEmit = now;
+                                        int mpct = mmTotal > 0 ? (int) Math.min(100L, (mmDown * 100L) / mmTotal) : -1;
+                                        activeDownloadPercent = Math.max(0, mpct);
+                                        if (listener != null && !downloadCancelRequested.get()) {
+                                            listener.onProgress(matchedPreset.mmprojFileName, mmDown, mmTotal, mpct);
+                                        }
+                                    }
+                                }
+                                mfos.flush();
+                            }
+                            if (mmTarget.exists()) mmTarget.delete();
+                            if (!mmPart.renameTo(mmTarget)) {
+                                throw new RuntimeException("Failed to finalize mmproj file");
+                            }
+                        } finally {
+                            if (mmConn != null) {
+                                try { mmConn.disconnect(); } catch (Throwable ignored) {}
+                            }
+                            if (mmPart.exists()) {
+                                try { mmPart.delete(); } catch (Throwable ignored) {}
+                            }
+                        }
+                    }
                 }
                 if (getActiveModelName(appCtx).isEmpty()) {
                     setActiveModelName(appCtx, target.getName());
@@ -1242,6 +1408,131 @@ public final class LocalLlmManager {
                 out.put("error", "local_llm_internal_error");
                 out.put("hint", AppLanguage.wrap(ctx).getString(R.string.llm_error_internal));
                 out.put("detail", t.getClass().getSimpleName());
+            } catch (Exception ignored) {
+            }
+            return out;
+        }
+    }
+
+    public static JSONObject generateWithImage(Context ctx, String systemPrompt, String userPrompt,
+                                               byte[] imageBytes, int maxTokens, float temperature) {
+        JSONObject out = new JSONObject();
+        try {
+            if (imageBytes == null || imageBytes.length == 0) {
+                out.put("ok", false);
+                out.put("error_code", "invalid_image");
+                out.put("error", "empty screenshot image");
+                return out;
+            }
+            if (!ensureNativeLoaded()) {
+                out.put("ok", false);
+                out.put("error_code", "native_llm_unavailable");
+                out.put("error", "native_llm_unavailable");
+                out.put("hint", AppLanguage.wrap(ctx).getString(R.string.llm_hint_engine_missing));
+                return out;
+            }
+            String activeName = getActiveModelName(ctx);
+            File modelFile = resolveModelFile(ctx, activeName);
+            if (modelFile == null || !modelFile.isFile()) {
+                out.put("ok", false);
+                out.put("error_code", "local_llm_model_not_installed");
+                out.put("error", "local_llm_model_not_installed");
+                out.put("hint", AppLanguage.wrap(ctx).getString(R.string.llm_hint_no_models));
+                return out;
+            }
+            File mmprojFile = findMmprojForModel(ctx, modelFile.getName());
+            if (mmprojFile == null || !mmprojFile.isFile()) {
+                out.put("ok", false);
+                out.put("error_code", "mmproj_missing");
+                out.put("error", "vision mmproj file not found");
+                return out;
+            }
+
+            // Vision models require at least 4096 context to fit image patches + GUI prompt
+            int nCtx = Math.max(4096, getContextSize(ctx));
+            String gpuMode = getGpuMode(ctx);
+            SharedPreferences sp = prefs(ctx);
+            String effectiveMode = gpuMode;
+            if (GPU_MODE_AUTO.equals(gpuMode)) {
+                boolean vulkanCrashed = sp.getBoolean(PREF_VULKAN_CRASHED, false);
+                boolean openclCrashed = sp.getBoolean(PREF_OPENCL_CRASHED, false);
+                if (vulkanCrashed && openclCrashed) effectiveMode = GPU_MODE_CPU;
+                else if (vulkanCrashed) effectiveMode = GPU_MODE_OPENCL;
+                else if (openclCrashed) effectiveMode = GPU_MODE_VULKAN;
+            }
+            int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() / 2));
+
+            synchronized (INFER_LOCK) {
+                if (generationCancelRequested.get()) {
+                    out.put("ok", false);
+                    out.put("cancelled", true);
+                    out.put("error", "cancelled");
+                    return out;
+                }
+                cancelScheduledUnloadLocked();
+                String absPath = modelFile.getAbsolutePath();
+                if (!absPath.equals(loadedModelPath) || loadedCtxSize != nCtx || !effectiveMode.equals(loadedGpuMode)) {
+                    runtimeState = "loading";
+                    rssBeforeLoadMb = getProcessRssMb();
+                    pssBeforeLoadMb = getProcessPssMb(ctx);
+                    modelActualRamMb = 0L;
+                    String loadRaw = nativeLoadModel(absPath, nCtx, effectiveMode, threads);
+                    JSONObject loadRes = new JSONObject(loadRaw);
+                    if (!loadRes.optBoolean("ok", false)) {
+                        loadedModelPath = "";
+                        modelCurrentlyLoaded = false;
+                        runtimeState = "unloaded";
+                        out.put("ok", false);
+                        out.put("error_code", "model_load_failed");
+                        out.put("error", loadRes.optString("error", "model_load_failed"));
+                        out.put("hint", AppLanguage.wrap(ctx).getString(R.string.llm_error_model_load_failed));
+                        return out;
+                    }
+                    loadedModelPath = absPath;
+                    loadedCtxSize = nCtx;
+                    loadedGpuMode = effectiveMode;
+                    modelCurrentlyLoaded = true;
+                    loadedModelBytes = modelFile.length() + mmprojFile.length();
+                    lastBackend = loadRes.optString("backend", effectiveMode);
+                    lastFallbackTrace = loadRes.optString("fallback_trace", "");
+                }
+
+                String mmRaw = nativeLoadMmproj(mmprojFile.getAbsolutePath());
+                JSONObject mmRes = new JSONObject(mmRaw);
+                if (!mmRes.optBoolean("ok", false)) {
+                    out.put("ok", false);
+                    out.put("error_code", "mmproj_load_failed");
+                    out.put("error", mmRes.optString("error", "mmproj_load_failed"));
+                    return out;
+                }
+
+                runtimeState = "generating";
+                int clampedMax = Math.max(32, Math.min(2048, maxTokens <= 0 ? 512 : maxTokens));
+                float clampedTemp = Math.max(0.0f, Math.min(2.0f, temperature));
+                boolean enableThinking = isThinkingModeEnabled(ctx);
+                String genRaw;
+                try {
+                    genRaw = nativeGenerateWithImage(
+                            systemPrompt != null ? systemPrompt : "",
+                            userPrompt != null ? userPrompt : "",
+                            imageBytes, clampedMax, clampedTemp, enableThinking);
+                } finally {
+                    clearCancelFlag();
+                }
+                runtimeState = modelCurrentlyLoaded ? "loaded" : "unloaded";
+                JSONObject genRes = new JSONObject(genRaw);
+                if (genRes.optBoolean("ok", false)) {
+                    lastBackend = genRes.optString("backend", lastBackend);
+                }
+                scheduleIdleUnloadLocked(ctx);
+                genRes.put("model", modelFile.getName());
+                return genRes;
+            }
+        } catch (Throwable t) {
+            try {
+                out.put("ok", false);
+                out.put("error_code", "local_llm_vision_error");
+                out.put("error", t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName());
             } catch (Exception ignored) {
             }
             return out;

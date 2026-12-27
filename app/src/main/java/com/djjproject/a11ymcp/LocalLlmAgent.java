@@ -192,6 +192,14 @@ public final class LocalLlmAgent {
             LocalLlmManager.clearCancelFlag();
             int limit = Math.max(1, Math.min(30, maxSteps <= 0 ? 6 : maxSteps));
             float temp = Math.max(0.0f, Math.min(1.0f, temperature <= 0f ? 0.1f : temperature));
+            if (LocalLlmManager.isActiveModelVisionCapable(ctx)) {
+                try {
+                    return runVisionSicoLoop(ctx, userGoal, limit, temp, listener);
+                } finally {
+                    running.set(false);
+                    cancelRequested.set(false);
+                }
+            }
             JSONArray stepsLog = new JSONArray();
             StringBuilder history = new StringBuilder();
             boolean finished = false;
@@ -929,6 +937,273 @@ public final class LocalLlmAgent {
         } catch (Throwable ignored) {
         }
         return null;
+    }
+
+    private static final String SICO_SYSTEM_PROMPT =
+            "# Role: Android Phone Operator AI\n"
+            + "You are an AI that controls an Android phone to complete user requests. Your responsibilities:\n"
+            + "- Answer questions by retrieving information from the phone.\n"
+            + "- Perform tasks by executing precise actions.\n\n"
+            + "# Action Framework\n"
+            + "Place exactly one of these action JSON objects directly inside `<tool_call>`:\n"
+            + "| Action | Description | Action JSON |\n"
+            + "|---|---|---|\n"
+            + "| `click` | Tap visible element | `{\"action_type\":\"click\",\"coordinate\":[500,500]}` |\n"
+            + "| `double_tap` | Double-tap visible element | `{\"action_type\":\"double_tap\",\"coordinate\":[500,500]}` |\n"
+            + "| `long_press` | Long-press visible element | `{\"action_type\":\"long_press\",\"coordinate\":[500,500]}` |\n"
+            + "| `drag` | Drag from start to end | `{\"action_type\":\"drag\",\"start_coordinate\":[200,300],\"end_coordinate\":[800,700]}` |\n"
+            + "| `input_text` | Type into field | `{\"action_type\":\"input_text\",\"text\":\"Hello\"}` |\n"
+            + "| `answer` | Respond to user | `{\"action_type\":\"answer\",\"text\":\"It is 25 degrees.\"}` |\n"
+            + "| `navigate_home` | Return to home screen | `{\"action_type\":\"navigate_home\"}` |\n"
+            + "| `navigate_back` | Navigate back | `{\"action_type\":\"navigate_back\"}` |\n"
+            + "| `scroll` | Scroll direction (up/down/left/right) | `{\"action_type\":\"scroll\",\"direction\":\"down\"}` |\n"
+            + "| `status` | Mark task as `complete` or `infeasible` | `{\"action_type\":\"status\",\"goal_status\":\"complete\"}` |\n"
+            + "| `wait` | Wait for screen to update | `{\"action_type\":\"wait\"}` |\n"
+            + "| `keyboard_enter` | Press enter key | `{\"action_type\":\"keyboard_enter\"}` |\n\n"
+            + "Note:\n"
+            + "- x, y are numbers normalized to [0, 1000] relative to the screenshot (origin top-left).\n"
+            + "- ALWAYS use `answer` to reply to user questions; `answer` terminates the task immediately.\n"
+            + "- Scroll direction is INVERSE to swipe (scroll down to see lower content).\n"
+            + "- Output `<think>...</think><summary>...</summary><tool_call>{...}</tool_call>` with one valid JSON object inside `<tool_call>`.";
+
+    private static JSONObject runVisionSicoLoop(
+            Context ctx, String userGoal, int limit, float temp, AgentListener listener) throws Exception {
+        JSONObject out = new JSONObject();
+        JSONArray stepsLog = new JSONArray();
+        StringBuilder history = new StringBuilder();
+        boolean finished = false;
+        String summary = "";
+        String lastModel = "";
+        String lastBackend = "";
+
+        for (int step = 1; step <= limit; step++) {
+            if (cancelRequested.get()) {
+                summary = ctx.getString(R.string.agent_summary_stopped);
+                emit(listener, step, limit, summary);
+                break;
+            }
+
+            emit(listener, step, limit, ctx.getString(R.string.agent_vision_capturing));
+            McpAccessibilityService svc = McpAccessibilityService.getInstance();
+            android.graphics.Bitmap rawBmp = svc != null ? svc.takeScreenshotBitmap() : null;
+            if (rawBmp == null) {
+                summary = ctx.getString(R.string.agent_vision_screenshot_failed);
+                emit(listener, step, limit, summary);
+                out.put("ok", false);
+                out.put("error", summary);
+                out.put("steps", stepsLog);
+                return out;
+            }
+            int origW = Math.max(1, rawBmp.getWidth());
+            int origH = Math.max(1, rawBmp.getHeight());
+            byte[] jpegBytes = compressScreenshotForVision(rawBmp, 896, 80);
+            if (!rawBmp.isRecycled()) {
+                rawBmp.recycle();
+            }
+
+            StringBuilder userPrompt = new StringBuilder();
+            userPrompt.append("Task:\n").append(userGoal.trim()).append("\n\nHistory:\n");
+            if (history.length() > 0) {
+                userPrompt.append(history);
+            }
+
+            boolean thinkingEnabled = LocalLlmManager.isThinkingModeEnabled(ctx);
+            int stepMaxTokens = thinkingEnabled ? 768 : 384;
+            emit(listener, step, limit, ctx.getString(R.string.agent_vision_inferring));
+            JSONObject gen = LocalLlmManager.generateWithImage(
+                    ctx, SICO_SYSTEM_PROMPT, userPrompt.toString(), jpegBytes, stepMaxTokens, temp);
+
+            if (cancelRequested.get() || gen.optBoolean("cancelled", false)) {
+                summary = ctx.getString(R.string.agent_summary_stopped);
+                emit(listener, step, limit, summary);
+                break;
+            }
+            if (!gen.optBoolean("ok", false)) {
+                String err = gen.optString("error", ctx.getString(R.string.agent_error_inference_default));
+                emit(listener, step, limit, ctx.getString(R.string.agent_error_prefix_fmt, err));
+                out.put("ok", false);
+                out.put("error", err);
+                out.put("steps", stepsLog);
+                return out;
+            }
+
+            lastModel = gen.optString("model", lastModel);
+            lastBackend = gen.optString("backend", lastBackend);
+            String rawText = gen.optString("text", "");
+            String stepSum = extractXmlTag(rawText, "summary");
+            String toolCallRaw = extractXmlTag(rawText, "tool_call");
+            JSONObject action = parseDecisionJson(toolCallRaw != null && !toolCallRaw.isEmpty() ? toolCallRaw : rawText);
+
+            JSONObject stepRec = new JSONObject();
+            stepRec.put("step", step);
+            stepRec.put("vision", true);
+            stepRec.put("tok_per_sec", gen.optDouble("tok_per_sec", 0.0));
+            stepRec.put("elapsed_ms", gen.optLong("elapsed_ms", 0L));
+
+            if (action == null) {
+                stepRec.put("ok", false);
+                stepRec.put("error", "unparseable_vision_action");
+                stepsLog.put(stepRec);
+                emit(listener, step, limit, ctx.getString(R.string.agent_vision_parse_retry));
+                continue;
+            }
+
+            String actionType = action.optString("action_type", "").trim().toLowerCase(java.util.Locale.US);
+            stepRec.put("action_type", actionType);
+            stepRec.put("action", action);
+
+            if ("answer".equals(actionType)) {
+                summary = action.optString("text", "").trim();
+                if (summary.isEmpty()) summary = stepSum != null ? stepSum : ctx.getString(R.string.voice_cmd_done);
+                finished = true;
+                stepRec.put("ok", true);
+                stepsLog.put(stepRec);
+                emit(listener, step, limit, summary);
+                break;
+            }
+            if ("status".equals(actionType)) {
+                String gs = action.optString("goal_status", "complete");
+                finished = "complete".equalsIgnoreCase(gs);
+                summary = (stepSum != null && !stepSum.isEmpty())
+                        ? stepSum
+                        : ctx.getString(finished ? R.string.voice_cmd_done : R.string.common_failed);
+                stepRec.put("ok", finished);
+                stepsLog.put(stepRec);
+                emit(listener, step, limit, summary);
+                break;
+            }
+
+            boolean actOk = executeSicoAction(ctx, action, actionType, origW, origH);
+            stepRec.put("ok", actOk);
+            stepsLog.put(stepRec);
+            String brief = (stepSum != null && !stepSum.isEmpty()) ? stepSum : actionType;
+            emit(listener, step, limit, actionType + " · " + brief);
+            history.append("Step ").append(step).append(": ").append(brief)
+                    .append(" [").append(actionType).append(actOk ? " OK" : " FAIL").append("]\n");
+
+            if (!"wait".equals(actionType)) {
+                try { Thread.sleep(650L); } catch (InterruptedException ignored) {}
+            }
+        }
+
+        out.put("ok", finished);
+        out.put("vision", true);
+        out.put("summary", summary);
+        out.put("model", lastModel);
+        out.put("backend", lastBackend);
+        out.put("steps", stepsLog);
+        out.put("steps_executed", stepsLog.length());
+        return out;
+    }
+
+    private static byte[] compressScreenshotForVision(android.graphics.Bitmap raw, int maxDim, int quality) {
+        int w = raw.getWidth();
+        int h = raw.getHeight();
+        android.graphics.Bitmap scaled = raw;
+        if (Math.max(w, h) > maxDim) {
+            float ratio = maxDim / (float) Math.max(w, h);
+            int nw = Math.max(64, Math.round(w * ratio));
+            int nh = Math.max(64, Math.round(h * ratio));
+            scaled = android.graphics.Bitmap.createScaledBitmap(raw, nw, nh, true);
+        }
+        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, baos);
+        if (scaled != raw && !scaled.isRecycled()) {
+            scaled.recycle();
+        }
+        return baos.toByteArray();
+    }
+
+    private static String extractXmlTag(String text, String tag) {
+        if (text == null || tag == null) return "";
+        String open = "<" + tag + ">";
+        String close = "</" + tag + ">";
+        int s = text.lastIndexOf(open);
+        if (s < 0) return "";
+        int e = text.indexOf(close, s + open.length());
+        if (e < 0) return "";
+        return text.substring(s + open.length(), e).trim();
+    }
+
+    private static int scaleCoord(double normVal, int screenSize) {
+        double clamped = Math.max(0.0, Math.min(1000.0, normVal));
+        return (int) Math.round((clamped / 1000.0) * screenSize);
+    }
+
+    private static boolean executeSicoAction(Context ctx, JSONObject action, String actionType, int w, int h) {
+        try {
+            JSONObject args = new JSONObject();
+            switch (actionType) {
+                case "click": {
+                    JSONArray c = action.optJSONArray("coordinate");
+                    if (c == null || c.length() < 2) return false;
+                    args.put("x", scaleCoord(c.optDouble(0, 500), w));
+                    args.put("y", scaleCoord(c.optDouble(1, 500), h));
+                    return McpHttpServer.runInternalTool(ctx, "a11y_tap", args).optBoolean("ok", true);
+                }
+                case "double_tap": {
+                    JSONArray c = action.optJSONArray("coordinate");
+                    if (c == null || c.length() < 2) return false;
+                    args.put("x", scaleCoord(c.optDouble(0, 500), w));
+                    args.put("y", scaleCoord(c.optDouble(1, 500), h));
+                    McpHttpServer.runInternalTool(ctx, "a11y_tap", args);
+                    Thread.sleep(80L);
+                    return McpHttpServer.runInternalTool(ctx, "a11y_tap", args).optBoolean("ok", true);
+                }
+                case "long_press": {
+                    JSONArray c = action.optJSONArray("coordinate");
+                    if (c == null || c.length() < 2) return false;
+                    int px = scaleCoord(c.optDouble(0, 500), w);
+                    int py = scaleCoord(c.optDouble(1, 500), h);
+                    args.put("x1", px);
+                    args.put("y1", py);
+                    args.put("x2", px);
+                    args.put("y2", py);
+                    args.put("duration_ms", 650);
+                    return McpHttpServer.runInternalTool(ctx, "a11y_swipe", args).optBoolean("ok", true);
+                }
+                case "drag": {
+                    JSONArray sc = action.optJSONArray("start_coordinate");
+                    JSONArray ec = action.optJSONArray("end_coordinate");
+                    if (sc == null || ec == null || sc.length() < 2 || ec.length() < 2) return false;
+                    args.put("x1", scaleCoord(sc.optDouble(0, 500), w));
+                    args.put("y1", scaleCoord(sc.optDouble(1, 500), h));
+                    args.put("x2", scaleCoord(ec.optDouble(0, 500), w));
+                    args.put("y2", scaleCoord(ec.optDouble(1, 500), h));
+                    args.put("duration_ms", 420);
+                    return McpHttpServer.runInternalTool(ctx, "a11y_swipe", args).optBoolean("ok", true);
+                }
+                case "input_text": {
+                    args.put("text", action.optString("text", ""));
+                    args.put("submit", false);
+                    return McpHttpServer.runInternalTool(ctx, "a11y_set_text", args).optBoolean("ok", true);
+                }
+                case "scroll": {
+                    args.put("direction", action.optString("direction", "down"));
+                    return McpHttpServer.runInternalTool(ctx, "a11y_scroll", args).optBoolean("ok", true);
+                }
+                case "navigate_home": {
+                    args.put("action", "home");
+                    return McpHttpServer.runInternalTool(ctx, "a11y_global_action", args).optBoolean("ok", true);
+                }
+                case "navigate_back": {
+                    args.put("action", "back");
+                    return McpHttpServer.runInternalTool(ctx, "a11y_global_action", args).optBoolean("ok", true);
+                }
+                case "keyboard_enter": {
+                    args.put("action", "enter");
+                    return McpHttpServer.runInternalTool(ctx, "a11y_global_action", args).optBoolean("ok", true);
+                }
+                case "wait": {
+                    Thread.sleep(1200L);
+                    return true;
+                }
+                default:
+                    return false;
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static JSONObject parseDecisionJson(String raw) {
