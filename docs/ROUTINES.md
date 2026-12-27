@@ -1,60 +1,60 @@
-# A11yMCP 자동화 루틴 제작 가이드 (`goja` JavaScript)
+# A11yMCP Automation Routines Guide (`goja` JavaScript)
 
-A11yMCP는 내장 **`goja` (ES5.1 / ES6+ JavaScript)** 엔진으로 AI 없이 단독 실행되는 자동화 루틴을 지원합니다.  
-현재 앱의 `자동화 루틴` 탭 UI에는 `편집`과 `가져오기(JSON)`만 제공되므로, **새 루틴 생성은 아래 방법 중 하나**로 진행합니다.
+A11yMCP embeds the **`goja` (ES5.1 / ES6+ JavaScript)** runtime so verified automation routines run standalone on-device with zero AI tokens.  
+Since the app's `Routines` tab provides `Edit` and `Import (JSON)`, create new routines using either method:
 
-- **방법 1 (권장)**: AI 에이전트에 요구사항 또는 기존 **오토메이트(`.flo`) / Python(`.py`)** 파일을 전달해 디코딩 후 `goja` JS로 변환 → `a11y_script_run` 검증 → `a11y_automation_save`로 저장
-- **방법 2**: 루틴 백업 JSON을 직접 작성해 `자동화 루틴` 탭 우측 상단 **`가져오기`**로 등록
+- **Method 1 (Recommended)**: Give your requirements—or an existing **Automate (`.flo`) / Python (`.py`)** file—to a connected AI agent to convert into `goja` JS → test via `a11y_script_run` → save via `a11y_automation_save`.
+- **Method 2**: Author a bundle JSON and import it via **`Import`** in the top-right of the `Routines` tab.
 
 ---
 
-## 1. 런타임 스펙 및 제약
+## 1. Runtime Specs & Limits
 
-| 항목 | 제한 / 기본값 | 설명 |
+| Item | Limit / Default | Notes |
 | :--- | :--- | :--- |
-| 스크립트 엔진 | `goja` (ES5.1 / ES6+) | Python 직접 실행 불가 (JS로 변환 필요) |
-| 코드 크기 제한 | 최대 **512KB** (UTF-8) | 초과 시 `code exceeds 512KB limit` 반환 |
-| 타임아웃 (`timeout_sec`) | 기본 `0` (무제한) 또는 `>= 5` | 초 단위 지정 |
-| 로그 버퍼 (`log(...)`) | 최대 **200줄** (앱 최근 로그 50줄 캐시) | 루틴 실행 결과 및 앱 로그 탭에서 확인 |
-| 영속 KV 저장소 (`getVar`/`setVar`/`listVars`) | **SQLite (키·용량 제한 없음)** | 필요 시 1건씩 온디맨드 RPC 조회·저장, 실행 간 상태 유지 |
-| 서브루틴 중첩 (`runRoutine`) | 최대 깊이 **8** | 동일 `goja` 컨텍스트에서 실행(데드락 없음) |
-| 동시 실행 | **직렬 실행** (`EXEC_LOCK`) | 한 번에 1개 스크립트/루틴만 실행 |
-| 일시정지 상태 | `McpHttpServer.isPaused()` 시 차단 | `paused` 에러 반환, Volume Down 등으로 즉시 중단 가능 |
-| 화면 리스 (`ScreenLeaseManager`) | **화면 루틴 자동 감지** | 비화면 루틴은 리스 미점유 즉시 실행 · 트리거 화면 루틴은 충돌 시 즉시 스킵 · 예약 화면 루틴은 최대 60초 대기 |
+| Script Engine | `goja` (ES5.1 / ES6+) | Python cannot run directly (convert to JS) |
+| Code Size Limit | Max **512KB** (UTF-8) | Returns `code exceeds 512KB limit` if exceeded |
+| Timeout (`timeout_sec`) | Default `0` (unlimited) or `>= 5` | Specified in seconds |
+| Log Buffer (`log(...)`) | Max **200 lines** (last 50 cached in app) | Visible in run result and app Logs tab |
+| Persistent KV (`getVar`/`setVar`/`listVars`) | **SQLite (unlimited keys/size)** | On-demand RPC per key; persists across runs |
+| Subroutine Nesting (`runRoutine`) | Max depth **8** | Runs in the same `goja` context (no deadlock) |
+| Concurrency | **Serialized** (`EXEC_LOCK`) | One script/routine executes at a time |
+| Pause State | Blocked when `McpHttpServer.isPaused()` | Returns `paused`; Volume-Down ×3 aborts immediately |
+| Screen Lease (`ScreenLeaseManager`) | **Auto-detects screen routines** | Non-screen routines run immediately; trigger conflicts skip immediately; scheduled conflicts wait up to 60s |
 
 ---
 
-## 2. 내장 전역 함수 (`a11y_script_api`)
+## 2. Built-In Global Functions (`a11y_script_api`)
 
-| 시그니처 | 설명 |
+| Signature | Description |
 | :--- | :--- |
-| `call(toolName, args?)` | MCP 도구를 동기 호출하고 파싱된 JSON 결과 객체를 반환합니다. |
-| `runRoutine(idOrName, args?)` | 저장된 다른 루틴을 동일 `goja` 컨텍스트에서 서브루틴으로 즉시 실행합니다. (데드락 없음, 최대 깊이 8) |
-| `sleep(ms)` | 지정한 밀리초만큼 대기합니다. 중지 요청이나 `VolumePause` 발생 시 즉시 깨어납니다. |
-| `log(...items)` | 실행 로그를 기록합니다. (최대 200줄) 모든 분기(`if`/`else`/`catch`)에 남겨 두는 것을 권장합니다. |
-| `getVar(key, defaultVal?)` | 영속 KV 저장소에서 값을 읽습니다. 키가 없으면 `defaultVal`을 반환합니다. |
-| `setVar(key, value)` | 영속 KV 저장소에 JSON 직렬화 가능한 값을 저장합니다. |
-| `delVar(key)` | 영속 KV 저장소에서 해당 키를 삭제합니다. |
-| `listVars(query?)` | SQLite 영속 KV 저장소에 저장된 변수 키 목록(`string[]`)을 반환합니다. |
-| `nowMs()` | 현재 Unix Epoch 밀리초(`number`)를 반환합니다. |
-| `waitForText(text, timeoutMs?)` | `a11y_wait_for_node` 호출을 짧게 줄인 헬퍼입니다. |
-| `env` | 읽기 전용 메타 객체: `{ flavor, run_id, source, display_mode, args }` |
+| `call(toolName, args?)` | Synchronously calls an MCP tool and returns the parsed JSON object. |
+| `runRoutine(idOrName, args?)` | Synchronously executes another saved routine in the same `goja` context (no deadlock, max depth 8). |
+| `sleep(ms)` | Sleeps for `ms` milliseconds; wakes immediately on stop or `VolumePause`. |
+| `log(...items)` | Appends to the execution log (max 200 lines). Recommended in every branch (`if`/`else`/`catch`). |
+| `getVar(key, defaultVal?)` | Reads a value from persistent SQLite KV storage, returning `defaultVal` if missing. |
+| `setVar(key, value)` | Stores a JSON-serializable value in persistent KV storage. |
+| `delVar(key)` | Deletes a key from persistent KV storage. |
+| `listVars(query?)` | Lists variable keys (`string[]`) stored in persistent KV storage. |
+| `nowMs()` | Returns current Unix epoch time in milliseconds (`number`). |
+| `waitForText(text, timeoutMs?)` | Shorthand wrapper for `a11y_wait_for_node`. |
+| `env` | Read-only metadata object: `{ flavor, run_id, source, display_mode, args }` |
 
-### `env` 객체 필드
-- `flavor`: `"full"` 또는 `"lite"`
-- `run_id`: 현재 실행 ID (예: `"run_a1b2c3d4e5f6"`)
-- `source`: 실행 출처 (`"ai"`, 수동 실행, 스케줄, 트리거 등)
-- `display_mode`: 현재 실행에 적용된 디스플레이 모드 (`"virtual"`, `"desktop"`, `"main"`)
-- `args`: `a11y_automation_run` 또는 `runRoutine`으로 전달한 인자 객체 (`{}`)
+### `env` Fields
+- `flavor`: `"full"` or `"lite"`
+- `run_id`: Current execution ID (e.g. `"run_a1b2c3d4e5f6"`)
+- `source`: Trigger source (`"ai"`, `"user"`, `"schedule"`, `"trigger:*"`, etc.)
+- `display_mode`: Active display mode (`"virtual"`, `"desktop"`, `"main"`)
+- `args`: Arguments object passed via `a11y_automation_run` or `runRoutine` (`{}`)
 
 ---
 
-## 3. 재귀 호출 차단 도구 (`blocked_recursive_tools`)
+## 3. Blocked Recursive Tools (`blocked_recursive_tools`)
 
-루틴 내부 `call(...)`에서는 무한 재귀·데드락 방지를 위해 아래 도구 호출이 기본적으로 차단됩니다. 앱 **자동화 → 루틴 설정** 탭에서 도구별 허용/차단을 변경할 수 있습니다(기본값: `a11y_schedule_update`만 허용, 아래 7개 차단).
+To prevent infinite recursion and deadlocks, `call(...)` inside routines blocks these 7 tools by default (configurable in **Automation → Routine Settings**; `a11y_schedule_update` is allowed by default):
 
 - `a11y_script_run`
-- `a11y_automation_run` *(다른 루틴 호출은 반드시 `runRoutine()` 사용)*
+- `a11y_automation_run` *(always use `runRoutine()` to call another routine)*
 - `a11y_automation_save`
 - `a11y_automation_delete`
 - `a11y_schedule_run_now`
@@ -63,110 +63,109 @@ A11yMCP는 내장 **`goja` (ES5.1 / ES6+ JavaScript)** 엔진으로 AI 없이 �
 
 ---
 
-### 3.1 화면 리스(Screen Lease) 및 실행 출처별 충돌 정책
+### 3.1 Screen Lease & Conflict Policy by Execution Source
 
-A11yMCP는 외부 AI 에이전트와 로컬 루틴이 동시에 화면을 조작해 입력이 꼬이는 것을 막기 위해 **`ScreenLeaseManager`** 를 사용합니다. 루틴을 작성·배치할 때 아래 정책을 기준으로 설계하세요.
+A11yMCP uses **`ScreenLeaseManager`** to prevent external AI agents and local routines from fighting over the screen.
 
-#### 화면 사용 루틴 자동 판별 기준
-아래 조건 중 하나라도 해당하면 **화면 사용 루틴**으로 분류되어 실행 시 화면 리스를 점유합니다.
-1. 코드에 화면 읽기·제어 MCP 도구명이 포함된 경우 (`a11y_dump`, `a11y_screenshot`, `a11y_pixel_color`, `a11y_wait_for_node`, `a11y_ocr`, `a11y_tap`, `a11y_double_tap`, `a11y_multi_tap`, `a11y_tap_sequence`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_scroll`, `a11y_scroll_to`, `a11y_global_action`, `a11y_launch_app`, `a11y_open_url`, `a11y_force_stop_app`, `a11y_set_display_mode`, `a11y_virtual_display_visibility`, `a11y_virtual_display_close`, `a11y_handover`, `a11y_guide_user`, `a11y_batch`, `a11y_wake_screen`, `a11y_read_list`, `a11y_return_to`, `a11y_notification_click`)
-2. `waitForText(...)` 또는 `runRoutine(...)` 호출이 포함된 경우 *(서브루틴이 화면을 사용할 수 있으므로 보수적으로 화면 루틴으로 취급)*
-3. 루틴의 `display_mode`가 `"default"`가 아닌 값(`"virtual"`, `"desktop"`, `"main"`)으로 명시된 경우
+#### How Screen Routines Are Auto-Detected
+A routine is classified as a **screen routine** (acquiring the screen lease) if any of the following hold:
+1. Its code references any screen read/control MCP tool (`a11y_dump`, `a11y_screenshot`, `a11y_pixel_color`, `a11y_wait_for_node`, `a11y_ocr`, `a11y_tap`, `a11y_double_tap`, `a11y_multi_tap`, `a11y_tap_sequence`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_scroll`, `a11y_scroll_to`, `a11y_global_action`, `a11y_launch_app`, `a11y_open_url`, `a11y_force_stop_app`, `a11y_set_display_mode`, `a11y_virtual_display_visibility`, `a11y_virtual_display_close`, `a11y_handover`, `a11y_guide_user`, `a11y_batch`, `a11y_wake_screen`, `a11y_read_list`, `a11y_return_to`, `a11y_notification_click`).
+2. It calls `waitForText(...)` or `runRoutine(...)` *(conservatively treated as screen-using since a subroutine may touch the screen)*.
+3. Its `display_mode` is explicitly set to something other than `"default"` (`"virtual"`, `"desktop"`, `"main"`).
 
-> **비화면 루틴**: 위 조건에 해당하지 않는 백그라운드 루틴(HTTP 요청, `getVar`/`setVar`, 알림 조회·발송, 배터리/기기 상태 조회, 클립보드·파일 처리 등)은 **화면 리스를 점유하지 않으며**, 다른 AI나 루틴이 화면을 사용 중이어도 대기 없이 즉시 실행됩니다. *(단, 동적 문자열 조합 등으로 런타임에 화면 도구를 호출하면 그 시점에 리스를 검사하여 충돌 시 `busy` 에러를 반환합니다.)*
+> **Non-screen routines**: Background routines (HTTP requests, `getVar`/`setVar`, notification reads/sends, battery/device status, clipboard/file ops) do **not** acquire the screen lease and run immediately even while an AI or another routine is using the screen. *(If a dynamically constructed tool name invokes a screen tool at runtime, the lease is checked then and returns `busy` on conflict.)*
 
-#### 실행 출처(`env.source`)별 화면 충돌 시 동작
+#### Behavior When Screen Is Busy (`env.source`)
 
-| 실행 출처 (`source`) | 화면이 이미 사용 중일 때의 동작 | 비고 |
+| Source (`env.source`) | Behavior on Screen Conflict | Notes |
 | :--- | :--- | :--- |
-| **트리거 (`trigger:*`)** | **대기 없이 즉시 건너뜀(skip)** (`ok: false, skipped: true, error_code: "busy"`) | 발동 전 사전 검사에서 건너뛰므로 **`one_shot`·`cooldown`·`once_per_day`·`trigger_count`가 소모되지 않음** |
-| **예약 작업 (`schedule`)** | **최대 60초(1분) 대기** (0.5초 간격 재시도) 후 리스 해제 시 실행 | 대기 중에는 `EXEC_LOCK`을 잡지 않아 다른 비화면 루틴을 막지 않음. 60초 초과 시 `busy` 실패 |
-| **수동 실행 (`user`)** | AI가 유휴 리스(`inFlight=false`)만 쥐고 있으면 **즉시 선점**, 실제 도구 실행 중(`inFlight=true`)이면 **최대 3초 대기** 후 이어서 실행 | 실패 시 토스트로 원인 표시, 로컬 MCP 서버·`libtsnet.so` 자동 준비 보장 |
-| **AI 호출 (`ai`)** | 동일 AI 클라이언트가 이미 리스를 쥔 상태면 데드락 없이 통과, 다른 주체가 점유 중이면 즉시 `busy` 반환 | `a11y_script_run` / `a11y_automation_run` 모두 동일 적용 |
+| **Trigger (`trigger:*`)** | **Skips immediately** (`ok: false, skipped: true, error_code: "busy"`) | Skipped before firing, so **`one_shot`, `cooldown`, `once_per_day`, and `trigger_count` are NOT consumed** |
+| **Schedule (`schedule`)** | **Waits up to 60s** (0.5s polling) and runs once the lease clears | Does not hold `EXEC_LOCK` while waiting; fails with `busy` after 60s |
+| **Manual (`user`)** | **Preempts immediately** if AI holds an idle lease (`inFlight=false`), or waits up to **3s** if a tool call is in-flight | Shows toast on failure; auto-ensures local MCP server & `libtsnet.so` |
+| **AI (`ai`)** | Passes without deadlock if the same AI client holds the lease; otherwise returns `busy` immediately | Applies to both `a11y_script_run` and `a11y_automation_run` |
 
-#### AI 루틴 설계 권장사항
-- **비화면 루틴은 `display_mode: "default"` 유지**: 알림 파싱·웹훅 전송·변수 집계처럼 화면 조작이 없는 루틴에 `virtual`/`main`을 지정하면 불필요하게 화면 루틴으로 분류됩니다. 또한 주석에 화면 도구명 문자열(예: `// a11y_tap 대신 ...`)을 남기지 않는 것이 좋습니다.
-- **트리거 루틴 분리**: 화면을 건드리지 않는 빠른 기록/필터링 트리거 루틴은 화면 조작 서브루틴을 `runRoutine(...)`으로 묶지 말고 별도 루틴으로 분리해 두면 화면 작업 중에도 끊기지 않고 실행됩니다.
+#### Design Best Practices
+- **Keep `display_mode: "default"` on non-screen routines**: Setting `virtual`/`main` (or mentioning screen tool names in comments) forces a background routine to acquire the screen lease unnecessarily.
+- **Separate non-screen trigger routines**: Keep fast logging/filtering triggers independent from screen subroutines so they never stall or skip during screen sessions.
 
 ---
 
-## 4. `a11y_automation_save` 파라미터 규격
+## 4. `a11y_automation_save` Parameters
 
-| 파라미터 | 타입 | 필수 | 설명 |
+| Parameter | Type | Required | Description |
 | :--- | :--- | :---: | :--- |
-| `id` | `string` | 선택 | 수정할 루틴 ID (예: `auto_9f8e7d6c`). 생략하면 새 루틴 생성 |
-| `name` | `string` | 권장 | 앱에 표시할 루틴 이름 |
-| `description` | `string` | 선택 | 루틴 설명 *(수정 시 기존 `description` 유지 권장)* |
-| `code` | `string` | 필수 | `a11y_script_run`으로 검증한 `goja` JS 코드 |
-| `timeout_sec` | `integer` | 선택 | `0`(무제한, 기본값) 또는 `5` 이상 |
-| `tags` | `string[]` | 선택 | 분류/검색용 태그 배열 |
-| `display_mode` | `string` | 선택 | 루틴별 디스플레이 모드: `default`(앱 설정), `virtual`, `desktop`, `main`(실행 후 복원) |
+| `id` | `string` | Optional | Existing routine ID to update (e.g. `auto_9f8e7d6c`). Omit to create a new routine |
+| `name` | `string` | Recommended | Display name in the app |
+| `description` | `string` | Optional | Routine description *(preserve existing `description` when editing)* |
+| `code` | `string` | Required | `goja` JS code verified with `a11y_script_run` |
+| `timeout_sec` | `integer` | Optional | `0` (unlimited, default) or `>= 5` |
+| `tags` | `string[]` | Optional | Tags for filtering/search |
+| `display_mode` | `string` | Optional | Per-routine display mode: `default` (app setting), `virtual`, `desktop`, `main` (restored after run) |
 
-### 루틴 관련 MCP 도구 전체
-- `a11y_script_api`: 내장 API 시그니처·차단 목록·예제 조회
-- `a11y_script_run`: 저장 전 JS 코드 즉시 테스트 실행 (`code`, `timeout_sec?`, `vars?`)
-- `a11y_automation_list`: 저장된 루틴 목록 조회 (`include_code?: boolean`)
-- `a11y_automation_save`: 루틴 신규 저장 또는 수정
-- `a11y_automation_run`: 저장된 루틴 즉시 실행 (`id`, `args?`)
-- `a11y_automation_delete`: 루틴 삭제 (`id`)
-- `a11y_automation_stop`: 실행 중인 스크립트/루틴 강제 중지
+### Routine MCP Tools
+- `a11y_script_api`: Inspect built-in API signatures, blocked tools, and examples
+- `a11y_script_run`: Test-run JS code before saving (`code`, `timeout_sec?`, `vars?`)
+- `a11y_automation_list`: List saved routines (`include_code?: boolean`)
+- `a11y_automation_save`: Create or update a routine
+- `a11y_automation_run`: Run a saved routine (`id`, `args?`)
+- `a11y_automation_delete`: Delete a routine (`id`)
+- `a11y_automation_stop`: Force-stop a running script/routine
 
 ---
 
-## 5. Automate `.flo` 파일 읽기 및 디코딩 가이드
+## 5. Reading & Decoding Automate `.flo` Files
 
-Automate에서 내보낸 `.flo` 파일은 JSON/XML이 아닌 **Automate 전용 바이너리 직렬화 포맷**입니다. 텍스트 에디터로 열면 깨지므로, AI 에이전트나 변환 스크립트가 `.flo` 파일을 받으면 반드시 아래 절차로 구조를 먼저 디코딩한 뒤 `goja` JS로 변환해야 합니다.
+Automate `.flo` exports use a **proprietary binary serialization format** (not JSON/XML). Always decode the binary structure before converting to `goja` JS:
 
-### 5.1 `.flo` 파일 파싱 원칙 (`automate-flo`)
-- Python `automate-flo` 패키지의 **`parse_flow(data: bytes)`** 를 사용합니다. (`read_flow` 함수는 존재하지 않음)
-- `automate_flo.format.REGISTRY` 에는 기본 블록과 기초 표현식(`1`, `102`, `104`, `106`)만 등록되어 있습니다. 실전 `.flo` 파일에는 미등록 커스텀 블록과 연산자 `type_id`가 자주 포함되므로, **`parse_flow()` 호출 전 누락된 `type_id`를 `REGISTRY`에 먼저 등록**해야 `NotImplementedError: Unknown/unhandled type id ...` 오류 없이 읽을 수 있습니다.
-- `FlowStart`(`1173`), `Fork`(`1060`)처럼 필드 중간에 raw `u8` 원시값을 읽는 블록은 `ByteReader`의 `read_u8()`, `read_uvarint()`, `read_svarint()` 메서드로 정확히 맞춰 읽어야 합니다.
-- `Decision` 계열 블록(`Interact`, `InteractTouch`, `Inspect`, `DialogConfirm`, `DialogChoice`, `DialogInput`, `ExpressionDecision`)은 `on_complete`가 아니라 **`on_positive`(YES) / `on_negative`(NO)** 두 분기를 가지므로, 제어 흐름 그래프를 복원할 때 두 분기를 모두 추적해야 합니다.
+### 5.1 Parsing `.flo` with `automate-flo`
+- Use **`parse_flow(data: bytes)`** from the Python `automate-flo` package (there is no `read_flow` function).
+- `automate_flo.format.REGISTRY` only includes basic blocks and expressions (`1`, `102`, `104`, `106`). Real `.flo` files often include unregistered block/expression `type_id`s—**register missing `type_id`s in `REGISTRY` before calling `parse_flow()`** to avoid `NotImplementedError: Unknown/unhandled type id ...`.
+- Blocks like `FlowStart` (`1173`) and `Fork` (`1060`) read raw `u8` values mid-stream; match them exactly with `ByteReader.read_u8()`, `read_uvarint()`, and `read_svarint()`.
+- `Decision` blocks (`Interact`, `InteractTouch`, `Inspect`, `DialogConfirm`, `DialogChoice`, `DialogInput`, `ExpressionDecision`) branch via **`on_positive` (YES) / `on_negative` (NO)** instead of `on_complete`—trace both edges when reconstructing control flow.
 
-### 5.2 `.flo` 주요 블록 `type_id` 및 A11yMCP 대응표
+### 5.2 Common `.flo` Block `type_id` Mapping
 
-| `type_id` | Automate 블록 | 핵심 필드 / 동작 | A11yMCP `goja` JS / 앱 기능 대응 |
+| `type_id` | Automate Block | Key Fields / Behavior | A11yMCP `goja` JS / App Equivalent |
 | :---: | :--- | :--- | :--- |
-| `1050` | `DeviceUnlocked` | 잠금 해제 여부 (`continuity=0` 즉시 확인) | `call("a11y_device_status", {})` |
-| `1060` | `Fork` | 병렬 파이버 분기 (`onChildFiber`, `stopWithParent`) | 순차 루틴 또는 별도 트리거/예약으로 분리 |
-| `1169` | `TimeAwait` | `timeOfDay`(자정 기준 초), `weekdays` 비트마스크(일=1..토=64) | 앱 **`예약 작업`** 탭 (`a11y_schedule_create`) |
-| `1173` | `FlowStart` | 다른 플로우 호출 (`flowUri`, `payload`) | `runRoutine("대상루틴명", args)` |
-| `1191` | `NotificationInteract` | `[key, action, argX]` (`action=2` 알림 클릭) | `call("a11y_notification_click", ...)` / 알림 도구 |
-| `1192` | `NotificationPosted` | 알림 수신 대기 (`packageName`, `title`, `varMessage` 등) | 앱 **`트리거`** 탭(알림 트리거) 또는 `a11y_get_notifications` |
-| `1195` | `FiberStopped` | 자식 파이버 종료 대기 (`fiberUri`) | `runRoutine()` 동기 반환값 확인 |
-| `1229` | `Interact` | `action`: 클릭=`16`, 스크롤=`4096`/`8192`, 텍스트입력=`2097152`<br>전역 액션: 뒤로=`16777217`, 홈=`16777218`, 최근앱=`16777219` | `a11y_click_node`, `a11y_scroll`, `a11y_set_text`, `a11y_global_action` |
-| `1263` | `Catch` | 예외 분기 (`on_failure`, `failureMessage`) | JS `try { ... } catch (e) { log(String(e)); }` |
-| `1278` | `Subroutine` | 내부 서브루틴 진입 (`entry`) | JS 함수 또는 `runRoutine("공통루틴", args)` |
-| `1325` | `InteractTouch` | `gesture`(1=클릭, 2=롱클릭, 3=더블클릭, 4=스와이프), `x0,y0,x1,y1` **화면 비율(`0..100%`)** | 화면 해상도(`a11y_device_status`)로 px 환산 후 `a11y_tap` / `a11y_swipe` |
-| `1354` | `Inspect` | `package`, `xpath`, `result` (화면 요소 검사) | `call("a11y_dump", { format: "compact", diff: false })` / `waitForText()` |
+| `1050` | `DeviceUnlocked` | Lock state check (`continuity=0` immediate) | `call("a11y_device_status", {})` |
+| `1060` | `Fork` | Parallel fiber (`onChildFiber`, `stopWithParent`) | Sequential routine or separate trigger/schedule |
+| `1169` | `TimeAwait` | `timeOfDay` (sec since midnight), `weekdays` bitmask (Sun=1..Sat=64) | App **`Schedules`** tab (`a11y_schedule_create`) |
+| `1173` | `FlowStart` | Invoke another flow (`flowUri`, `payload`) | `runRoutine("target_routine", args)` |
+| `1191` | `NotificationInteract` | `[key, action, argX]` (`action=2` click) | `call("a11y_notification_click", ...)` |
+| `1192` | `NotificationPosted` | Wait for notification (`packageName`, `title`, `varMessage`) | App **`Triggers`** tab or `a11y_get_notifications` |
+| `1195` | `FiberStopped` | Wait for child fiber (`fiberUri`) | Synchronous return value of `runRoutine()` |
+| `1229` | `Interact` | `action`: click=`16`, scroll=`4096`/`8192`, setText=`2097152`; global: back=`16777217`, home=`16777218`, recents=`16777219` | `a11y_click_node`, `a11y_scroll`, `a11y_set_text`, `a11y_global_action` |
+| `1263` | `Catch` | Exception branch (`on_failure`, `failureMessage`) | JS `try { ... } catch (e) { log(String(e)); }` |
+| `1278` | `Subroutine` | Internal subroutine (`entry`) | JS function or `runRoutine("shared_routine", args)` |
+| `1325` | `InteractTouch` | `gesture` (1=tap, 2=long, 3=double, 4=swipe), `x0,y0,x1,y1` in **screen % (`0..100`)** | Convert % to px via `a11y_device_status` resolution, then `a11y_tap` / `a11y_swipe` |
+| `1354` | `Inspect` | `package`, `xpath`, `result` | `call("a11y_dump", { format: "compact", diff: false })` / `waitForText()` |
 
-### 5.3 `.flo` 주요 값 · 표현식 `type_id` 참조표
+### 5.3 Common `.flo` Value & Expression `type_id` Reference
 
-| `type_id` | 의미 / 연산 | 디코딩 형식 |
+| `type_id` | Meaning / Operator | Decoding |
 | :---: | :--- | :--- |
-| `16` | `IntObj` (정수 리터럴) | `reader.read_svarint()` |
-| `101` | 실수 리터럴 (`double`) | 8-byte big-endian IEEE 754 `double` |
-| `110` / `130` / `121` | `+` / `*` / `/` | 이항 표현식 `(a, b)` |
-| `119` | `++` (문자열 결합) | 이항 표현식 `(a, b)` |
-| `122` / `123` / `124` | `=` / `>=` / `>` | 이항 비교 `(a, b)` *(Automate에서 `<` / `<=`는 피연산자를 뒤집어 `>`/`>=`로 표현됨)* |
-| `111` / `136` | `&&` / `||` | 논리 연산 `(a, b)` |
-| `120` | `cond(test, t, f)` | 삼항 연산 `(test, t, f)` |
-| `137` | `sub(arr, idx)` | 배열 인덱싱 `arr[idx]` |
-| `317` / `329` / `333` / `346` | `join` / `replaceAll` / `split` / `substr` | 문자열 함수 *(Automate `split`은 Java 정규식 기준)* |
+| `16` | `IntObj` (integer literal) | `reader.read_svarint()` |
+| `101` | Floating-point literal (`double`) | 8-byte big-endian IEEE 754 `double` |
+| `110` / `130` / `121` | `+` / `*` / `/` | Binary expression `(a, b)` |
+| `119` | `++` (string concat) | Binary expression `(a, b)` |
+| `122` / `123` / `124` | `=` / `>=` / `>` | Binary comparison `(a, b)` *(`<`/`<=` are encoded by swapping operands)* |
+| `111` / `136` | `&&` / `||` | Logical operator `(a, b)` |
+| `120` | `cond(test, t, f)` | Ternary `(test, t, f)` |
+| `137` | `sub(arr, idx)` | Array indexing `arr[idx]` |
+| `317` / `329` / `333` / `346` | `join` / `replaceAll` / `split` / `substr` | String helpers *(Automate `split` uses Java regex)* |
 
-### 5.4 Python으로 `.flo` 구조 덤프하기 (참고 스니펫)
+### 5.4 Dumping `.flo` Structure in Python (Snippet)
 
 ```python
 from pathlib import Path
 from automate_flo.format import parse_flow, REGISTRY
 from automate_flo.base import Action, Decision, IntermittentDecision
 
-# 1) 프로젝트에 자주 등장하는 미등록 type_id가 있으면 REGISTRY에 먼저 등록
-#    예: 16(IntObj: read_svarint), 101(8B BE double), 110..346(Expr), 1169/1173/1229/1325/1354 등
+# 1) Register any missing type_ids in REGISTRY before parsing
 data = Path("sample.flo").read_bytes()
 blocks = parse_flow(data)
 
-# 2) 블록 ID, 타입, 주요 필드 및 분기 그래프 출력
+# 2) Print block index, class, outgoing edges, and fields
 for idx, blk in enumerate(blocks):
     cls = type(blk).__name__
     edges = {}
@@ -177,129 +176,123 @@ for idx, blk in enumerate(blocks):
     print(f"[{idx:03d}] {cls} | edges={edges} | fields={getattr(blk, 'fields', None)}")
 ```
 
-> **팁 (`automate-flo`로 즉시 열리지 않는 신규 `type_id`가 있을 때):**
-> 1. 에러 메시지의 `Unknown/unhandled type id <N>` 번호를 확인해 위 표(5.2~5.3)에 따라 `REGISTRY`에 추가합니다.
-> 2. 여전히 파싱이 막히면 먼저 `.flo` 바이너리에서 UTF-8 문자열(패키지명, XPath, 텍스트, URL, 정규식 등)을 추출해 대략적인 흐름을 파악하고, 누락된 블록 정의는 Automate 앱(`classes.dex`)의 직렬화 순서를 확인해 보강합니다.
-
-### 5.5 `.flo` XPath 및 UI 패턴 → A11yMCP 변환 시 주의사항
-- **XPath 속성 매핑**: Automate의 `@android:id='@pkg:id/btn'`, `@android:contentDescription='추가'`, `@android:text='확인'` 은 A11yMCP에서 `resource_id: "pkg:id/btn"`, `content_desc: "추가"`, `text: "확인"` 파라미터로 변환합니다. (Automate XPath의 선행 `@` 기호는 제거)
-- **부모 클릭(`/..`)**: `.flo` XPath 끝에 `/..` 가 붙어 있으면 자식 텍스트/이미지 노드는 `clickable=false` 이고 부모 컨테이너가 클릭 가능한 구조입니다. A11yMCP에서는 `a11y_click_node` 기본 동작(클릭 가능한 조상 탐색)을 쓰거나 `a11y_dump`로 부모 bounds를 확인해 탭합니다.
-- **Flutter `EditText` 입력**: `Interact(Click=16)` → `Delay` → `Interact(ACTION_SET_TEXT=2097152)` 순서가 들어 있다면, A11yMCP에서도 입력란을 먼저 클릭해 포커스를 준 뒤 `a11y_set_text`를 호출합니다.
-- **React Native 백스택 & 키보드**: `(//android.widget.EditText)[last()]` 패턴은 백스택 화면의 숨겨진 입력란을 피하려는 의도입니다. A11yMCP에서도 `a11y_dump`로 현재 최상단 화면의 노드를 확인하고, 소프트 키보드가 올라온 상태에서는 화면 상단 영역(`y = 24%..50%`)에서 스와이프합니다.
-- **`InteractTouch` 퍼센트 좌표**: Automate의 `x0, y0`는 `0..100` 퍼센트 값이므로, A11yMCP `a11y_tap`/`a11y_swipe`로 옮길 때는 `a11y_device_status`의 화면 해상도를 기준으로 픽셀 좌표(`Math.round(width * pct / 100)`)로 변환합니다.
+### 5.5 `.flo` XPath & UI Pattern Conversion Notes
+- **XPath attributes**: Convert `@android:id='@pkg:id/btn'`, `@android:contentDescription='Add'`, `@android:text='OK'` to `resource_id: "pkg:id/btn"`, `content_desc: "Add"`, `text: "OK"` (strip leading `@`).
+- **Parent click (`/..`)**: Trailing `/..` indicates a non-clickable child inside a clickable parent; `a11y_click_node` automatically climbs to clickable ancestors.
+- **Flutter `EditText`**: If the flow does `Interact(Click=16)` → `Delay` → `Interact(ACTION_SET_TEXT)`, focus the field with a click before `a11y_set_text`.
+- **React Native back-stack & IME**: `(//android.widget.EditText)[last()]` avoids hidden back-stack inputs; inspect the active top screen with `a11y_dump`, and swipe in the upper half (`y = 24%..50%`) when the keyboard is open.
+- **Percentage coordinates (`InteractTouch`)**: Convert `0..100` percentages to pixels using `Math.round(width * pct / 100)` from `a11y_device_status`.
 
 ---
 
-## 6. 오토메이트 / Python (`.py`) → `goja` JS 변환 매핑표
+## 6. Automate / Python (`.py`) → `goja` JS Mapping
 
-| Python / 오토메이트 패턴 | `goja` JS 대응 코드 |
+| Python / Automate Pattern | `goja` JS Equivalent |
 | :--- | :--- |
 | `time.sleep(1.5)` | `sleep(1500);` |
 | `print("msg", x)` / `logging.info(...)` | `log("msg", x);` |
-| `datetime.now().strftime("%Y-%m-%d")` | `new Date().toISOString().slice(0, 10)` *(UTC 기준)* |
+| `datetime.now().strftime("%Y-%m-%d")` | `new Date().toISOString().slice(0, 10)` *(UTC)* |
 | `time.time() * 1000` | `nowMs()` |
-| 앱 실행 (`am start` / launch) | `call("a11y_launch_app", { package_name: "com.example.app", wait_package: "com.example.app" });` |
-| 화면 덤프 / 요소 확인 | `call("a11y_dump", { format: "compact", diff: false });` *(JSON 배열은 `{ format: "json", diff: false }` → `res.nodes` / `res.items`, 구버전 호환 시 `JSON.parse(res.text)`)* |
-| 텍스트 대기 | `waitForText("확인", 5000);` |
-| 노드 클릭 | `call("a11y_click_node", { text: "확인" });` |
-| 좌표 탭 (예외 시) | `call("a11y_tap", { x: 540, y: 1200 });` |
-| 텍스트 입력 + 제출 | `call("a11y_set_text", { text: "검색어", submit: true });` |
-| 상태 파일 / JSON 저장 | `setVar("key", { count: 1 });` / `getVar("key", {})` |
-| 공통 함수/모듈 재사용 | 별도 루틴 저장 후 `runRoutine("공통루틴명", { ... });` |
-| 사용자 확인 프롬프트 | `call("a11y_dialog_confirm", { title: "확인", message: "진행할까요?" });` |
-| 가상 디스플레이 종료 | `call("a11y_virtual_display_close", {});` *(필요 시 `finally`에서 정리)* |
+| Launch app (`am start`) | `call("a11y_launch_app", { package_name: "com.example.app", wait_package: "com.example.app" });` |
+| Dump UI / inspect nodes | `call("a11y_dump", { format: "compact", diff: false });` *(JSON array via `{ format: "json", diff: false }` → `res.nodes` / `res.items`)* |
+| Wait for text | `waitForText("OK", 5000);` |
+| Click node | `call("a11y_click_node", { text: "OK" });` |
+| Tap coordinates (fallback) | `call("a11y_tap", { x: 540, y: 1200 });` |
+| Input text + submit | `call("a11y_set_text", { text: "query", submit: true });` |
+| Persist state | `setVar("key", { count: 1 });` / `getVar("key", {})` |
+| Shared subroutine | `runRoutine("shared_routine", { ... });` |
+| User confirmation | `call("a11y_dialog_confirm", { title: "Confirm", message: "Proceed?" });` |
+| Close Virtual Display | `call("a11y_virtual_display_close", {});` *(in `finally` if needed)* |
 
 ---
 
-## 7. AI 에이전트용 루틴 생성 프롬프트 템플릿
-
-아래 프롬프트를 복사해 `.flo` 또는 `.py` 파일과 함께 A11yMCP에 연결된 AI 에이전트에 붙여넣으세요.
+## 7. AI Agent Routine-Generation Prompt Template
 
 ```text
-아래 Automate(.flo) 또는 Python(.py) 스크립트를 A11yMCP 내장 goja JavaScript 루틴으로 변환해 줘.
+Convert the attached Automate (.flo) or Python (.py) script into an A11yMCP embedded goja JavaScript routine.
 
-[작업 절차]
-1. 입력이 `.flo` 바이너리 파일이면 텍스트로 직접 읽지 말고 `docs/ROUTINES.md` 5장의 규칙에 따라 `automate-flo`의 `parse_flow()`로 블록·표현식(`type_id`)과 YES/NO 분기 그래프를 먼저 디코딩해.
-2. `a11y_script_api`로 최신 내장 API와 차단 도구 목록을 확인하고, 앱 패키지명이 불확실하면 `a11y_list_apps`로 먼저 조회해.
-3. 변환된 코드는 아래 원칙을 지켜:
-   - Python 전용 라이브러리 대신 `call()`, `sleep()`, `waitForText()`, `getVar()`, `setVar()`, `nowMs()`, `runRoutine()` 사용
-   - 모든 조건 분기(`if`/`else`/`catch`)에 `log(...)` 기록
-   - 결제·주문·송금·삭제·문자/전화 발신 등 되돌릴 수 없는 단계 직전에는 `a11y_dialog_confirm`으로 승인받기
-   - 재귀 차단 도구(`a11y_script_run`, `a11y_automation_run` 등)는 호출하지 말 것
-   - 화면 조작이 없는 백그라운드 루틴은 `display_mode: "default"`로 유지하고 불필요한 화면 도구명/`runRoutine` 호출을 피할 것 (트리거 화면 루틴은 화면 점유 중 즉시 스킵, 예약 화면 루틴은 최대 60초 대기)
-4. `a11y_script_run`으로 먼저 테스트 실행하고, 결과와 로그를 검증해.
-5. 검증이 끝나면 `a11y_automation_save`로 저장하고(기존 루틴 수정 시 `description` 유지), 저장된 루틴 이름·ID·`display_mode`를 요약해 줘.
+[Procedure]
+1. If the input is a binary `.flo` file, do NOT read it as plain text—first decode blocks, expressions (type_id), and YES/NO branches using `automate-flo`'s `parse_flow()` per Section 5 of `docs/ROUTINES.md`.
+2. Call `a11y_script_api` to verify built-in APIs and blocked tools, and call `a11y_list_apps` if any package name is uncertain.
+3. Follow these rules in the converted code:
+   - Use `call()`, `sleep()`, `waitForText()`, `getVar()`, `setVar()`, `nowMs()`, `runRoutine()`
+   - Add `log(...)` in every branch (`if`/`else`/`catch`)
+   - Prompt with `a11y_dialog_confirm` before irreversible actions (payments, orders, transfers, deletions, SMS/calls)
+   - Never call recursive-blocked tools (`a11y_script_run`, `a11y_automation_run`, etc.)
+   - Keep `display_mode: "default"` on non-screen background routines and avoid unnecessary screen tool references/`runRoutine` calls
+4. Test-run via `a11y_script_run` and verify outputs/logs.
+5. Save via `a11y_automation_save` (preserving `description` on updates) and summarize the saved routine name, ID, and `display_mode`.
 
-[원본 Python / 오토메이트 코드]
-<여기에 .flo 파일 첨부 또는 디코딩 결과 / .py 코드 붙여넣기>
+[Source Python / Automate Code]
+<Attach .flo or paste decoded flow / .py code here>
 ```
 
 ---
 
-## 8. 실전 예제 코드
+## 8. Practical Examples
 
-### 8.1 일일 출석체크 (하루 1회 중복 방지)
+### 8.1 Daily Check-In (Once-Per-Day Deduplication)
 ```javascript
 const today = new Date().toISOString().slice(0, 10);
 if (getVar("last_checkin") === today) {
-  log("오늘 출석체크 이미 완료됨:", today);
+  log("Already checked in today:", today);
   return { skipped: true, date: today };
 }
 
-log("출석체크 앱 실행");
+log("Launching check-in app");
 call("a11y_launch_app", {
   package_name: "com.example.app",
   wait_package: "com.example.app"
 });
 sleep(1200);
 
-const w = waitForText("출석체크", 5000);
+const w = waitForText("Check In", 5000);
 if (!w || w.isError) {
-  log("출석체크 버튼을 찾지 못함", w);
+  log("Check-in button not found", w);
   return { ok: false, reason: "button_not_found" };
 }
 
-const r = call("a11y_click_node", { text: "출석체크" });
+const r = call("a11y_click_node", { text: "Check In" });
 if (r && !r.isError) {
   setVar("last_checkin", today);
-  log("출석체크 성공:", today);
+  log("Check-in succeeded:", today);
 } else {
-  log("출석체크 클릭 실패:", r);
+  log("Check-in click failed:", r);
 }
 return r;
 ```
 
-### 8.2 배터리 저전력 가드 (`display_mode: "default"`)
+### 8.2 Low-Battery Power Saver Guard (`display_mode: "default"`)
 ```javascript
 const st = call("a11y_device_status", {});
-log("현재 배터리:", st.battery_pct, "%");
+log("Current battery:", st.battery_pct, "%");
 
 if (typeof st.battery_pct === "number" && st.battery_pct < 20) {
-  log("20% 미만 -> 절전 모드 활성화");
+  log("Below 20% -> enabling power saver");
   call("a11y_power_save", { enabled: true });
 } else {
-  log("배터리 정상 범위 -> 변경 없음");
+  log("Battery healthy -> no change");
 }
 return { battery_pct: st.battery_pct };
 ```
 
-### 8.3 인자(`env.args`)와 공통 서브루틴(`runRoutine`) 활용
+### 8.3 Using `env.args` and Shared Subroutine (`runRoutine`)
 ```javascript
 const targetPkg = (env.args && env.args.package_name) ? env.args.package_name : "com.android.chrome";
-log("대상 앱 실행:", targetPkg, "display_mode:", env.display_mode);
+log("Launching:", targetPkg, "display_mode:", env.display_mode);
 
 try {
   call("a11y_launch_app", { package_name: targetPkg, wait_package: targetPkg });
   sleep(1000);
-  const res = runRoutine("공통_팝업_닫기", { max_retry: 2 });
-  log("서브루틴 결과:", res);
+  const res = runRoutine("common_dismiss_popup", { max_retry: 2 });
+  log("Subroutine result:", res);
   return { ok: true, targetPkg: targetPkg, sub: res };
 } catch (e) {
-  log("오류 발생:", String(e));
+  log("Error:", String(e));
   return { ok: false, error: String(e) };
 } finally {
   if (env.display_mode === "virtual") {
-    log("가상 디스플레이 종료");
+    log("Closing Virtual Display");
     call("a11y_virtual_display_close", {});
   }
 }
@@ -307,9 +300,9 @@ try {
 
 ---
 
-## 9. 수동 파일 가져오기 (`자동화 루틴` → `가져오기`)
+## 9. Manual File Import (`Routines` → `Import`)
 
-앱의 `자동화 루틴` 탭 우측 상단 **`가져오기`**(`AutomationBackupHelper`)는 반드시 최상위 `"format": "a11ymcp_automation_bundle"` 래퍼와 `"routines"` 배열을 포함한 번들 JSON(`.a11ymcp` 또는 `.json`) 또는 전체 백업 `.zip` 파일을 받습니다. *(단일 루틴 객체만 넣으면 `Invalid .a11ymcp format` 오류가 발생합니다.)*
+The `Import` button (`AutomationBackupHelper`) requires a bundle JSON (`.a11ymcp` or `.json`) with top-level `"format": "a11ymcp_automation_bundle"` and a `"routines"` array (or a full backup `.zip`). *(Passing a bare routine object returns `Invalid .a11ymcp format`.)*
 
 ```json
 {
@@ -322,15 +315,15 @@ try {
   "routines": [
     {
       "id": "auto_example_01",
-      "name": "배터리 체크",
-      "description": "배터리 20% 미만 시 절전 모드 ON",
-      "code": "const st = call('a11y_device_status', {}); const pct = st && st.battery ? st.battery.level : 100; log('배터리:', pct); if (pct < 20) call('a11y_power_save', { enabled: true }); return st;",
+      "name": "Battery Check",
+      "description": "Enable power saver when battery drops below 20%",
+      "code": "const st = call('a11y_device_status', {}); const pct = st && st.battery ? st.battery.level : 100; log('Battery:', pct); if (pct < 20) call('a11y_power_save', { enabled: true }); return st;",
       "timeout_sec": 30,
       "display_mode": "default",
-      "tags": ["배터리", "유틸"],
+      "tags": ["battery", "utility"],
       "last_run_ms": 0,
       "last_duration_ms": 0,
-      "last_status": "대기 중",
+      "last_status": "Idle",
       "last_logs": []
     }
   ],
@@ -338,26 +331,22 @@ try {
 }
 ```
 
-- 최상위 `"format"` 값은 반드시 `"a11ymcp_automation_bundle"`이어야 하며, `"routines"` 배열 안에 1개 이상의 루틴 객체를 넣습니다.
-- 각 루틴의 `id`는 비어 있으면 무시되며, 기존 루틴과 같은 `id`면 덮어쓰거나(충돌 옵션에 따라 새 ID로 복제) 새 ID면 새로 추가됩니다.
-- `display_mode`는 `default`, `virtual`, `desktop`, `main` 중 하나를 지정합니다.
-- 필요 시 같은 번들 안에 `"scheduled_tasks"`, `"notification_triggers"`, `"script_vars"`도 함께 포함할 수 있습니다.
-- 저장 후 **`예약 작업`** 탭이나 **`트리거`** 탭에서 해당 루틴을 시간/알림/충전/Wi-Fi/앱 실행/퀵타일과 연결할 수 있습니다.
+- Top-level `"format"` must be `"a11ymcp_automation_bundle"` with ≥ 1 object in `"routines"`.
+- Matching `id` overwrites by default (or clones with a new ID depending on conflict option).
+- `display_mode`: `default`, `virtual`, `desktop`, or `main`.
+- Bundles may also include `"scheduled_tasks"`, `"notification_triggers"`, and `"script_vars"`.
 
 ---
 
-## 10. 실전 제작·변환 체크리스트 (시행착오 정리)
+## 10. Production Checklist & Best Practices
 
-Automate `.flo` 변환이나 신규 `goja` 루틴을 작성·배포할 때 자주 겪는 함정과 권장 패턴입니다.
+### 1) Import Schema & Stable IDs
+- Always wrap even single-routine exports in `"format": "a11ymcp_automation_bundle"` + `"routines": [...]`.
+- Keep a fixed `id` across revisions so re-imports update in place instead of creating duplicates.
+- Prefix routine titles with a clear emoji (e.g. `🔋 Battery Briefing`) for fast visual scanning.
 
-### 1) 가져오기(Import) 형식과 ID 관리
-- **번들 스키마 필수**: 단일 루틴 JSON이라도 반드시 최상위에 `"format": "a11ymcp_automation_bundle"`, `"routines": [ ... ]` 구조를 유지해야 앱의 `가져오기`에서 정상 인식됩니다.
-- **고정 `id` 유지**: `v2026.12.19-08`부터 단일 파일 가져오기의 기본 동작은 **같은 ID 덮어쓰기**입니다. 루틴을 반복 수정·재배포할 때 `id`(예: `auto_palrago_maker_03`)를 고정하면 중복 카드가 쌓이지 않습니다.
-- **제목 이모지 규칙**: 루틴 목록에서 빠르게 구분할 수 있도록 제목 맨 앞에 직관적인 이모지(예: `🎫 팔라고 메이커`)를 붙이는 것을 권장합니다.
-
-### 2) `a11y_dump` 등 배열 반환 도구 파싱
-- `a11y_dump`처럼 JSON 배열(`[...]`)을 반환하는 도구는 `v2026.12.19-07`부터 `res.nodes` / `res.items`로 자동 파싱됩니다.
-- 다만 구버전 호환이나 예외 상황에 대비해 스크립트 상단에 아래처럼 방어 헬퍼를 두는 것이 안전합니다.
+### 2) Defensive Array Unwrapping (`a11y_dump`)
+Since `v2026.12.19-07`, JSON array tool responses auto-parse into `res.nodes` / `res.items`. Use this helper for backward compatibility:
 ```js
 function unwrapNodes(res) {
   if (!res) return [];
@@ -370,43 +359,41 @@ function unwrapNodes(res) {
 }
 ```
 
-### 2-1) 루틴 실행 시 보안 보호 3종 우회 정책
-- `제어/상태 → 안전` 탭의 **MCP 보안 보호 (3종)**(위험 액션 가드 · 민감 액션 사전 승인 시트 · 앱 화면 캡처 방지)은 기본적으로 **MCP 외부 호출에만 적용**되며, 로컬·예약·트리거 루틴 실행 시에는 모두 자동 통과합니다.
-- 루틴에서도 동일한 보호를 적용하고 싶다면 같은 박스의 **`루틴에서도 위 설정 따르기`** 토글을 켜면 됩니다(기본값: `무시 · 통과`).
-- `a11y_dialog_input`은 `input_type` (`text`·`multiline`·`number`·`decimal`·`phone`·`password`·`pin`·`email`·`url`)과 `multiline: true`(입력 줄에 따라 높이 자동 확장) 옵션을 지원합니다.
+### 2-1) Security Guard Bypass Policy for Routines
+- The 3 MCP security guards under `Control/Status → Safety` (Risk Action Guard, Sensitive Action Confirmation, App Screen Capture Protection) apply only to external MCP calls by default; local/scheduled/triggered routines bypass them unless **`Apply guards to routines`** is enabled.
+- `a11y_dialog_input` supports `input_type` (`text`, `multiline`, `number`, `decimal`, `phone`, `password`, `pin`, `email`, `url`) and `multiline: true` (auto-growing height).
 
-### 3) 백그라운드 클립보드 읽기 (Shizuku 의존성)
-- Android 10+ 정책상 기본 `ClipboardManager`는 A11yMCP가 포그라운드에 있을 때만 클립보드를 읽을 수 있습니다.
-- `v2026.12.19-08`부터 **Full + Shizuku 권한** 환경에서는 `UID 2000` `IClipboard` 바인더를 통해 다른 앱 화면에서도 백그라운드 클립보드를 즉시 읽을 수 있습니다.
-- **Lite 버전이거나 Shizuku 미연결** 환경에서는 기본 API로 폴백되므로, 다른 앱에서 복사 이벤트를 감시하는 루틴은 설명에 Shizuku 권장 여부를 명시해 두는 것이 좋습니다.
+### 3) Background Clipboard Reads (Shizuku Dependency)
+- Android 10+ restricts `ClipboardManager` to the foreground app.
+- On **Full + Shizuku**, A11yMCP reads the clipboard in the background via the `UID 2000` `IClipboard` binder. On **Lite / without Shizuku**, it falls back to the standard foreground API—note this in your routine description if background clipboard reads are required.
 
-### 4) Automate `.flo` 변환 시 UX·속도 튜닝
-- **실행 디스플레이 선택**: 사용자가 다른 앱을 직접 보며 조작·복사하는 루틴은 가상 디스플레이가 아니라 `display_mode: "main"`(자체 화면 Display 0) 기준으로 설계합니다.
-- **스크롤·탈출 조건**: `.flo`의 고정 대기 시간을 그대로 옮기면 느려지므로, 스크롤 간격을 줄이고 수집 항목 중복 체크(`Set`/`Map` 기준으로 새 항목이 더 이상 추가되지 않으면 종료)로 탈출 조건을 명확히 잡습니다.
-- **비시각 피드백 추가**: 백그라운드 연속 캡처(예: 받아쓰기 클립보드 수집)는 화면을 보지 않아도 인식 여부를 알 수 있도록 `a11y_vibrate`(항목 캡처 `100ms`, 완료 `250ms` 등)를 넣어두면 체감 안정성이 크게 올라갑니다.
+### 4) UX & Speed Tuning When Converting `.flo`
+- Use `display_mode: "main"` for interactive foreground helpers where the user watches or copies content.
+- Replace fixed `.flo` delays with deduplicated `Set`/`Map` exit conditions when scrolling lists.
+- Add haptic cues (`a11y_vibrate`, e.g. `100ms` per capture, `250ms` on finish) for non-visual background workflows.
 
 ---
 
-## 11. 루틴 스토어 공유 & 배포 (`djjproject/a11ymcp-routines`)
-- 앱의 **`자동화 → 스토어`** 탭에서 커뮤니티 루틴을 검색·코드 미리보기·설치·업데이트하고, GitHub 원클릭 로그인(`a11ymcp://oauth/callback`)으로 별점(1~5점)·댓글을 남길 수 있습니다.
-- 내 루틴의 **`⋮` 더보기 → `스토어에 공유`**로 카테고리(`기타` · `금융·결제` · `쇼핑·혜택` · `상품권·쿠폰` · `도구·유틸` · `알림·소통` · `시스템·보안` · `예제·튜토리얼`)와 설명·태그, 그리고 **연관된 예약작업·트리거(체크박스 선택)**를 함께 공유하면 GitHub Actions가 약 20~30초 내에 자동 게시합니다. 연관 예약작업·트리거는 다른 사용자가 설치할 때 루틴에 자동 연결되며 의도치 않은 실행을 막기 위해 **기본 OFF** 상태로 추가됩니다.
-- **업데이트 버전 관리 & 포크(Fork)**: 같은 루틴을 수정해 다시 공유하면 `store_version`이 자동으로 `+1`(`v1` → `v2`) 증가하며, 기존 설치 사용자에게 **`업데이트`** 버튼(덮어쓰기/새로 추가 선택 가능)이 표시됩니다. 최신 설치 상태에서는 **`루틴으로 이동`** 버튼으로 해당 루틴으로 바로 이동·강조할 수 있으며, 다른 사용자의 루틴은 **`포크해서 수정`**으로 독립 사본을 복제한 뒤 개선 버전을 공유하면 **`🍴 @원작성자 에서 포크됨`** 출처 배지가 자동 표시됩니다.
-- **작성자 본인 관리 & 링크 공유**: 상세 화면에서 작성자 본인만 카테고리 변경·스토어 삭제가 가능하며, 상단 **`링크 공유`** 버튼으로 `https://djjproject.github.io/a11ymcp-routines/r/<id>/`(동적 OG 썸네일 + `a11ymcp://store/routine/<id>` 딥링크)를 바로 공유할 수 있습니다.
-- **주의**: 공유 전 코드에 비밀번호·토큰·개인정보가 하드코딩되지 않도록 반드시 `getVar`/`setVar` 또는 `a11y_dialog_input`으로 입력받도록 작성하세요.
+## 11. Sharing & Publishing to the Routine Store (`djjproject/a11ymcp-routines`)
+- Browse, preview syntax-highlighted code, install, update, and rate/comment (1–5 stars via 1-tap GitHub OAuth `a11ymcp://oauth/callback`) from the **`Automation → Store`** tab or web store (`https://djjproject.github.io/a11ymcp-routines/`).
+- Share any routine via **`⋮` → `Share to Store`** with category (`Other`, `Finance & Pay`, `Shopping & Perks`, `Vouchers & Coupons`, `Tools & Utility`, `Notify & Social`, `System & Security`, `Examples & Tutorials`), description, tags, and optional **linked schedules & triggers** (installed **OFF by default** for safety). GitHub Actions publishes automatically in ~20–30s.
+- **Versioning & Forking**: Re-sharing your own routine increments `store_version` (`v1` → `v2`) and shows an **`Update`** button to existing installers. Anyone can **`Fork & Edit`** another user's routine to publish an independent improved version with automatic **`🍴 Forked from @author`** lineage and fork counts.
+- **Author Controls & Deep-Link Sharing**: Only the original author can change category or delete from the store. Use **`Share Link`** to copy `https://djjproject.github.io/a11ymcp-routines/r/<id>/` (dynamic OG thumbnail + `a11ymcp://store/routine/<id>` deep link).
+- **Security**: Never hardcode passwords, tokens, or personal data—always use `getVar`/`setVar` or `a11y_dialog_input`.
 
 ---
 
-## 12. 관련 문서
-- [129개 MCP 도구 명세 (`docs/TOOLS.md`)](./TOOLS.md)
-- [REST API / Webhook 가이드 (`docs/API.md`)](./API.md)
+## 12. Related Docs
+- [129 MCP Tools Reference (`docs/TOOLS.md`)](./TOOLS.md)
+- [REST API & Webhook Guide (`docs/API.md`)](./API.md)
 
-## 온디바이스 로컬 LLM 호출 (`a11y_local_llm`)
-앱의 **`[설정 → 로컬 LLM]`**에서 GGUF 모델(Qwen 2.5 1.5B, EXAONE 3.5 2.4B, Gemma 4 E2B/E4B 또는 커스텀 GGUF)을 다운로드하면, 루틴 스크립트에서 외부 API 키 없이 온디바이스 추론(Vulkan GPU 우선 · CPU 자동 폴백)을 바로 호출할 수 있습니다. 호출 시 지연 로드되며 유휴 시간이 지나면 자동으로 메모리가 해제됩니다.
+## On-Device Local LLM Calls (`a11y_local_llm`)
+Download a GGUF model (Qwen 2.5 1.5B, EXAONE 3.5 2.4B, Gemma 4 E2B/E4B, or custom GGUF) in **`[Settings → Local LLM]`** to run offline on-device inference (Vulkan GPU first, OpenCL/CPU fallback; lazy-loaded and auto-unloaded when idle) directly from routines with zero external API keys:
 
 ```js
-// 예: 예상치 못한 팝업 닫기 판단 또는 알림·웹 본문 JSON 추출
+// Example: classify a notification or extract structured JSON from text
 var llm = call("a11y_local_llm", {
-  system: "안드로이드 알림에서 금액과 가맹점을 JSON으로 추출하세요.",
+  system: "Extract amount and merchant as JSON from the Android notification.",
   prompt: notificationText,
   max_tokens: 128,
   temperature: 0.1,
@@ -414,6 +401,6 @@ var llm = call("a11y_local_llm", {
 });
 if (llm.ok) {
   var parsed = JSON.parse(llm.text);
-  log("추출 결과: " + JSON.stringify(parsed));
+  log("Extracted: " + JSON.stringify(parsed));
 }
 ```
