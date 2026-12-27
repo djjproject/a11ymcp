@@ -30,6 +30,17 @@
 
 ---
 
+## Demo Video
+
+<p align="center">
+  <a href="https://youtu.be/IF-ovnbi1Gk">
+    <img src="https://img.youtube.com/vi/IF-ovnbi1Gk/hqdefault.jpg" alt="Naver MyPet Auto-Feeding Demo" width="480" />
+  </a><br />
+  <a href="https://youtu.be/IF-ovnbi1Gk"><b>▶ Naver MyPet Auto-Feeding</b></a>
+</p>
+
+---
+
 ## Core Features
 
 ### Control · Display · Safety

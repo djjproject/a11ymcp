@@ -30,6 +30,17 @@
 
 ---
 
+## 동작 영상
+
+<p align="center">
+  <a href="https://youtu.be/IF-ovnbi1Gk">
+    <img src="https://img.youtube.com/vi/IF-ovnbi1Gk/hqdefault.jpg" alt="네이버 마이펫 밥주기 동작 샘플" width="480" />
+  </a><br />
+  <a href="https://youtu.be/IF-ovnbi1Gk"><b>▶ 네이버 마이펫 밥주기</b></a>
+</p>
+
+---
+
 ## 핵심 기능 요약
 
 ### 제어 · 디스플레이 · 안전
