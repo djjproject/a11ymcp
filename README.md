@@ -7,8 +7,8 @@
 **Android Accessibility & Shizuku MCP Server for AI Agents**
 
 [![Release](https://badgen.net/github/release/djjproject/a11ymcp?label=Release&color=06b6d4)](https://github.com/djjproject/a11ymcp/releases/latest)
-[![Tools](https://img.shields.io/badge/MCP%20Tools-129%20Full%20%2F%2085%20Lite-34d399)](./docs/TOOLS.md)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Tools](https://badgen.net/badge/MCP%20Tools/129%20Full%20%7C%2090%20Lite/34d399)](./docs/TOOLS.md)
+[![License](https://badgen.net/badge/License/MIT/blue)](./LICENSE)
 
 <p>
   <strong>🌐 Language:</strong> &nbsp;

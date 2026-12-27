@@ -7,8 +7,8 @@
 **안드로이드 스마트폰을 AI 에이전트와 연결하는 MCP 서버 앱**
 
 [![Release](https://badgen.net/github/release/djjproject/a11ymcp?label=Release&color=06b6d4)](https://github.com/djjproject/a11ymcp/releases/latest)
-[![Tools](https://img.shields.io/badge/MCP%20Tools-129%20Full%20%2F%2085%20Lite-34d399)](./docs/TOOLS.md)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Tools](https://badgen.net/badge/MCP%20Tools/129%20Full%20%7C%2090%20Lite/34d399)](./docs/TOOLS.md)
+[![License](https://badgen.net/badge/License/MIT/blue)](./LICENSE)
 
 <p>
   <strong>🌐 언어:</strong> &nbsp;
