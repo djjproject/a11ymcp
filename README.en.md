@@ -6,11 +6,11 @@
 
 **Android Accessibility & Shizuku MCP Server for AI Agents**
 
-[![Release](https://img.shields.io/github/v/release/djjproject/a11ymcp?color=06b6d4)](https://github.com/djjproject/a11ymcp/releases/latest)
-[![Tools](https://img.shields.io/badge/MCP%20Tools-124%20Full%20%2F%2085%20Lite-34d399)](./docs/TOOLS.md)
+[![Release](https://badgen.net/github/release/djjproject/a11ymcp?label=Release&color=06b6d4)](https://github.com/djjproject/a11ymcp/releases/latest)
+[![Tools](https://img.shields.io/badge/MCP%20Tools-129%20Full%20%2F%2085%20Lite-34d399)](./docs/TOOLS.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-**[Web Setup Wizard](https://djjproject.github.io/a11ymcp/)** · **[Routine Store](https://djjproject.github.io/a11ymcp-routines/)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI Agent Guide](./docs/AI_GUIDE.md)** · **[129 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[Routines Guide](./docs/ROUTINES.md)** · **[한국어](./README.md)**
+**[Web Setup Wizard](https://djjproject.github.io/a11ymcp/en/)** · **[Routine Store](https://djjproject.github.io/a11ymcp-routines/?lang=en)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI Agent Guide](./docs/AI_GUIDE.md)** · **[129 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[Routines Guide](./docs/ROUTINES.md)** · **[한국어](./README.md)**
 
 </div>
 
