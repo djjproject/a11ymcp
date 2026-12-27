@@ -312,6 +312,7 @@ public final class VoiceCommandOverlay {
         boolean cont = VoiceCommandManager.isContinuousMode(hostCtx);
 
         int bgColor;
+        boolean isVision = LocalLlmManager.isActiveModelVisionCapable(lctx);
         int strokeColor;
         String label;
         switch (state) {
@@ -327,7 +328,7 @@ public final class VoiceCommandOverlay {
                 bgColor = 0xEB2A1C0A;
                 strokeColor = 0xFFF59E0B;
                 label = lctx.getString(R.string.voice_cmd_pill_running);
-                tvMicIcon.setText("⚡");
+                tvMicIcon.setText(isVision ? "👁" : "⚡");
                 break;
             case SPEAKING:
                 bgColor = 0xEB102A1E;
@@ -342,7 +343,7 @@ public final class VoiceCommandOverlay {
                 label = cont
                         ? lctx.getString(R.string.voice_cmd_pill_ready_cont)
                         : lctx.getString(R.string.voice_cmd_pill_ready);
-                tvMicIcon.setText("🎤");
+                tvMicIcon.setText(isVision ? "👁" : "🎤");
                 break;
         }
         GradientDrawable bg = new GradientDrawable();
@@ -350,7 +351,7 @@ public final class VoiceCommandOverlay {
         bg.setCornerRadius(22 * d);
         bg.setStroke((int) (1.5f * d), strokeColor);
         pillBtn.setBackground(bg);
-        tvPillLabel.setText(label);
+        tvPillLabel.setText(isVision ? ("Vision · " + label) : label);
 
         if (detail != null && !detail.isEmpty() && tvCaption != null) {
             MAIN.removeCallbacks(hideCaptionRunnable);

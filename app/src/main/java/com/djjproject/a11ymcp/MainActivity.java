@@ -173,6 +173,7 @@ public class MainActivity extends Activity {
     private LinearLayout localLlmCustomListContainer;
     private TextView tvLocalLlmTestOutput;
     private VoiceCommandManager.VoiceListener localLlmVoiceListener;
+    private VoiceCommandManager.VoiceListener localLlmVisionVoiceListener;
     private LinearLayout segLocalLlmSubTab;
     private LinearLayout localLlmSecAgent;
     private LinearLayout localLlmSecVision;
@@ -5154,6 +5155,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams vvLp = new LinearLayout.LayoutParams(dp(44), dp(42));
         visionPromptRow.addView(btnVisionVoice, vvLp);
         btnVisionVoice.setOnClickListener(v -> {
+            if (!ensureVisionModelReady()) return;
             if (!VoiceCommandManager.hasAudioPermission(this)) {
                 requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 9201);
                 Toast.makeText(this, R.string.voice_cmd_perm_required, Toast.LENGTH_SHORT).show();
@@ -5162,6 +5164,8 @@ public class MainActivity extends Activity {
             VoiceCommandManager.State st = VoiceCommandManager.getState();
             if (st == VoiceCommandManager.State.LISTENING) {
                 VoiceCommandManager.stopListeningOnly();
+            } else if (st == VoiceCommandManager.State.RUNNING || st == VoiceCommandManager.State.SPEAKING) {
+                VoiceCommandManager.stopAll();
             } else {
                 VoiceCommandManager.startListening(this, VoiceCommandManager.isContinuousMode(this));
             }
@@ -5367,6 +5371,164 @@ public class MainActivity extends Activity {
                 });
             }, "local-llm-vision-agent").start();
         });
+
+        // Card 2.3: Real-time Vision Voice Test & Floating Overlay
+        LinearLayout cardVisionLive = makeCard(localLlmSecVision, getString(R.string.local_llm_vision_live_title));
+        TextView tvVisionLiveHint = makeBodyText(cardVisionLive, 12f, false);
+        tvVisionLiveHint.setText(R.string.local_llm_vision_live_hint);
+
+        LinearLayout segVisionVoiceMode = makeSegmentedSection(
+                cardVisionLive,
+                getString(R.string.voice_cmd_mode_label),
+                new String[]{getString(R.string.voice_cmd_mode_once), getString(R.string.voice_cmd_mode_continuous)},
+                new String[]{"0", "1"},
+                tag -> VoiceCommandManager.setContinuousMode(this, "1".equals(tag)));
+        setSelectedSegmentByTag(segVisionVoiceMode, VoiceCommandManager.isContinuousMode(this) ? "1" : "0");
+
+        LinearLayout segVisionVoiceTts = makeSegmentedSection(
+                cardVisionLive,
+                getString(R.string.voice_cmd_tts_label),
+                new String[]{getString(R.string.opt_off), getString(R.string.opt_on)},
+                new String[]{"0", "1"},
+                tag -> VoiceCommandManager.setTtsEnabled(this, "1".equals(tag)));
+        setSelectedSegmentByTag(segVisionVoiceTts, VoiceCommandManager.isTtsEnabled(this) ? "1" : "0");
+
+        LinearLayout visionLiveBtnRow = new LinearLayout(this);
+        visionLiveBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams vlbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vlbLp.topMargin = dp(10);
+        cardVisionLive.addView(visionLiveBtnRow, vlbLp);
+
+        Button btnVisionLiveListen = makeBalancedPillButton(getString(R.string.local_llm_vision_live_start), Style.FILLED, false);
+        LinearLayout.LayoutParams vllLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        vllLp.rightMargin = dp(4);
+        visionLiveBtnRow.addView(btnVisionLiveListen, vllLp);
+
+        Button btnVisionLiveOverlay = makeBalancedPillButton(
+                getString(VoiceCommandOverlay.isShowing() ? R.string.local_llm_vision_overlay_close : R.string.local_llm_vision_overlay_open),
+                Style.TONAL, false);
+        LinearLayout.LayoutParams vloLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        vloLp.leftMargin = dp(4);
+        visionLiveBtnRow.addView(btnVisionLiveOverlay, vloLp);
+
+        TextView tvVisionLiveState = makeBodyText(cardVisionLive, 11.5f, false);
+        tvVisionLiveState.setText(R.string.voice_cmd_pill_ready);
+        LinearLayout.LayoutParams vlsLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vlsLp.topMargin = dp(6);
+        tvVisionLiveState.setLayoutParams(vlsLp);
+
+        Runnable ensureVisionModelOrPrompt = () -> {};
+        btnVisionLiveListen.setOnClickListener(v -> {
+            if (!ensureVisionModelReady()) return;
+            if (!VoiceCommandManager.hasAudioPermission(this)) {
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 9201);
+                Toast.makeText(this, R.string.voice_cmd_perm_required, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            VoiceCommandManager.State st = VoiceCommandManager.getState();
+            if (st == VoiceCommandManager.State.LISTENING) {
+                VoiceCommandManager.stopListeningOnly();
+            } else if (st == VoiceCommandManager.State.RUNNING || st == VoiceCommandManager.State.SPEAKING) {
+                VoiceCommandManager.stopAll();
+            } else {
+                VoiceCommandManager.startListening(this, VoiceCommandManager.isContinuousMode(this));
+            }
+        });
+
+        btnVisionLiveOverlay.setOnClickListener(v -> {
+            if (VoiceCommandOverlay.isShowing()) {
+                VoiceCommandOverlay.hide();
+                btnVisionLiveOverlay.setText(R.string.local_llm_vision_overlay_open);
+            } else {
+                if (!ensureVisionModelReady()) return;
+                if (!VoiceCommandManager.hasAudioPermission(this)) {
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 9201);
+                    Toast.makeText(this, R.string.voice_cmd_perm_required, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (VoiceCommandOverlay.show(this)) {
+                    btnVisionLiveOverlay.setText(R.string.local_llm_vision_overlay_close);
+                }
+            }
+        });
+
+        if (localLlmVisionVoiceListener != null) {
+            VoiceCommandManager.removeListener(localLlmVisionVoiceListener);
+        }
+        final StringBuilder visionVoiceLogBuf = new StringBuilder();
+        localLlmVisionVoiceListener = new VoiceCommandManager.VoiceListener() {
+            @Override
+            public void onStateChanged(VoiceCommandManager.State state, String detail) {
+                if (isFinishing() || isDestroyed()) return;
+                if (state == VoiceCommandManager.State.LISTENING) {
+                    btnVisionVoice.setText("⏹");
+                    btnVisionLiveListen.setText(R.string.local_llm_vision_live_stop);
+                } else if (state == VoiceCommandManager.State.RUNNING) {
+                    btnVisionVoice.setText("⏹");
+                    btnVisionLiveListen.setText(R.string.local_llm_agent_stop);
+                } else {
+                    btnVisionVoice.setText("🎤");
+                    btnVisionLiveListen.setText(R.string.local_llm_vision_live_start);
+                }
+                if (detail != null && !detail.isEmpty()) {
+                    tvVisionLiveState.setText(detail);
+                }
+                btnVisionLiveOverlay.setText(VoiceCommandOverlay.isShowing()
+                        ? R.string.local_llm_vision_overlay_close
+                        : R.string.local_llm_vision_overlay_open);
+                setSelectedSegmentByTag(segVisionVoiceMode, VoiceCommandManager.isContinuousMode(MainActivity.this) ? "1" : "0");
+                setSelectedSegmentByTag(segVisionVoiceTts, VoiceCommandManager.isTtsEnabled(MainActivity.this) ? "1" : "0");
+            }
+
+            @Override
+            public void onPartialText(String text) {
+                if (isFinishing() || isDestroyed()) return;
+                tvVisionLiveState.setText("🎤 “" + text + "”");
+            }
+
+            @Override
+            public void onFinalCommand(String command) {
+                if (isFinishing() || isDestroyed()) return;
+                if (!LocalLlmManager.isActiveModelVisionCapable(MainActivity.this)) return;
+                etVisionPrompt.setText(command);
+                visionVoiceLogBuf.setLength(0);
+                String ts = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                visionVoiceLogBuf.append("[").append(ts).append("] 🎤 [Vision] ")
+                        .append(getString(R.string.local_llm_goal_prefix_fmt, command));
+                tvVisionLog.setVisibility(View.VISIBLE);
+                tvVisionLog.setText(visionVoiceLogBuf.toString());
+                btnVisionRun.setEnabled(false);
+                btnVisionStop.setEnabled(true);
+                btnVisionClear.setEnabled(false);
+                btnVisionClear.setVisibility(View.GONE);
+            }
+
+            @Override
+            public void onAgentStep(int step, int maxSteps, String msg) {
+                if (isFinishing() || isDestroyed()) return;
+                if (!LocalLlmManager.isActiveModelVisionCapable(MainActivity.this)) return;
+                String ts = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+                visionVoiceLogBuf.append("\n[").append(ts).append("] [").append(step).append("/").append(maxSteps).append("] ").append(msg);
+                tvVisionLog.setVisibility(View.VISIBLE);
+                tvVisionLog.setText(visionVoiceLogBuf.toString());
+            }
+
+            @Override
+            public void onAgentFinished(boolean ok, String summary) {
+                if (isFinishing() || isDestroyed()) return;
+                if (!LocalLlmManager.isActiveModelVisionCapable(MainActivity.this)) return;
+                btnVisionRun.setEnabled(true);
+                btnVisionRun.setText(R.string.local_llm_vision_run_btn);
+                btnVisionStop.setEnabled(false);
+                btnVisionStop.setText(R.string.local_llm_agent_stop);
+                btnVisionClear.setEnabled(true);
+                btnVisionClear.setVisibility(View.VISIBLE);
+                refreshLocalLlmUi();
+            }
+        };
+        VoiceCommandManager.addListener(localLlmVisionVoiceListener);
 
         // Card 1.8: Custom LLM Training Dataset Export (custom_dataset.jsonl, in Models & Engine sub-tab)
         LinearLayout cardDataset = makeCard(localLlmSecModels, getString(R.string.local_llm_dataset_title));
@@ -5620,6 +5782,23 @@ public class MainActivity extends Activity {
         if ("vision".equals(tag)) {
             refreshVisionHubUi();
         }
+    }
+
+
+    private boolean ensureVisionModelReady() {
+        if (LocalLlmManager.isActiveModelVisionCapable(this)) {
+            return true;
+        }
+        for (LocalLlmManager.ModelPreset p : LocalLlmManager.PRESETS) {
+            if (p.isVisionModel() && LocalLlmManager.isPresetInstalled(this, p)) {
+                LocalLlmManager.setActiveModelName(this, p.fileName);
+                refreshLocalLlmUi();
+                return true;
+            }
+        }
+        Toast.makeText(this, R.string.local_llm_vision_need_model, Toast.LENGTH_LONG).show();
+        selectLocalLlmSubTab("models");
+        return false;
     }
 
     private void refreshVisionHubUi() {
@@ -7006,6 +7185,10 @@ public class MainActivity extends Activity {
         if (localLlmVoiceListener != null) {
             VoiceCommandManager.removeListener(localLlmVoiceListener);
             localLlmVoiceListener = null;
+        }
+        if (localLlmVisionVoiceListener != null) {
+            VoiceCommandManager.removeListener(localLlmVisionVoiceListener);
+            localLlmVisionVoiceListener = null;
         }
         super.onDestroy();
     }

@@ -1666,6 +1666,12 @@
     <string name="local_llm_vision_chip_buttons_prompt">현재 화면에서 누를 수 있는 주요 버튼과 메뉴를 알려줘</string>
     <string name="local_llm_vision_run_btn">비전 실행</string>
     <string name="local_llm_vision_need_model">먼저 모델·엔진 탭에서 Sico-GUI 2B 또는 4B 모델을 다운로드해 주세요.</string>
+    <string name="local_llm_vision_live_title">실시간 비전 음성 테스트</string>
+    <string name="local_llm_vision_live_hint">플로팅 비전 버튼이나 연속 듣기를 켜면 다른 앱 화면에서도 음성으로 비전 GUI를 바로 테스트할 수 있습니다.</string>
+    <string name="local_llm_vision_overlay_open">플로팅 비전 열기</string>
+    <string name="local_llm_vision_overlay_close">플로팅 비전 닫기</string>
+    <string name="local_llm_vision_live_start">실시간 듣기 시작</string>
+    <string name="local_llm_vision_live_stop">듣기 중지</string>
     <string name="trig_sum_noti_title_prefix">제목:</string>
     <string name="dow_mon">월</string>
     <string name="dow_tue">화</string>

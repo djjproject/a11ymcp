@@ -1666,6 +1666,12 @@ Proceed?</string>
     <string name="local_llm_vision_chip_buttons_prompt">List the main clickable buttons and menus visible on the current screen</string>
     <string name="local_llm_vision_run_btn">Run Vision</string>
     <string name="local_llm_vision_need_model">Please download Sico-GUI 2B or 4B from the Models &amp; Engine tab first.</string>
+    <string name="local_llm_vision_live_title">Real-Time Vision Voice Test</string>
+    <string name="local_llm_vision_live_hint">Enable the floating Vision button or continuous listening to test Vision GUI by voice over any app.</string>
+    <string name="local_llm_vision_overlay_open">Open Floating Vision</string>
+    <string name="local_llm_vision_overlay_close">Close Floating Vision</string>
+    <string name="local_llm_vision_live_start">Start Live Listen</string>
+    <string name="local_llm_vision_live_stop">Stop Listening</string>
     <string name="trig_sum_noti_title_prefix">Title:</string>
     <string name="dow_mon">Mon</string>
     <string name="dow_tue">Tue</string>
