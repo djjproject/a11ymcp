@@ -260,12 +260,21 @@ bool try_load_locked(const std::string & path, int n_ctx, const std::string & ba
         cparams.no_perf = true;
         cparams.abort_callback = llama_abort_cb;
         cparams.abort_callback_data = nullptr;
+        cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+        cparams.type_k = GGML_TYPE_Q8_0;
+        cparams.type_v = GGML_TYPE_Q8_0;
         if (!use_gpu) {
             cparams.offload_kqv = false;
             cparams.op_offload = false;
         }
 
         ctx = llama_init_from_model(model, cparams);
+        if (!ctx) {
+            LOGW("Q8_0 KV cache init failed (backend=%s), retrying with F16 KV cache", backend.c_str());
+            cparams.type_k = GGML_TYPE_F16;
+            cparams.type_v = GGML_TYPE_F16;
+            ctx = llama_init_from_model(model, cparams);
+        }
         if (!ctx) {
             llama_model_free(model);
             return false;
@@ -534,20 +543,16 @@ bool load_mmproj_locked(const std::string & mmproj_path) {
     }
     g_mmproj_path.clear();
 
-    bool prefer_gpu = (g_active_backend == "vulkan" || g_active_backend == "opencl");
+    // Keep mmproj vision encoder on multi-threaded CPU to avoid blocking Android's
+    // SurfaceFlinger GPU queue (OpenCL UI stutter/ANR) and reduce Adreno UMA OOM pressure.
     mtmd_context_params mparams = mtmd_context_params_default();
-    mparams.use_gpu = prefer_gpu;
+    mparams.use_gpu = false;
     mparams.n_threads = g_active_n_threads;
     mparams.print_timings = false;
     mparams.warmup = false;
-    mparams.image_max_tokens = 512;
+    mparams.image_max_tokens = 256;
 
     g_mtmd = mtmd_init_from_file(mmproj_path.c_str(), g_model, mparams);
-    if (!g_mtmd && prefer_gpu) {
-        LOGW("mtmd GPU init failed for %s, retrying on CPU", mmproj_path.c_str());
-        mparams.use_gpu = false;
-        g_mtmd = mtmd_init_from_file(mmproj_path.c_str(), g_model, mparams);
-    }
     if (g_mtmd) {
         g_mmproj_path = mmproj_path;
         LOGI("mtmd vision projector loaded: %s (vision=%d)",
@@ -615,7 +620,7 @@ std::string run_generate_vision_locked(
     }
 
     llama_pos n_past = 0;
-    int32_t eval_rc = mtmd_helper_eval_chunks(g_mtmd, g_ctx, chunks, 0, 0, 256, true, &n_past);
+    int32_t eval_rc = mtmd_helper_eval_chunks(g_mtmd, g_ctx, chunks, 0, 0, 512, true, &n_past);
     mtmd_input_chunks_free(chunks);
     mtmd_bitmap_free(bmp_wrap.bitmap);
 
@@ -834,6 +839,7 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeLoadModel(
         << "\"vulkan_available\":" << (g_vulkan_available ? "true" : "false") << ","
         << "\"n_ctx\":" << g_active_n_ctx << ","
         << "\"vision_loaded\":" << (g_mtmd != nullptr ? "true" : "false") << ","
+        << "\"vision_backend\":\"" << (g_mtmd != nullptr ? "cpu" : "none") << "\","
         << "\"native_mem_bytes\":" << g_native_mem_bytes
         << "}";
     return env->NewStringUTF(oss.str().c_str());

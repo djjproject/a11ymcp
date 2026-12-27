@@ -1272,7 +1272,8 @@ public final class LocalLlmManager {
                     effectiveMode = GPU_MODE_VULKAN;
                 }
             }
-            int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() / 2));
+            int cores = Runtime.getRuntime().availableProcessors();
+            int threads = (cores >= 8) ? 6 : Math.max(2, Math.min(6, cores / 2));
 
             if (generationCancelRequested.get()) {
                 out.put("ok", false);
@@ -1460,7 +1461,8 @@ public final class LocalLlmManager {
                 else if (vulkanCrashed) effectiveMode = GPU_MODE_OPENCL;
                 else if (openclCrashed) effectiveMode = GPU_MODE_VULKAN;
             }
-            int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() / 2));
+            int cores = Runtime.getRuntime().availableProcessors();
+            int threads = (cores >= 8) ? 6 : Math.max(2, Math.min(6, cores / 2));
 
             synchronized (INFER_LOCK) {
                 if (generationCancelRequested.get()) {

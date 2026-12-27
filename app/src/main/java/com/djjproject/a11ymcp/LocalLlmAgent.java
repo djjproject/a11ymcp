@@ -999,7 +999,7 @@ public final class LocalLlmAgent {
             }
             int origW = Math.max(1, rawBmp.getWidth());
             int origH = Math.max(1, rawBmp.getHeight());
-            byte[] jpegBytes = compressScreenshotForVision(rawBmp, 896, 80);
+            byte[] jpegBytes = compressScreenshotForVision(rawBmp, 640, 75);
             if (!rawBmp.isRecycled()) {
                 rawBmp.recycle();
             }
