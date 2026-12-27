@@ -2342,7 +2342,7 @@ public class MainActivity extends Activity {
                     handler.postDelayed(this::refreshUi, 200L);
                 });
 
-        btnTsnetToggle = makeCompactPillButton(getString(R.string.btn_ts_start_funnel), Style.FILLED);
+        btnTsnetToggle = makeBalancedPillButton(getString(R.string.btn_ts_start_funnel), Style.FILLED, true);
         LinearLayout.LayoutParams tsToggleLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tsToggleLp.topMargin = dp(10);
@@ -2376,7 +2376,7 @@ public class MainActivity extends Activity {
         tsSecLp.topMargin = dp(8);
         cardTsnet.addView(tsSecRow, tsSecLp);
 
-        btnOpenAuthUrl = makeCompactPillButton(getString(R.string.btn_ts_copy_funnel), Style.TONAL);
+        btnOpenAuthUrl = makeBalancedPillButton(getString(R.string.btn_ts_copy_funnel), Style.TONAL, false);
         btnOpenAuthUrl.setOnClickListener(v -> {
             TsnetBridge.Status st = TsnetBridge.getStatus();
             if (!st.authUrl.isEmpty()) {
@@ -2392,7 +2392,7 @@ public class MainActivity extends Activity {
         t1Lp.rightMargin = dp(6);
         tsSecRow.addView(btnOpenAuthUrl, t1Lp);
 
-        Button btnResetTsnetNode = makeCompactPillButton(getString(R.string.btn_ts_reset), Style.OUTLINED);
+        Button btnResetTsnetNode = makeBalancedPillButton(getString(R.string.btn_ts_reset), Style.OUTLINED, false);
         btnResetTsnetNode.setOnClickListener(v -> showCentered(new AlertDialog.Builder(this,
                 isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
@@ -2436,7 +2436,7 @@ public class MainActivity extends Activity {
         tvFunnelGuide.setTextColor(colTextSecondary);
         enableWebLinks(tvFunnelGuide);
         tvFunnelGuide.setText(getString(R.string.ts_acl_hint));
-        Button btnCopyAcl = makeCompactPillButton(getString(R.string.btn_ts_copy_acl), Style.OUTLINED);
+        Button btnCopyAcl = makeBalancedPillButton(getString(R.string.btn_ts_copy_acl), Style.OUTLINED, false);
         LinearLayout.LayoutParams aclLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         aclLp.topMargin = dp(8);
@@ -2673,7 +2673,7 @@ public class MainActivity extends Activity {
         mcpUrlRow.addView(btnQrOAuthMcp, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
         // Primary CTA: Copy AI OAuth pairing prompt (compact height matching secondary row)
-        Button btnCopyOAuthPrompt = makeCompactPillButton(getString(R.string.btn_copy_oauth_prompt), Style.FILLED);
+        Button btnCopyOAuthPrompt = makeBalancedPillButton(getString(R.string.btn_copy_oauth_prompt), Style.FILLED, true);
         LinearLayout.LayoutParams oaPromptLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         oaPromptLp.topMargin = dp(10);
@@ -2699,7 +2699,7 @@ public class MainActivity extends Activity {
         secLp.topMargin = dp(8);
         cardOAuth.addView(secRow, secLp);
 
-        Button btnOAuthGenOtp = makeCompactPillButton(getString(R.string.btn_oauth_gen_otp), Style.TONAL);
+        Button btnOAuthGenOtp = makeBalancedPillButton(getString(R.string.btn_oauth_gen_otp), Style.TONAL, false);
         btnOAuthGenOtp.setOnClickListener(v -> {
             String code = auth.generatePairingOtp();
             copyText("pairing_otp", code);
@@ -2709,7 +2709,7 @@ public class MainActivity extends Activity {
         o1Lp.rightMargin = dp(6);
         secRow.addView(btnOAuthGenOtp, o1Lp);
 
-        Button btnOpenVerify = makeCompactPillButton(getString(R.string.btn_oauth_open_verify), Style.OUTLINED);
+        Button btnOpenVerify = makeBalancedPillButton(getString(R.string.btn_oauth_open_verify), Style.OUTLINED, false);
         btnOpenVerify.setOnClickListener(v -> {
             String baseUrl = resolveBaseUrl(TsnetBridge.getStatus());
             try {
@@ -2744,7 +2744,7 @@ public class MainActivity extends Activity {
         polLp.topMargin = dp(10);
         cardOAuthPolicy.addView(polRow, polLp);
 
-        Button btnClearOAuthClients = makeCompactPillButton(getString(R.string.btn_clear_oauth_clients), Style.TONAL);
+        Button btnClearOAuthClients = makeBalancedPillButton(getString(R.string.btn_clear_oauth_clients), Style.TONAL, false);
         btnClearOAuthClients.setOnClickListener(v -> {
             int removed = OAuthManager.getInstance(this).clearAllClients();
             refreshUi();
@@ -2754,7 +2754,7 @@ public class MainActivity extends Activity {
         p1Lp.rightMargin = dp(6);
         polRow.addView(btnClearOAuthClients, p1Lp);
 
-        Button btnRevokeOAuth = makeCompactPillButton(getString(R.string.btn_revoke_oauth), Style.DANGER);
+        Button btnRevokeOAuth = makeBalancedPillButton(getString(R.string.btn_revoke_oauth), Style.DANGER, false);
         btnRevokeOAuth.setOnClickListener(v -> {
             OAuthManager.getInstance(this).revokeAllTokens();
             ScreenLeaseManager.getInstance().clearAll();
@@ -7946,6 +7946,29 @@ public class MainActivity extends Activity {
         b.setPadding(dp(12), dp(6), dp(12), dp(6));
         b.setMinHeight(dp(34));
         b.setMinimumHeight(dp(34));
+        b.setStateListAnimator(null);
+        applyButtonStyle(b, style);
+        return b;
+    }
+
+    private Button makeBalancedPillButton(String label, Style style, boolean primaryFullWidth) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(primaryFullWidth ? 14f : 13f);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setGravity(Gravity.CENTER);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (primaryFullWidth) {
+            b.setPadding(dp(16), dp(11), dp(16), dp(11));
+            b.setMinHeight(dp(46));
+            b.setMinimumHeight(dp(46));
+        } else {
+            b.setPadding(dp(10), dp(10), dp(10), dp(10));
+            b.setMinHeight(dp(44));
+            b.setMinimumHeight(dp(44));
+        }
         b.setStateListAnimator(null);
         applyButtonStyle(b, style);
         return b;

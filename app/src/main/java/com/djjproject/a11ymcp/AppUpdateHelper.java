@@ -167,30 +167,41 @@ public class AppUpdateHelper {
         return AppLanguage.wrap(ctx).getString(R.string.update_status_latest_fmt, cur);
     }
 
+    private static final Object checkLock = new Object();
+    private static final java.util.List<Runnable> pendingCheckCallbacks = new java.util.ArrayList<>();
+
     public static void checkLatestAsync(Context rawCtx, boolean force, Runnable onDone) {
         final Context appCtx = AppLanguage.wrap(rawCtx.getApplicationContext());
-        UpdateInfo existing = cachedInfo;
-        long now = System.currentTimeMillis();
-        if (existing.checking) {
-            return;
-        }
-        if (!force && existing.checked && existing.error.isEmpty() && (now - existing.checkedAtMs) < 5 * 60_000L) {
-            if (onDone != null) mainHandler.post(onDone);
-            return;
-        }
+        synchronized (checkLock) {
+            UpdateInfo existing = cachedInfo;
+            long now = System.currentTimeMillis();
+            if (existing.checking) {
+                if (onDone != null) {
+                    pendingCheckCallbacks.add(onDone);
+                }
+                return;
+            }
+            if (!force && existing.checked && existing.error.isEmpty() && (now - existing.checkedAtMs) < 5 * 60_000L) {
+                if (onDone != null) mainHandler.post(onDone);
+                return;
+            }
 
-        UpdateInfo loading = new UpdateInfo();
-        loading.checking = true;
-        loading.checked = existing.checked;
-        loading.currentVersion = getCurrentVersionName(appCtx);
-        loading.currentCode = getCurrentVersionCode(appCtx);
-        loading.latestTag = existing.latestTag;
-        loading.latestVersion = existing.latestVersion;
-        loading.updateAvailable = existing.updateAvailable;
-        loading.downloadUrl = existing.downloadUrl;
-        loading.releaseNotes = existing.releaseNotes;
-        cachedInfo = loading;
-        if (onDone != null) mainHandler.post(onDone);
+            UpdateInfo loading = new UpdateInfo();
+            loading.checking = true;
+            loading.checked = existing.checked;
+            loading.currentVersion = getCurrentVersionName(appCtx);
+            loading.currentCode = getCurrentVersionCode(appCtx);
+            loading.latestTag = existing.latestTag;
+            loading.latestVersion = existing.latestVersion;
+            loading.updateAvailable = existing.updateAvailable;
+            loading.downloadUrl = existing.downloadUrl;
+            loading.releaseNotes = existing.releaseNotes;
+            cachedInfo = loading;
+            if (onDone != null) {
+                pendingCheckCallbacks.add(onDone);
+                mainHandler.post(onDone);
+            }
+        }
 
         new Thread(() -> {
             UpdateInfo next = new UpdateInfo();
@@ -204,9 +215,12 @@ public class AppUpdateHelper {
             try {
                 HttpURLConnection conn = (HttpURLConnection) new URL(LATEST_API_URL).openConnection();
                 conn.setRequestMethod("GET");
+                conn.setUseCaches(false);
                 conn.setConnectTimeout(8000);
                 conn.setReadTimeout(10000);
                 conn.setRequestProperty("Accept", "application/vnd.github+json");
+                conn.setRequestProperty("Cache-Control", "no-cache");
+                conn.setRequestProperty("Pragma", "no-cache");
                 conn.setRequestProperty("User-Agent", "A11yMCP/" + next.currentVersion);
                 int code = conn.getResponseCode();
                 InputStream is = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
@@ -256,9 +270,16 @@ public class AppUpdateHelper {
             } catch (Throwable t) {
                 next.error = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
             }
-            cachedInfo = next;
-            if (onDone != null) {
-                mainHandler.post(onDone);
+            java.util.List<Runnable> callbacks;
+            synchronized (checkLock) {
+                cachedInfo = next;
+                callbacks = new java.util.ArrayList<>(pendingCheckCallbacks);
+                pendingCheckCallbacks.clear();
+            }
+            for (Runnable cb : callbacks) {
+                if (cb != null) {
+                    mainHandler.post(cb);
+                }
             }
         }, "a11ymcp-update-check").start();
     }
