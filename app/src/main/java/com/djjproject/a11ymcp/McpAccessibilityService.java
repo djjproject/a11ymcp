@@ -372,6 +372,22 @@ public class McpAccessibilityService extends AccessibilityService {
             } catch (Throwable ignored) {
             }
         });
+        final String mainEvPkg = evWinPkg != null ? evWinPkg.toString().trim() : "";
+        if (!mainEvPkg.isEmpty()
+                && !isSystemOrLauncherPkg(mainEvPkg)
+                && BackgroundMuteManager.getInstance().isPackageMuted(appCtxForEv, mainEvPkg)
+                && isPackageVisibleOnMainDisplay(mainEvPkg)) {
+            int curVd = ShizukuBridge.getVirtualDisplayId();
+            String curActiveVdPkg = ShizukuBridge.getActiveVdPackage();
+            String curVdTop = (curVd > 0) ? getForegroundPackageOnDisplay(curVd) : null;
+            boolean guardedOnOpenVd = ShizukuBridge.isPreferVirtualDisplay(this)
+                    && curVd > 0
+                    && VirtualDisplayOverlay.isOpen()
+                    && (mainEvPkg.equals(curActiveVdPkg) || mainEvPkg.equals(curVdTop));
+            if (!guardedOnOpenVd) {
+                BackgroundMuteManager.getInstance().onMainDisplayForeground(appCtxForEv, mainEvPkg);
+            }
+        }
         if (!ShizukuBridge.isPreferVirtualDisplay(this)) {
             return;
         }

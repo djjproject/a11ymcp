@@ -61,6 +61,34 @@ public final class BackgroundMuteManager {
         exec.execute(() -> handlePackageChangedLocked(appCtx, cleanNext));
     }
 
+    public boolean isPackageMuted(Context rawCtx, String pkg) {
+        if (rawCtx == null || pkg == null) return false;
+        String cleanPkg = pkg.trim();
+        if (cleanPkg.isEmpty()) return false;
+        if (cleanPkg.equals(activeMutedPackage)) return true;
+        Context appCtx = rawCtx.getApplicationContext();
+        SharedPreferences sp = appCtx.getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE);
+        String raw = sp.getString(PREF_MUTED_PACKAGES_JSON, "{}");
+        if (raw == null || raw.length() <= 2 || !raw.contains(cleanPkg)) {
+            return false;
+        }
+        return loadPrevModes(appCtx).has(cleanPkg);
+    }
+
+    public void onMainDisplayForeground(Context rawCtx, String pkg) {
+        if (rawCtx == null || pkg == null) return;
+        final String cleanPkg = pkg.trim();
+        if (cleanPkg.isEmpty()) return;
+        final Context appCtx = rawCtx.getApplicationContext();
+        if (!isPackageMuted(appCtx, cleanPkg)) return;
+        exec.execute(() -> {
+            restorePackageInternal(appCtx, cleanPkg);
+            if (cleanPkg.equals(activeMutedPackage)) {
+                activeMutedPackage = null;
+            }
+        });
+    }
+
     public void restoreAll(Context rawCtx) {
         if (rawCtx == null) return;
         final Context appCtx = rawCtx.getApplicationContext();

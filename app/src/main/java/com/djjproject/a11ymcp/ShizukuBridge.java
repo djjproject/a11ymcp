@@ -166,6 +166,7 @@ public class ShizukuBridge {
                 .apply();
         if (!useVirtual) {
             clearActiveVdPackage();
+            BackgroundMuteManager.getInstance().restoreAll(ctx);
         }
     }
 
@@ -885,6 +886,7 @@ public class ShizukuBridge {
     public static void destroyVirtualDisplay(Context ctx) {
         clearActiveVdPackage();
         invalidateVirtualDisplayCache();
+        BackgroundMuteManager.getInstance().restoreAll(ctx);
         IBinder b = remoteBinder;
         if (b == null || !b.pingBinder()) return;
         Parcel data = Parcel.obtain();
