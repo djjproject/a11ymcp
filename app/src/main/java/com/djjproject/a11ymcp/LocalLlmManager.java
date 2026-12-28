@@ -42,6 +42,7 @@ public final class LocalLlmManager {
     private static final String PREF_OPENCL_CRASHED = "llm_opencl_crashed";
 
     public static final String GPU_MODE_AUTO = "auto";
+    public static final String GPU_MODE_HEXAGON = "hexagon";
     public static final String GPU_MODE_VULKAN = "vulkan";
     public static final String GPU_MODE_OPENCL = "opencl";
     public static final String GPU_MODE_CPU = "cpu";
@@ -339,6 +340,7 @@ public final class LocalLlmManager {
     private static native String nativeGenerateWithImage(String systemPrompt, String userPrompt, byte[] imageBytes, int maxTokens, float temperature, boolean enableThinking);
     private static native void nativeCancelGeneration();
     private static native void nativeResetCancel();
+    private static native void nativeSetNativeLibDir(String dir);
 
     public static void cancelGeneration() {
         generationCancelRequested.set(true);
@@ -358,6 +360,18 @@ public final class LocalLlmManager {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    private static volatile boolean adspPathSet = false;
+
+    public static void ensureAdspLibraryPath(Context ctx) {
+        if (adspPathSet || !nativeLoaded || ctx == null) return;
+        try {
+            if (ctx.getApplicationInfo() != null && ctx.getApplicationInfo().nativeLibraryDir != null) {
+                nativeSetNativeLibDir(ctx.getApplicationInfo().nativeLibraryDir);
+                adspPathSet = true;
+            }
+        } catch (Throwable ignored) {}
     }
 
     public static synchronized boolean ensureNativeLoaded() {
@@ -411,7 +425,7 @@ public final class LocalLlmManager {
 
     public static String getGpuMode(Context ctx) {
         String m = prefs(ctx).getString(PREF_GPU_MODE, GPU_MODE_AUTO);
-        if (GPU_MODE_OPENCL.equals(m) || GPU_MODE_VULKAN.equals(m) || GPU_MODE_CPU.equals(m)) {
+        if (GPU_MODE_HEXAGON.equals(m) || GPU_MODE_OPENCL.equals(m) || GPU_MODE_VULKAN.equals(m) || GPU_MODE_CPU.equals(m)) {
             return m;
         }
         return GPU_MODE_AUTO;
@@ -419,7 +433,7 @@ public final class LocalLlmManager {
 
     public static void setGpuMode(Context ctx, String mode) {
         String norm = GPU_MODE_AUTO;
-        if (GPU_MODE_OPENCL.equals(mode) || GPU_MODE_VULKAN.equals(mode) || GPU_MODE_CPU.equals(mode)) {
+        if (GPU_MODE_HEXAGON.equals(mode) || GPU_MODE_OPENCL.equals(mode) || GPU_MODE_VULKAN.equals(mode) || GPU_MODE_CPU.equals(mode)) {
             norm = mode;
         }
         prefs(ctx).edit()
@@ -1301,6 +1315,7 @@ public final class LocalLlmManager {
                     if (trackGpu) {
                         sp.edit().putString(PREF_GPU_IN_FLIGHT, effectiveMode).commit();
                     }
+                    ensureAdspLibraryPath(ctx);
                     String loadRaw = nativeLoadModel(absPath, nCtx, effectiveMode, threads);
                     if (trackGpu) {
                         sp.edit().putString(PREF_GPU_IN_FLIGHT, "").commit();
@@ -1478,6 +1493,7 @@ public final class LocalLlmManager {
                     rssBeforeLoadMb = getProcessRssMb();
                     pssBeforeLoadMb = getProcessPssMb(ctx);
                     modelActualRamMb = 0L;
+                    ensureAdspLibraryPath(ctx);
                     String loadRaw = nativeLoadModel(absPath, nCtx, effectiveMode, threads);
                     JSONObject loadRes = new JSONObject(loadRaw);
                     if (!loadRes.optBoolean("ok", false)) {

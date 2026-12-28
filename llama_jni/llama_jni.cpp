@@ -33,10 +33,13 @@ bool g_vulkan_available = false;
 std::string g_vulkan_name;
 bool g_opencl_available = false;
 std::string g_opencl_name;
+bool g_hexagon_available = false;
+std::string g_hexagon_name;
 std::string g_last_error;
 std::vector<ggml_backend_dev_t> g_cpu_devices;
 std::vector<ggml_backend_dev_t> g_vulkan_devices;
 std::vector<ggml_backend_dev_t> g_opencl_devices;
+std::vector<ggml_backend_dev_t> g_hexagon_devices;
 
 llama_model * g_model = nullptr;
 llama_context * g_ctx = nullptr;
@@ -137,9 +140,12 @@ void ensure_backend_locked() {
     g_vulkan_name.clear();
     g_opencl_available = false;
     g_opencl_name.clear();
+    g_hexagon_available = false;
+    g_hexagon_name.clear();
     g_cpu_devices.clear();
     g_vulkan_devices.clear();
     g_opencl_devices.clear();
+    g_hexagon_devices.clear();
 
     size_t dev_count = ggml_backend_dev_count();
     for (size_t i = 0; i < dev_count; ++i) {
@@ -154,6 +160,14 @@ void ensure_backend_locked() {
              i, (int) dtype, nm ? nm : "", desc ? desc : "");
         if (dtype == GGML_BACKEND_DEVICE_TYPE_CPU) {
             g_cpu_devices.push_back(dev);
+        } else if (dtype == GGML_BACKEND_DEVICE_TYPE_ACCEL
+                || nm_low.find("htp") != std::string::npos
+                || nm_low.find("hexagon") != std::string::npos) {
+            g_hexagon_devices.push_back(dev);
+            if (!g_hexagon_available) {
+                g_hexagon_available = true;
+                g_hexagon_name = desc_str;
+            }
         } else if (dtype == GGML_BACKEND_DEVICE_TYPE_GPU || dtype == GGML_BACKEND_DEVICE_TYPE_IGPU) {
             // Mobile GPUs (Adreno, Xclipse, Mali) report GGML_BACKEND_DEVICE_TYPE_IGPU
             if (nm_low.find("opencl") != std::string::npos || nm_low.find("ocl") != std::string::npos || nm_low.find("gpuopencl") != std::string::npos) {
@@ -179,6 +193,9 @@ void ensure_backend_locked() {
     }
     if (!g_opencl_devices.empty()) {
         g_opencl_devices.push_back(nullptr);
+    }
+    if (!g_hexagon_devices.empty()) {
+        g_hexagon_devices.push_back(nullptr);
     }
 
     if (g_opencl_available) {
@@ -220,9 +237,10 @@ bool try_load_locked(const std::string & path, int n_ctx, const std::string & ba
 
     llama_model * model = nullptr;
     llama_context * ctx = nullptr;
+    const bool use_hexagon = (backend == "hexagon" && g_hexagon_available);
     const bool use_opencl = (backend == "opencl" && g_opencl_available);
     const bool use_vulkan = (backend == "vulkan" && g_vulkan_available);
-    const bool use_gpu = use_opencl || use_vulkan;
+    const bool use_gpu = use_hexagon || use_opencl || use_vulkan;
     const int n_gpu_layers = use_gpu ? 99 : 0;
 
     try {
@@ -232,7 +250,10 @@ bool try_load_locked(const std::string & path, int n_ctx, const std::string & ba
 
         llama_model_params mparams = llama_model_default_params();
         mparams.n_gpu_layers = n_gpu_layers;
-        if (use_opencl && !g_opencl_devices.empty()) {
+        if (use_hexagon && !g_hexagon_devices.empty()) {
+            mparams.devices = g_hexagon_devices.data();
+            target_dev = g_hexagon_devices[0];
+        } else if (use_opencl && !g_opencl_devices.empty()) {
             mparams.devices = g_opencl_devices.data();
             target_dev = g_opencl_devices[0];
         } else if (use_vulkan && !g_vulkan_devices.empty()) {
@@ -305,7 +326,7 @@ bool try_load_locked(const std::string & path, int n_ctx, const std::string & ba
         g_model_path = path;
         g_active_n_ctx = (int) cparams.n_ctx;
         g_active_n_threads = cparams.n_threads;
-        g_active_backend = use_opencl ? "opencl" : (use_vulkan ? "vulkan" : "cpu");
+        g_active_backend = use_hexagon ? "hexagon" : (use_opencl ? "opencl" : (use_vulkan ? "vulkan" : "cpu"));
         return true;
     } catch (const std::exception & e) {
         LOGE("try_load_locked exception (backend=%s): %s", backend.c_str(), e.what());
@@ -739,6 +760,16 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeResetCancel(JNIEnv *, jclass) 
     g_cancel_requested.store(false, std::memory_order_relaxed);
 }
 
+JNIEXPORT void JNICALL
+Java_com_djjproject_a11ymcp_LocalLlmManager_nativeSetNativeLibDir(JNIEnv * env, jclass, jstring jDir) {
+    std::string dir = jstr_to_utf8(env, jDir);
+    if (!dir.empty()) {
+        std::string adsp = dir + ";/system/lib/rfsa/adsp;/system/vendor/lib/rfsa/adsp;/dsp";
+        setenv("ADSP_LIBRARY_PATH", adsp.c_str(), 1);
+        LOGI("Set ADSP_LIBRARY_PATH=%s", adsp.c_str());
+    }
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGetStatus(JNIEnv * env, jclass) {
     std::unique_lock<std::mutex> lock(g_mutex, std::try_to_lock);
@@ -755,6 +786,8 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGetStatus(JNIEnv * env, jclass
         << "\"opencl_name\":\"" << json_escape(g_opencl_name) << "\","
         << "\"vulkan_available\":" << (g_vulkan_available ? "true" : "false") << ","
         << "\"vulkan_name\":\"" << json_escape(g_vulkan_name) << "\","
+        << "\"hexagon_available\":" << (g_hexagon_available ? "true" : "false") << ","
+        << "\"hexagon_name\":\"" << json_escape(g_hexagon_name) << "\","
         << "\"model_loaded\":" << (g_model != nullptr && g_ctx != nullptr ? "true" : "false") << ","
         << "\"model_path\":\"" << json_escape(g_model_path) << "\","
         << "\"backend\":\"" << json_escape(g_active_backend) << "\","
@@ -782,7 +815,10 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeLoadModel(
     g_requested_mode = mode;
 
     std::vector<std::string> candidates;
-    if (mode == "opencl") {
+    if (mode == "hexagon") {
+        if (g_hexagon_available) candidates.push_back("hexagon");
+        candidates.push_back("cpu");
+    } else if (mode == "opencl") {
         if (g_opencl_available) candidates.push_back("opencl");
         candidates.push_back("cpu");
     } else if (mode == "vulkan") {
@@ -794,6 +830,9 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeLoadModel(
         // auto: staged fallback (skip Vulkan first on Adreno 830 due to Qualcomm SPIR-V pipeline bug)
         std::string vk_low = to_lower_ascii(g_vulkan_name);
         bool is_adreno_830 = (vk_low.find("adreno") != std::string::npos && vk_low.find("830") != std::string::npos);
+        if (g_hexagon_available) {
+            candidates.push_back("hexagon");
+        }
         if (is_adreno_830) {
             if (g_opencl_available) candidates.push_back("opencl");
             candidates.push_back("cpu");

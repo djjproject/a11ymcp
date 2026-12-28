@@ -975,8 +975,38 @@ public final class LocalLlmAgent {
         String summary = "";
         String lastModel = "";
         String lastBackend = "";
+        String lastActionKey = "";
+        int repeatCount = 0;
 
-        for (int step = 1; step <= limit; step++) {
+        // Hybrid Fast-Path (inspired by Mobile Dive / Android A11y hybrid agents):
+        // Resolve direct app-launch, nav, or named-button taps via Accessibility Tree in ~0.3s before invoking Vision.
+        JSONObject fast = tryVisionFastPath(ctx, userGoal);
+        if (fast != null) {
+            String fSum = fast.optString("summary", "Fast-path executed");
+            String fAct = fast.optString("action", "fast_path");
+            JSONObject fRec = new JSONObject();
+            fRec.put("step", 1);
+            fRec.put("vision", false);
+            fRec.put("fast_path", true);
+            fRec.put("action_type", fAct);
+            fRec.put("ok", true);
+            stepsLog.put(fRec);
+            emit(listener, 1, limit, "⚡ " + fSum);
+            history.append("Step 1: ").append(fSum).append(" [OK]\n");
+            if (fast.optBoolean("done", false)) {
+                out.put("ok", true);
+                out.put("vision", true);
+                out.put("fast_path", true);
+                out.put("summary", fSum);
+                out.put("steps", stepsLog);
+                out.put("steps_executed", 1);
+                return out;
+            }
+            try { Thread.sleep(500L); } catch (InterruptedException ignored) {}
+        }
+
+        int startStep = fast != null ? 2 : 1;
+        for (int step = startStep; step <= limit; step++) {
             if (cancelRequested.get()) {
                 summary = ctx.getString(R.string.agent_summary_stopped);
                 emit(listener, step, limit, summary);
@@ -1076,6 +1106,22 @@ public final class LocalLlmAgent {
                 break;
             }
 
+            String actKey = buildSicoActionKey(action, actionType);
+            if (actKey.equals(lastActionKey)) {
+                repeatCount++;
+            } else {
+                lastActionKey = actKey;
+                repeatCount = 1;
+            }
+            if (repeatCount >= 3) {
+                summary = "동일 동작(" + actionType + ")이 3회 반복되어 자동 중단했습니다.";
+                emit(listener, step, limit, summary);
+                stepRec.put("ok", false);
+                stepRec.put("error", "repeat_loop_stopped");
+                stepsLog.put(stepRec);
+                break;
+            }
+
             boolean actOk = executeSicoAction(ctx, action, actionType, origW, origH);
             stepRec.put("ok", actOk);
             stepsLog.put(stepRec);
@@ -1083,6 +1129,9 @@ public final class LocalLlmAgent {
             emit(listener, step, limit, actionType + " · " + brief);
             history.append("Step ").append(step).append(": ").append(brief)
                     .append(" [").append(actionType).append(actOk ? " OK" : " FAIL").append("]\n");
+            if (repeatCount == 2) {
+                history.append("[NOTE: Previous action repeated the same target without finishing. Choose a DIFFERENT element, scroll, or go back.]\n");
+            }
 
             if (!"wait".equals(actionType)) {
                 try { Thread.sleep(650L); } catch (InterruptedException ignored) {}
@@ -1097,6 +1146,149 @@ public final class LocalLlmAgent {
         out.put("steps", stepsLog);
         out.put("steps_executed", stepsLog.length());
         return out;
+    }
+
+
+    private static boolean isScreenQuestionGoal(String goalLow) {
+        if (goalLow == null || goalLow.isEmpty()) return false;
+        String[] cues = new String[]{
+                "요약", "설명", "알려줘", "알려 줘", "보여", "보이는", "읽어", "찾아", "무엇", "뭐가", "뭐야", "뭐 ",
+                "summarize", "summary", "describe", "explain", "what is", "what's", "read", "list ", "find "
+        };
+        for (String c : cues) {
+            if (goalLow.contains(c)) return true;
+        }
+        return false;
+    }
+
+    private static String extractFastPathTarget(String goal, String[] verbs) {
+        String g = goal == null ? "" : goal.trim();
+        for (String v : verbs) {
+            int idx = g.toLowerCase(java.util.Locale.US).indexOf(v);
+            if (idx >= 0) {
+                String before = g.substring(0, idx).trim();
+                String after = g.substring(idx + v.length()).trim();
+                String cand = !before.isEmpty() ? before : after;
+                cand = cand.replaceAll("[\"'“”‘’]", "").trim();
+                cand = cand.replaceAll("(을|를|좀|버튼|메뉴|앱|어플|에서)$", "").trim();
+                if (cand.length() >= 1 && cand.length() <= 24) {
+                    return cand;
+                }
+            }
+        }
+        return "";
+    }
+
+    private static JSONObject tryVisionFastPath(Context ctx, String userGoal) {
+        if (userGoal == null) return null;
+        String g = userGoal.trim();
+        String gLow = g.toLowerCase(java.util.Locale.US);
+        if (isScreenQuestionGoal(gLow)) return null;
+
+        try {
+            // 1) Global nav fast-path (~0.1s)
+            if (gLow.equals("홈") || gLow.equals("홈으로") || gLow.equals("홈 화면") || gLow.equals("home") || gLow.equals("go home")) {
+                JSONObject args = new JSONObject();
+                args.put("action", "home");
+                JSONObject r = McpHttpServer.runInternalTool(ctx, "a11y_global_action", args);
+                if (r != null && r.optBoolean("ok", false)) {
+                    return new JSONObject().put("action", "home").put("summary", "Fast-path: 홈으로 이동").put("done", true);
+                }
+            }
+            if (gLow.equals("뒤로") || gLow.equals("뒤로가기") || gLow.equals("뒤로 가기") || gLow.equals("back") || gLow.equals("go back")) {
+                JSONObject args = new JSONObject();
+                args.put("action", "back");
+                JSONObject r = McpHttpServer.runInternalTool(ctx, "a11y_global_action", args);
+                if (r != null && r.optBoolean("ok", false)) {
+                    return new JSONObject().put("action", "back").put("summary", "Fast-path: 뒤로가기").put("done", true);
+                }
+            }
+
+            // 2) Named button tap fast-path via accessibility tree (~0.25s)
+            boolean hasTapVerb = gLow.contains("눌러") || gLow.contains("누르") || gLow.contains("탭") || gLow.contains("클릭")
+                    || gLow.contains("tap ") || gLow.contains("click ") || gLow.contains("press ");
+            if (hasTapVerb) {
+                String target = extractFastPathTarget(g, new String[]{"눌러줘", "눌러", "탭해줘", "탭해", "탭", "클릭해줘", "클릭", "tap ", "click ", "press "});
+                if (!target.isEmpty()) {
+                    JSONObject dumpArgs = new JSONObject().put("max_nodes", 120);
+                    JSONObject dump = McpHttpServer.runInternalTool(ctx, "a11y_dump", dumpArgs);
+                    JSONArray nodes = dump != null ? dump.optJSONArray("nodes") : null;
+                    if (nodes != null) {
+                        String tLow = target.toLowerCase(java.util.Locale.US);
+                        JSONObject best = null;
+                        for (int i = 0; i < nodes.length(); i++) {
+                            JSONObject n = nodes.optJSONObject(i);
+                            if (n == null) continue;
+                            String txt = n.optString("text", "").trim();
+                            String desc = n.optString("content_desc", n.optString("desc", "")).trim();
+                            String txLow = txt.toLowerCase(java.util.Locale.US);
+                            String dsLow = desc.toLowerCase(java.util.Locale.US);
+                            if (txLow.equals(tLow) || dsLow.equals(tLow)) {
+                                best = n;
+                                break;
+                            }
+                            if (best == null && ((txLow.length() > 0 && txLow.contains(tLow)) || (dsLow.length() > 0 && dsLow.contains(tLow)))) {
+                                best = n;
+                            }
+                        }
+                        if (best != null) {
+                            int nid = best.optInt("id", best.optInt("node_id", -1));
+                            String matchedLabel = best.optString("text", best.optString("content_desc", target));
+                            if (nid >= 0) {
+                                JSONObject clickRes = McpHttpServer.runInternalTool(ctx, "a11y_click_node", new JSONObject().put("node_id", nid));
+                                if (clickRes != null && clickRes.optBoolean("ok", false)) {
+                                    return new JSONObject().put("action", "click_node")
+                                            .put("summary", "Fast-path: \"" + matchedLabel + "\" 즉시 탭")
+                                            .put("done", !gLow.contains("그리고") && !gLow.contains("후") && !gLow.contains("다음") && !gLow.contains("then"));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3) Launch app fast-path (~0.3s)
+            boolean hasOpenVerb = gLow.contains("열어") || gLow.contains("실행") || gLow.contains("켜줘") || gLow.contains("켜 ")
+                    || gLow.contains("open ") || gLow.contains("launch ");
+            if (hasOpenVerb && !gLow.contains("wifi") && !gLow.contains("와이파이") && !gLow.contains("블루투스") && !gLow.contains("bluetooth")) {
+                String target = extractFastPathTarget(g, new String[]{"열어줘", "열어", "실행해줘", "실행", "켜줘", "open ", "launch "});
+                if (!target.isEmpty()) {
+                    JSONObject appsRes = McpHttpServer.runInternalTool(ctx, "a11y_list_apps", new JSONObject().put("query", target).put("limit", 5));
+                    JSONArray apps = appsRes != null ? appsRes.optJSONArray("apps") : null;
+                    if (apps != null && apps.length() > 0) {
+                        JSONObject top = apps.optJSONObject(0);
+                        String pkg = top != null ? top.optString("package", "") : "";
+                        String lbl = top != null ? top.optString("label", target) : target;
+                        if (!pkg.isEmpty()) {
+                            JSONObject launchRes = McpHttpServer.runInternalTool(ctx, "a11y_launch_app", new JSONObject().put("package", pkg));
+                            if (launchRes != null && launchRes.optBoolean("ok", false)) {
+                                boolean multi = gLow.contains("해서") || gLow.contains("하고") || gLow.contains("에서") || gLow.contains("그리고") || gLow.contains("and ");
+                                return new JSONObject().put("action", "launch_app")
+                                        .put("summary", "Fast-path: " + lbl + " 실행")
+                                        .put("done", !multi);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static String buildSicoActionKey(JSONObject action, String actionType) {
+        if ("click".equals(actionType) || "double_tap".equals(actionType) || "long_press".equals(actionType)) {
+            JSONArray c = action.optJSONArray("coordinate");
+            if (c != null && c.length() >= 2) {
+                int bx = (int) Math.round(c.optDouble(0, 0) / 30.0);
+                int by = (int) Math.round(c.optDouble(1, 0) / 30.0);
+                return actionType + "@" + bx + "," + by;
+            }
+        }
+        if ("scroll".equals(actionType)) {
+            return "scroll:" + action.optString("direction", "down");
+        }
+        return actionType;
     }
 
     private static android.graphics.Bitmap captureVisionScreenshot(Context ctx, String[] errorOut) {
