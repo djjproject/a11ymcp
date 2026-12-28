@@ -20,6 +20,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Real-time voice command controller backed by Android SpeechRecognizer (preferring on-device STT)
@@ -434,16 +435,22 @@ public final class VoiceCommandManager {
                 boolean shouldResume = sessionActive && continuousSession;
                 if (isTtsEnabled(ctx) && !finalSummary.isEmpty()) {
                     speakSummary(ctx, finalSummary, () -> {
+                        currentState = State.IDLE;
                         if (shouldResume && sessionActive && continuousSession) {
-                            MAIN.postDelayed(restartRunnable, 450L);
+                            notifyState(State.LISTENING, lctx.getString(R.string.voice_cmd_listening_continuous));
+                            MAIN.removeCallbacks(restartRunnable);
+                            MAIN.postDelayed(restartRunnable, 400L);
                         } else {
                             sessionActive = false;
                             notifyState(State.IDLE, finalSummary);
                         }
                     });
                 } else {
-                    if (shouldResume) {
-                        MAIN.postDelayed(restartRunnable, 500L);
+                    currentState = State.IDLE;
+                    if (shouldResume && sessionActive && continuousSession) {
+                        notifyState(State.LISTENING, lctx.getString(R.string.voice_cmd_listening_continuous));
+                        MAIN.removeCallbacks(restartRunnable);
+                        MAIN.postDelayed(restartRunnable, 450L);
                     } else {
                         sessionActive = false;
                         notifyState(State.IDLE, finalSummary);
@@ -487,6 +494,14 @@ public final class VoiceCommandManager {
             if (onDone != null) onDone.run();
             return;
         }
+        final AtomicBoolean finished = new AtomicBoolean(false);
+        final Runnable fireOnce = () -> {
+            if (finished.compareAndSet(false, true) && onDone != null) {
+                onDone.run();
+            }
+        };
+        final long timeoutMs = Math.max(4000L, Math.min(12000L, (text != null ? text.length() : 0) * 140L));
+        final Runnable watchdog = () -> fireOnce.run();
         final String uttId = "voice_agent_" + System.currentTimeMillis();
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override
@@ -495,22 +510,26 @@ public final class VoiceCommandManager {
 
             @Override
             public void onDone(String utteranceId) {
-                if (uttId.equals(utteranceId) && onDone != null) {
-                    MAIN.post(onDone);
+                if (uttId.equals(utteranceId)) {
+                    MAIN.removeCallbacks(watchdog);
+                    MAIN.post(fireOnce);
                 }
             }
 
             @Override
             public void onError(String utteranceId) {
-                if (uttId.equals(utteranceId) && onDone != null) {
-                    MAIN.post(onDone);
+                if (uttId.equals(utteranceId)) {
+                    MAIN.removeCallbacks(watchdog);
+                    MAIN.post(fireOnce);
                 }
             }
         });
         try {
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, uttId);
+            MAIN.postDelayed(watchdog, timeoutMs);
         } catch (Throwable t) {
-            if (onDone != null) onDone.run();
+            MAIN.removeCallbacks(watchdog);
+            fireOnce.run();
         }
     }
 
