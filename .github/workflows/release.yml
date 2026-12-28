@@ -85,8 +85,8 @@ jobs:
 
           export HEXAGON_SDK_ROOT="$HEX_ROOT"
           export ANDROID_NDK_HOME="$NDK_HOME"
-          HEX_PRESET_ARGS="$(python3 llama_jni/hex_preset_args.py llama_jni/llama.cpp/docs/backend/snapdragon/CMakeUserPresets.json arm64-android-snapdragon-release)"
-          echo "Preset extra args: ${HEX_PRESET_ARGS}"
+          HEX_TOOLS="$(ls -d "$HEX_ROOT"/tools/HEXAGON_Tools/* 2>/dev/null | sort -V | tail -n 1)"
+          echo "Using HEXAGON_TOOLS_ROOT=${HEX_TOOLS}"
 
           cmake -S llama_jni -B llama_jni/build-hex -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$NDK_HOME/build/cmake/android.toolchain.cmake" \
@@ -98,7 +98,7 @@ jobs:
             -DLLAMA_CPP_DIR="$PWD/llama_jni/llama.cpp" \
             -DGGML_HEXAGON=ON \
             -DHEXAGON_SDK_ROOT="$HEX_ROOT" \
-            $HEX_PRESET_ARGS \
+            -DHEXAGON_TOOLS_ROOT="$HEX_TOOLS" \
             -DGGML_VULKAN="$VULKAN_FLAG" \
             -DGGML_OPENCL="$CL_FLAG" \
             $CL_ARGS \
