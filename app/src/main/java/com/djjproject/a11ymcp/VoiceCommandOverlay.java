@@ -13,7 +13,6 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
-import java.util.ArrayDeque;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -22,11 +21,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayDeque;
+
 /**
- * Draggable floating voice command pill overlay that works over any app.
- * - Tap: start/stop voice command (uses Continuous Mode setting) or cancel running Local LLM Agent.
- * - Long-press: toggle Continuous Listening mode on the fly.
- * - Live caption bubble displays real-time STT partial results and agent step progress.
+ * Top-center Dynamic Island-style capsule overlay for Local LLM voice/vision control.
+ * - Tap capsule: start single-shot voice recognition, or stop/cancel if listening/running.
+ * - Expandable card underneath shows last 2 previous steps + active step, or a full readable answer card.
  */
 public final class VoiceCommandOverlay {
 
@@ -61,6 +61,9 @@ public final class VoiceCommandOverlay {
         public void onPartialText(String text) {
             if (tvCaption == null || text == null || text.isEmpty()) return;
             MAIN.removeCallbacks(hideCaptionRunnable);
+            if (tvPillLabel != null) {
+                tvPillLabel.setText("“" + text + "”");
+            }
             pushCaptionLine("“" + text + "”", true);
         }
 
@@ -70,6 +73,9 @@ public final class VoiceCommandOverlay {
             MAIN.removeCallbacks(hideCaptionRunnable);
             captionHistory.clear();
             lastCaptionTransient = false;
+            if (tvPillLabel != null) {
+                tvPillLabel.setText(command);
+            }
             pushCaptionLine("▶ " + command, false);
         }
 
@@ -86,8 +92,20 @@ public final class VoiceCommandOverlay {
         public void onAgentFinished(boolean ok, String summary) {
             if (tvCaption == null) return;
             MAIN.removeCallbacks(hideCaptionRunnable);
-            pushCaptionLine((ok ? "✓ " : "✗ ") + (summary != null ? summary : ""), false);
-            MAIN.postDelayed(hideCaptionRunnable, 6000L);
+            String s = summary != null ? summary.trim() : "";
+            if (s.length() > 60) {
+                // Show full readable answer card below the top capsule (SkyDive style)
+                captionHistory.clear();
+                lastCaptionTransient = false;
+                tvCaption.setMaxLines(10);
+                tvCaption.setVisibility(View.VISIBLE);
+                tvCaption.setText((ok ? "✓ " : "✗ ") + s);
+                MAIN.postDelayed(hideCaptionRunnable, 9000L);
+            } else {
+                tvCaption.setMaxLines(6);
+                pushCaptionLine((ok ? "✓ " : "✗ ") + s, false);
+                MAIN.postDelayed(hideCaptionRunnable, 6000L);
+            }
         }
     };
 
@@ -134,57 +152,74 @@ public final class VoiceCommandOverlay {
 
             rootView = new LinearLayout(wmCtx);
             rootView.setOrientation(LinearLayout.VERTICAL);
-            rootView.setGravity(Gravity.END);
+            rootView.setGravity(Gravity.CENTER_HORIZONTAL);
 
-            tvCaption = new TextView(wmCtx);
-            tvCaption.setTextSize(12f);
-            tvCaption.setTextColor(Color.WHITE);
-            tvCaption.setMaxLines(6);
-            tvCaption.setEllipsize(TextUtils.TruncateAt.END);
-            tvCaption.setMaxWidth((int) (275 * d));
-            tvCaption.setPadding((int) (12 * d), (int) (7 * d), (int) (12 * d), (int) (7 * d));
-            GradientDrawable capBg = new GradientDrawable();
-            capBg.setColor(0xE8101622);
-            capBg.setCornerRadius(14 * d);
-            capBg.setStroke((int) (1 * d), 0x6638BDF8);
-            tvCaption.setBackground(capBg);
-            tvCaption.setVisibility(View.GONE);
-            LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            capLp.bottomMargin = (int) (6 * d);
-            rootView.addView(tvCaption, capLp);
-
+            // Top Dynamic Island-style capsule bar
             pillBtn = new LinearLayout(wmCtx);
             pillBtn.setOrientation(LinearLayout.HORIZONTAL);
             pillBtn.setGravity(Gravity.CENTER_VERTICAL);
-            pillBtn.setPadding((int) (12 * d), (int) (9 * d), (int) (10 * d), (int) (9 * d));
-            pillBtn.setElevation(6 * d);
+            pillBtn.setPadding((int) (14 * d), (int) (8 * d), (int) (10 * d), (int) (8 * d));
+            pillBtn.setElevation(8 * d);
 
             tvMicIcon = new TextView(wmCtx);
-            tvMicIcon.setText("🎤");
-            tvMicIcon.setTextSize(15f);
+            tvMicIcon.setText("👁");
+            tvMicIcon.setTextSize(14f);
             pillBtn.addView(tvMicIcon);
 
             tvPillLabel = new TextView(wmCtx);
-            tvPillLabel.setTextSize(12f);
+            tvPillLabel.setTextSize(12.5f);
             tvPillLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             tvPillLabel.setTextColor(Color.WHITE);
             tvPillLabel.setSingleLine(true);
+            tvPillLabel.setEllipsize(TextUtils.TruncateAt.END);
+            tvPillLabel.setMaxWidth((int) (230 * d));
             LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lblLp.leftMargin = (int) (6 * d);
+            lblLp.leftMargin = (int) (7 * d);
             pillBtn.addView(tvPillLabel, lblLp);
 
             tvCloseBtn = new TextView(wmCtx);
             tvCloseBtn.setText("✕");
             tvCloseBtn.setTextSize(12f);
-            tvCloseBtn.setTextColor(0xBBFFFFFF);
-            tvCloseBtn.setPadding((int) (10 * d), (int) (2 * d), (int) (2 * d), (int) (2 * d));
+            tvCloseBtn.setTextColor(0x99FFFFFF);
+            tvCloseBtn.setPadding((int) (10 * d), (int) (2 * d), (int) (4 * d), (int) (2 * d));
             tvCloseBtn.setOnClickListener(v -> hide());
             pillBtn.addView(tvCloseBtn);
 
             rootView.addView(pillBtn, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+            // Expandable card directly BELOW the top capsule (for step history & Vision answer readout)
+            tvCaption = new TextView(wmCtx);
+            tvCaption.setTextSize(12.5f);
+            tvCaption.setLineSpacing(2f * d, 1.0f);
+            tvCaption.setTextColor(Color.WHITE);
+            tvCaption.setMaxLines(6);
+            tvCaption.setEllipsize(TextUtils.TruncateAt.END);
+            tvCaption.setMaxWidth((int) (300 * d));
+            tvCaption.setPadding((int) (14 * d), (int) (9 * d), (int) (14 * d), (int) (9 * d));
+            GradientDrawable capBg = new GradientDrawable();
+            capBg.setColor(0xF00E131E);
+            capBg.setCornerRadius(16 * d);
+            capBg.setStroke((int) (1 * d), 0x5538BDF8);
+            tvCaption.setBackground(capBg);
+            tvCaption.setElevation(6 * d);
+            tvCaption.setVisibility(View.GONE);
+            tvCaption.setOnClickListener(v -> {
+                if (VoiceCommandManager.getState() == VoiceCommandManager.State.IDLE) {
+                    tvCaption.setVisibility(View.GONE);
+                }
+            });
+            LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            capLp.topMargin = (int) (6 * d);
+            rootView.addView(tvCaption, capLp);
+
+            int statusBarH = (int) (34 * d);
+            int resId = wmCtx.getResources().getIdentifier("status_bar_height", "dimen", "android");
+            if (resId > 0) {
+                statusBarH = wmCtx.getResources().getDimensionPixelSize(resId);
+            }
 
             lp = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
@@ -193,43 +228,35 @@ public final class VoiceCommandOverlay {
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.TOP | Gravity.END;
-            lp.x = (int) (14 * d);
-            lp.y = (int) (260 * d);
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            lp.x = 0;
+            lp.y = statusBarH + (int) (6 * d);
 
             final float touchSlop = 10f * d;
             final boolean[] dragging = new boolean[]{false};
-            final boolean[] longPressed = new boolean[]{false};
             final float[] downRawX = new float[1];
             final float[] downRawY = new float[1];
             final int[] startX = new int[1];
             final int[] startY = new int[1];
-            final Runnable longPressRunnable = () -> {
-                // Disabled: overlay button operates strictly in tap-to-listen single-shot mode.
-            };
 
             pillBtn.setOnTouchListener((v, ev) -> {
                 switch (ev.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         dragging[0] = false;
-                        longPressed[0] = false;
                         downRawX[0] = ev.getRawX();
                         downRawY[0] = ev.getRawY();
                         startX[0] = lp.x;
                         startY[0] = lp.y;
-                        MAIN.removeCallbacks(longPressRunnable);
-                        MAIN.postDelayed(longPressRunnable, 550L);
                         return true;
                     case MotionEvent.ACTION_MOVE: {
                         float dx = ev.getRawX() - downRawX[0];
                         float dy = ev.getRawY() - downRawY[0];
                         if (!dragging[0] && (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop)) {
                             dragging[0] = true;
-                            MAIN.removeCallbacks(longPressRunnable);
                         }
                         if (dragging[0] && wm != null && rootView != null) {
-                            lp.x = Math.max(0, startX[0] - (int) dx);
-                            lp.y = Math.max((int) (40 * d), startY[0] + (int) dy);
+                            lp.x = startX[0] + (int) dx;
+                            lp.y = Math.max((int) (24 * d), startY[0] + (int) dy);
                             try {
                                 wm.updateViewLayout(rootView, lp);
                             } catch (Throwable ignored) {
@@ -239,8 +266,7 @@ public final class VoiceCommandOverlay {
                     }
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        MAIN.removeCallbacks(longPressRunnable);
-                        if (ev.getActionMasked() == MotionEvent.ACTION_UP && !dragging[0] && !longPressed[0]) {
+                        if (ev.getActionMasked() == MotionEvent.ACTION_UP && !dragging[0]) {
                             handlePillTap();
                         }
                         return true;
@@ -277,6 +303,7 @@ public final class VoiceCommandOverlay {
 
     private static void pushCaptionLine(String line, boolean transientLine) {
         if (tvCaption == null || line == null || line.isEmpty()) return;
+        tvCaption.setMaxLines(6);
         if (lastCaptionTransient && !captionHistory.isEmpty()) {
             captionHistory.removeLast();
         }
@@ -327,7 +354,6 @@ public final class VoiceCommandOverlay {
         if (!showing || pillBtn == null || tvPillLabel == null || hostCtx == null) return;
         Context lctx = AppLanguage.wrap(hostCtx);
         float d = hostCtx.getResources().getDisplayMetrics().density;
-        boolean cont = VoiceCommandManager.isContinuousMode(hostCtx);
 
         int bgColor;
         boolean isVision = LocalLlmManager.isActiveModelVisionCapable(lctx);
@@ -335,49 +361,47 @@ public final class VoiceCommandOverlay {
         String label;
         switch (state) {
             case LISTENING:
-                bgColor = 0xEB0C2A42;
-                strokeColor = cont ? 0xFF22D3EE : 0xFF38BDF8;
-                label = cont
-                        ? lctx.getString(R.string.voice_cmd_pill_continuous)
-                        : lctx.getString(R.string.voice_cmd_pill_listening);
+                bgColor = 0xF209192B;
+                strokeColor = 0xFF38BDF8;
+                label = lctx.getString(R.string.voice_cmd_pill_listening);
                 tvMicIcon.setText("🎙️");
                 break;
             case RUNNING:
-                bgColor = 0xEB2A1C0A;
+                bgColor = 0xF21B1508;
                 strokeColor = 0xFFF59E0B;
-                label = lctx.getString(R.string.voice_cmd_pill_running);
+                label = (detail != null && !detail.trim().isEmpty())
+                        ? detail.trim()
+                        : lctx.getString(R.string.voice_cmd_pill_running);
                 tvMicIcon.setText(isVision ? "👁" : "⚡");
                 break;
             case SPEAKING:
-                bgColor = 0xEB102A1E;
+                bgColor = 0xF2081F1A;
                 strokeColor = 0xFF34D399;
                 label = lctx.getString(R.string.voice_cmd_pill_speaking);
                 tvMicIcon.setText("🔊");
                 break;
             case IDLE:
             default:
-                bgColor = 0xE6111827;
-                strokeColor = cont ? 0x9922D3EE : 0x5594A3B8;
-                label = cont
-                        ? lctx.getString(R.string.voice_cmd_pill_ready_cont)
+                bgColor = 0xEB0B0F17;
+                strokeColor = isVision ? 0x9938BDF8 : 0x7794A3B8;
+                label = isVision ? "Vision · " + lctx.getString(R.string.voice_cmd_pill_ready)
                         : lctx.getString(R.string.voice_cmd_pill_ready);
                 tvMicIcon.setText(isVision ? "👁" : "🎤");
                 break;
         }
+
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgColor);
-        bg.setCornerRadius(22 * d);
-        bg.setStroke((int) (1.5f * d), strokeColor);
+        bg.setCornerRadius(999 * d);
+        bg.setStroke((int) (1.2f * d), strokeColor);
         pillBtn.setBackground(bg);
-        tvPillLabel.setText(isVision ? ("Vision · " + label) : label);
+        tvPillLabel.setText(label);
 
-        if (detail != null && !detail.isEmpty() && tvCaption != null) {
+        if (detail != null && !detail.isEmpty() && tvCaption != null && state == VoiceCommandManager.State.IDLE) {
             MAIN.removeCallbacks(hideCaptionRunnable);
             tvCaption.setVisibility(View.VISIBLE);
             tvCaption.setText(detail);
-            if (state == VoiceCommandManager.State.IDLE) {
-                MAIN.postDelayed(hideCaptionRunnable, 3200L);
-            }
+            MAIN.postDelayed(hideCaptionRunnable, 4000L);
         }
     }
 }

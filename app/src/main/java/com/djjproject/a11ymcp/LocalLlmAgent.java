@@ -1291,6 +1291,29 @@ public final class LocalLlmAgent {
         return "";
     }
 
+    private static int[] extractNodeBounds(JSONObject n) {
+        if (n == null) return null;
+        JSONArray b = n.optJSONArray("b");
+        if (b == null) b = n.optJSONArray("bounds");
+        if (b != null && b.length() == 4) {
+            int l = b.optInt(0, -1);
+            int t = b.optInt(1, -1);
+            int r = b.optInt(2, -1);
+            int bt = b.optInt(3, -1);
+            if (r > l && bt > t) {
+                return new int[]{l, t, r, bt};
+            }
+        }
+        if (n.has("cx") && n.has("cy")) {
+            int cx = n.optInt("cx", -1);
+            int cy = n.optInt("cy", -1);
+            if (cx >= 0 && cy >= 0) {
+                return new int[]{Math.max(0, cx - 36), Math.max(0, cy - 24), cx + 36, cy + 24};
+            }
+        }
+        return null;
+    }
+
     private static JSONObject tryVisionFastPath(Context ctx, String userGoal) {
         if (userGoal == null) return null;
         String g = userGoal.trim();
@@ -1315,8 +1338,55 @@ public final class LocalLlmAgent {
                     return new JSONObject().put("action", "back").put("summary", "Fast-path: 뒤로가기").put("done", true);
                 }
             }
+            if (gLow.equals("최근 앱") || gLow.equals("최근앱") || gLow.equals("앱 전환") || gLow.equals("recents") || gLow.equals("recent apps")) {
+                JSONObject args = new JSONObject();
+                args.put("action", "recents");
+                JSONObject r = McpHttpServer.runInternalTool(ctx, "a11y_global_action", args);
+                if (r != null && r.optBoolean("ok", false)) {
+                    return new JSONObject().put("action", "recents").put("summary", "Fast-path: 최근 앱").put("done", true);
+                }
+            }
 
-            // 2) Named button tap fast-path via accessibility tree (~0.25s)
+            // 2) Generic on-screen locate & highlight ("X 어디 있어", "where is X") via live Accessibility tree (~0.25s)
+            boolean hasLocateCue = gLow.contains("어디") || gLow.contains("where is ") || gLow.contains("where's ");
+            if (hasLocateCue) {
+                String target = extractFastPathTarget(g, new String[]{"어디 있어", "어디있어", "어디야", "어디", "where is ", "where's "});
+                if (!target.isEmpty()) {
+                    JSONObject dump = McpHttpServer.runInternalTool(ctx, "a11y_dump", new JSONObject().put("max_nodes", 120));
+                    JSONArray nodes = dump != null ? dump.optJSONArray("nodes") : null;
+                    if (nodes != null) {
+                        String tLow = target.toLowerCase(java.util.Locale.US);
+                        JSONObject best = null;
+                        for (int i = 0; i < nodes.length(); i++) {
+                            JSONObject n = nodes.optJSONObject(i);
+                            if (n == null) continue;
+                            String txt = n.optString("text", n.optString("t", "")).trim();
+                            String desc = n.optString("content_desc", n.optString("desc", n.optString("d", ""))).trim();
+                            String txLow = txt.toLowerCase(java.util.Locale.US);
+                            String dsLow = desc.toLowerCase(java.util.Locale.US);
+                            if (txLow.equals(tLow) || dsLow.equals(tLow)) {
+                                best = n;
+                                break;
+                            }
+                            if (best == null && ((txLow.length() > 0 && txLow.contains(tLow)) || (dsLow.length() > 0 && dsLow.contains(tLow)))) {
+                                best = n;
+                            }
+                        }
+                        if (best != null) {
+                            int[] b = extractNodeBounds(best);
+                            String matchedLabel = best.optString("text", best.optString("t", best.optString("content_desc", best.optString("desc", target))));
+                            if (b != null) {
+                                VisionFeedbackOverlay.showTargetHighlight(ctx, b[0], b[1], b[2], b[3], "여기");
+                                return new JSONObject().put("action", "highlight")
+                                        .put("summary", "Fast-path: \"" + matchedLabel + "\" 위치 표시")
+                                        .put("done", true);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3) Named button tap fast-path via accessibility tree (~0.25s)
             boolean hasTapVerb = gLow.contains("눌러") || gLow.contains("누르") || gLow.contains("탭") || gLow.contains("클릭")
                     || gLow.contains("tap ") || gLow.contains("click ") || gLow.contains("press ");
             if (hasTapVerb) {
@@ -1331,8 +1401,8 @@ public final class LocalLlmAgent {
                         for (int i = 0; i < nodes.length(); i++) {
                             JSONObject n = nodes.optJSONObject(i);
                             if (n == null) continue;
-                            String txt = n.optString("text", "").trim();
-                            String desc = n.optString("content_desc", n.optString("desc", "")).trim();
+                            String txt = n.optString("text", n.optString("t", "")).trim();
+                            String desc = n.optString("content_desc", n.optString("desc", n.optString("d", ""))).trim();
                             String txLow = txt.toLowerCase(java.util.Locale.US);
                             String dsLow = desc.toLowerCase(java.util.Locale.US);
                             if (txLow.equals(tLow) || dsLow.equals(tLow)) {
@@ -1345,7 +1415,11 @@ public final class LocalLlmAgent {
                         }
                         if (best != null) {
                             int nid = best.optInt("id", best.optInt("node_id", -1));
-                            String matchedLabel = best.optString("text", best.optString("content_desc", target));
+                            String matchedLabel = best.optString("text", best.optString("t", best.optString("content_desc", best.optString("desc", target))));
+                            int[] b = extractNodeBounds(best);
+                            if (b != null) {
+                                VisionFeedbackOverlay.showTouchCursor(ctx, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+                            }
                             if (nid >= 0) {
                                 JSONObject clickRes = McpHttpServer.runInternalTool(ctx, "a11y_click_node", new JSONObject().put("node_id", nid));
                                 if (clickRes != null && clickRes.optBoolean("ok", false)) {
@@ -1359,7 +1433,7 @@ public final class LocalLlmAgent {
                 }
             }
 
-            // 3) Launch app fast-path (~0.3s)
+            // 4) Launch app fast-path via installed app list (~0.3s)
             boolean hasOpenVerb = gLow.contains("열어") || gLow.contains("실행") || gLow.contains("켜줘") || gLow.contains("켜 ")
                     || gLow.contains("open ") || gLow.contains("launch ");
             if (hasOpenVerb && !gLow.contains("wifi") && !gLow.contains("와이파이") && !gLow.contains("블루투스") && !gLow.contains("bluetooth")) {
@@ -1378,6 +1452,57 @@ public final class LocalLlmAgent {
                                 return new JSONObject().put("action", "launch_app")
                                         .put("summary", "Fast-path: " + lbl + " 실행")
                                         .put("done", !multi);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5) Direct screen-label tap without verb (e.g., "사진", "메뉴", "리뷰", "Photos") (~0.25s)
+            if (!hasOpenVerb && !hasLocateCue && g.length() >= 1 && g.length() <= 20
+                    && !gLow.contains("스크롤") && !gLow.contains("scroll")
+                    && !gLow.contains("입력") && !gLow.contains("type ")
+                    && !gLow.contains("그리고") && !gLow.contains("하고") && !gLow.contains("해서") && !gLow.contains("열고")) {
+                String directTarget = g.replaceAll("[\"'“”‘’]", "").replaceAll("(좀|버튼|탭)$", "").trim();
+                String dtLow = directTarget.toLowerCase(java.util.Locale.US);
+                if (!dtLow.isEmpty()) {
+                    JSONObject dump = McpHttpServer.runInternalTool(ctx, "a11y_dump", new JSONObject().put("max_nodes", 120));
+                    JSONArray nodes = dump != null ? dump.optJSONArray("nodes") : null;
+                    if (nodes != null) {
+                        JSONObject best = null;
+                        for (int i = 0; i < nodes.length(); i++) {
+                            JSONObject n = nodes.optJSONObject(i);
+                            if (n == null) continue;
+                            String txt = n.optString("text", n.optString("t", "")).trim();
+                            String desc = n.optString("content_desc", n.optString("desc", n.optString("d", ""))).trim();
+                            String txLow = txt.toLowerCase(java.util.Locale.US);
+                            String dsLow = desc.toLowerCase(java.util.Locale.US);
+                            if (txLow.equals(dtLow) || dsLow.equals(dtLow)) {
+                                best = n;
+                                break;
+                            }
+                            if (best == null && dtLow.length() >= 2) {
+                                boolean clickable = n.optBoolean("clickable", n.optBoolean("c", false));
+                                if (clickable && ((txLow.length() > 0 && txLow.length() <= 28 && txLow.contains(dtLow))
+                                        || (dsLow.length() > 0 && dsLow.length() <= 28 && dsLow.contains(dtLow)))) {
+                                    best = n;
+                                }
+                            }
+                        }
+                        if (best != null) {
+                            int nid = best.optInt("id", best.optInt("node_id", -1));
+                            String matchedLabel = best.optString("text", best.optString("t", best.optString("content_desc", best.optString("desc", directTarget))));
+                            int[] b = extractNodeBounds(best);
+                            if (b != null) {
+                                VisionFeedbackOverlay.showTouchCursor(ctx, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+                            }
+                            if (nid >= 0) {
+                                JSONObject clickRes = McpHttpServer.runInternalTool(ctx, "a11y_click_node", new JSONObject().put("node_id", nid));
+                                if (clickRes != null && clickRes.optBoolean("ok", false)) {
+                                    return new JSONObject().put("action", "click_node")
+                                            .put("summary", "Fast-path: \"" + matchedLabel + "\" 즉시 탭")
+                                            .put("done", true);
+                                }
                             }
                         }
                     }
@@ -1534,15 +1659,21 @@ public final class LocalLlmAgent {
                 case "click": {
                     JSONArray c = action.optJSONArray("coordinate");
                     if (c == null || c.length() < 2) return false;
-                    args.put("x", scaleCoord(c.optDouble(0, 500), w));
-                    args.put("y", scaleCoord(c.optDouble(1, 500), h));
+                    int px = scaleCoord(c.optDouble(0, 500), w);
+                    int py = scaleCoord(c.optDouble(1, 500), h);
+                    VisionFeedbackOverlay.showTouchCursor(ctx, px, py);
+                    args.put("x", px);
+                    args.put("y", py);
                     return McpHttpServer.runInternalTool(ctx, "a11y_tap", args).optBoolean("ok", true);
                 }
                 case "double_tap": {
                     JSONArray c = action.optJSONArray("coordinate");
                     if (c == null || c.length() < 2) return false;
-                    args.put("x", scaleCoord(c.optDouble(0, 500), w));
-                    args.put("y", scaleCoord(c.optDouble(1, 500), h));
+                    int px = scaleCoord(c.optDouble(0, 500), w);
+                    int py = scaleCoord(c.optDouble(1, 500), h);
+                    VisionFeedbackOverlay.showTouchCursor(ctx, px, py);
+                    args.put("x", px);
+                    args.put("y", py);
                     McpHttpServer.runInternalTool(ctx, "a11y_tap", args);
                     Thread.sleep(80L);
                     return McpHttpServer.runInternalTool(ctx, "a11y_tap", args).optBoolean("ok", true);
@@ -1552,6 +1683,7 @@ public final class LocalLlmAgent {
                     if (c == null || c.length() < 2) return false;
                     int px = scaleCoord(c.optDouble(0, 500), w);
                     int py = scaleCoord(c.optDouble(1, 500), h);
+                    VisionFeedbackOverlay.showTouchCursor(ctx, px, py);
                     args.put("x1", px);
                     args.put("y1", py);
                     args.put("x2", px);
