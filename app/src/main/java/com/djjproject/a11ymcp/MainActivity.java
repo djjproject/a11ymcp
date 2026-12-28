@@ -158,6 +158,8 @@ public class MainActivity extends Activity {
     private TextView tvLocalLlmStateBadge;
     private TextView tvLocalLlmStateSub;
     private TextView tvLocalLlmModelName;
+    private TextView tvLocalLlmHexagonState;
+    private TextView tvLocalLlmHexagonSub;
     private TextView tvLocalLlmOpenClState;
     private TextView tvLocalLlmOpenClSub;
     private TextView tvLocalLlmVulkanState;
@@ -4592,9 +4594,10 @@ public class MainActivity extends Activity {
         LinearLayout segGpu = makeSegmentedSection(
                 cardEngine,
                 getString(R.string.local_llm_backend_label),
-                new String[]{getString(R.string.local_llm_backend_auto), "Vulkan", "OpenCL", "CPU"},
+                new String[]{getString(R.string.local_llm_backend_auto), "Hexagon", "Vulkan", "OpenCL", "CPU"},
                 new String[]{
                         LocalLlmManager.GPU_MODE_AUTO,
+                        LocalLlmManager.GPU_MODE_HEXAGON,
                         LocalLlmManager.GPU_MODE_VULKAN,
                         LocalLlmManager.GPU_MODE_OPENCL,
                         LocalLlmManager.GPU_MODE_CPU
@@ -6162,12 +6165,26 @@ public class MainActivity extends Activity {
         mnLp.topMargin = dp(2);
         dash.addView(tvLocalLlmModelName, mnLp);
 
-        // Row 3: 2-column GPU backend tiles (OpenCL / Vulkan)
+        // Row 3a: Hexagon NPU backend tile
+        LinearLayout npuRow = new LinearLayout(this);
+        npuRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams npuLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        npuLp.topMargin = dp(10);
+        dash.addView(npuRow, npuLp);
+
+        TextView[] hxState = new TextView[1];
+        TextView[] hxSub = new TextView[1];
+        makeDashboardTile(npuRow, "Hexagon NPU", false, hxState, hxSub);
+        tvLocalLlmHexagonState = hxState[0];
+        tvLocalLlmHexagonSub = hxSub[0];
+
+        // Row 3b: 2-column GPU backend tiles (OpenCL / Vulkan)
         LinearLayout gpuRow = new LinearLayout(this);
         gpuRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams gpuLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        gpuLp.topMargin = dp(10);
+        gpuLp.topMargin = dp(6);
         dash.addView(gpuRow, gpuLp);
 
         TextView[] clState = new TextView[1];
@@ -6212,6 +6229,8 @@ public class MainActivity extends Activity {
         boolean hasNative = st.optBoolean("native_loaded", false);
         boolean gpuAvail = st.optBoolean("gpu_available", false);
         String gpuName = st.optString("gpu_name", "");
+        boolean hexagonAvail = st.optBoolean("hexagon_available", false);
+        String hexagonName = st.optString("hexagon_name", "");
         boolean openclAvail = st.optBoolean("opencl_available", false);
         String openclName = st.optString("opencl_name", "");
         boolean vulkanAvail = st.optBoolean("vulkan_available", false);
@@ -6300,6 +6319,18 @@ public class MainActivity extends Activity {
             tvLocalLlmModelName.setTextColor(activeModel.isEmpty() ? colTextSecondary : colTextPrimary);
         }
 
+        if (tvLocalLlmHexagonState != null && tvLocalLlmHexagonSub != null) {
+            if (hasNative && hexagonAvail) {
+                tvLocalLlmHexagonState.setText("● " + getString(R.string.local_llm_status_supported));
+                tvLocalLlmHexagonState.setTextColor(colGreen);
+                String nm = compactGpuName(hexagonName);
+                tvLocalLlmHexagonSub.setText(nm.isEmpty() ? getString(R.string.local_llm_status_gpu_acceleration_available) : nm);
+            } else {
+                tvLocalLlmHexagonState.setText("○ " + getString(R.string.local_llm_status_not_supported));
+                tvLocalLlmHexagonState.setTextColor(colTextSecondary);
+                tvLocalLlmHexagonSub.setText(hasNative ? getString(R.string.local_llm_status_cpu_other_backend) : getString(R.string.local_llm_status_engine_required));
+            }
+        }
         if (tvLocalLlmOpenClState != null && tvLocalLlmOpenClSub != null) {
             if (hasNative && openclAvail) {
                 tvLocalLlmOpenClState.setText("● " + getString(R.string.local_llm_status_supported));

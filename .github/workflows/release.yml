@@ -23,7 +23,101 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build_hexagon:
+    name: Build libllama_jni.so + Hexagon HTP skels (arm64-v8a)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    container:
+      image: ghcr.io/snapdragon-toolchain/arm64-android:v0.8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Hexagon-enabled llama_jni + HTP skels
+        id: cache-hex
+        uses: actions/cache@v4
+        with:
+          path: hexagon_out
+          key: libllama-arm64-5090ef28-hex-v1-${{ hashFiles('llama_jni/**') }}
+
+      - name: Build libllama_jni.so with GGML_HEXAGON=ON and HTP skels
+        if: steps.cache-hex.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          NDK_HOME="$(ls -d /opt/android-ndk-* 2>/dev/null | sort -V | tail -n 1)"
+          HEX_ROOT="$(ls -d /opt/hexagon/* 2>/dev/null | sort -V | tail -n 1)"
+          echo "Using ANDROID_NDK_HOME=${NDK_HOME}, HEXAGON_SDK_ROOT=${HEX_ROOT}"
+
+          if command -v apt-get >/dev/null 2>&1; then
+            (apt-get update -qq && apt-get install -y -qq glslang-tools libvulkan-dev opencl-headers >/dev/null) || true
+          fi
+
+          LLAMA_CPP_SHA="5090ef2882aa8c665218b633b840ef48afd186c0"
+          mkdir -p llama_jni/llama.cpp llama_jni/build-hex hexagon_out
+          git -C llama_jni/llama.cpp init -q
+          git -C llama_jni/llama.cpp remote add origin https://github.com/ggml-org/llama.cpp.git
+          git -C llama_jni/llama.cpp fetch --depth 1 origin "$LLAMA_CPP_SHA"
+          git -C llama_jni/llama.cpp checkout -q FETCH_HEAD
+
+          GLSLC_BIN="$(command -v glslc || find "$NDK_HOME/shader-tools" -name glslc 2>/dev/null | head -n 1 || true)"
+          VULKAN_FLAG="OFF"
+          VK_ARGS=""
+          VK_CXX=""
+          if [ -n "$GLSLC_BIN" ] && [ -d /usr/include/vulkan ]; then
+            mkdir -p llama_jni/vk_headers
+            cp -r /usr/include/vulkan llama_jni/vk_headers/
+            [ -d /usr/include/vk_video ] && cp -r /usr/include/vk_video llama_jni/vk_headers/ || true
+            VK_LIB="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/libvulkan.so"
+            VULKAN_FLAG="ON"
+            VK_ARGS="-DVulkan_INCLUDE_DIR=$PWD/llama_jni/vk_headers -DVulkan_LIBRARY=$VK_LIB -DVulkan_GLSLC_EXECUTABLE=$GLSLC_BIN"
+            VK_CXX="-I$PWD/llama_jni/vk_headers"
+          fi
+
+          CL_FLAG="OFF"
+          CL_ARGS=""
+          CL_INC=""
+          if [ -d /usr/include/CL ]; then
+            mkdir -p llama_jni/cl_headers
+            cp -r /usr/include/CL llama_jni/cl_headers/
+            CL_FLAG="ON"
+            CL_ARGS="-DOpenCL_INCLUDE_DIR=$PWD/llama_jni/cl_headers -DA11Y_OPENCL_STUB=ON"
+            CL_INC="-I$PWD/llama_jni/cl_headers"
+          fi
+
+          export HEXAGON_SDK_ROOT="$HEX_ROOT"
+          export ANDROID_NDK_HOME="$NDK_HOME"
+
+          cmake -S llama_jni -B llama_jni/build-hex -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-29 \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLLAMA_CPP_DIR="$PWD/llama_jni/llama.cpp" \
+            -DGGML_HEXAGON=ON \
+            -DHEXAGON_SDK_ROOT="$HEX_ROOT" \
+            -DGGML_VULKAN="$VULKAN_FLAG" \
+            -DGGML_OPENCL="$CL_FLAG" \
+            $CL_ARGS \
+            $VK_ARGS \
+            -DCMAKE_C_FLAGS="-march=armv8.2-a+dotprod+fp16 $CL_INC" \
+            -DCMAKE_CXX_FLAGS="-march=armv8.2-a+dotprod+fp16 $VK_CXX $CL_INC"
+
+          cmake --build llama_jni/build-hex --target llama_jni -j"$(nproc)"
+          "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded llama_jni/build-hex/libllama_jni.so
+          cp llama_jni/build-hex/libllama_jni.so hexagon_out/
+          find llama_jni/build-hex -name 'libggml-htp-*.so' -exec cp {} hexagon_out/ \;
+          ls -lh hexagon_out/
+
+      - name: Upload Hexagon-enabled llama_jni + HTP skels
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-hexagon-arm64-v8a
+          path: hexagon_out/
+          if-no-files-found: ignore
+
   release:
+    needs: [build_hexagon]
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -118,9 +212,30 @@ jobs:
           path: app/src/main/jniLibs/arm64-v8a/libtsnet.so
           key: libtsnet-arm64-v1-${{ hashFiles('tsnet_jni/**') }}
 
-      - name: Cache libllama_jni.so (arm64-v8a)
-        id: cache-llama
+      - name: Download Hexagon-enabled libllama_jni.so + HTP skels
         if: env.NEED_BUILD == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: llama-hexagon-arm64-v8a
+          path: app/src/main/jniLibs/arm64-v8a
+
+      - name: Check Hexagon native libs
+        id: check-hexagon
+        if: env.NEED_BUILD == 'true'
+        run: |
+          if [ -f app/src/main/jniLibs/arm64-v8a/libllama_jni.so ]; then
+            echo "hexagon_ready=true" >> "$GITHUB_OUTPUT"
+            echo "Using Hexagon-enabled libllama_jni.so and HTP skels:"
+            ls -lh app/src/main/jniLibs/arm64-v8a/
+          else
+            echo "hexagon_ready=false" >> "$GITHUB_OUTPUT"
+            echo "Hexagon build artifact not present; will fall back to Vulkan+OpenCL+CPU build."
+          fi
+
+      - name: Cache libllama_jni.so (arm64-v8a, fallback)
+        id: cache-llama
+        if: env.NEED_BUILD == 'true' && steps.check-hexagon.outputs.hexagon_ready != 'true'
         uses: actions/cache@v4
         with:
           path: app/src/main/jniLibs/arm64-v8a/libllama_jni.so
@@ -135,7 +250,7 @@ jobs:
       - name: Install Android 34 platform, build-tools & NDK (if needed)
         if: env.NEED_BUILD == 'true'
         env:
-          NEED_NDK: ${{ steps.cache-tsnet.outputs.cache-hit != 'true' || steps.cache-llama.outputs.cache-hit != 'true' }}
+          NEED_NDK: ${{ steps.cache-tsnet.outputs.cache-hit != 'true' || (steps.check-hexagon.outputs.hexagon_ready != 'true' && steps.cache-llama.outputs.cache-hit != 'true') }}
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
@@ -171,8 +286,8 @@ jobs:
             -o ../app/src/main/jniLibs/arm64-v8a/libtsnet.so .
           ls -lh ../app/src/main/jniLibs/arm64-v8a/libtsnet.so
 
-      - name: Build libllama_jni.so (arm64-v8a, Vulkan+CPU)
-        if: env.NEED_BUILD == 'true' && steps.cache-llama.outputs.cache-hit != 'true'
+      - name: Build libllama_jni.so (arm64-v8a, Vulkan+OpenCL+CPU fallback)
+        if: env.NEED_BUILD == 'true' && steps.check-hexagon.outputs.hexagon_ready != 'true' && steps.cache-llama.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq cmake ninja-build glslang-tools libvulkan-dev opencl-headers >/dev/null
           mkdir -p llama_jni/build app/src/main/jniLibs/arm64-v8a
@@ -204,6 +319,7 @@ jobs:
             -DLLAMA_CPP_DIR="$PWD/llama_jni/llama.cpp" \
             -DGGML_VULKAN="$VULKAN_FLAG" \
             -DGGML_OPENCL=ON \
+            -DGGML_HEXAGON=OFF \
             -DA11Y_OPENCL_STUB=ON \
             -DOpenCL_INCLUDE_DIR="$PWD/llama_jni/cl_headers" \
             -DVulkan_INCLUDE_DIR="$PWD/llama_jni/vk_headers" \
