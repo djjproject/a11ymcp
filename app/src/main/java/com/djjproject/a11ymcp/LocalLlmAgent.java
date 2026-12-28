@@ -956,6 +956,7 @@ public final class LocalLlmAgent {
             + "| `answer` | Respond to user | `{\"action_type\":\"answer\",\"text\":\"It is 25 degrees.\"}` |\n"
             + "| `navigate_home` | Return to home screen | `{\"action_type\":\"navigate_home\"}` |\n"
             + "| `navigate_back` | Navigate back | `{\"action_type\":\"navigate_back\"}` |\n"
+            + "| `navigate_recents` | Open recent apps | `{\"action_type\":\"navigate_recents\"}` |\n"
             + "| `scroll` | Scroll direction (up/down/left/right) | `{\"action_type\":\"scroll\",\"direction\":\"down\"}` |\n"
             + "| `status` | Mark task as `complete` or `infeasible` | `{\"action_type\":\"status\",\"goal_status\":\"complete\"}` |\n"
             + "| `wait` | Wait for screen to update | `{\"action_type\":\"wait\"}` |\n"
@@ -965,6 +966,7 @@ public final class LocalLlmAgent {
             + "- x, y are numbers normalized to [0, 1000] relative to the screenshot (origin top-left).\n"
             + "- ALWAYS use `answer` to reply to user questions; `answer` terminates the task immediately.\n"
             + "- Scroll direction is INVERSE to swipe (scroll down to see lower content).\n"
+            + "- If this action directly completes the user's goal, include `\"done\":true` in the same JSON object (e.g. `{\"action_type\":\"click\",\"coordinate\":[500,500],\"done\":true}`) so no extra confirmation step is needed.\n"
             + "- Output `<think>...</think><summary>...</summary><tool_call>{...}</tool_call>` with one valid JSON object inside `<tool_call>`.";
 
     private static String buildCompactVisionA11yHint(Context ctx, int origW, int origH) {
@@ -1229,8 +1231,22 @@ public final class LocalLlmAgent {
                 history.append("[NOTE: Previous action repeated the same target without finishing. Choose a DIFFERENT element, scroll, or go back.]\n");
             }
 
+            boolean modelMarkedDone = action.optBoolean("done", false);
+            boolean singleStepGoal = !isScreenQuestionGoal(effectiveGoal.toLowerCase(java.util.Locale.US))
+                    && !effectiveGoal.matches(".*(열고|그리고|다음|후에|하고|해서|and then|then|and ).*");
+            boolean terminalNavOrScroll = "navigate_home".equals(actionType)
+                    || "navigate_back".equals(actionType)
+                    || "navigate_recents".equals(actionType)
+                    || "scroll".equals(actionType)
+                    || "keyboard_enter".equals(actionType);
+            if (actOk && (modelMarkedDone || (singleStepGoal && terminalNavOrScroll))) {
+                finished = true;
+                summary = redundantSum ? actLabel : cleanSum;
+                break;
+            }
+
             if (!"wait".equals(actionType)) {
-                try { Thread.sleep(650L); } catch (InterruptedException ignored) {}
+                try { Thread.sleep(450L); } catch (InterruptedException ignored) {}
             }
         }
 
@@ -1504,6 +1520,7 @@ public final class LocalLlmAgent {
             }
             case "navigate_home": return "홈으로";
             case "navigate_back": return "뒤로가기";
+            case "navigate_recents": return "최근 앱";
             case "keyboard_enter": return "엔터";
             case "wait": return "대기";
             default: return actionType;
@@ -1568,6 +1585,10 @@ public final class LocalLlmAgent {
                 }
                 case "navigate_back": {
                     args.put("action", "back");
+                    return McpHttpServer.runInternalTool(ctx, "a11y_global_action", args).optBoolean("ok", true);
+                }
+                case "navigate_recents": {
+                    args.put("action", "recents");
                     return McpHttpServer.runInternalTool(ctx, "a11y_global_action", args).optBoolean("ok", true);
                 }
                 case "keyboard_enter": {
