@@ -260,17 +260,23 @@ bool try_load_locked(const std::string & path, int n_ctx, const std::string & ba
         cparams.no_perf = true;
         cparams.abort_callback = llama_abort_cb;
         cparams.abort_callback_data = nullptr;
-        cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
-        cparams.type_k = GGML_TYPE_Q8_0;
-        cparams.type_v = GGML_TYPE_Q8_0;
+        if (use_vulkan) {
+            // Adreno Vulkan drivers throw vk::Device::createComputePipeline: ErrorUnknown on FA/Q8_0 KV shaders
+            cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
+        } else {
+            cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+            cparams.type_k = GGML_TYPE_Q8_0;
+            cparams.type_v = GGML_TYPE_Q8_0;
+        }
         if (!use_gpu) {
             cparams.offload_kqv = false;
             cparams.op_offload = false;
         }
 
         ctx = llama_init_from_model(model, cparams);
-        if (!ctx) {
+        if (!ctx && !use_vulkan) {
             LOGW("Q8_0 KV cache init failed (backend=%s), retrying with F16 KV cache", backend.c_str());
+            cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
             cparams.type_k = GGML_TYPE_F16;
             cparams.type_v = GGML_TYPE_F16;
             ctx = llama_init_from_model(model, cparams);
@@ -633,7 +639,8 @@ std::string run_generate_vision_locked(
         err << "vision prompt eval failed (backend=" << g_active_backend << ", rc=" << eval_rc << ")";
         if (!detail.empty()) err << ": " << detail;
         return "{\"ok\":false,\"error\":\"" + json_escape(err.str()) + "\",\"backend\":\""
-                + json_escape(g_active_backend) + "\"}";
+                + json_escape(g_active_backend) + "\",\"retryable_cpu\":"
+                + ((g_active_backend == "vulkan" || g_active_backend == "opencl") ? "true" : "false") + "}";
     }
 
     llama_batch_ext * batch = llama_batch_ext_init(g_ctx);
@@ -784,10 +791,17 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeLoadModel(
     } else if (mode == "cpu") {
         candidates.push_back("cpu");
     } else {
-        // auto: staged fallback Vulkan -> OpenCL -> CPU
-        if (g_vulkan_available) candidates.push_back("vulkan");
-        if (g_opencl_available) candidates.push_back("opencl");
-        candidates.push_back("cpu");
+        // auto: staged fallback (skip Vulkan first on Adreno 830 due to Qualcomm SPIR-V pipeline bug)
+        std::string vk_low = to_lower_ascii(g_vulkan_name);
+        bool is_adreno_830 = (vk_low.find("adreno") != std::string::npos && vk_low.find("830") != std::string::npos);
+        if (is_adreno_830) {
+            if (g_opencl_available) candidates.push_back("opencl");
+            candidates.push_back("cpu");
+        } else {
+            if (g_vulkan_available) candidates.push_back("vulkan");
+            if (g_opencl_available) candidates.push_back("opencl");
+            candidates.push_back("cpu");
+        }
     }
 
     bool loaded = false;
@@ -983,9 +997,62 @@ Java_com_djjproject_a11ymcp_LocalLlmManager_nativeGenerateWithImage(
                 sys_prompt, usr_prompt, img_buf.data(), img_buf.size(),
                 limit, (float) temperature, enableThinking != JNI_FALSE);
     } catch (const std::exception & e) {
-        res = "{\"ok\":false,\"error\":\"" + json_escape(e.what()) + "\"}";
+        LOGE("nativeGenerateWithImage exception (backend=%s): %s", g_active_backend.c_str(), e.what());
+        bool retry_cpu = (g_active_backend == "vulkan" || g_active_backend == "opencl");
+        res = "{\"ok\":false,\"error\":\"" + json_escape(e.what()) + "\",\"retryable_cpu\":"
+                + (retry_cpu ? "true" : "false") + "}";
     } catch (...) {
-        res = "{\"ok\":false,\"error\":\"unknown native exception during vision inference\"}";
+        LOGE("nativeGenerateWithImage unknown exception (backend=%s)", g_active_backend.c_str());
+        bool retry_cpu = (g_active_backend == "vulkan" || g_active_backend == "opencl");
+        res = std::string("{\"ok\":false,\"error\":\"unknown native exception during vision inference\",\"retryable_cpu\":")
+                + (retry_cpu ? "true" : "false") + "}";
+    }
+
+    if (res.find("\"retryable_cpu\":true") != std::string::npos) {
+        std::string saved_path = g_model_path;
+        std::string saved_mmproj = g_mmproj_path;
+        int saved_ctx = g_active_n_ctx;
+        int saved_threads = g_active_n_threads;
+        std::string failed_bk = g_active_backend;
+
+        std::vector<std::string> fallbacks;
+        if (failed_bk == "vulkan" && g_requested_mode == "auto" && g_opencl_available) {
+            fallbacks.push_back("opencl");
+        }
+        fallbacks.push_back("cpu");
+
+        std::string fb_trace = failed_bk;
+        for (const std::string & next_bk : fallbacks) {
+            LOGW("Vision %s failed during inference; retrying with %s", failed_bk.c_str(), next_bk.c_str());
+            fb_trace += " → " + next_bk;
+            if (!try_load_locked(saved_path, saved_ctx, next_bk, saved_threads)) {
+                failed_bk = next_bk;
+                continue;
+            }
+            if (!load_mmproj_locked(saved_mmproj)) {
+                failed_bk = next_bk;
+                continue;
+            }
+            if (next_bk == "cpu") {
+                g_active_backend = "cpu_fallback";
+            }
+            g_fallback_trace = fb_trace;
+            try {
+                res = run_generate_vision_locked(
+                        sys_prompt, usr_prompt, img_buf.data(), img_buf.size(),
+                        limit, (float) temperature, enableThinking != JNI_FALSE);
+            } catch (const std::exception & e) {
+                LOGE("Vision fallback (%s) exception: %s", next_bk.c_str(), e.what());
+                res = "{\"ok\":false,\"error\":\"" + json_escape(e.what()) + "\"}";
+            } catch (...) {
+                LOGE("Vision fallback (%s) unknown exception", next_bk.c_str());
+                res = "{\"ok\":false,\"error\":\"unknown native exception on vision fallback\"}";
+            }
+            if (res.find("\"ok\":true") != std::string::npos || next_bk == "cpu") {
+                break;
+            }
+            failed_bk = next_bk;
+        }
     }
     return env->NewStringUTF(res.c_str());
 }
