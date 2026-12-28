@@ -5021,6 +5021,8 @@ public class MainActivity extends Activity {
                 }
                 if (VoiceCommandOverlay.show(this)) {
                     btnVoiceOverlay.setText(R.string.voice_cmd_overlay_close);
+                    VoiceCommandManager.setContinuousMode(this, false);
+                    VoiceCommandManager.startListening(this, false);
                 }
             }
         });
@@ -5453,6 +5455,8 @@ public class MainActivity extends Activity {
                 }
                 if (VoiceCommandOverlay.show(this)) {
                     btnVisionLiveOverlay.setText(R.string.local_llm_vision_overlay_close);
+                    VoiceCommandManager.setContinuousMode(this, false);
+                    VoiceCommandManager.startListening(this, false);
                 }
             }
         });

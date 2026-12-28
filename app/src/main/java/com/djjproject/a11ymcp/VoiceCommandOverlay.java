@@ -22,6 +22,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayDeque;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Top-center Dynamic Island-style capsule overlay for Local LLM voice/vision control.
@@ -116,6 +118,31 @@ public final class VoiceCommandOverlay {
         return showing;
     }
 
+    public static void setTemporarilyHidden(boolean hidden) {
+        if (!showing || rootView == null) return;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (rootView != null) {
+                rootView.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
+            }
+            return;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        MAIN.post(() -> {
+            try {
+                if (rootView != null) {
+                    rootView.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
+                }
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(200L, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     public static boolean show(Context ctx) {
         if (ctx == null) return false;
         Context app = ctx.getApplicationContext();
@@ -152,7 +179,8 @@ public final class VoiceCommandOverlay {
 
             rootView = new LinearLayout(wmCtx);
             rootView.setOrientation(LinearLayout.VERTICAL);
-            rootView.setGravity(Gravity.CENTER_HORIZONTAL);
+            rootView.setGravity(Gravity.END);
+            rootView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
 
             // Top Dynamic Island-style capsule bar
             pillBtn = new LinearLayout(wmCtx);
@@ -228,9 +256,9 @@ public final class VoiceCommandOverlay {
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            lp.x = 0;
-            lp.y = statusBarH + (int) (6 * d);
+            lp.gravity = Gravity.TOP | Gravity.END;
+            lp.x = (int) (10 * d);
+            lp.y = statusBarH + (int) (120 * d);
 
             final float touchSlop = 10f * d;
             final boolean[] dragging = new boolean[]{false};
@@ -255,7 +283,7 @@ public final class VoiceCommandOverlay {
                             dragging[0] = true;
                         }
                         if (dragging[0] && wm != null && rootView != null) {
-                            lp.x = startX[0] + (int) dx;
+                            lp.x = Math.max(0, startX[0] - (int) dx);
                             lp.y = Math.max((int) (24 * d), startY[0] + (int) dy);
                             try {
                                 wm.updateViewLayout(rootView, lp);

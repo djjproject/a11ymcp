@@ -1441,10 +1441,34 @@ public final class LocalLlmAgent {
                 if (!target.isEmpty()) {
                     JSONObject appsRes = McpHttpServer.runInternalTool(ctx, "a11y_list_apps", new JSONObject().put("query", target).put("limit", 5));
                     JSONArray apps = appsRes != null ? appsRes.optJSONArray("apps") : null;
-                    if (apps != null && apps.length() > 0) {
-                        JSONObject top = apps.optJSONObject(0);
-                        String pkg = top != null ? top.optString("package", "") : "";
-                        String lbl = top != null ? top.optString("label", target) : target;
+                    JSONObject top = (apps != null && apps.length() > 0) ? apps.optJSONObject(0) : null;
+                    if (top == null) {
+                        String normTarget = target.replaceAll("\\s+", "").toLowerCase(java.util.Locale.US);
+                        if (!normTarget.isEmpty()) {
+                            JSONObject allRes = McpHttpServer.runInternalTool(ctx, "a11y_list_apps", new JSONObject().put("limit", 250));
+                            JSONArray allApps = allRes != null ? allRes.optJSONArray("apps") : null;
+                            if (allApps != null) {
+                                JSONObject partial = null;
+                                for (int i = 0; i < allApps.length(); i++) {
+                                    JSONObject a = allApps.optJSONObject(i);
+                                    if (a == null) continue;
+                                    String normLbl = a.optString("label", "").replaceAll("\\s+", "").toLowerCase(java.util.Locale.US);
+                                    if (normLbl.equals(normTarget)) {
+                                        top = a;
+                                        break;
+                                    }
+                                    if (partial == null && !normLbl.isEmpty()
+                                            && (normLbl.contains(normTarget) || normTarget.contains(normLbl))) {
+                                        partial = a;
+                                    }
+                                }
+                                if (top == null) top = partial;
+                            }
+                        }
+                    }
+                    if (top != null) {
+                        String pkg = top.optString("package", "");
+                        String lbl = top.optString("label", target);
                         if (!pkg.isEmpty()) {
                             JSONObject launchRes = McpHttpServer.runInternalTool(ctx, "a11y_launch_app", new JSONObject().put("package", pkg));
                             if (launchRes != null && launchRes.optBoolean("ok", false)) {
@@ -1529,6 +1553,21 @@ public final class LocalLlmAgent {
     }
 
     private static android.graphics.Bitmap captureVisionScreenshot(Context ctx, String[] errorOut) {
+        boolean hadOverlay = VoiceCommandOverlay.isShowing();
+        if (hadOverlay) {
+            VoiceCommandOverlay.setTemporarilyHidden(true);
+            try { Thread.sleep(65L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        }
+        try {
+            return captureVisionScreenshotInternal(ctx, errorOut);
+        } finally {
+            if (hadOverlay) {
+                VoiceCommandOverlay.setTemporarilyHidden(false);
+            }
+        }
+    }
+
+    private static android.graphics.Bitmap captureVisionScreenshotInternal(Context ctx, String[] errorOut) {
         String lastReason = "";
         McpAccessibilityService svc = McpAccessibilityService.getInstance();
         if (svc != null) {
