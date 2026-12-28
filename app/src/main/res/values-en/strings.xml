@@ -1643,10 +1643,10 @@ Proceed?</string>
     <string name="llm_preset_sico_4b_badge">Vision GUI Accurate</string>
     <string name="llm_preset_sico_4b_spec">Recommended: 12GB+ RAM · 4.5GB+ free storage</string>
     <string name="llm_preset_sico_4b_desc">Microsoft Android Vision GUI Agent 4B (54.3% AndroidWorld) · Visually operates apps and WebViews directly (auto-downloads model + mmproj)</string>
-    <string name="agent_vision_capturing">Capturing screen for vision…</string>
-    <string name="agent_vision_inferring">Vision model analyzing screen…</string>
+    <string name="agent_vision_capturing">👁 Checking screen…</string>
+    <string name="agent_vision_inferring">👁 Reading screen…</string>
     <string name="agent_vision_screenshot_failed">Failed to capture screenshot. Please check Accessibility Service.</string>
-    <string name="agent_vision_parse_retry">Retrying vision action parse…</string>
+    <string name="agent_vision_parse_retry">👁 Re-checking action…</string>
     <string name="local_llm_subtab_agent">Agent</string>
     <string name="local_llm_subtab_vision">Vision</string>
     <string name="local_llm_subtab_models">Models &amp; Engine</string>

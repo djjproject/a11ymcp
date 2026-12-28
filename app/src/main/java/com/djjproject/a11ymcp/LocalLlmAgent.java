@@ -978,34 +978,70 @@ public final class LocalLlmAgent {
         String lastActionKey = "";
         int repeatCount = 0;
 
-        // Hybrid Fast-Path (inspired by Mobile Dive / Android A11y hybrid agents):
-        // Resolve direct app-launch, nav, or named-button taps via Accessibility Tree in ~0.3s before invoking Vision.
-        JSONObject fast = tryVisionFastPath(ctx, userGoal);
-        if (fast != null) {
-            String fSum = fast.optString("summary", "Fast-path executed");
-            String fAct = fast.optString("action", "fast_path");
-            JSONObject fRec = new JSONObject();
-            fRec.put("step", 1);
-            fRec.put("vision", false);
-            fRec.put("fast_path", true);
-            fRec.put("action_type", fAct);
-            fRec.put("ok", true);
-            stepsLog.put(fRec);
-            emit(listener, 1, limit, "⚡ " + fSum);
-            history.append("Step 1: ").append(fSum).append(" [OK]\n");
-            if (fast.optBoolean("done", false)) {
+        // Multi-step Hybrid Fast-Path (Mobile Dive / @redp314 style):
+        // Split chained commands and execute each resolvable clause via Accessibility Tree in ~0.3s
+        // before invoking Sico-GUI Vision only for remaining visual/complex clauses.
+        int fastStepsDone = 0;
+        String effectiveGoal = userGoal.trim();
+        if (!isScreenQuestionGoal(effectiveGoal.toLowerCase(java.util.Locale.US))) {
+            java.util.List<String> normClauses = new java.util.ArrayList<>();
+            java.util.regex.Matcher mOpen = java.util.regex.Pattern.compile("(.+?)\s*열고\s+(.+)").matcher(effectiveGoal);
+            if (mOpen.matches()) {
+                normClauses.add(mOpen.group(1).trim() + " 열어");
+                normClauses.add(mOpen.group(2).trim());
+            } else {
+                String[] clauses = effectiveGoal.split("(?:,|\s*(?:그리고|다음에|다음|그다음|후에|하고|해서|and then|then|and)\s+)");
+                for (String c : clauses) {
+                    String t = c.trim();
+                    if (!t.isEmpty()) normClauses.add(t);
+                }
+            }
+            StringBuilder remaining = new StringBuilder();
+            for (int ci = 0; ci < normClauses.size() && fastStepsDone < Math.min(4, limit); ci++) {
+                if (cancelRequested.get()) break;
+                String clause = normClauses.get(ci);
+                long ft0 = System.currentTimeMillis();
+                JSONObject fast = tryVisionFastPath(ctx, clause);
+                long fms = System.currentTimeMillis() - ft0;
+                if (fast != null) {
+                    fastStepsDone++;
+                    String fSum = fast.optString("summary", "실행 완료").replace("Fast-path: ", "");
+                    String fAct = fast.optString("action", "fast_path");
+                    String fLine = String.format(java.util.Locale.US, "⚡ %s (%.2fs)", fSum, fms / 1000.0);
+                    JSONObject fRec = new JSONObject();
+                    fRec.put("step", fastStepsDone);
+                    fRec.put("vision", false);
+                    fRec.put("fast_path", true);
+                    fRec.put("action_type", fAct);
+                    fRec.put("elapsed_ms", fms);
+                    fRec.put("ok", true);
+                    stepsLog.put(fRec);
+                    emit(listener, fastStepsDone, limit, fLine);
+                    history.append("Step ").append(fastStepsDone).append(": ").append(fSum).append(" [OK]\n");
+                    if (ci + 1 < normClauses.size()) {
+                        try { Thread.sleep(550L); } catch (InterruptedException ignored) {}
+                    }
+                } else {
+                    if (remaining.length() > 0) remaining.append(", ");
+                    remaining.append(clause);
+                }
+            }
+            if (fastStepsDone > 0 && remaining.length() == 0) {
+                summary = String.format(java.util.Locale.US, "⚡ 완료 (%d단계)", fastStepsDone);
                 out.put("ok", true);
                 out.put("vision", true);
                 out.put("fast_path", true);
-                out.put("summary", fSum);
+                out.put("summary", summary);
                 out.put("steps", stepsLog);
-                out.put("steps_executed", 1);
+                out.put("steps_executed", fastStepsDone);
                 return out;
             }
-            try { Thread.sleep(500L); } catch (InterruptedException ignored) {}
+            if (fastStepsDone > 0 && remaining.length() > 0) {
+                effectiveGoal = remaining.toString();
+            }
         }
 
-        int startStep = fast != null ? 2 : 1;
+        int startStep = fastStepsDone + 1;
         for (int step = startStep; step <= limit; step++) {
             if (cancelRequested.get()) {
                 summary = ctx.getString(R.string.agent_summary_stopped);
@@ -1013,7 +1049,8 @@ public final class LocalLlmAgent {
                 break;
             }
 
-            emit(listener, step, limit, ctx.getString(R.string.agent_vision_capturing));
+            long stepT0 = System.currentTimeMillis();
+            emit(listener, step, limit, ctx.getString(R.string.agent_vision_inferring));
             String[] capErr = new String[1];
             android.graphics.Bitmap rawBmp = captureVisionScreenshot(ctx, capErr);
             if (rawBmp == null) {
@@ -1035,14 +1072,13 @@ public final class LocalLlmAgent {
             }
 
             StringBuilder userPrompt = new StringBuilder();
-            userPrompt.append("Task:\n").append(userGoal.trim()).append("\n\nHistory:\n");
+            userPrompt.append("Task:\n").append(effectiveGoal.trim()).append("\n\nHistory:\n");
             if (history.length() > 0) {
                 userPrompt.append(history);
             }
 
             boolean thinkingEnabled = LocalLlmManager.isThinkingModeEnabled(ctx);
             int stepMaxTokens = thinkingEnabled ? 768 : 384;
-            emit(listener, step, limit, ctx.getString(R.string.agent_vision_inferring));
             JSONObject gen = LocalLlmManager.generateWithImage(
                     ctx, SICO_SYSTEM_PROMPT, userPrompt.toString(), jpegBytes, stepMaxTokens, temp);
 
@@ -1123,10 +1159,14 @@ public final class LocalLlmAgent {
             }
 
             boolean actOk = executeSicoAction(ctx, action, actionType, origW, origH);
+            long stepMs = Math.max(gen.optLong("elapsed_ms", 0L), System.currentTimeMillis() - stepT0);
             stepRec.put("ok", actOk);
             stepsLog.put(stepRec);
-            String brief = (stepSum != null && !stepSum.isEmpty()) ? stepSum : actionType;
-            emit(listener, step, limit, actionType + " · " + brief);
+            String actLabel = formatVisionActionLabel(actionType, action, origW, origH);
+            String cleanSum = (stepSum != null) ? stepSum.trim() : "";
+            boolean redundantSum = cleanSum.isEmpty() || cleanSum.equalsIgnoreCase(actionType);
+            String brief = redundantSum ? actLabel : (actLabel + " · " + cleanSum);
+            emit(listener, step, limit, String.format(java.util.Locale.US, "👁 %s (%.1fs)", brief, stepMs / 1000.0));
             history.append("Step ").append(step).append(": ").append(brief)
                     .append(" [").append(actionType).append(actOk ? " OK" : " FAIL").append("]\n");
             if (repeatCount == 2) {
@@ -1382,6 +1422,36 @@ public final class LocalLlmAgent {
     private static int scaleCoord(double normVal, int screenSize) {
         double clamped = Math.max(0.0, Math.min(1000.0, normVal));
         return (int) Math.round((clamped / 1000.0) * screenSize);
+    }
+
+
+    private static String formatVisionActionLabel(String actionType, JSONObject action, int origW, int origH) {
+        if (actionType == null) return "작업";
+        switch (actionType) {
+            case "click": {
+                JSONArray c = action != null ? action.optJSONArray("coordinate") : null;
+                if (c != null && c.length() >= 2) {
+                    return "탭 (" + scaleCoord(c.optDouble(0, 500), origW) + ", " + scaleCoord(c.optDouble(1, 500), origH) + ")";
+                }
+                return "탭";
+            }
+            case "double_tap": return "더블 탭";
+            case "long_press": return "길게 누르기";
+            case "drag": return "드래그";
+            case "input_text": {
+                String t = action != null ? action.optString("text", "") : "";
+                return t.isEmpty() ? "텍스트 입력" : ("입력 \"" + (t.length() > 16 ? t.substring(0, 16) + "…" : t) + "\"");
+            }
+            case "scroll": {
+                String d = action != null ? action.optString("direction", "down") : "down";
+                return "스크롤 (" + ("up".equalsIgnoreCase(d) ? "위" : "아래") + ")";
+            }
+            case "navigate_home": return "홈으로";
+            case "navigate_back": return "뒤로가기";
+            case "keyboard_enter": return "엔터";
+            case "wait": return "대기";
+            default: return actionType;
+        }
     }
 
     private static boolean executeSicoAction(Context ctx, JSONObject action, String actionType, int w, int h) {

@@ -1643,10 +1643,10 @@
     <string name="llm_preset_sico_4b_badge">화면 인식 GUI 고정확</string>
     <string name="llm_preset_sico_4b_spec">권장 폰: RAM 12GB+ · 여유 저장공간 4.5GB+</string>
     <string name="llm_preset_sico_4b_desc">Microsoft Android 비전 GUI 에이전트 4B (AndroidWorld 54.3%) · 웹뷰/앱 화면을 직접 보고 정밀 조작 (본체+mmproj 자동 다운로드)</string>
-    <string name="agent_vision_capturing">화면 스크린샷 캡처 중…</string>
-    <string name="agent_vision_inferring">비전 모델이 화면 분석 중…</string>
+    <string name="agent_vision_capturing">👁 화면 확인 중…</string>
+    <string name="agent_vision_inferring">👁 화면을 보는 중…</string>
     <string name="agent_vision_screenshot_failed">스크린샷 캡처에 실패했습니다. 접근성 서비스를 확인해 주세요.</string>
-    <string name="agent_vision_parse_retry">비전 액션 파싱 재시도 중…</string>
+    <string name="agent_vision_parse_retry">👁 동작 다시 확인 중…</string>
     <string name="local_llm_subtab_agent">에이전트</string>
     <string name="local_llm_subtab_vision">비전</string>
     <string name="local_llm_subtab_models">모델·엔진</string>
