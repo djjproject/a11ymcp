@@ -199,22 +199,7 @@ public final class VoiceCommandOverlay {
             final int[] startX = new int[1];
             final int[] startY = new int[1];
             final Runnable longPressRunnable = () -> {
-                if (!dragging[0] && hostCtx != null) {
-                    longPressed[0] = true;
-                    boolean next = !VoiceCommandManager.isContinuousMode(hostCtx);
-                    VoiceCommandManager.setContinuousMode(hostCtx, next);
-                    Context lctx = AppLanguage.wrap(hostCtx);
-                    Toast.makeText(hostCtx,
-                            lctx.getString(next ? R.string.voice_cmd_continuous_on_toast : R.string.voice_cmd_continuous_off_toast),
-                            Toast.LENGTH_SHORT).show();
-                    if (next) {
-                        VoiceCommandManager.startListening(hostCtx, true);
-                    } else if (VoiceCommandManager.getState() == VoiceCommandManager.State.LISTENING) {
-                        VoiceCommandManager.stopListeningOnly();
-                    } else {
-                        updateVisuals(VoiceCommandManager.getState(), "");
-                    }
-                }
+                // Disabled: overlay button operates strictly in tap-to-listen single-shot mode.
             };
 
             pillBtn.setOnTouchListener((v, ev) -> {
@@ -279,8 +264,8 @@ public final class VoiceCommandOverlay {
         } else if (st == VoiceCommandManager.State.RUNNING || st == VoiceCommandManager.State.SPEAKING) {
             VoiceCommandManager.stopAll();
         } else {
-            boolean cont = VoiceCommandManager.isContinuousMode(hostCtx);
-            VoiceCommandManager.startListening(hostCtx, cont);
+            VoiceCommandManager.setContinuousMode(hostCtx, false);
+            VoiceCommandManager.startListening(hostCtx, false);
         }
     }
 
