@@ -961,10 +961,61 @@ public final class LocalLlmAgent {
             + "| `wait` | Wait for screen to update | `{\"action_type\":\"wait\"}` |\n"
             + "| `keyboard_enter` | Press enter key | `{\"action_type\":\"keyboard_enter\"}` |\n\n"
             + "Note:\n"
+            + "- First check the provided Accessibility UI Nodes list; if a matching label/button exists, prefer its exact [x,y] coordinate over guessing from the screenshot.\n"
             + "- x, y are numbers normalized to [0, 1000] relative to the screenshot (origin top-left).\n"
             + "- ALWAYS use `answer` to reply to user questions; `answer` terminates the task immediately.\n"
             + "- Scroll direction is INVERSE to swipe (scroll down to see lower content).\n"
             + "- Output `<think>...</think><summary>...</summary><tool_call>{...}</tool_call>` with one valid JSON object inside `<tool_call>`.";
+
+    private static String buildCompactVisionA11yHint(Context ctx, int origW, int origH) {
+        try {
+            JSONObject dumpArgs = new JSONObject();
+            dumpArgs.put("interactive_only", true);
+            dumpArgs.put("max_nodes", 40);
+            JSONObject dump = McpHttpServer.runInternalTool(ctx, "a11y_dump", dumpArgs);
+            if (dump == null || !dump.optBoolean("ok", false)) return "";
+            JSONArray nodes = dump.optJSONArray("nodes");
+            if (nodes == null || nodes.length() == 0) return "";
+            StringBuilder sb = new StringBuilder();
+            int count = 0;
+            for (int i = 0; i < nodes.length() && count < 24; i++) {
+                JSONObject n = nodes.optJSONObject(i);
+                if (n == null) continue;
+                String text = n.optString("text", n.optString("t", "")).trim();
+                String desc = n.optString("desc", n.optString("content_desc", n.optString("d", ""))).trim();
+                boolean editable = n.optBoolean("editable", n.optBoolean("e", false));
+                String label = !text.isEmpty() ? text : desc;
+                if (label.isEmpty() && !editable) continue;
+                if (label.isEmpty()) label = "input";
+                label = label.replace("\n", " ").replace("\"", "'");
+                if (label.length() > 28) label = label.substring(0, 28) + "…";
+
+                int cx = -1;
+                int cy = -1;
+                if (n.has("cx") && n.has("cy")) {
+                    cx = n.optInt("cx", -1);
+                    cy = n.optInt("cy", -1);
+                } else {
+                    JSONArray b = n.optJSONArray("b");
+                    if (b == null) b = n.optJSONArray("bounds");
+                    if (b != null && b.length() == 4) {
+                        cx = (b.optInt(0) + b.optInt(2)) / 2;
+                        cy = (b.optInt(1) + b.optInt(3)) / 2;
+                    }
+                }
+                if (cx < 0 || cy < 0) continue;
+                int nx = Math.max(0, Math.min(1000, Math.round(cx * 1000f / Math.max(1, origW))));
+                int ny = Math.max(0, Math.min(1000, Math.round(cy * 1000f / Math.max(1, origH))));
+                if (count > 0) sb.append(", ");
+                if (editable) sb.append("[edit]");
+                sb.append("\"").append(label).append("\"[").append(nx).append(",").append(ny).append("]");
+                count++;
+            }
+            return sb.toString();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
 
     private static JSONObject runVisionSicoLoop(
             Context ctx, String userGoal, int limit, float temp, AgentListener listener) throws Exception {
@@ -1071,8 +1122,13 @@ public final class LocalLlmAgent {
                 rawBmp.recycle();
             }
 
+            String a11yHint = buildCompactVisionA11yHint(ctx, origW, origH);
             StringBuilder userPrompt = new StringBuilder();
-            userPrompt.append("Task:\n").append(effectiveGoal.trim()).append("\n\nHistory:\n");
+            userPrompt.append("Task:\n").append(effectiveGoal.trim());
+            if (!a11yHint.isEmpty()) {
+                userPrompt.append("\n\nAccessibility UI Nodes (normalized [x,y]):\n").append(a11yHint);
+            }
+            userPrompt.append("\n\nHistory:\n");
             if (history.length() > 0) {
                 userPrompt.append(history);
             }
