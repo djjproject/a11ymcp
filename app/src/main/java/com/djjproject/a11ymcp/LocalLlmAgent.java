@@ -1322,7 +1322,10 @@ public final class LocalLlmAgent {
 
         try {
             // 1) Global nav fast-path (~0.1s)
-            if (gLow.equals("홈") || gLow.equals("홈으로") || gLow.equals("홈 화면") || gLow.equals("home") || gLow.equals("go home")) {
+            boolean isHomeGoal = gLow.equals("홈") || gLow.startsWith("홈으로") || gLow.startsWith("홈 화면")
+                    || gLow.startsWith("홈화면") || gLow.startsWith("바탕화면")
+                    || gLow.equals("home") || gLow.equals("go home") || gLow.equals("go to home");
+            if (isHomeGoal) {
                 JSONObject args = new JSONObject();
                 args.put("action", "home");
                 JSONObject r = McpHttpServer.runInternalTool(ctx, "a11y_global_action", args);
@@ -1330,7 +1333,9 @@ public final class LocalLlmAgent {
                     return new JSONObject().put("action", "home").put("summary", "Fast-path: 홈으로 이동").put("done", true);
                 }
             }
-            if (gLow.equals("뒤로") || gLow.equals("뒤로가기") || gLow.equals("뒤로 가기") || gLow.equals("back") || gLow.equals("go back")) {
+            boolean isBackGoal = gLow.equals("뒤로") || gLow.startsWith("뒤로가") || gLow.startsWith("뒤로 가")
+                    || gLow.equals("이전 화면") || gLow.equals("back") || gLow.equals("go back");
+            if (isBackGoal) {
                 JSONObject args = new JSONObject();
                 args.put("action", "back");
                 JSONObject r = McpHttpServer.runInternalTool(ctx, "a11y_global_action", args);
@@ -1338,7 +1343,9 @@ public final class LocalLlmAgent {
                     return new JSONObject().put("action", "back").put("summary", "Fast-path: 뒤로가기").put("done", true);
                 }
             }
-            if (gLow.equals("최근 앱") || gLow.equals("최근앱") || gLow.equals("앱 전환") || gLow.equals("recents") || gLow.equals("recent apps")) {
+            boolean isRecentsGoal = gLow.startsWith("최근 앱") || gLow.startsWith("최근앱") || gLow.equals("앱 전환")
+                    || gLow.equals("멀티태스킹") || gLow.equals("recents") || gLow.equals("recent apps");
+            if (isRecentsGoal) {
                 JSONObject args = new JSONObject();
                 args.put("action", "recents");
                 JSONObject r = McpHttpServer.runInternalTool(ctx, "a11y_global_action", args);
@@ -1483,7 +1490,13 @@ public final class LocalLlmAgent {
             }
 
             // 5) Direct screen-label tap without verb (e.g., "사진", "메뉴", "리뷰", "Photos") (~0.25s)
-            if (!hasOpenVerb && !hasLocateCue && g.length() >= 1 && g.length() <= 20
+            boolean hasActionVerb = gLow.contains("가줘") || gLow.contains("가 줘") || gLow.contains("이동")
+                    || gLow.contains("닫아") || gLow.contains("켜") || gLow.contains("꺼")
+                    || gLow.contains("보내") || gLow.contains("검색") || gLow.contains("올려") || gLow.contains("내려")
+                    || gLow.contains("go ") || gLow.contains("close ") || gLow.contains("search ");
+            String[] words = g.split("\\s+");
+            if (!hasOpenVerb && !hasLocateCue && !hasActionVerb
+                    && g.length() >= 1 && g.length() <= 14 && words.length <= 2
                     && !gLow.contains("스크롤") && !gLow.contains("scroll")
                     && !gLow.contains("입력") && !gLow.contains("type ")
                     && !gLow.contains("그리고") && !gLow.contains("하고") && !gLow.contains("해서") && !gLow.contains("열고")) {
@@ -1491,12 +1504,18 @@ public final class LocalLlmAgent {
                 String dtLow = directTarget.toLowerCase(java.util.Locale.US);
                 if (!dtLow.isEmpty()) {
                     JSONObject dump = McpHttpServer.runInternalTool(ctx, "a11y_dump", new JSONObject().put("max_nodes", 120));
-                    JSONArray nodes = dump != null ? dump.optJSONArray("nodes") : null;
+                    String fgPkg = dump != null ? dump.optString("package", dump.optString("foreground_package", "")) : "";
+                    JSONArray nodes = (dump != null && !"com.djjproject.a11ymcp".equals(fgPkg)) ? dump.optJSONArray("nodes") : null;
                     if (nodes != null) {
                         JSONObject best = null;
                         for (int i = 0; i < nodes.length(); i++) {
                             JSONObject n = nodes.optJSONObject(i);
                             if (n == null) continue;
+                            if (n.optBoolean("editable", n.optBoolean("e", false))) continue;
+                            String cls = n.optString("class", n.optString("cls", ""));
+                            if (cls.contains("EditText")) continue;
+                            String npkg = n.optString("package", n.optString("pkg", ""));
+                            if ("com.djjproject.a11ymcp".equals(npkg)) continue;
                             String txt = n.optString("text", n.optString("t", "")).trim();
                             String desc = n.optString("content_desc", n.optString("desc", n.optString("d", ""))).trim();
                             String txLow = txt.toLowerCase(java.util.Locale.US);

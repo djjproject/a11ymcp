@@ -224,7 +224,6 @@ public final class EdgeLightingOverlay {
             touchPassthrough = true;
             ignoreStopClickUntilMs = Long.MAX_VALUE;
             mainHandler.removeCallbacks(reattachStopPillRunnable);
-            if (activeView == null && stopPillView == null) return;
             if (Looper.myLooper() == Looper.getMainLooper()) {
                 removeStopPillOnMain();
                 syncWindowParamsOnMain();
@@ -261,10 +260,10 @@ public final class EdgeLightingOverlay {
             }
             if (rem > 0) return;
             touchPassthrough = false;
-            ignoreStopClickUntilMs = SystemClock.uptimeMillis() + 800L;
+            ignoreStopClickUntilMs = SystemClock.uptimeMillis() + 1500L;
             mainHandler.removeCallbacks(reattachStopPillRunnable);
             mainHandler.post(() -> syncWindowParamsOnMain());
-            mainHandler.postDelayed(reattachStopPillRunnable, 250L);
+            mainHandler.postDelayed(reattachStopPillRunnable, 1200L);
         }
     }
 
@@ -404,11 +403,19 @@ public final class EdgeLightingOverlay {
         if (dev == null || dev.isVirtual()) {
             return false;
         }
-        if (ev.getPointerCount() > 0) {
-            int toolType = ev.getToolType(0);
-            if (toolType != MotionEvent.TOOL_TYPE_FINGER && toolType != MotionEvent.TOOL_TYPE_STYLUS) {
-                return false;
-            }
+        if ((ev.getSource() & android.view.InputDevice.SOURCE_TOUCHSCREEN) != android.view.InputDevice.SOURCE_TOUCHSCREEN) {
+            return false;
+        }
+        if (ev.getPointerCount() != 1) {
+            return false;
+        }
+        int toolType = ev.getToolType(0);
+        if (toolType != MotionEvent.TOOL_TYPE_FINGER && toolType != MotionEvent.TOOL_TYPE_STYLUS) {
+            return false;
+        }
+        // Synthetic accessibility/input gestures report touchMajor == 0f; real finger touch has physical contact area.
+        if (toolType == MotionEvent.TOOL_TYPE_FINGER && ev.getTouchMajor(0) <= 0f) {
+            return false;
         }
         if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
             long dur = ev.getEventTime() - ev.getDownTime();
@@ -461,13 +468,11 @@ public final class EdgeLightingOverlay {
                         R.string.toast_overlay_emergency_stopped,
                         android.widget.Toast.LENGTH_SHORT).show();
             };
+            // Disabled timer-based long-press auto-trigger to prevent phantom pauses when fullscreen transitions drop ACTION_UP.
+            // Stop pill now triggers strictly on intentional human double-tap.
             final Runnable longPressTask = () -> {
-                if (!humanDownAccepted[0] || touchPassthrough || passthroughDepth.get() > 0) {
-                    return;
-                }
-                longPressTriggered[0] = true;
                 humanDownAccepted[0] = false;
-                triggerEmergencyPause.run();
+                longPressTriggered[0] = false;
             };
             chip.setOnTouchListener((v, ev) -> {
                 int act = ev.getActionMasked();

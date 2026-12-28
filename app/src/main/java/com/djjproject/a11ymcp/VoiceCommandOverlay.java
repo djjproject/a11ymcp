@@ -260,7 +260,7 @@ public final class VoiceCommandOverlay {
             lp.x = (int) (10 * d);
             lp.y = statusBarH + (int) (120 * d);
 
-            final float touchSlop = 10f * d;
+            final float touchSlop = 18f * d;
             final boolean[] dragging = new boolean[]{false};
             final float[] downRawX = new float[1];
             final float[] downRawY = new float[1];
@@ -321,9 +321,10 @@ public final class VoiceCommandOverlay {
         VoiceCommandManager.State st = VoiceCommandManager.getState();
         if (st == VoiceCommandManager.State.LISTENING) {
             VoiceCommandManager.stopListeningOnly();
-        } else if (st == VoiceCommandManager.State.RUNNING || st == VoiceCommandManager.State.SPEAKING) {
+        } else if (st == VoiceCommandManager.State.RUNNING) {
             VoiceCommandManager.stopAll();
         } else {
+            // IDLE or SPEAKING: immediately interrupt any TTS and start listening on single tap
             VoiceCommandManager.setContinuousMode(hostCtx, false);
             VoiceCommandManager.startListening(hostCtx, false);
         }
