@@ -61,6 +61,10 @@ public final class VoiceCommandManager {
     private static volatile boolean sessionActive = false;
     private static volatile boolean continuousSession = false;
     private static final AtomicInteger commandEpoch = new AtomicInteger(0);
+    private static final AtomicInteger recognizerGen = new AtomicInteger(0);
+    private static boolean preferStandardFallback = false;
+    private static boolean readyFiredForGen = false;
+    private static Runnable readyWatchdogRunnable;
     private static int consecutiveErrors = 0;
 
     private static final Runnable restartRunnable = () -> {
@@ -152,6 +156,7 @@ public final class VoiceCommandManager {
             sessionActive = true;
             continuousSession = continuous;
             consecutiveErrors = 0;
+            preferStandardFallback = false;
             startRecognizerInternal(appCtx);
         });
     }
@@ -196,25 +201,43 @@ public final class VoiceCommandManager {
         return def != null ? def : Locale.KOREA;
     }
 
+    private static void cancelReadyWatchdog() {
+        if (readyWatchdogRunnable != null) {
+            MAIN.removeCallbacks(readyWatchdogRunnable);
+            readyWatchdogRunnable = null;
+        }
+    }
+
     private static void destroyRecognizerLocked() {
+        cancelReadyWatchdog();
+        recognizerGen.incrementAndGet();
+        readyFiredForGen = false;
         if (recognizer != null) {
-            try {
-                recognizer.cancel();
-            } catch (Throwable ignored) {
-            }
-            try {
-                recognizer.destroy();
-            } catch (Throwable ignored) {
-            }
+            SpeechRecognizer old = recognizer;
             recognizer = null;
+            try {
+                old.setRecognitionListener(null);
+            } catch (Throwable ignored) {
+            }
+            try {
+                old.cancel();
+            } catch (Throwable ignored) {
+            }
+            try {
+                old.destroy();
+            } catch (Throwable ignored) {
+            }
         }
     }
 
     private static void startRecognizerInternal(Context ctx) {
         destroyRecognizerLocked();
         Context lctx = AppLanguage.wrap(ctx);
+        final boolean useOnDevice = !preferStandardFallback
+                && Build.VERSION.SDK_INT >= 31
+                && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx);
         try {
-            if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)) {
+            if (useOnDevice) {
                 recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx);
             } else if (SpeechRecognizer.isRecognitionAvailable(ctx)) {
                 recognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
@@ -235,9 +258,14 @@ public final class VoiceCommandManager {
             return;
         }
 
+        final int myGen = recognizerGen.incrementAndGet();
+        readyFiredForGen = false;
         recognizer.setRecognitionListener(new RecognitionListener() {
             @Override
             public void onReadyForSpeech(Bundle params) {
+                if (myGen != recognizerGen.get()) return;
+                readyFiredForGen = true;
+                cancelReadyWatchdog();
                 consecutiveErrors = 0;
                 if (LocalLlmAgent.isRunning()) {
                     return;
@@ -269,6 +297,7 @@ public final class VoiceCommandManager {
 
             @Override
             public void onError(int error) {
+                if (myGen != recognizerGen.get()) return;
                 destroyRecognizerLocked();
                 if (!sessionActive) {
                     notifyState(State.IDLE, "");
@@ -299,6 +328,7 @@ public final class VoiceCommandManager {
 
             @Override
             public void onResults(Bundle results) {
+                if (myGen != recognizerGen.get()) return;
                 destroyRecognizerLocked();
                 ArrayList<String> matches = results != null
                         ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -391,11 +421,27 @@ public final class VoiceCommandManager {
         intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
         intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
-        if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)) {
+        if (useOnDevice) {
             intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
         }
         try {
             recognizer.startListening(intent);
+            cancelReadyWatchdog();
+            readyWatchdogRunnable = () -> {
+                if (myGen != recognizerGen.get() || readyFiredForGen) return;
+                destroyRecognizerLocked();
+                if (!preferStandardFallback && useOnDevice && sessionActive && appCtx != null) {
+                    preferStandardFallback = true;
+                    startRecognizerInternal(appCtx);
+                } else {
+                    sessionActive = false;
+                    continuousSession = false;
+                    if (!LocalLlmAgent.isRunning()) {
+                        notifyState(State.IDLE, lctx.getString(R.string.voice_cmd_stt_unavailable));
+                    }
+                }
+            };
+            MAIN.postDelayed(readyWatchdogRunnable, 3500L);
             String wake = getWakeWord(ctx);
             String status = wake.isEmpty()
                     ? lctx.getString(continuousSession ? R.string.voice_cmd_listening_continuous : R.string.voice_cmd_listening)
