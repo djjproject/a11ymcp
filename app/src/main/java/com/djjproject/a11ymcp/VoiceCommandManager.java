@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Real-time voice command controller backed by Android SpeechRecognizer (preferring on-device STT)
@@ -59,11 +60,12 @@ public final class VoiceCommandManager {
     private static volatile State currentState = State.IDLE;
     private static volatile boolean sessionActive = false;
     private static volatile boolean continuousSession = false;
+    private static final AtomicInteger commandEpoch = new AtomicInteger(0);
     private static int consecutiveErrors = 0;
 
     private static final Runnable restartRunnable = () -> {
         if (!sessionActive || !continuousSession || appCtx == null) return;
-        if (LocalLlmAgent.isRunning() || currentState == State.SPEAKING) return;
+        if (currentState == State.SPEAKING) return;
         startRecognizerInternal(appCtx);
     };
 
@@ -141,8 +143,8 @@ public final class VoiceCommandManager {
             return;
         }
         if (LocalLlmAgent.isRunning()) {
-            notifyState(State.RUNNING, AppLanguage.wrap(appCtx).getString(R.string.local_llm_agent_running));
-            return;
+            commandEpoch.incrementAndGet();
+            LocalLlmAgent.cancel();
         }
         MAIN.post(() -> {
             MAIN.removeCallbacks(restartRunnable);
@@ -237,11 +239,16 @@ public final class VoiceCommandManager {
             @Override
             public void onReadyForSpeech(Bundle params) {
                 consecutiveErrors = 0;
+                if (LocalLlmAgent.isRunning()) {
+                    return;
+                }
                 String wake = getWakeWord(ctx);
                 String status = wake.isEmpty()
                         ? lctx.getString(continuousSession ? R.string.voice_cmd_listening_continuous : R.string.voice_cmd_listening)
                         : lctx.getString(R.string.voice_cmd_listening_wake_fmt, wake);
+                if (!LocalLlmAgent.isRunning()) {
                 notifyState(State.LISTENING, status);
+            }
             }
 
             @Override
@@ -325,13 +332,38 @@ public final class VoiceCommandManager {
                 }
 
                 notifyPartial(command);
+                if (isStopCommand(command)) {
+                    commandEpoch.incrementAndGet();
+                    stopTts();
+                    if (LocalLlmAgent.isRunning()) {
+                        LocalLlmAgent.cancel();
+                    }
+                    if (sessionActive && continuousSession) {
+                        currentState = State.LISTENING;
+                        notifyState(State.LISTENING, lctx.getString(R.string.voice_cmd_listening_continuous));
+                        MAIN.removeCallbacks(restartRunnable);
+                        MAIN.postDelayed(restartRunnable, 400L);
+                    } else {
+                        sessionActive = false;
+                        notifyState(State.IDLE, "");
+                    }
+                    return;
+                }
                 for (VoiceListener l : listeners) {
                     try {
                         l.onFinalCommand(command);
                     } catch (Throwable ignored) {
                     }
                 }
-                executeVoiceAgentCommand(ctx, command);
+                if (LocalLlmAgent.isRunning()) {
+                    commandEpoch.incrementAndGet();
+                    stopTts();
+                    LocalLlmAgent.cancel();
+                    final String nextCmd = command;
+                    MAIN.postDelayed(() -> executeVoiceAgentCommand(ctx, nextCmd), 250L);
+                } else {
+                    executeVoiceAgentCommand(ctx, command);
+                }
             }
 
             @Override
@@ -402,13 +434,30 @@ public final class VoiceCommandManager {
         return after.isEmpty() ? null : after;
     }
 
+    private static boolean isStopCommand(String text) {
+        if (text == null) return false;
+        String t = text.trim().toLowerCase(Locale.ROOT)
+                .replace(".", "").replace("!", "").replace("?", "").replace(" ", "");
+        return "중지".equals(t) || "멈춰".equals(t) || "그만".equals(t) || "정지".equals(t)
+                || "취소".equals(t) || "중단".equals(t)
+                || "stop".equals(t) || "cancel".equals(t) || "halt".equals(t) || "pause".equals(t);
+    }
+
     private static void executeVoiceAgentCommand(Context ctx, String goal) {
+        final int myEpoch = commandEpoch.incrementAndGet();
         Context lctx = AppLanguage.wrap(ctx);
         notifyState(State.RUNNING, goal);
+        // Keep microphone open in parallel during continuous mode so the user can barge in mid-action.
+        if (sessionActive && continuousSession) {
+            MAIN.removeCallbacks(restartRunnable);
+            MAIN.postDelayed(restartRunnable, 650L);
+        }
         final int maxSteps = LocalLlmManager.getAgentMaxSteps(ctx);
         new Thread(() -> {
             JSONObject res = LocalLlmAgent.run(ctx, goal, maxSteps, 0.1f, (step, total, msg) -> {
+                if (myEpoch != commandEpoch.get()) return;
                 MAIN.post(() -> {
+                    if (myEpoch != commandEpoch.get()) return;
                     for (VoiceListener l : listeners) {
                         try {
                             l.onAgentStep(step, total, msg);
@@ -417,6 +466,9 @@ public final class VoiceCommandManager {
                     }
                 });
             });
+            if (myEpoch != commandEpoch.get()) {
+                return;
+            }
             boolean ok = res != null && res.optBoolean("ok", false);
             String summary = res != null
                     ? res.optString("summary", res.optString("hint", res.optString("error", "")))
@@ -426,6 +478,9 @@ public final class VoiceCommandManager {
             }
             final String finalSummary = summary;
             MAIN.post(() -> {
+                if (myEpoch != commandEpoch.get()) {
+                    return;
+                }
                 for (VoiceListener l : listeners) {
                     try {
                         l.onAgentFinished(ok, finalSummary);
@@ -434,7 +489,11 @@ public final class VoiceCommandManager {
                 }
                 boolean shouldResume = sessionActive && continuousSession;
                 if (isTtsEnabled(ctx) && !finalSummary.isEmpty()) {
+                    // Close barge-in mic while TTS speaks to prevent speaker echo feedback.
+                    MAIN.removeCallbacks(restartRunnable);
+                    destroyRecognizerLocked();
                     speakSummary(ctx, finalSummary, () -> {
+                        if (myEpoch != commandEpoch.get()) return;
                         currentState = State.IDLE;
                         if (shouldResume && sessionActive && continuousSession) {
                             notifyState(State.LISTENING, lctx.getString(R.string.voice_cmd_listening_continuous));
