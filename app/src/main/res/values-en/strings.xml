@@ -1374,7 +1374,7 @@ Proceed?</string>
     <string name="ai_trace_clear_success">All AI execution history has been deleted.</string>
     <string name="ai_trace_description_hint">Description</string>
     <string name="local_llm_engine_title">Local LLM Engine · Performance</string>
-    <string name="local_llm_backend_label">Acceleration Backend (Auto: Vulkan → OpenCL → CPU)</string>
+    <string name="local_llm_backend_label">Acceleration Backend (Auto: NPU → Vulkan → OpenCL → CPU)</string>
     <string name="local_llm_backend_auto">Automatic</string>
     <string name="local_llm_idle_unload_label">Automatic Memory Unload (Idle Timeout)</string>
     <string name="local_llm_idle_30_seconds">30 seconds</string>

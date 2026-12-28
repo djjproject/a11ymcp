@@ -1374,7 +1374,7 @@
     <string name="ai_trace_clear_success">AI 실행 기록을 모두 삭제했습니다.</string>
     <string name="ai_trace_description_hint">설명</string>
     <string name="local_llm_engine_title">로컬 LLM 엔진 · 성능</string>
-    <string name="local_llm_backend_label">가속 백엔드 (자동: Vulkan → OpenCL → CPU)</string>
+    <string name="local_llm_backend_label">가속 백엔드 (자동: NPU → Vulkan → OpenCL → CPU)</string>
     <string name="local_llm_backend_auto">자동</string>
     <string name="local_llm_idle_unload_label">자동 메모리 해제 (유휴 대기 시간)</string>
     <string name="local_llm_idle_30_seconds">30초</string>

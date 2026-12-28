@@ -37,7 +37,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: hexagon_out
-          key: libllama-arm64-5090ef28-hex-v1-${{ hashFiles('llama_jni/**') }}
+          key: libllama-arm64-5090ef28-hex-v2-${{ hashFiles('llama_jni/**') }}
 
       - name: Build libllama_jni.so with GGML_HEXAGON=ON and HTP skels
         if: steps.cache-hex.outputs.cache-hit != 'true'
@@ -107,9 +107,16 @@ jobs:
             -DCMAKE_CXX_FLAGS="-march=armv8.2-a+dotprod+fp16 $VK_CXX $CL_INC"
 
           cmake --build llama_jni/build-hex --target llama_jni -j"$(nproc)"
+          HTP_TARGETS="$(cmake --build llama_jni/build-hex --target help | grep -oE 'htp-v[0-9]+' | sort -u || true)"
+          echo "Detected HTP targets: ${HTP_TARGETS:-none}"
+          for t in $HTP_TARGETS; do
+            echo "Building HTP skeleton target: $t"
+            cmake --build llama_jni/build-hex --target "$t" -j"$(nproc)"
+          done
           "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded llama_jni/build-hex/libllama_jni.so
           cp llama_jni/build-hex/libllama_jni.so hexagon_out/
           find llama_jni/build-hex -name 'libggml-htp-*.so' -exec cp {} hexagon_out/ \;
+          echo "=== Packaged Hexagon native libs ==="
           ls -lh hexagon_out/
 
       - name: Upload Hexagon-enabled llama_jni + HTP skels

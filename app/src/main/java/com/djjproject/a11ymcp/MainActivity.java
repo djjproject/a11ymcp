@@ -4594,7 +4594,7 @@ public class MainActivity extends Activity {
         LinearLayout segGpu = makeSegmentedSection(
                 cardEngine,
                 getString(R.string.local_llm_backend_label),
-                new String[]{getString(R.string.local_llm_backend_auto), "Hexagon", "Vulkan", "OpenCL", "CPU"},
+                new String[]{getString(R.string.local_llm_backend_auto), "NPU", "Vulkan", "OpenCL", "CPU"},
                 new String[]{
                         LocalLlmManager.GPU_MODE_AUTO,
                         LocalLlmManager.GPU_MODE_HEXAGON,
