@@ -171,6 +171,40 @@ jobs:
 
           export HEXAGON_SDK_ROOT="$HEX_ROOT"
           export ANDROID_NDK_HOME="$NDK_HOME"
+          HEX_PRESET_ARGS="$(python3 - << 'PYEOF'
+import json, os, shlex
+with open("llama_jni/llama.cpp/docs/backend/snapdragon/CMakeUserPresets.json", "r", encoding="utf-8") as f:
+    data = json.load(f)
+presets = {p["name"]: p for p in data.get("configurePresets", [])}
+def merge(name):
+    p = presets.get(name, {})
+    out = {}
+    inh = p.get("inherits", [])
+    if isinstance(inh, str): inh = [inh]
+    for parent in inh:
+        out.update(merge(parent))
+    for k, v in p.get("cacheVariables", {}).items():
+        if isinstance(v, dict):
+            v = v.get("value", "")
+        out[k] = str(v)
+    return out
+vars_map = merge("arm64-android-snapdragon-release")
+skip = {"CMAKE_TOOLCHAIN_FILE", "ANDROID_ABI", "ANDROID_PLATFORM", "ANDROID_STL",
+        "CMAKE_BUILD_TYPE", "GGML_OPENCL", "GGML_VULKAN", "GGML_HEXAGON",
+        "BUILD_SHARED_LIBS", "CMAKE_INSTALL_PREFIX", "CMAKE_C_FLAGS", "CMAKE_CXX_FLAGS",
+        "OpenCL_INCLUDE_DIR", "OpenCL_LIBRARY", "Vulkan_INCLUDE_DIR", "Vulkan_LIBRARY"}
+args = []
+for k, v in vars_map.items():
+    if k in skip:
+        continue
+    v = os.path.expandvars(v.replace("$env{", "${"))
+    if "$" in v:
+        continue
+    args.append(f"-D{k}={v}")
+print(" ".join(shlex.quote(a) for a in args))
+PYEOF
+)"
+          echo "Preset extra args: ${HEX_PRESET_ARGS}"
 
           cmake -S llama_jni -B llama_jni/build-hex -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$NDK_HOME/build/cmake/android.toolchain.cmake" \
@@ -178,9 +212,11 @@ jobs:
             -DANDROID_PLATFORM=android-29 \
             -DANDROID_STL=c++_static \
             -DCMAKE_BUILD_TYPE=Release \
+            -DPREBUILT_LIB_DIR=android_aarch64 \
             -DLLAMA_CPP_DIR="$PWD/llama_jni/llama.cpp" \
             -DGGML_HEXAGON=ON \
             -DHEXAGON_SDK_ROOT="$HEX_ROOT" \
+            $HEX_PRESET_ARGS \
             -DGGML_VULKAN="$VULKAN_FLAG" \
             -DGGML_OPENCL="$CL_FLAG" \
             $CL_ARGS \
