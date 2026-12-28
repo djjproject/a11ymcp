@@ -9,7 +9,11 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import java.util.ArrayDeque;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -38,6 +42,8 @@ public final class VoiceCommandOverlay {
     private static TextView tvCaption;
     private static Context hostCtx;
     private static boolean showing = false;
+    private static final ArrayDeque<String> captionHistory = new ArrayDeque<>();
+    private static boolean lastCaptionTransient = false;
 
     private static final Runnable hideCaptionRunnable = () -> {
         if (tvCaption != null && VoiceCommandManager.getState() == VoiceCommandManager.State.IDLE) {
@@ -55,33 +61,33 @@ public final class VoiceCommandOverlay {
         public void onPartialText(String text) {
             if (tvCaption == null || text == null || text.isEmpty()) return;
             MAIN.removeCallbacks(hideCaptionRunnable);
-            tvCaption.setVisibility(View.VISIBLE);
-            tvCaption.setText("“" + text + "”");
+            pushCaptionLine("“" + text + "”", true);
         }
 
         @Override
         public void onFinalCommand(String command) {
             if (tvCaption == null || command == null || command.isEmpty()) return;
             MAIN.removeCallbacks(hideCaptionRunnable);
-            tvCaption.setVisibility(View.VISIBLE);
-            tvCaption.setText("▶ " + command);
+            captionHistory.clear();
+            lastCaptionTransient = false;
+            pushCaptionLine("▶ " + command, false);
         }
 
         @Override
         public void onAgentStep(int step, int maxSteps, String msg) {
             if (tvCaption == null) return;
             MAIN.removeCallbacks(hideCaptionRunnable);
-            tvCaption.setVisibility(View.VISIBLE);
-            tvCaption.setText("[" + step + "/" + maxSteps + "] " + (msg != null ? msg : ""));
+            String m = msg != null ? msg.trim() : "";
+            boolean isTransient = m.contains("화면을 보는 중") || m.contains("Watching screen") || m.contains("분석 중");
+            pushCaptionLine("[" + step + "/" + maxSteps + "] " + m, isTransient);
         }
 
         @Override
         public void onAgentFinished(boolean ok, String summary) {
             if (tvCaption == null) return;
             MAIN.removeCallbacks(hideCaptionRunnable);
-            tvCaption.setVisibility(View.VISIBLE);
-            tvCaption.setText((ok ? "✓ " : "✗ ") + (summary != null ? summary : ""));
-            MAIN.postDelayed(hideCaptionRunnable, 4500L);
+            pushCaptionLine((ok ? "✓ " : "✗ ") + (summary != null ? summary : ""), false);
+            MAIN.postDelayed(hideCaptionRunnable, 6000L);
         }
     };
 
@@ -133,9 +139,9 @@ public final class VoiceCommandOverlay {
             tvCaption = new TextView(wmCtx);
             tvCaption.setTextSize(12f);
             tvCaption.setTextColor(Color.WHITE);
-            tvCaption.setMaxLines(3);
+            tvCaption.setMaxLines(6);
             tvCaption.setEllipsize(TextUtils.TruncateAt.END);
-            tvCaption.setMaxWidth((int) (240 * d));
+            tvCaption.setMaxWidth((int) (275 * d));
             tvCaption.setPadding((int) (12 * d), (int) (7 * d), (int) (12 * d), (int) (7 * d));
             GradientDrawable capBg = new GradientDrawable();
             capBg.setColor(0xE8101622);
@@ -269,6 +275,31 @@ public final class VoiceCommandOverlay {
         }
     }
 
+    private static void pushCaptionLine(String line, boolean transientLine) {
+        if (tvCaption == null || line == null || line.isEmpty()) return;
+        if (lastCaptionTransient && !captionHistory.isEmpty()) {
+            captionHistory.removeLast();
+        }
+        captionHistory.addLast(line);
+        while (captionHistory.size() > 3) {
+            captionHistory.removeFirst();
+        }
+        lastCaptionTransient = transientLine;
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        int idx = 0;
+        int total = captionHistory.size();
+        for (String item : captionHistory) {
+            if (idx > 0) sb.append("\n");
+            int start = sb.length();
+            sb.append(item);
+            int color = (idx == total - 1) ? 0xFFFFFFFF : 0xA8CBD5E1;
+            sb.setSpan(new ForegroundColorSpan(color), start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            idx++;
+        }
+        tvCaption.setVisibility(View.VISIBLE);
+        tvCaption.setText(sb);
+    }
+
     public static void hide() {
         MAIN.post(() -> {
             MAIN.removeCallbacks(hideCaptionRunnable);
@@ -286,6 +317,8 @@ public final class VoiceCommandOverlay {
             tvPillLabel = null;
             tvCloseBtn = null;
             tvCaption = null;
+            captionHistory.clear();
+            lastCaptionTransient = false;
             showing = false;
         });
     }
