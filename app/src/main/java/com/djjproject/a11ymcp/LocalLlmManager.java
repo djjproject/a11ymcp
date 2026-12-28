@@ -306,6 +306,8 @@ public final class LocalLlmManager {
     private static volatile long nativeModelMemMb = 0L;
     private static volatile boolean gpuAvailCached = false;
     private static volatile String gpuNameCached = "";
+    private static volatile boolean hexagonAvailCached = false;
+    private static volatile String hexagonNameCached = "";
     private static volatile boolean openclAvailCached = false;
     private static volatile String openclNameCached = "";
     private static volatile boolean vulkanAvailCached = false;
@@ -1079,6 +1081,8 @@ public final class LocalLlmManager {
             }
             out.put("gpu_available", gpuAvailCached);
             out.put("gpu_name", gpuNameCached);
+            out.put("hexagon_available", hexagonAvailCached);
+            out.put("hexagon_name", hexagonNameCached);
             out.put("opencl_available", openclAvailCached);
             out.put("opencl_name", openclNameCached);
             out.put("vulkan_available", vulkanAvailCached);
@@ -1150,12 +1154,15 @@ public final class LocalLlmManager {
             if (!hasNative) {
                 out.put("native_error", nativeLoadError);
             } else {
+                ensureAdspLibraryPath(ctx);
                 JSONObject st = new JSONObject(nativeGetStatus());
                 if (st.optBoolean("busy", false)) {
                     return getLiveStatusJson(ctx);
                 }
                 gpuAvailCached = st.optBoolean("gpu_available", false);
                 gpuNameCached = st.optString("gpu_name", "");
+                hexagonAvailCached = st.optBoolean("hexagon_available", false);
+                hexagonNameCached = st.optString("hexagon_name", "");
                 openclAvailCached = st.optBoolean("opencl_available", false);
                 openclNameCached = st.optString("opencl_name", "");
                 vulkanAvailCached = st.optBoolean("vulkan_available", false);
@@ -1172,6 +1179,8 @@ public final class LocalLlmManager {
                 }
                 out.put("gpu_available", gpuAvailCached);
                 out.put("gpu_name", gpuNameCached);
+                out.put("hexagon_available", hexagonAvailCached);
+                out.put("hexagon_name", hexagonNameCached);
                 out.put("opencl_available", openclAvailCached);
                 out.put("opencl_name", openclNameCached);
                 out.put("vulkan_available", vulkanAvailCached);
