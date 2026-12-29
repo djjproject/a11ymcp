@@ -134,9 +134,16 @@ public final class LocalLlmAgent {
 
     public static final String BASE_SYSTEM_PROMPT =
             "/no_think\n"
-            + "You are an Android phone control agent with access to ALL a11y_* MCP tools.\n"
-            + "Reply ONLY with one compact JSON object: {\"tool\":\"<name>\",\"args\":{...}} (no markdown, no thinking, no null values).\n"
-            + "Core tools (ready to call directly):\n"
+            + "You are an Android phone control agent. Reply ONLY with one compact JSON object: {\"tool\":\"<name>\",\"args\":{...}} (no markdown, no thinking, no null values).\n"
+            + "Core tools:\n"
+            + "- a11y_click_node: {\"node_id\":12} (preferred when #id is in [Screen]) or {\"text\":\"exact visible label\"} or {\"desc\":\"description\"}\n"
+            + "- a11y_set_text: {\"text\":\"input text\",\"submit\":true} (optional \"node_id\":12)\n"
+            + "- a11y_scroll: {\"direction\":\"down|up|left|right\"}\n"
+            + "- a11y_tap: {\"x\":540,\"y\":1200}\n"
+            + "- a11y_launch_app: {\"query\":\"installed Android app name or package ONLY\"}\n"
+            + "- a11y_open_url: {\"url\":\"https://...\"}\n"
+            + "- a11y_global_action: {\"action\":\"back|home|recents|notifications|quick_settings|enter\"}\n"
+            + "- a11y_dump: {} (refresh [Screen] if missing or outdated)\n"
             + "- a11y_set_connectivity: {\"target\":\"wifi|bluetooth|data|dnd|airplane|nfc\",\"enabled\":true|false}\n"
             + "- a11y_set_volume: {\"stream\":\"music|ring|alarm\",\"percent\":0..100} or {\"direction\":\"up|down|mute\"} or {\"ringer_mode\":\"normal|vibrate|silent\"}\n"
             + "- a11y_set_brightness: {\"percent\":0..100} or {\"auto\":true|false}\n"
@@ -144,22 +151,17 @@ public final class LocalLlmAgent {
             + "- a11y_set_timer: {\"seconds\":300,\"message\":\"label\"}\n"
             + "- a11y_set_alarm: {\"hour\":7,\"minute\":30,\"message\":\"label\"}\n"
             + "- a11y_device_status: {}\n"
-            + "- a11y_launch_app: {\"query\":\"installed Android app name or package ONLY\"}\n"
-            + "- a11y_open_url: {\"url\":\"https://...\"}\n"
-            + "- a11y_dump: {} (read current screen UI when interacting with items on screen)\n"
-            + "- a11y_click_node: {\"text\":\"visible label\"} or {\"desc\":\"description\"}\n"
-            + "- a11y_tap: {\"x\":540,\"y\":1200}\n"
-            + "- a11y_set_text: {\"text\":\"input text\",\"submit\":true}\n"
-            + "- a11y_scroll: {\"direction\":\"down|up|left|right\"}\n"
-            + "- a11y_global_action: {\"action\":\"back|home|recents|notifications|quick_settings|enter\"}\n"
-            + "- a11y_find_tools: {\"query\":\"tool name or keyword\"} (get exact args for any other tool listed below)\n"
+            + "- a11y_find_tools: {\"query\":\"keyword\"}\n"
             + "- done: {\"summary\":\"short summary in the selected app language\"}\n"
-            + "Rules: Always prefer Core tools directly (e.g. Wi-Fi/BT/data/DND/airplane/NFC -> a11y_set_connectivity). "
-            + "Use a11y_launch_app ONLY for installed Android apps (e.g., KakaoTalk, YouTube, Naver Map, Settings). "
-            + "NEVER call a11y_launch_app for chat rooms, contacts, messages, menus, folders, or items inside the current app — when the user says 'X 열어줘/들어가줘/눌러줘' for an on-screen item (e.g., a chat room), use a11y_click_node or a11y_dump first. "
-            + "If a11y_launch_app fails, immediately switch to a11y_click_node or a11y_dump. "
-            + "For any other tool in the catalog below, call a11y_find_tools first to inspect its exact args. "
-            + "Never repeat a failed call. Return tool=done immediately once the goal is completed.";
+            + "Rules:\n"
+            + "1. Always read [Screen] first. If the target item (chat room, contact, button, menu, tab, search result) is already in [Screen], click it with a11y_click_node using its node_id (or exact text).\n"
+            + "2. Use a11y_launch_app ONLY to open an installed Android app that is not currently open. NEVER use a11y_launch_app for chat rooms, contacts, menus, or items inside an app.\n"
+            + "3. For multi-step goals (e.g. '카카오톡 열어서 존잘모임 들어가줘'), do NOT return done after step 1 (launching the app): read the updated [Screen] and keep acting until EVERY part of [Goal] is finished.\n"
+            + "4. If the target item is not visible in [Screen], scroll (a11y_scroll) or open search/tab instead of guessing or giving up.\n"
+            + "5. Never repeat a failed call. Return tool=done ONLY when the entire [Goal] is complete.\n"
+            + "Examples:\n"
+            + "- [Screen] has #14 존잘모임, [Goal] '존잘모임 열어줘' -> {\"tool\":\"a11y_click_node\",\"args\":{\"node_id\":14}}\n"
+            + "- [Screen] is Home, [Goal] '카카오톡 열어서 존잘모임 들어가줘' -> Step 1: {\"tool\":\"a11y_launch_app\",\"args\":{\"query\":\"카카오톡\"}} -> Step 2 (after [Screen] shows KakaoTalk): {\"tool\":\"a11y_click_node\",\"args\":{\"text\":\"존잘모임\"}}";
 
     private LocalLlmAgent() {
     }
@@ -211,18 +213,35 @@ public final class LocalLlmAgent {
             String lastFailedSig = "";
             int consecutiveSameFail = 0;
             boolean lastStepSucceeded = false;
+            boolean lastStepWasUiMutating = false;
             String lastSuccessSig = "";
             String lastSuccessBrief = "";
 
             JSONArray allTools = McpHttpServer.listInternalToolsSchema(ctx);
             Set<String> allToolNames = new HashSet<>();
-            String otherToolsCatalog = buildOtherToolsCatalog(allTools, allToolNames);
+            buildOtherToolsCatalog(allTools, allToolNames);
+            // Only expose up to 8 goal-relevant non-core tools so small local LLMs stay focused.
+            LinkedHashMap<String, String> goalMatchedTools = new LinkedHashMap<>();
+            addMatchedTools(allTools, userGoal, 8, goalMatchedTools);
+            String otherToolsCatalog = goalMatchedTools.isEmpty() ? "" : String.join(", ", goalMatchedTools.keySet());
             // Populated on demand via a11y_find_tools so non-core tools never hijack core tasks.
             LinkedHashMap<String, String> inspectedTools = new LinkedHashMap<>();
 
-            // On-demand screen tracking: do NOT dump A11yMCP's own UI on step 1!
+            // Observation-First: capture [Screen] immediately on step 1 whenever the user is in another app
+            // (e.g. KakaoTalk, Home, Chrome) so the LLM sees visible UI items before choosing its first action.
             String lastScreenSummary = null;
             boolean needsScreenRefresh = false;
+            try {
+                McpAccessibilityService svcInit = McpAccessibilityService.getInstance();
+                if (svcInit != null) {
+                    int initDid = McpAccessibilityService.getTargetDisplayId();
+                    String initFg = svcInit.getForegroundPackageOnDisplay(initDid);
+                    if (initFg != null && !initFg.isEmpty() && !ctx.getPackageName().equals(initFg)) {
+                        needsScreenRefresh = true;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
 
             try {
                 for (int step = 1; step <= limit; step++) {
@@ -282,7 +301,11 @@ public final class LocalLlmAgent {
                         prompt.append("\n[History]\n").append(history);
                     }
                     if (lastStepSucceeded) {
-                        prompt.append("\nLast step SUCCEEDED. If [Goal] is now complete, you MUST return {\"tool\":\"done\",\"args\":{\"summary\":\"<" + ctx.getString(R.string.agent_summary_language_instruction) + ">\"}} and do NOT repeat the same tool.");
+                        if (lastStepWasUiMutating) {
+                            prompt.append("\nLast UI action succeeded and [Screen] above is now updated. Check EVERY part of [Goal]: if any step still remains (e.g. clicking an item, searching, typing, sending), execute the next action now. Return tool=done ONLY when the entire [Goal] is visibly complete.");
+                        } else {
+                            prompt.append("\nLast step SUCCEEDED. If [Goal] is now complete, return {\"tool\":\"done\",\"args\":{\"summary\":\"<" + ctx.getString(R.string.agent_summary_language_instruction) + ">\"}} and do NOT repeat the same tool.");
+                        }
                     }
                     prompt.append("\nStep ").append(step).append("/").append(limit)
                             .append(thinkingEnabled
@@ -452,8 +475,10 @@ public final class LocalLlmAgent {
                     emit(listener, step, limit,
                             (toolOk ? ctx.getString(R.string.agent_tool_success_prefix) : ctx.getString(R.string.agent_tool_error_prefix)) + toolName + " · " + resBrief);
 
+                    boolean isUiMut = UI_MUTATING_TOOLS.contains(toolName);
                     if (!toolOk) {
                         lastStepSucceeded = false;
+                        lastStepWasUiMutating = false;
                         lastSuccessSig = "";
                         lastSuccessBrief = "";
                         if (callSig.equals(lastFailedSig)) {
@@ -467,21 +492,31 @@ public final class LocalLlmAgent {
                             emit(listener, step, limit, summary);
                             break;
                         }
+                        // Refresh screen on failed UI click/input so the LLM sees the latest UI before retrying
+                        if (isUiMut) {
+                            needsScreenRefresh = true;
+                        }
                     } else {
                         lastFailedSig = "";
                         consecutiveSameFail = 0;
                         lastStepSucceeded = true;
+                        lastStepWasUiMutating = isUiMut;
                         lastSuccessSig = callSig;
                         lastSuccessBrief = resBrief;
                     }
 
-                    // Refresh screen only after UI-mutating actions
-                    if (toolOk && UI_MUTATING_TOOLS.contains(toolName)) {
+                    // Refresh screen after UI-mutating actions, waiting properly for app launches to render
+                    if (toolOk && isUiMut) {
                         needsScreenRefresh = true;
-                        try {
-                            Thread.sleep(450L);
-                        } catch (InterruptedException ignored) {
-                            break;
+                        if ("a11y_launch_app".equals(toolName) || "a11y_open_url".equals(toolName)) {
+                            String targetPkg = toolArgs.optString("package_name", "").trim();
+                            waitForAppForegroundSettle(targetPkg, 2400L);
+                        } else {
+                            try {
+                                Thread.sleep(550L);
+                            } catch (InterruptedException ignored) {
+                                break;
+                            }
                         }
                     }
                 }
@@ -714,13 +749,51 @@ public final class LocalLlmAgent {
         return new ScreenCapture(summary, formatDisplayLabel(ctx, mode, did, pkg));
     }
 
+    private static void waitForAppForegroundSettle(String targetPkg, long maxWaitMs) {
+        long deadline = android.os.SystemClock.uptimeMillis() + maxWaitMs;
+        McpAccessibilityService svc = McpAccessibilityService.getInstance();
+        int did = McpAccessibilityService.getTargetDisplayId();
+        String initialFg = (svc != null && did >= 0) ? svc.getForegroundPackageOnDisplay(did) : "";
+        boolean switched = false;
+        while (android.os.SystemClock.uptimeMillis() < deadline) {
+            if (cancelRequested.get()) return;
+            try {
+                Thread.sleep(200L);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            if (svc != null && did >= 0) {
+                String fg = svc.getForegroundPackageOnDisplay(did);
+                if (fg != null && !fg.isEmpty()) {
+                    if (!targetPkg.isEmpty() && targetPkg.equals(fg)) {
+                        switched = true;
+                        break;
+                    }
+                    if (!fg.equals(initialFg)) {
+                        switched = true;
+                        break;
+                    }
+                }
+            }
+        }
+        // Extra render settle time so the newly opened app finishes inflating its UI nodes
+        if (!cancelRequested.get()) {
+            try {
+                Thread.sleep(switched ? 550L : 350L);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
     private static String captureCompactScreenSummary(Context ctx) {
         try {
             JSONObject dumpArgs = new JSONObject();
             dumpArgs.put("format", "compact");
             dumpArgs.put("diff", false);
             dumpArgs.put("interactive_only", true);
-            dumpArgs.put("max_nodes", 30);
+            dumpArgs.put("max_nodes", 65);
             JSONObject dumpRes = McpHttpServer.runInternalTool(ctx, "a11y_dump", dumpArgs);
             if (!dumpRes.optBoolean("ok", false)) {
                 String reason = dumpRes.optString("error", dumpRes.optString("text", "screen unavailable"));
@@ -739,7 +812,7 @@ public final class LocalLlmAgent {
                 if (!pkg.isEmpty()) {
                     sb.append("Package: ").append(pkg).append("\n");
                 }
-                sb.append(tree.length() > 1100 ? tree.substring(0, 1100) : tree);
+                sb.append(tree.length() > 2400 ? tree.substring(0, 2400) : tree);
                 return sb.toString();
             }
             JSONArray nodes = dumpRes.optJSONArray("nodes");
@@ -760,7 +833,7 @@ public final class LocalLlmAgent {
             }
 
             int shown = 0;
-            int maxNodes = 28;
+            int maxNodes = 50;
             for (int i = 0; i < nodes.length() && shown < maxNodes; i++) {
                 JSONObject n = nodes.optJSONObject(i);
                 if (n == null) continue;
