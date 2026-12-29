@@ -8,12 +8,14 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -24,6 +26,7 @@ import android.widget.Toast;
 import java.util.ArrayDeque;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Top-center Dynamic Island-style capsule overlay for Local LLM voice/vision control.
@@ -44,6 +47,9 @@ public final class VoiceCommandOverlay {
     private static TextView tvCaption;
     private static Context hostCtx;
     private static boolean showing = false;
+    private static final AtomicInteger passthroughDepth = new AtomicInteger(0);
+    private static volatile boolean touchPassthrough = false;
+    private static volatile long ignoreTouchUntilMs = 0L;
     private static final ArrayDeque<String> captionHistory = new ArrayDeque<>();
     private static boolean lastCaptionTransient = false;
 
@@ -143,6 +149,72 @@ public final class VoiceCommandOverlay {
         }
     }
 
+    private static boolean isHumanTouch(MotionEvent ev) {
+        if (ev == null) return false;
+        if (touchPassthrough || SystemClock.uptimeMillis() < ignoreTouchUntilMs) return false;
+        if ((ev.getSource() & InputDevice.SOURCE_TOUCHSCREEN) != InputDevice.SOURCE_TOUCHSCREEN) return false;
+        if (ev.getPointerCount() > 0 && ev.getTouchMajor(0) <= 0f && ev.getSize(0) <= 0f) return false;
+        return true;
+    }
+
+    private static boolean applyPassthroughFlagOnMain(boolean enable) {
+        if (!showing || wm == null || rootView == null || lp == null) return false;
+        int prev = lp.flags;
+        if (enable) {
+            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        } else {
+            lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        }
+        if (lp.flags == prev) return false;
+        try {
+            wm.updateViewLayout(rootView, lp);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static void setTouchPassthrough(boolean passthrough) {
+        if (passthrough) {
+            passthroughDepth.incrementAndGet();
+            touchPassthrough = true;
+            ignoreTouchUntilMs = Long.MAX_VALUE;
+            if (!showing || rootView == null) return;
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                applyPassthroughFlagOnMain(true);
+                return;
+            }
+            final boolean[] changed = new boolean[]{false};
+            CountDownLatch latch = new CountDownLatch(1);
+            MAIN.post(() -> {
+                try {
+                    changed[0] = applyPassthroughFlagOnMain(true);
+                } finally {
+                    latch.countDown();
+                }
+            });
+            try {
+                latch.await(200L, TimeUnit.MILLISECONDS);
+                if (changed[0]) {
+                    Thread.sleep(65L);
+                }
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        } else {
+            int rem = passthroughDepth.decrementAndGet();
+            if (rem < 0) {
+                passthroughDepth.set(0);
+                rem = 0;
+            }
+            if (rem > 0) return;
+            touchPassthrough = false;
+            ignoreTouchUntilMs = SystemClock.uptimeMillis() + 600L;
+            if (!showing || rootView == null) return;
+            MAIN.post(() -> applyPassthroughFlagOnMain(false));
+        }
+    }
+
     public static boolean show(Context ctx) {
         if (ctx == null) return false;
         Context app = ctx.getApplicationContext();
@@ -211,7 +283,13 @@ public final class VoiceCommandOverlay {
             tvCloseBtn.setTextSize(12f);
             tvCloseBtn.setTextColor(0x99FFFFFF);
             tvCloseBtn.setPadding((int) (10 * d), (int) (2 * d), (int) (4 * d), (int) (2 * d));
-            tvCloseBtn.setOnClickListener(v -> hide());
+            tvCloseBtn.setOnTouchListener((v, ev) -> {
+                if (!isHumanTouch(ev)) return true;
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
+                    hide();
+                }
+                return true;
+            });
             pillBtn.addView(tvCloseBtn);
 
             rootView.addView(pillBtn, new LinearLayout.LayoutParams(
@@ -233,10 +311,13 @@ public final class VoiceCommandOverlay {
             tvCaption.setBackground(capBg);
             tvCaption.setElevation(6 * d);
             tvCaption.setVisibility(View.GONE);
-            tvCaption.setOnClickListener(v -> {
-                if (VoiceCommandManager.getState() == VoiceCommandManager.State.IDLE) {
+            tvCaption.setOnTouchListener((v, ev) -> {
+                if (!isHumanTouch(ev)) return true;
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP
+                        && VoiceCommandManager.getState() == VoiceCommandManager.State.IDLE) {
                     tvCaption.setVisibility(View.GONE);
                 }
+                return true;
             });
             LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -268,6 +349,7 @@ public final class VoiceCommandOverlay {
             final int[] startY = new int[1];
 
             pillBtn.setOnTouchListener((v, ev) -> {
+                if (!isHumanTouch(ev)) return true;
                 switch (ev.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         dragging[0] = false;

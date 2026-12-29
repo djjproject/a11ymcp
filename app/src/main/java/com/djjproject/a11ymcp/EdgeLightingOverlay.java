@@ -220,6 +220,7 @@ public final class EdgeLightingOverlay {
 
     public static void setTouchPassthrough(boolean passthrough) {
         if (passthrough) {
+            VoiceCommandOverlay.setTouchPassthrough(true);
             passthroughDepth.incrementAndGet();
             touchPassthrough = true;
             ignoreStopClickUntilMs = Long.MAX_VALUE;
@@ -259,6 +260,7 @@ public final class EdgeLightingOverlay {
                 rem = 0;
             }
             if (rem > 0) return;
+            VoiceCommandOverlay.setTouchPassthrough(false);
             touchPassthrough = false;
             ignoreStopClickUntilMs = SystemClock.uptimeMillis() + 1500L;
             mainHandler.removeCallbacks(reattachStopPillRunnable);

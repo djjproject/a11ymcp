@@ -912,6 +912,7 @@ public final class LocalLlmAgent {
     }
 
     private static String resolvePackageByQuery(Context ctx, String query) {
+        if (query == null || query.trim().isEmpty()) return null;
         try {
             JSONObject qArgs = new JSONObject();
             qArgs.put("query", query);
@@ -933,8 +934,53 @@ public final class LocalLlmAgent {
                 }
                 JSONObject first = apps.optJSONObject(0);
                 if (first != null) {
-                    return first.optString("package_name", "");
+                    String p = first.optString("package_name", "");
+                    if (!p.isEmpty()) return p;
                 }
+            }
+            // Fallback: match against all installed apps ignoring spaces/dots/punctuation
+            // (e.g., "KakaoTalk" -> "com.kakao.talk", "네이버지도" -> "네이버 지도")
+            String qCompact = query.toLowerCase(Locale.US).replaceAll("[\\s._-]+", "");
+            String aliasKo = null;
+            if ("kakaotalk".equals(qCompact) || "kakao".equals(qCompact)) aliasKo = "카카오톡";
+            else if ("youtube".equals(qCompact)) aliasKo = "유튜브";
+            else if ("navermap".equals(qCompact)) aliasKo = "네이버지도";
+            else if ("googlemaps".equals(qCompact) || "maps".equals(qCompact)) aliasKo = "지도";
+            else if ("settings".equals(qCompact)) aliasKo = "설정";
+            else if ("camera".equals(qCompact)) aliasKo = "카메라";
+            else if ("gallery".equals(qCompact)) aliasKo = "갤러리";
+            else if ("messages".equals(qCompact)) aliasKo = "메시지";
+            else if ("phone".equals(qCompact)) aliasKo = "전화";
+            else if ("chrome".equals(qCompact)) aliasKo = "크롬";
+            else if ("instagram".equals(qCompact)) aliasKo = "인스타그램";
+            else if ("coupang".equals(qCompact)) aliasKo = "쿠팡";
+            else if ("toss".equals(qCompact)) aliasKo = "토스";
+
+            JSONObject allArgs = new JSONObject();
+            allArgs.put("include_system", true);
+            allArgs.put("limit", 250);
+            JSONObject allRes = McpHttpServer.runInternalTool(ctx, "a11y_list_apps", allArgs);
+            JSONArray allApps = allRes.optJSONArray("apps");
+            if (allApps == null) allApps = allRes.optJSONArray("items");
+            if (allApps != null) {
+                String fallbackPkg = null;
+                for (int i = 0; i < allApps.length(); i++) {
+                    JSONObject a = allApps.optJSONObject(i);
+                    if (a == null) continue;
+                    String pkg = a.optString("package_name", "").trim();
+                    if (pkg.isEmpty()) continue;
+                    String labelCompact = a.optString("label", "").trim().toLowerCase(Locale.US).replaceAll("[\\s._-]+", "");
+                    String pkgCompact = pkg.toLowerCase(Locale.US).replaceAll("[\\s._-]+", "");
+                    if (labelCompact.equals(qCompact) || (aliasKo != null && labelCompact.equals(aliasKo))) {
+                        return pkg;
+                    }
+                    if (fallbackPkg == null && qCompact.length() >= 3
+                            && (pkgCompact.contains(qCompact)
+                                || (aliasKo != null && labelCompact.contains(aliasKo)))) {
+                        fallbackPkg = pkg;
+                    }
+                }
+                if (fallbackPkg != null) return fallbackPkg;
             }
         } catch (Throwable ignored) {
         }
