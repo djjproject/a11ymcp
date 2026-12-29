@@ -686,6 +686,11 @@ public class McpAccessibilityService extends AccessibilityService {
         lastCachedCompactSnapshot = null;
     }
 
+    public String getWindowSignature(int displayId) {
+        String fg = getForegroundPackageOnDisplay(displayId);
+        return (fg != null ? fg : "") + "#" + computeWindowSignature(displayId);
+    }
+
     private String computeWindowSignature(int displayId) {
         StringBuilder sb = new StringBuilder();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

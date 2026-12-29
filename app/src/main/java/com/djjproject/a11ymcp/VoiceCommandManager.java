@@ -255,6 +255,7 @@ public final class VoiceCommandManager {
             public void onSpeechStart() {
                 if (!sessionActive || !usingLocalWhisper) return;
                 if (!LocalLlmAgent.isRunning()) {
+                    LocalLlmAgent.preCaptureScreenAsync(ctx);
                     for (VoiceListener l : listeners) {
                         try { l.onPartialText("🎙️ 듣는 중..."); } catch (Throwable ignored) {}
                     }
@@ -366,6 +367,9 @@ public final class VoiceCommandManager {
 
             @Override
             public void onBeginningOfSpeech() {
+                if (!LocalLlmAgent.isRunning()) {
+                    LocalLlmAgent.preCaptureScreenAsync(ctx);
+                }
             }
 
             @Override

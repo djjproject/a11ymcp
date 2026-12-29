@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -33,6 +35,19 @@ public final class LocalLlmAgent {
 
     private static final AtomicBoolean running = new AtomicBoolean(false);
     private static final AtomicBoolean cancelRequested = new AtomicBoolean(false);
+
+    // Speculative screen pre-capture cache populated while user is speaking (6s TTL).
+    private static final ExecutorService PRECAPTURE_EXEC = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "agent-screen-precapture");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final Object PRECAPTURE_LOCK = new Object();
+    private static ScreenCapture cachedPreCapture = null;
+    private static String cachedPreCapturePkg = "";
+    private static int cachedPreCaptureDisplayId = -1;
+    private static long cachedPreCaptureUptimeMs = 0L;
+    private static final long PRECAPTURE_TTL_MS = 6000L;
 
     // Block only recursive self-invocation; all other a11y_* MCP tools are open
     // (existing AppAccessConfig / RiskGuard / SensitiveActionGuard policies still apply).
@@ -134,34 +149,23 @@ public final class LocalLlmAgent {
 
     public static final String BASE_SYSTEM_PROMPT =
             "/no_think\n"
-            + "You are an Android phone control agent. Reply ONLY with one compact JSON object: {\"tool\":\"<name>\",\"args\":{...}} (no markdown, no thinking, no null values).\n"
-            + "Core tools:\n"
-            + "- a11y_click_node: {\"node_id\":12} (preferred when #id is in [Screen]) or {\"text\":\"exact visible label\"} or {\"desc\":\"description\"}\n"
-            + "- a11y_set_text: {\"text\":\"input text\",\"submit\":true} (optional \"node_id\":12)\n"
-            + "- a11y_scroll: {\"direction\":\"down|up|left|right\"}\n"
-            + "- a11y_tap: {\"x\":540,\"y\":1200}\n"
-            + "- a11y_launch_app: {\"query\":\"installed Android app name or package ONLY\"}\n"
-            + "- a11y_open_url: {\"url\":\"https://...\"}\n"
-            + "- a11y_global_action: {\"action\":\"back|home|recents|notifications|quick_settings|enter\"}\n"
-            + "- a11y_dump: {} (refresh [Screen] if missing or outdated)\n"
+            + "Android phone control agent. Reply ONLY with compact JSON (no markdown, no thinking, no null values):\n"
+            + "Fast shortcuts (preferred): {\"do\":\"tap\",\"id\":12} | {\"do\":\"tap\",\"text\":\"label\"} | {\"do\":\"type\",\"id\":12,\"text\":\"abc\",\"submit\":true} | {\"do\":\"launch\",\"app\":\"앱이름\"} | {\"do\":\"scroll\",\"dir\":\"down|up|left|right\"} | {\"do\":\"back\"} | {\"do\":\"home\"} | {\"do\":\"done\",\"summary\":\"...\"}\n"
+            + "Batch (2-3 obvious steps on same screen, e.g. tap input + type): {\"actions\":[{\"do\":\"tap\",\"id\":5},{\"do\":\"type\",\"text\":\"강남역\",\"submit\":true}]}\n"
+            + "Or full MCP tool JSON {\"tool\":\"<name>\",\"args\":{...}} for:\n"
+            + "- a11y_tap: {\"x\":540,\"y\":1200} | a11y_open_url: {\"url\":\"https://...\"} | a11y_dump: {} | a11y_find_tools: {\"query\":\"keyword\"}\n"
             + "- a11y_set_connectivity: {\"target\":\"wifi|bluetooth|data|dnd|airplane|nfc\",\"enabled\":true|false}\n"
             + "- a11y_set_volume: {\"stream\":\"music|ring|alarm\",\"percent\":0..100} or {\"direction\":\"up|down|mute\"} or {\"ringer_mode\":\"normal|vibrate|silent\"}\n"
-            + "- a11y_set_brightness: {\"percent\":0..100} or {\"auto\":true|false}\n"
-            + "- a11y_flashlight: {\"enabled\":true|false}\n"
-            + "- a11y_set_timer: {\"seconds\":300,\"message\":\"label\"}\n"
-            + "- a11y_set_alarm: {\"hour\":7,\"minute\":30,\"message\":\"label\"}\n"
-            + "- a11y_device_status: {}\n"
-            + "- a11y_find_tools: {\"query\":\"keyword\"}\n"
-            + "- done: {\"summary\":\"short summary in the selected app language\"}\n"
+            + "- a11y_set_brightness: {\"percent\":0..100} or {\"auto\":true|false} | a11y_flashlight: {\"enabled\":true|false}\n"
+            + "- a11y_set_timer: {\"seconds\":300,\"message\":\"label\"} | a11y_set_alarm: {\"hour\":7,\"minute\":30,\"message\":\"label\"} | a11y_device_status: {}\n"
             + "Rules:\n"
-            + "1. Always read [Screen] first. If the target item (chat room, contact, button, menu, tab, search result) is already in [Screen], click it with a11y_click_node using its node_id (or exact text).\n"
-            + "2. Use a11y_launch_app ONLY to open an installed Android app that is not currently open. NEVER use a11y_launch_app for chat rooms, contacts, menus, or items inside an app.\n"
-            + "3. For multi-step goals (e.g. '카카오톡 열어서 존잘모임 들어가줘'), do NOT return done after step 1 (launching the app): read the updated [Screen] and keep acting until EVERY part of [Goal] is finished.\n"
-            + "4. If the target item is not visible in [Screen], scroll (a11y_scroll) or open search/tab instead of guessing or giving up.\n"
-            + "5. Never repeat a failed call. Return tool=done ONLY when the entire [Goal] is complete.\n"
+            + "1. Read [Screen] first. If target item (chat room, button, menu, tab) is in [Screen], tap it by id (preferred) or exact text.\n"
+            + "2. Use launch ONLY to open an installed Android app, NEVER for chat rooms/menus inside an app.\n"
+            + "3. For multi-step goals (e.g. '카카오톡 열어서 존잘모임 들어가줘'), do NOT return done after launching: keep acting on updated [Screen] until EVERY part of [Goal] is complete.\n"
+            + "4. If target is not in [Screen], scroll or use search instead of giving up. Never repeat a failed call.\n"
             + "Examples:\n"
-            + "- [Screen] has #14 존잘모임, [Goal] '존잘모임 열어줘' -> {\"tool\":\"a11y_click_node\",\"args\":{\"node_id\":14}}\n"
-            + "- [Screen] is Home, [Goal] '카카오톡 열어서 존잘모임 들어가줘' -> Step 1: {\"tool\":\"a11y_launch_app\",\"args\":{\"query\":\"카카오톡\"}} -> Step 2 (after [Screen] shows KakaoTalk): {\"tool\":\"a11y_click_node\",\"args\":{\"text\":\"존잘모임\"}}";
+            + "- [Screen] has #14 존잘모임, [Goal] '존잘모임 열어줘' -> {\"do\":\"tap\",\"id\":14}\n"
+            + "- [Screen] is Home, [Goal] '카카오톡 열어서 존잘모임 들어가줘' -> Step 1: {\"do\":\"launch\",\"app\":\"카카오톡\"} -> Step 2: {\"do\":\"tap\",\"text\":\"존잘모임\"}";
 
     private LocalLlmAgent() {
     }
@@ -173,6 +177,56 @@ public final class LocalLlmAgent {
     public static void cancel() {
         cancelRequested.set(true);
         LocalLlmManager.cancelGeneration();
+    }
+
+    /**
+     * Speculatively captures the current screen on a background thread while the user is speaking,
+     * so Step 1 can start LLM inference immediately with zero capture delay.
+     */
+    public static void preCaptureScreenAsync(Context ctx) {
+        if (ctx == null || running.get()) return;
+        final Context app = ctx.getApplicationContext();
+        PRECAPTURE_EXEC.execute(() -> {
+            if (running.get()) return;
+            try {
+                McpAccessibilityService svc = McpAccessibilityService.getInstance();
+                if (svc == null) return;
+                int did = McpAccessibilityService.getTargetDisplayId();
+                String fg = svc.getForegroundPackageOnDisplay(did);
+                if (fg == null || fg.isEmpty() || app.getPackageName().equals(fg)) {
+                    return;
+                }
+                ScreenCapture cap = captureCompactScreen(app);
+                if (cap != null && cap.summary != null && !cap.summary.isEmpty()) {
+                    synchronized (PRECAPTURE_LOCK) {
+                        cachedPreCapture = cap;
+                        cachedPreCapturePkg = fg;
+                        cachedPreCaptureDisplayId = did;
+                        cachedPreCaptureUptimeMs = android.os.SystemClock.uptimeMillis();
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    private static ScreenCapture consumeFreshPreCapture(int displayId, String fgPkg) {
+        synchronized (PRECAPTURE_LOCK) {
+            ScreenCapture cap = cachedPreCapture;
+            String pkg = cachedPreCapturePkg;
+            int did = cachedPreCaptureDisplayId;
+            long ts = cachedPreCaptureUptimeMs;
+            cachedPreCapture = null;
+            cachedPreCapturePkg = "";
+            cachedPreCaptureDisplayId = -1;
+            cachedPreCaptureUptimeMs = 0L;
+            if (cap == null || fgPkg == null || fgPkg.isEmpty()) return null;
+            long age = android.os.SystemClock.uptimeMillis() - ts;
+            if (age <= PRECAPTURE_TTL_MS && did == displayId && fgPkg.equals(pkg)) {
+                return cap;
+            }
+            return null;
+        }
     }
 
     public static JSONObject run(Context ctx, String userGoal, int maxSteps, float temperature, AgentListener listener) {
@@ -237,7 +291,13 @@ public final class LocalLlmAgent {
                     int initDid = McpAccessibilityService.getTargetDisplayId();
                     String initFg = svcInit.getForegroundPackageOnDisplay(initDid);
                     if (initFg != null && !initFg.isEmpty() && !ctx.getPackageName().equals(initFg)) {
-                        needsScreenRefresh = true;
+                        ScreenCapture pre = consumeFreshPreCapture(initDid, initFg);
+                        if (pre != null) {
+                            lastScreenSummary = pre.summary;
+                            emit(listener, 1, limit, ctx.getString(R.string.agent_screen_captured_fmt, pre.label));
+                        } else {
+                            needsScreenRefresh = true;
+                        }
                     }
                 }
             } catch (Throwable ignored) {
@@ -309,11 +369,11 @@ public final class LocalLlmAgent {
                     }
                     prompt.append("\nStep ").append(step).append("/").append(limit)
                             .append(thinkingEnabled
-                                    ? ". Return ONLY JSON: {\"tool\":\"...\",\"args\":{...}}"
-                                    : ". Return ONLY JSON: {\"tool\":\"...\",\"args\":{...}} /no_think");
+                                    ? ". Reply ONLY with JSON."
+                                    : ". Reply ONLY with compact JSON /no_think");
 
                     emit(listener, step, limit, ctx.getString(R.string.agent_progress_local_llm));
-                    int stepMaxTokens = thinkingEnabled ? 1024 : 512;
+                    int stepMaxTokens = thinkingEnabled ? 1024 : 256;
                     JSONObject gen = LocalLlmManager.generate(ctx, sysBuf.toString(), prompt.toString(), stepMaxTokens, temp, true);
                     if (cancelRequested.get() || gen.optBoolean("cancelled", false)) {
                         summary = ctx.getString(R.string.agent_summary_stopped);
@@ -350,188 +410,212 @@ public final class LocalLlmAgent {
                         continue;
                     }
 
-                    String toolName = decision.optString("tool", "").trim();
-                    JSONObject toolArgs = stripNullValues(decision.optJSONObject("args"));
+                    List<JSONObject> actionQueue = extractActionQueue(decision);
+                    boolean stopOuterLoop = false;
+                    McpAccessibilityService svcBatch = McpAccessibilityService.getInstance();
+                    int batchDid = McpAccessibilityService.getTargetDisplayId();
+                    String batchStartPkg = (svcBatch != null && batchDid >= 0) ? svcBatch.getForegroundPackageOnDisplay(batchDid) : "";
 
-                    if (toolName.isEmpty() || "done".equalsIgnoreCase(toolName) || "finish".equalsIgnoreCase(toolName)
-                            || decision.optBoolean("done", false)) {
-                        summary = toolArgs.optString("summary", decision.optString("summary", ctx.getString(R.string.agent_task_complete)));
-                        finished = true;
-                        JSONObject stepRec = new JSONObject();
-                        stepRec.put("step", step);
-                        stepRec.put("tool", "done");
-                        stepRec.put("summary", summary);
-                        stepsLog.put(stepRec);
-                        emit(listener, step, limit, ctx.getString(R.string.agent_done_prefix_fmt, summary));
-                        break;
-                    }
+                    for (int ai = 0; ai < actionQueue.size(); ai++) {
+                        JSONObject actObj = normalizeCompactAction(actionQueue.get(ai));
+                        String toolName = actObj.optString("tool", "").trim();
+                        JSONObject toolArgs = stripNullValues(actObj.optJSONObject("args"));
 
-                    // Built-in meta tool: inspect exact schema of any registered MCP tools on demand
-                    if ("a11y_find_tools".equalsIgnoreCase(toolName) || "find_tools".equalsIgnoreCase(toolName)) {
-                        String q = toolArgs.optString("query",
-                                toolArgs.optString("name", toolArgs.optString("q", userGoal)));
-                        LinkedHashMap<String, String> found = new LinkedHashMap<>();
-                        addMatchedTools(allTools, q, 6, found);
-                        for (Map.Entry<String, String> e : found.entrySet()) {
-                            inspectedTools.put(e.getKey(), e.getValue());
+                        if (toolName.isEmpty() || "done".equalsIgnoreCase(toolName) || "finish".equalsIgnoreCase(toolName)
+                                || actObj.optBoolean("done", false)) {
+                            summary = toolArgs.optString("summary", actObj.optString("summary", ctx.getString(R.string.agent_task_complete)));
+                            finished = true;
+                            JSONObject stepRec = new JSONObject();
+                            stepRec.put("step", step);
+                            stepRec.put("tool", "done");
+                            stepRec.put("summary", summary);
+                            stepsLog.put(stepRec);
+                            emit(listener, step, limit, ctx.getString(R.string.agent_done_prefix_fmt, summary));
+                            stopOuterLoop = true;
+                            break;
                         }
-                        String foundNames = found.isEmpty()
-                                ? ctx.getString(R.string.agent_no_matching_tools)
-                                : String.join(", ", found.keySet());
-                        JSONObject stepRec = new JSONObject();
-                        stepRec.put("step", step);
-                        stepRec.put("tool", "a11y_find_tools");
-                        stepRec.put("args", toolArgs);
-                        stepRec.put("ok", true);
-                        stepRec.put("result", foundNames);
-                        stepsLog.put(stepRec);
-                        history.append(step).append(". a11y_find_tools(").append(q).append(") -> ")
-                                .append(foundNames).append("\n");
-                        lastStepSucceeded = false;
-                        emit(listener, step, limit, ctx.getString(R.string.agent_tool_schema_lookup_fmt, q, foundNames));
-                        continue;
-                    }
 
-                    // Explicit on-demand screen dump
-                    if ("a11y_dump".equalsIgnoreCase(toolName) || "dump".equalsIgnoreCase(toolName)) {
-                        emit(listener, step, limit, ctx.getString(R.string.agent_progress_screen_capture));
-                        ScreenCapture cap = captureCompactScreen(ctx);
-                        lastScreenSummary = cap.summary;
-                        needsScreenRefresh = false;
-                        String brief = lastScreenSummary.length() > 90
-                                ? lastScreenSummary.substring(0, 90).replace("\n", " ") + "..."
-                                : lastScreenSummary.replace("\n", " ");
+                        // Built-in meta tool: inspect exact schema of any registered MCP tools on demand
+                        if ("a11y_find_tools".equalsIgnoreCase(toolName) || "find_tools".equalsIgnoreCase(toolName)) {
+                            String q = toolArgs.optString("query",
+                                    toolArgs.optString("name", toolArgs.optString("q", userGoal)));
+                            LinkedHashMap<String, String> found = new LinkedHashMap<>();
+                            addMatchedTools(allTools, q, 6, found);
+                            for (Map.Entry<String, String> e : found.entrySet()) {
+                                inspectedTools.put(e.getKey(), e.getValue());
+                            }
+                            String foundNames = found.isEmpty()
+                                    ? ctx.getString(R.string.agent_no_matching_tools)
+                                    : String.join(", ", found.keySet());
+                            JSONObject stepRec = new JSONObject();
+                            stepRec.put("step", step);
+                            stepRec.put("tool", "a11y_find_tools");
+                            stepRec.put("args", toolArgs);
+                            stepRec.put("ok", true);
+                            stepRec.put("result", foundNames);
+                            stepsLog.put(stepRec);
+                            history.append(step).append(". a11y_find_tools(").append(q).append(") -> ")
+                                    .append(foundNames).append("\n");
+                            lastStepSucceeded = false;
+                            emit(listener, step, limit, ctx.getString(R.string.agent_tool_schema_lookup_fmt, q, foundNames));
+                            break;
+                        }
+
+                        // Explicit on-demand screen dump
+                        if ("a11y_dump".equalsIgnoreCase(toolName) || "dump".equalsIgnoreCase(toolName)) {
+                            emit(listener, step, limit, ctx.getString(R.string.agent_progress_screen_capture));
+                            ScreenCapture cap = captureCompactScreen(ctx);
+                            lastScreenSummary = cap.summary;
+                            needsScreenRefresh = false;
+                            String brief = lastScreenSummary.length() > 90
+                                    ? lastScreenSummary.substring(0, 90).replace("\n", " ") + "..."
+                                    : lastScreenSummary.replace("\n", " ");
+                            JSONObject stepRec = new JSONObject();
+                            stepRec.put("step", step);
+                            stepRec.put("timestamp", formatNowTs());
+                            stepRec.put("tool", "a11y_dump");
+                            stepRec.put("args", toolArgs);
+                            stepRec.put("ok", true);
+                            stepRec.put("display", cap.label);
+                            stepRec.put("result", brief);
+                            stepsLog.put(stepRec);
+                            history.append(step).append(". a11y_dump() -> ").append(cap.label).append("\n");
+                            lastStepSucceeded = false;
+                            emit(listener, step, limit, ctx.getString(R.string.agent_screen_captured_fmt, cap.label));
+                            break;
+                        }
+
+                        // Normalize common small-model tool aliases
+                        NormalizedCall norm = normalizeCall(ctx, toolName, toolArgs, allToolNames);
+                        toolName = norm.toolName;
+                        toolArgs = stripNullValues(norm.args);
+
+                        if (BLOCKED_TOOLS.contains(toolName) || !toolName.startsWith("a11y_")) {
+                            String err = ctx.getString(R.string.agent_tool_unavailable_fmt, toolName);
+                            JSONObject stepRec = new JSONObject();
+                            stepRec.put("step", step);
+                            stepRec.put("tool", toolName);
+                            stepRec.put("ok", false);
+                            stepRec.put("error", err);
+                            stepsLog.put(stepRec);
+                            history.append(step).append(". ").append(toolName).append(" -> rejected\n");
+                            emit(listener, step, limit, err);
+                            break;
+                        }
+
+                        if (cancelRequested.get()) {
+                            summary = ctx.getString(R.string.agent_summary_stopped);
+                            emit(listener, step, limit, summary);
+                            stopOuterLoop = true;
+                            break;
+                        }
+
+                        String callSig = toolName + "|" + toolArgs.toString();
+                        if (lastStepSucceeded && !UI_MUTATING_TOOLS.contains(toolName) && callSig.equals(lastSuccessSig)) {
+                            summary = ctx.getString(R.string.agent_summary_completed_prefix_fmt, toolName)
+                                    + (lastSuccessBrief.isEmpty() ? "" : " · " + lastSuccessBrief);
+                            finished = true;
+                            JSONObject stepRec = new JSONObject();
+                            stepRec.put("step", step);
+                            stepRec.put("tool", "done");
+                            stepRec.put("auto_completed", true);
+                            stepRec.put("summary", summary);
+                            stepsLog.put(stepRec);
+                            emit(listener, step, limit, ctx.getString(R.string.agent_done_prefix_fmt, summary));
+                            stopOuterLoop = true;
+                            break;
+                        }
+
+                        String preActionSig = (svcBatch != null && batchDid >= 0) ? svcBatch.getWindowSignature(batchDid) : "";
+                        emit(listener, step, limit, ctx.getString(R.string.agent_tool_running_fmt, toolName, compactJson(toolArgs, 90)));
+                        if ("a11y_tap".equals(toolName)) {
+                            int tx = toolArgs.optInt("x", -1);
+                            int ty = toolArgs.optInt("y", -1);
+                            if (tx >= 0 && ty >= 0) {
+                                VisionFeedbackOverlay.showTouchCursor(ctx, tx, ty);
+                            }
+                        }
+                        JSONObject toolRes = McpHttpServer.runInternalTool(ctx, toolName, toolArgs);
+                        if ("a11y_click_node".equals(toolName) && toolRes.optBoolean("ok", false)) {
+                            int cx = toolRes.optInt("x", toolRes.optInt("cx", -1));
+                            int cy = toolRes.optInt("y", toolRes.optInt("cy", -1));
+                            if (cx >= 0 && cy >= 0) {
+                                VisionFeedbackOverlay.showTouchCursor(ctx, cx, cy);
+                            }
+                        }
+                        boolean toolOk = toolRes.optBoolean("ok", !toolRes.optBoolean("isError", false));
+                        String resBrief = summarizeToolResult(ctx, toolRes);
+
                         JSONObject stepRec = new JSONObject();
                         stepRec.put("step", step);
                         stepRec.put("timestamp", formatNowTs());
-                        stepRec.put("tool", "a11y_dump");
-                        stepRec.put("args", toolArgs);
-                        stepRec.put("ok", true);
-                        stepRec.put("display", cap.label);
-                        stepRec.put("result", brief);
-                        stepsLog.put(stepRec);
-                        history.append(step).append(". a11y_dump() -> ").append(cap.label).append("\n");
-                        lastStepSucceeded = false;
-                        emit(listener, step, limit, ctx.getString(R.string.agent_screen_captured_fmt, cap.label));
-                        continue;
-                    }
-
-                    // Normalize common small-model tool aliases
-                    NormalizedCall norm = normalizeCall(ctx, toolName, toolArgs, allToolNames);
-                    toolName = norm.toolName;
-                    toolArgs = stripNullValues(norm.args);
-
-                    if (BLOCKED_TOOLS.contains(toolName) || !toolName.startsWith("a11y_")) {
-                        String err = ctx.getString(R.string.agent_tool_unavailable_fmt, toolName);
-                        JSONObject stepRec = new JSONObject();
-                        stepRec.put("step", step);
                         stepRec.put("tool", toolName);
-                        stepRec.put("ok", false);
-                        stepRec.put("error", err);
+                        stepRec.put("args", toolArgs);
+                        stepRec.put("ok", toolOk);
+                        stepRec.put("result", resBrief);
                         stepsLog.put(stepRec);
-                        history.append(step).append(". ").append(toolName).append(" -> rejected\n");
-                        emit(listener, step, limit, err);
-                        continue;
-                    }
 
-                    if (cancelRequested.get()) {
-                        summary = ctx.getString(R.string.agent_summary_stopped);
-                        emit(listener, step, limit, summary);
-                        break;
-                    }
+                        history.append(step).append(". ")
+                                .append(toolName).append("(").append(compactJson(toolArgs, 70)).append(") -> ")
+                                .append(toolOk ? "OK" : "ERR (do not repeat)").append(": ").append(resBrief).append("\n");
+                        emit(listener, step, limit,
+                                (toolOk ? ctx.getString(R.string.agent_tool_success_prefix) : ctx.getString(R.string.agent_tool_error_prefix)) + toolName + " · " + resBrief);
 
-                    String callSig = toolName + "|" + toolArgs.toString();
-                    if (lastStepSucceeded && !UI_MUTATING_TOOLS.contains(toolName) && callSig.equals(lastSuccessSig)) {
-                        summary = ctx.getString(R.string.agent_summary_completed_prefix_fmt, toolName)
-                                + (lastSuccessBrief.isEmpty() ? "" : " · " + lastSuccessBrief);
-                        finished = true;
-                        JSONObject stepRec = new JSONObject();
-                        stepRec.put("step", step);
-                        stepRec.put("tool", "done");
-                        stepRec.put("auto_completed", true);
-                        stepRec.put("summary", summary);
-                        stepsLog.put(stepRec);
-                        emit(listener, step, limit, ctx.getString(R.string.agent_done_prefix_fmt, summary));
-                        break;
-                    }
-
-                    emit(listener, step, limit, ctx.getString(R.string.agent_tool_running_fmt, toolName, compactJson(toolArgs, 90)));
-                    if ("a11y_tap".equals(toolName)) {
-                        int tx = toolArgs.optInt("x", -1);
-                        int ty = toolArgs.optInt("y", -1);
-                        if (tx >= 0 && ty >= 0) {
-                            VisionFeedbackOverlay.showTouchCursor(ctx, tx, ty);
-                        }
-                    }
-                    JSONObject toolRes = McpHttpServer.runInternalTool(ctx, toolName, toolArgs);
-                    if ("a11y_click_node".equals(toolName) && toolRes.optBoolean("ok", false)) {
-                        int cx = toolRes.optInt("x", toolRes.optInt("cx", -1));
-                        int cy = toolRes.optInt("y", toolRes.optInt("cy", -1));
-                        if (cx >= 0 && cy >= 0) {
-                            VisionFeedbackOverlay.showTouchCursor(ctx, cx, cy);
-                        }
-                    }
-                    boolean toolOk = toolRes.optBoolean("ok", !toolRes.optBoolean("isError", false));
-                    String resBrief = summarizeToolResult(ctx, toolRes);
-
-                    JSONObject stepRec = new JSONObject();
-                    stepRec.put("step", step);
-                    stepRec.put("timestamp", formatNowTs());
-                    stepRec.put("tool", toolName);
-                    stepRec.put("args", toolArgs);
-                    stepRec.put("ok", toolOk);
-                    stepRec.put("result", resBrief);
-                    stepsLog.put(stepRec);
-
-                    history.append(step).append(". ")
-                            .append(toolName).append("(").append(compactJson(toolArgs, 70)).append(") -> ")
-                            .append(toolOk ? "OK" : "ERR (do not repeat)").append(": ").append(resBrief).append("\n");
-                    emit(listener, step, limit,
-                            (toolOk ? ctx.getString(R.string.agent_tool_success_prefix) : ctx.getString(R.string.agent_tool_error_prefix)) + toolName + " · " + resBrief);
-
-                    boolean isUiMut = UI_MUTATING_TOOLS.contains(toolName);
-                    if (!toolOk) {
-                        lastStepSucceeded = false;
-                        lastStepWasUiMutating = false;
-                        lastSuccessSig = "";
-                        lastSuccessBrief = "";
-                        if (callSig.equals(lastFailedSig)) {
-                            consecutiveSameFail++;
-                        } else {
-                            lastFailedSig = callSig;
-                            consecutiveSameFail = 1;
-                        }
-                        if (consecutiveSameFail >= 2) {
-                            summary = ctx.getString(R.string.agent_repeated_tool_failure_fmt, toolName, resBrief);
-                            emit(listener, step, limit, summary);
-                            break;
-                        }
-                        // Refresh screen on failed UI click/input so the LLM sees the latest UI before retrying
-                        if (isUiMut) {
-                            needsScreenRefresh = true;
-                        }
-                    } else {
-                        lastFailedSig = "";
-                        consecutiveSameFail = 0;
-                        lastStepSucceeded = true;
-                        lastStepWasUiMutating = isUiMut;
-                        lastSuccessSig = callSig;
-                        lastSuccessBrief = resBrief;
-                    }
-
-                    // Refresh screen after UI-mutating actions, waiting properly for app launches to render
-                    if (toolOk && isUiMut) {
-                        needsScreenRefresh = true;
-                        if ("a11y_launch_app".equals(toolName) || "a11y_open_url".equals(toolName)) {
-                            String targetPkg = toolArgs.optString("package_name", "").trim();
-                            waitForAppForegroundSettle(targetPkg, 2400L);
-                        } else {
-                            try {
-                                Thread.sleep(550L);
-                            } catch (InterruptedException ignored) {
+                        boolean isUiMut = UI_MUTATING_TOOLS.contains(toolName);
+                        if (!toolOk) {
+                            lastStepSucceeded = false;
+                            lastStepWasUiMutating = false;
+                            lastSuccessSig = "";
+                            lastSuccessBrief = "";
+                            if (callSig.equals(lastFailedSig)) {
+                                consecutiveSameFail++;
+                            } else {
+                                lastFailedSig = callSig;
+                                consecutiveSameFail = 1;
+                            }
+                            if (consecutiveSameFail >= 2) {
+                                summary = ctx.getString(R.string.agent_repeated_tool_failure_fmt, toolName, resBrief);
+                                emit(listener, step, limit, summary);
+                                stopOuterLoop = true;
                                 break;
                             }
+                            if (isUiMut) {
+                                needsScreenRefresh = true;
+                            }
+                            break;
+                        } else {
+                            lastFailedSig = "";
+                            consecutiveSameFail = 0;
+                            lastStepSucceeded = true;
+                            lastStepWasUiMutating = isUiMut;
+                            lastSuccessSig = callSig;
+                            lastSuccessBrief = resBrief;
                         }
+
+                        if (isUiMut) {
+                            needsScreenRefresh = true;
+                            boolean hasMoreInBatch = (ai + 1 < actionQueue.size());
+                            if ("a11y_launch_app".equals(toolName) || "a11y_open_url".equals(toolName)) {
+                                String targetPkg = toolArgs.optString("package_name", "").trim();
+                                waitForAppForegroundSettle(targetPkg, 2400L);
+                                // Always re-observe after launching a new app rather than tapping blind.
+                                if (hasMoreInBatch) break;
+                            } else {
+                                waitForUiSettle(preActionSig, 110L, hasMoreInBatch ? 500L : 850L, 160L);
+                                if (hasMoreInBatch && svcBatch != null && batchDid >= 0) {
+                                    String nowPkg = svcBatch.getForegroundPackageOnDisplay(batchDid);
+                                    if (batchStartPkg != null && !batchStartPkg.isEmpty()
+                                            && nowPkg != null && !nowPkg.isEmpty()
+                                            && !batchStartPkg.equals(nowPkg)) {
+                                        // Foreground app changed mid-batch: stop and re-observe.
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (stopOuterLoop) {
+                        break;
                     }
                 }
 
@@ -768,11 +852,12 @@ public final class LocalLlmAgent {
         McpAccessibilityService svc = McpAccessibilityService.getInstance();
         int did = McpAccessibilityService.getTargetDisplayId();
         String initialFg = (svc != null && did >= 0) ? svc.getForegroundPackageOnDisplay(did) : "";
+        String switchedSig = "";
         boolean switched = false;
         while (android.os.SystemClock.uptimeMillis() < deadline) {
             if (cancelRequested.get()) return;
             try {
-                Thread.sleep(200L);
+                Thread.sleep(100L);
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
                 return;
@@ -782,23 +867,142 @@ public final class LocalLlmAgent {
                 if (fg != null && !fg.isEmpty()) {
                     if (!targetPkg.isEmpty() && targetPkg.equals(fg)) {
                         switched = true;
+                        switchedSig = svc.getWindowSignature(did);
                         break;
                     }
                     if (!fg.equals(initialFg)) {
                         switched = true;
+                        switchedSig = svc.getWindowSignature(did);
                         break;
                     }
                 }
             }
         }
-        // Extra render settle time so the newly opened app finishes inflating its UI nodes
         if (!cancelRequested.get()) {
+            waitForUiSettle(switchedSig, switched ? 150L : 120L, switched ? 650L : 350L, 170L);
+        }
+    }
+
+    /**
+     * Adaptive UI settle wait: exits early once the accessibility window signature changes
+     * and remains stable for quietMs, avoiding fixed 550ms+ sleeps on fast UI transitions.
+     */
+    private static void waitForUiSettle(String prevSig, long minWaitMs, long maxWaitMs, long quietMs) {
+        long start = android.os.SystemClock.uptimeMillis();
+        long deadline = start + Math.max(minWaitMs, maxWaitMs);
+        try {
+            Thread.sleep(Math.max(40L, minWaitMs));
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        McpAccessibilityService svc = McpAccessibilityService.getInstance();
+        int did = McpAccessibilityService.getTargetDisplayId();
+        if (svc == null || did < 0) return;
+
+        String lastSig = svc.getWindowSignature(did);
+        boolean changed = prevSig != null && !prevSig.isEmpty() && !prevSig.equals(lastSig);
+        long lastChangeAt = android.os.SystemClock.uptimeMillis();
+        long sameWindowCap = start + Math.min(maxWaitMs, 380L);
+
+        while (android.os.SystemClock.uptimeMillis() < deadline) {
+            if (cancelRequested.get()) return;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (changed && (now - lastChangeAt) >= quietMs) {
+                return;
+            }
+            if (!changed && now >= sameWindowCap) {
+                return;
+            }
             try {
-                Thread.sleep(switched ? 550L : 350L);
+                Thread.sleep(60L);
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
+                return;
+            }
+            String curSig = svc.getWindowSignature(did);
+            if (!curSig.equals(lastSig)) {
+                lastSig = curSig;
+                changed = true;
+                lastChangeAt = android.os.SystemClock.uptimeMillis();
             }
         }
+    }
+
+    private static List<JSONObject> extractActionQueue(JSONObject decision) {
+        List<JSONObject> list = new ArrayList<>();
+        if (decision == null) return list;
+        JSONArray arr = decision.optJSONArray("actions");
+        if (arr == null) arr = decision.optJSONArray("steps");
+        if (arr != null && arr.length() > 0) {
+            int maxBatch = Math.min(3, arr.length());
+            for (int i = 0; i < maxBatch; i++) {
+                JSONObject item = arr.optJSONObject(i);
+                if (item != null) list.add(item);
+            }
+            if (!list.isEmpty()) return list;
+        }
+        list.add(decision);
+        return list;
+    }
+
+    private static JSONObject normalizeCompactAction(JSONObject obj) {
+        if (obj == null) return new JSONObject();
+        if (obj.has("tool") && !obj.optString("tool", "").trim().isEmpty()) {
+            return obj;
+        }
+        String d = obj.optString("do", obj.optString("action", "")).trim().toLowerCase(Locale.US);
+        if (d.isEmpty()) return obj;
+        JSONObject out = new JSONObject();
+        JSONObject args = new JSONObject();
+        try {
+            if ("done".equals(d) || "finish".equals(d)) {
+                out.put("tool", "done");
+                args.put("summary", obj.optString("summary", obj.optString("note", "")));
+            } else if ("tap".equals(d) || "click".equals(d)) {
+                if (obj.has("x") && obj.has("y") && !obj.has("id") && !obj.has("node_id") && !obj.has("text")) {
+                    out.put("tool", "a11y_tap");
+                    args.put("x", obj.optInt("x"));
+                    args.put("y", obj.optInt("y"));
+                } else {
+                    out.put("tool", "a11y_click_node");
+                    if (obj.has("id")) args.put("node_id", obj.optInt("id"));
+                    if (obj.has("node_id")) args.put("node_id", obj.optInt("node_id"));
+                    if (obj.has("text")) args.put("text", obj.optString("text"));
+                    if (obj.has("desc")) args.put("desc", obj.optString("desc"));
+                }
+            } else if ("type".equals(d) || "input".equals(d) || "set_text".equals(d)) {
+                out.put("tool", "a11y_set_text");
+                if (obj.has("id")) args.put("node_id", obj.optInt("id"));
+                if (obj.has("node_id")) args.put("node_id", obj.optInt("node_id"));
+                if (obj.has("text")) args.put("text", obj.optString("text"));
+                if (obj.has("submit")) args.put("submit", obj.optBoolean("submit", false));
+            } else if ("launch".equals(d) || "open".equals(d) || "open_app".equals(d)) {
+                out.put("tool", "a11y_launch_app");
+                String app = obj.optString("app", obj.optString("query", obj.optString("package_name", "")));
+                args.put("query", app);
+            } else if ("scroll".equals(d)) {
+                out.put("tool", "a11y_scroll");
+                args.put("direction", obj.optString("dir", obj.optString("direction", "down")));
+            } else if ("back".equals(d) || "home".equals(d) || "recents".equals(d) || "enter".equals(d)
+                    || "notifications".equals(d) || "quick_settings".equals(d)) {
+                out.put("tool", "a11y_global_action");
+                args.put("action", d);
+            } else if ("url".equals(d) || "open_url".equals(d)) {
+                out.put("tool", "a11y_open_url");
+                args.put("url", obj.optString("url", ""));
+            } else if ("dump".equals(d)) {
+                out.put("tool", "a11y_dump");
+            } else {
+                out.put("tool", d);
+                JSONObject existing = obj.optJSONObject("args");
+                if (existing != null) args = existing;
+            }
+            out.put("args", args);
+        } catch (Exception ignored) {
+            return obj;
+        }
+        return out;
     }
 
     private static String captureCompactScreenSummary(Context ctx) {

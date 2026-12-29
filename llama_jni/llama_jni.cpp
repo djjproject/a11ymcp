@@ -43,6 +43,7 @@ std::vector<ggml_backend_dev_t> g_hexagon_devices;
 
 llama_model * g_model = nullptr;
 llama_context * g_ctx = nullptr;
+std::vector<llama_token> g_cached_tokens;
 mtmd_context * g_mtmd = nullptr;
 std::string g_model_path;
 std::string g_mmproj_path;
@@ -225,6 +226,7 @@ void unload_locked() {
         llama_model_free(g_model);
         g_model = nullptr;
     }
+    g_cached_tokens.clear();
     g_model_path.clear();
     g_active_backend = "none";
     g_active_n_ctx = 0;
@@ -426,11 +428,6 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
     clear_last_error();
     auto t0 = std::chrono::steady_clock::now();
 
-    llama_memory_t mem = llama_get_memory(g_ctx);
-    if (mem) {
-        llama_memory_clear(mem, true);
-    }
-
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
     std::string full_prompt = build_prompt_locked(sys_prompt, usr_prompt, enable_thinking);
 
@@ -458,15 +455,41 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
     }
     tokens.resize((size_t) actual);
 
+    // Token-level KV prefix reuse: keep matching system prompt prefix in KV cache across agent steps.
+    int32_t common_prefix = 0;
+    const int32_t max_common = std::min((int32_t) g_cached_tokens.size(), actual - 1);
+    while (common_prefix < max_common && g_cached_tokens[(size_t) common_prefix] == tokens[(size_t) common_prefix]) {
+        common_prefix++;
+    }
+
+    llama_memory_t mem = llama_get_memory(g_ctx);
+    if (mem) {
+        if (common_prefix > 0) {
+            if (!llama_memory_seq_rm(mem, 0, (llama_pos) common_prefix, -1)) {
+                llama_memory_clear(mem, true);
+                g_cached_tokens.clear();
+                common_prefix = 0;
+            }
+        } else {
+            llama_memory_clear(mem, true);
+            g_cached_tokens.clear();
+        }
+    } else {
+        g_cached_tokens.clear();
+        common_prefix = 0;
+    }
+
     llama_batch_ext * batch = llama_batch_ext_init(g_ctx);
     if (!batch) {
+        g_cached_tokens.clear();
         return "{\"ok\":false,\"error\":\"failed to allocate llama_batch_ext\"}";
     }
 
     const int32_t chunk = 256;
-    for (int32_t offset = 0; offset < actual; offset += chunk) {
+    for (int32_t offset = common_prefix; offset < actual; offset += chunk) {
         if (g_cancel_requested.load(std::memory_order_relaxed)) {
             llama_batch_ext_free(batch);
+            g_cached_tokens.clear();
             return "{\"ok\":false,\"cancelled\":true,\"error\":\"cancelled\"}";
         }
         int32_t n_cur = actual - offset;
@@ -476,10 +499,12 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
         int32_t rc = llama_process(g_ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
         if (g_cancel_requested.load(std::memory_order_relaxed)) {
             llama_batch_ext_free(batch);
+            g_cached_tokens.clear();
             return "{\"ok\":false,\"cancelled\":true,\"error\":\"cancelled\"}";
         }
         if (rc != 0) {
             llama_batch_ext_free(batch);
+            g_cached_tokens.clear();
             std::string detail = get_last_error();
             std::ostringstream err;
             err << "prompt decode failed (backend=" << g_active_backend
@@ -492,6 +517,8 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
                     + ((g_active_backend == "vulkan" || g_active_backend == "opencl") ? "true" : "false") + "}";
         }
     }
+
+    g_cached_tokens = tokens;
 
     auto sparams = llama_sampler_chain_default_params();
     llama_sampler * smpl = llama_sampler_chain_init(sparams);
@@ -508,6 +535,13 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
     int32_t n_gen = 0;
     int32_t max_pos = g_active_n_ctx - 1;
 
+    // Early top-level JSON completion stop when thinking is disabled and output starts with '{'.
+    bool json_eligible = true;
+    bool json_started = false;
+    int json_depth = 0;
+    bool json_in_str = false;
+    bool json_esc = false;
+
     bool cancelled = false;
     while (n_gen < limit && n_pos < max_pos) {
         if (g_cancel_requested.load(std::memory_order_relaxed)) {
@@ -522,22 +556,64 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
         int32_t n = llama_token_to_piece(vocab, next_tok, piece, sizeof(piece), 0, false);
         if (n > 0) {
             generated.append(piece, (size_t) n);
+            if (!enable_thinking && json_eligible) {
+                for (int32_t i = 0; i < n; i++) {
+                    char c = piece[i];
+                    if (!json_started) {
+                        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') continue;
+                        if (c == '{') {
+                            json_started = true;
+                            json_depth = 1;
+                            continue;
+                        } else {
+                            json_eligible = false;
+                            break;
+                        }
+                    }
+                    if (json_esc) {
+                        json_esc = false;
+                        continue;
+                    }
+                    if (c == '\\' && json_in_str) {
+                        json_esc = true;
+                        continue;
+                    }
+                    if (c == '"') {
+                        json_in_str = !json_in_str;
+                        continue;
+                    }
+                    if (!json_in_str) {
+                        if (c == '{') {
+                            json_depth++;
+                        } else if (c == '}') {
+                            json_depth--;
+                        }
+                    }
+                }
+            }
         }
         n_gen++;
+
+        if (!enable_thinking && json_eligible && json_started && json_depth == 0) {
+            break;
+        }
 
         batch_set_tokens(batch, &next_tok, 1, (llama_pos) n_pos++, true);
         if (llama_process(g_ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
             if (g_cancel_requested.load(std::memory_order_relaxed)) {
                 cancelled = true;
             }
+            g_cached_tokens.clear();
             break;
         }
+        g_cached_tokens.push_back(next_tok);
     }
 
     llama_sampler_free(smpl);
     llama_batch_ext_free(batch);
 
     if (cancelled || g_cancel_requested.load(std::memory_order_relaxed)) {
+        g_cached_tokens.clear();
         return "{\"ok\":false,\"cancelled\":true,\"error\":\"cancelled\"}";
     }
 
@@ -550,6 +626,7 @@ std::string run_generate_locked(const std::string & sys_prompt, const std::strin
         << "\"ok\":true,"
         << "\"text\":\"" << json_escape(generated) << "\","
         << "\"tokens_generated\":" << n_gen << ","
+        << "\"cached_tokens\":" << common_prefix << ","
         << "\"elapsed_ms\":" << elapsed_ms << ","
         << "\"tok_per_sec\":" << tps << ","
         << "\"backend\":\"" << json_escape(g_active_backend) << "\","
@@ -607,6 +684,7 @@ std::string run_generate_vision_locked(
     }
 
     auto t0 = std::chrono::steady_clock::now();
+    g_cached_tokens.clear();
     llama_memory_t mem = llama_get_memory(g_ctx);
     if (mem) {
         llama_memory_clear(mem, true);

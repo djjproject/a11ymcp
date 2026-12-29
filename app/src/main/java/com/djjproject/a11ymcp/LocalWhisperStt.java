@@ -38,12 +38,13 @@ public final class LocalWhisperStt {
 
     private static final int SAMPLE_RATE = 16000;
     private static final int FRAME_SAMPLES = 320; // 20ms at 16kHz
-    private static final int PRE_ROLL_FRAMES = 20; // 400ms pre-speech buffer
+    private static final int PRE_ROLL_FRAMES = 15; // 300ms pre-speech buffer
     private static final int START_SPEECH_FRAMES = 3; // 60ms consecutive speech
-    private static final int END_SILENCE_FRAMES = 30; // 600ms silence to finalize utterance promptly
+    private static final int END_SILENCE_FRAMES = 20; // 400ms silence to finalize utterance rapidly
+    private static final int MAX_TRAILING_SILENCE_KEEP = 6; // keep at most 120ms tail silence for Whisper
     private static final int MIN_SPEECH_FRAMES = 10; // 200ms minimum voiced frames
     private static final int MAX_UTTERANCE_FRAMES = 300; // 6s max single utterance
-    private static final int PAD_SILENCE_SAMPLES = 3200; // 200ms leading & trailing silence pad
+    private static final int PAD_SILENCE_SAMPLES = 1600; // 100ms leading & trailing silence pad
 
     public interface DownloadListener {
         void onProgress(int percent, long downloadedBytes, long totalBytes);
@@ -434,10 +435,15 @@ public final class LocalWhisperStt {
                         resumeVoicedStreak = 0;
                         speechPeakRms = 0f;
                         int voiced = speechVoicedCount;
+                        int trailingSilence = silenceStreak;
                         speechVoicedCount = 0;
                         silenceStreak = 0;
 
                         if (voiced >= MIN_SPEECH_FRAMES) {
+                            int trimCount = Math.max(0, trailingSilence - MAX_TRAILING_SILENCE_KEEP);
+                            if (trimCount > 0 && speechFrames.size() > trimCount + MIN_SPEECH_FRAMES) {
+                                speechFrames.subList(speechFrames.size() - trimCount, speechFrames.size()).clear();
+                            }
                             float[] pcm = flattenAndNormalize(speechFrames);
                             speechFrames.clear();
                             MAIN.post(cb::onTranscribing);
@@ -513,7 +519,8 @@ public final class LocalWhisperStt {
             String text = "";
             synchronized (NATIVE_LOCK) {
                 if (ensureModelLoadedLocked(ctx)) {
-                    int threads = Math.max(4, Math.min(6, Runtime.getRuntime().availableProcessors() - 2));
+                    // Cap at 4 threads on typical 8-core Android SoCs to stay on Prime+Performance cores.
+                    int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
                     text = nativeTranscribe(nativeCtx, pcm, lang, threads);
                 }
             }

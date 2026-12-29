@@ -72,16 +72,17 @@ Java_com_djjproject_a11ymcp_LocalWhisperStt_nativeTranscribe(
     }
 
     whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-    wparams.n_threads = std::max(1, std::min(8, static_cast<int>(threads)));
+    wparams.n_threads = std::max(1, std::min(6, static_cast<int>(threads)));
     wparams.greedy.best_of = 1;
     wparams.max_tokens = 64;
-    // Dynamic audio_ctx: short voice commands (1-6s) don't need full 30s (1500) encoder context.
-    // Floor at 512 (~10.2s window, multiple of 64) with +192 frames (~3.8s) safety margin.
+    // Dynamic audio_ctx: short voice commands (1-3s) don't need 10s+ encoder context.
+    // Floor at 256 (~5.12s window, multiple of 64) with +96 frames (~1.92s) safety margin.
     const int audioFrames = static_cast<int>((pcm.size() + 319) / 320);
-    const int audioCtx = ((audioFrames + 192 + 63) / 64) * 64;
-    wparams.audio_ctx = std::max(512, std::min(1500, audioCtx));
+    const int audioCtx = ((audioFrames + 96 + 63) / 64) * 64;
+    wparams.audio_ctx = std::max(256, std::min(1500, audioCtx));
     wparams.temperature = 0.0f;
-    wparams.temperature_inc = 0.2f;
+    // Disable multi-pass fallback decoding retries to keep real-time command latency low.
+    wparams.temperature_inc = 0.0f;
     wparams.no_speech_thold = 0.6f;
     wparams.translate = false;
     wparams.print_progress = false;
