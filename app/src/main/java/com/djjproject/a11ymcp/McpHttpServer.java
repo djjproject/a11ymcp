@@ -1938,6 +1938,12 @@ public class McpHttpServer {
 
         tools.put(toolDef("a11y_device_status", "Get battery, screen, lock, network, audio, DND, display mode, foreground app status, and compact saved_routines index (id, name, tags) for 1-turn routine reuse.", new JSONObject()));
 
+        JSONObject selfUpdProps = new JSONObject();
+        selfUpdProps.put("check_only", propDef("boolean", "If true, only check latest GitHub release and Shizuku readiness without installing (default false)."));
+        selfUpdProps.put("force", propDef("boolean", "If true, reinstall even if already on the latest version (default false)."));
+        selfUpdProps.put("delay_sec", propDef("integer", "Seconds to wait after returning JSON before running detached pm install -r (1..10, default 2)."));
+        tools.put(toolDef("a11y_self_update", "Check or perform a remote-safe unattended self-update of A11yMCP to the latest GitHub Release via Shizuku (verifies APK zip/DEX/signing cert, runs atomic pm install -r, and auto-restores AccessibilityService + McpBridgeService).", selfUpdProps));
+
         JSONObject volProps = new JSONObject();
         volProps.put("stream", propDef("string", "music | ring | alarm | notification | call (default music)"));
         volProps.put("percent", propDef("integer", "Volume percentage 0..100"));
@@ -5354,6 +5360,16 @@ public class McpHttpServer {
         if ("a11y_notify".equals(name)) {
             JSONObject out = DeviceControlHelper.showNotification(
                     ctx, args.optString("title", ""), args.optString("text", ""), args.optInt("id", 0));
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_self_update".equals(name)) {
+            boolean checkOnly = args.optBoolean("check_only", false);
+            boolean force = args.optBoolean("force", false);
+            int delaySec = args.optInt("delay_sec", 2);
+            JSONObject out = AppUpdateHelper.runRemoteSafeSelfUpdate(ctx, checkOnly, force, delaySec);
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
             res.put("content", content);

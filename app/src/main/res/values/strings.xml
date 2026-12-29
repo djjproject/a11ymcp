@@ -1762,6 +1762,8 @@
     <string name="ai_trace_suggest_title_pkg_fmt">🤖 %1$s 자동화</string>
     <string name="ai_trace_suggest_title_steps_fmt">🤖 AI 기록 (%1$d스텝)</string>
     <string name="overlay_emergency_stop_confirm">■ 한 번 더 탭</string>
+    <string name="tool_a11y_self_update_label">앱 원격 자동 업데이트</string>
+    <string name="tool_a11y_self_update_desc">GitHub 최신 릴리스 확인 후 서명/무결성 검증 및 Shizuku 무인 업데이트·서비스 자동 복구</string>
 </resources>
 
 

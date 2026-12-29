@@ -614,6 +614,262 @@ public class AppUpdateHelper {
         }
     }
 
+    private static void verifyApkZipAndSignature(Context appCtx, File apkFile) {
+        // 1) Structural ZIP check: must contain non-empty AndroidManifest.xml and classes.dex
+        java.util.zip.ZipFile zf = null;
+        try {
+            zf = new java.util.zip.ZipFile(apkFile);
+            java.util.zip.ZipEntry mf = zf.getEntry("AndroidManifest.xml");
+            java.util.zip.ZipEntry dex = zf.getEntry("classes.dex");
+            if (mf == null || mf.getSize() <= 0 || dex == null || dex.getSize() <= 0) {
+                apkFile.delete();
+                throw new IllegalStateException("Downloaded APK is missing manifest or classes.dex");
+            }
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Throwable t) {
+            apkFile.delete();
+            throw new IllegalStateException("Downloaded APK zip integrity check failed: " + t.getMessage());
+        } finally {
+            if (zf != null) {
+                try { zf.close(); } catch (Throwable ignored) {}
+            }
+        }
+
+        // 2) Signing certificate match against currently installed package (prevents INSTALL_FAILED_UPDATE_INCOMPATIBLE)
+        try {
+            PackageManager pm = appCtx.getPackageManager();
+            if (Build.VERSION.SDK_INT >= 28) {
+                int flags = PackageManager.GET_SIGNING_CERTIFICATES;
+                PackageInfo curInfo = pm.getPackageInfo(appCtx.getPackageName(), flags);
+                PackageInfo newInfo = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), flags);
+                if (curInfo != null && curInfo.signingInfo != null && newInfo != null && newInfo.signingInfo != null) {
+                    android.content.pm.Signature[] curSigs = curInfo.signingInfo.getApkContentsSigners();
+                    android.content.pm.Signature[] newSigs = newInfo.signingInfo.getApkContentsSigners();
+                    if (curSigs != null && curSigs.length > 0 && newSigs != null && newSigs.length > 0) {
+                        boolean match = false;
+                        for (android.content.pm.Signature cs : curSigs) {
+                            for (android.content.pm.Signature ns : newSigs) {
+                                if (cs != null && cs.equals(ns)) {
+                                    match = true;
+                                    break;
+                                }
+                            }
+                            if (match) break;
+                        }
+                        if (!match) {
+                            apkFile.delete();
+                            throw new IllegalStateException("Downloaded APK signing certificate does not match installed app");
+                        }
+                    }
+                }
+            }
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String buildDetachedUpdateScript(int userId, String pkg, String tmpApk, String outLog, String errFlag, String statusFile, String updScript, int delaySec) {
+        String a11yComp = pkg + "/com.djjproject.a11ymcp.McpAccessibilityService";
+        String bridgeComp = pkg + "/com.djjproject.a11ymcp.McpBridgeService";
+        String mainComp = pkg + "/com.djjproject.a11ymcp.MainActivity";
+        StringBuilder sb = new StringBuilder();
+        sb.append("#!/system/bin/sh\n");
+        sb.append("trap '' HUP TERM INT\n");
+        if (delaySec > 0) {
+            sb.append("sleep ").append(delaySec).append("\n");
+        }
+        sb.append("pm install --user ").append(userId).append(" -r -g '").append(tmpApk).append("' > '").append(outLog).append("' 2>&1\n");
+        sb.append("RC=$?\n");
+        sb.append("if [ $RC -ne 0 ]; then\n");
+        sb.append("  pm install --user ").append(userId).append(" -r '").append(tmpApk).append("' > '").append(outLog).append("' 2>&1\n");
+        sb.append("  RC=$?\n");
+        sb.append("fi\n");
+        sb.append("rm -f '").append(tmpApk).append("'\n");
+        sb.append("if [ $RC -eq 0 ]; then\n");
+        // Ensure AccessibilityService remains enabled after package replace
+        sb.append("  CUR_A11Y=$(settings get secure enabled_accessibility_services 2>/dev/null || true)\n");
+        sb.append("  case \":$CUR_A11Y:\" in\n");
+        sb.append("    *\":").append(a11yComp).append(":\"* ) ;;\n");
+        sb.append("    *)\n");
+        sb.append("      if [ -z \"$CUR_A11Y\" ] || [ \"$CUR_A11Y\" = \"null\" ]; then\n");
+        sb.append("        settings put secure enabled_accessibility_services '").append(a11yComp).append("' >/dev/null 2>&1\n");
+        sb.append("      else\n");
+        sb.append("        settings put secure enabled_accessibility_services \"$CUR_A11Y:").append(a11yComp).append("\" >/dev/null 2>&1\n");
+        sb.append("      fi\n");
+        sb.append("      ;;\n");
+        sb.append("  esac\n");
+        sb.append("  settings put secure accessibility_enabled 1 >/dev/null 2>&1\n");
+        // Relaunch foreground MCP server + MainActivity with retries until alive
+        sb.append("  for d in 1 2 2 3; do\n");
+        sb.append("    sleep $d\n");
+        sb.append("    am start-foreground-service --user ").append(userId).append(" -n ").append(bridgeComp).append(" >/dev/null 2>&1 || am startservice --user ").append(userId).append(" -n ").append(bridgeComp).append(" >/dev/null 2>&1\n");
+        sb.append("    am start --user ").append(userId).append(" --display 0 -f 0x10200000 -n ").append(mainComp).append(" >/dev/null 2>&1\n");
+        sb.append("    if pidof ").append(pkg).append(" >/dev/null 2>&1; then\n");
+        sb.append("      sleep 1\n");
+        sb.append("      am start-foreground-service --user ").append(userId).append(" -n ").append(bridgeComp).append(" >/dev/null 2>&1 || true\n");
+        sb.append("      break\n");
+        sb.append("    fi\n");
+        sb.append("  done\n");
+        sb.append("  echo 'OK' > '").append(statusFile).append("'\n");
+        sb.append("else\n");
+        sb.append("  echo $RC > '").append(errFlag).append("'\n");
+        sb.append("  echo \"FAIL:$RC\" > '").append(statusFile).append("'\n");
+        sb.append("  am start-foreground-service --user ").append(userId).append(" -n ").append(bridgeComp).append(" >/dev/null 2>&1 || true\n");
+        sb.append("fi\n");
+        sb.append("rm -f '").append(updScript).append("'\n");
+        return sb.toString();
+    }
+
+    /**
+     * Remote-safe self-update entry point for MCP tool a11y_self_update.
+     * Pre-verifies Shizuku, downloads and validates APK (ZIP/DEX/package/version/signing cert),
+     * stages to /data/local/tmp, and launches a setsid-detached script with delay_sec so the MCP
+     * HTTP response flushes cleanly before pm install -r replaces the app and restores services.
+     */
+    public static JSONObject runRemoteSafeSelfUpdate(Context rawCtx, boolean checkOnly, boolean force, int delaySec) {
+        JSONObject out = new JSONObject();
+        final Context appCtx = AppLanguage.wrap(rawCtx.getApplicationContext());
+        try {
+            boolean shizukuReady = ShizukuBridge.isAvailable();
+            out.put("shizuku_ready", shizukuReady);
+            out.put("is_lite", McpToolConfig.isLiteFlavor(appCtx));
+            out.put("current_version", getCurrentVersionName(appCtx));
+            out.put("current_code", getCurrentVersionCode(appCtx));
+
+            // 1) Synchronously fetch latest GitHub release metadata
+            java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+            checkLatestAsync(appCtx, true, () -> {
+                UpdateInfo cur = cachedInfo;
+                if (cur != null && !cur.checking) {
+                    latch.countDown();
+                }
+            });
+            latch.await(15L, java.util.concurrent.TimeUnit.SECONDS);
+
+            UpdateInfo info = cachedInfo;
+            if (info == null || info.checking) {
+                out.put("ok", false);
+                out.put("error", "release_check_timeout");
+                return out;
+            }
+            if (info.error != null && !info.error.isEmpty()) {
+                out.put("ok", false);
+                out.put("error", info.error);
+                return out;
+            }
+            out.put("latest_tag", info.latestTag != null ? info.latestTag : "");
+            out.put("latest_version", info.latestVersion != null ? info.latestVersion : "");
+            out.put("update_available", info.updateAvailable);
+            out.put("download_url", info.downloadUrl != null ? info.downloadUrl : "");
+
+            if (checkOnly) {
+                out.put("ok", true);
+                out.put("status", "checked");
+                return out;
+            }
+            if (!info.updateAvailable && !force) {
+                out.put("ok", true);
+                out.put("status", "already_latest");
+                return out;
+            }
+            if (!shizukuReady) {
+                out.put("ok", false);
+                out.put("error", "shizuku_required_for_remote_update");
+                out.put("hint", "Shizuku must be running and authorized for unattended remote self-update.");
+                return out;
+            }
+            if (installRunning) {
+                out.put("ok", false);
+                out.put("error", "update_already_running");
+                return out;
+            }
+
+            // Verify Shizuku shell is responsive before downloading
+            String pingJson = ShizukuBridge.execShell(appCtx, "id");
+            if (new JSONObject(pingJson).optInt("exit", -1) != 0) {
+                out.put("ok", false);
+                out.put("error", "shizuku_shell_unreachable");
+                return out;
+            }
+
+            installRunning = true;
+            try {
+                // 2) Download & verify APK (HTTP, size, PackageArchiveInfo, packageName, version, ZIP/DEX, signing cert)
+                File apkFile = downloadApkFile(appCtx, info.downloadUrl, null);
+                verifyApkZipAndSignature(appCtx, apkFile);
+                long apkBytes = apkFile.length();
+                out.put("apk_bytes", apkBytes);
+
+                // 3) Stage into /data/local/tmp and verify exact byte size
+                String escaped = apkFile.getAbsolutePath().replace("'", "'\\''");
+                int userId = android.os.Process.myUid() / 100000;
+                String pkg = appCtx.getPackageName();
+                String tmpApk = "/data/local/tmp/a11ymcp_update.apk";
+                String outLog = "/data/local/tmp/a11ymcp_update.out";
+                String errFlag = "/data/local/tmp/a11ymcp_update.err";
+                String statusFile = "/data/local/tmp/a11ymcp_update.status";
+                String updScript = "/data/local/tmp/a11ymcp_update.sh";
+
+                String cpJson = ShizukuBridge.execShell(appCtx,
+                        "rm -f '" + tmpApk + "' '" + outLog + "' '" + errFlag + "' '" + statusFile + "' && "
+                                + "cp '" + escaped + "' '" + tmpApk + "' && chmod 644 '" + tmpApk + "' && wc -c < '" + tmpApk + "'");
+                JSONObject cpRes = new JSONObject(cpJson);
+                if (cpRes.optInt("exit", -1) != 0) {
+                    out.put("ok", false);
+                    out.put("error", "stage_failed");
+                    out.put("detail", cpRes.optString("stderr", cpRes.optString("stdout", "")).trim());
+                    return out;
+                }
+                long stagedBytes = -1L;
+                try {
+                    stagedBytes = Long.parseLong(cpRes.optString("stdout", "").trim());
+                } catch (Throwable ignored) {}
+                if (stagedBytes != apkBytes) {
+                    ShizukuBridge.execShell(appCtx, "rm -f '" + tmpApk + "'");
+                    out.put("ok", false);
+                    out.put("error", "staged_size_mismatch");
+                    out.put("expected_bytes", apkBytes);
+                    out.put("staged_bytes", stagedBytes);
+                    return out;
+                }
+
+                // 4) Launch detached fail-safe script with delay so MCP HTTP response returns cleanly first
+                int effDelay = Math.max(1, Math.min(10, delaySec > 0 ? delaySec : 2));
+                markPendingUpdateRelaunch(appCtx);
+                String scriptBody = buildDetachedUpdateScript(userId, pkg, tmpApk, outLog, errFlag, statusFile, updScript, effDelay);
+                String b64Script = android.util.Base64.encodeToString(
+                        scriptBody.getBytes(StandardCharsets.UTF_8),
+                        android.util.Base64.NO_WRAP);
+                String launchCmd = "echo '" + b64Script + "' | base64 -d > '" + updScript + "' && chmod 700 '" + updScript + "' && "
+                        + "(if command -v setsid >/dev/null 2>&1; then setsid sh '" + updScript + "' </dev/null >/dev/null 2>&1 & "
+                        + "else nohup sh '" + updScript + "' </dev/null >/dev/null 2>&1 & fi) ; sleep 0.2";
+                JSONObject launchRes = new JSONObject(ShizukuBridge.execShell(appCtx, launchCmd));
+                if (launchRes.optInt("exit", -1) != 0) {
+                    out.put("ok", false);
+                    out.put("error", "detached_launch_failed");
+                    out.put("detail", launchRes.optString("stderr", "").trim());
+                    return out;
+                }
+
+                out.put("ok", true);
+                out.put("status", "update_scheduled");
+                out.put("delay_sec", effDelay);
+                out.put("note", "Verified APK staged. Detached pm install -r will run in " + effDelay + "s and auto-restore AccessibilityService + McpBridgeService.");
+                return out;
+            } finally {
+                installRunning = false;
+            }
+        } catch (Throwable t) {
+            try {
+                out.put("ok", false);
+                out.put("error", t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName());
+            } catch (Exception ignored) {}
+            return out;
+        }
+    }
+
     public static void installViaShizukuAsync(Context rawCtx, String downloadUrl, InstallCallback cb) {
         final Context appCtx = AppLanguage.wrap(rawCtx.getApplicationContext());
         if (installRunning) {
@@ -624,6 +880,7 @@ public class AppUpdateHelper {
         new Thread(() -> {
             try {
                 File apkFile = downloadApkFile(appCtx, downloadUrl, cb);
+                verifyApkZipAndSignature(appCtx, apkFile);
                 long size = apkFile.length();
                 postProgress(cb, appCtx.getString(R.string.update_progress_install_shizuku));
                 String escaped = apkFile.getAbsolutePath().replace("'", "'\\''");

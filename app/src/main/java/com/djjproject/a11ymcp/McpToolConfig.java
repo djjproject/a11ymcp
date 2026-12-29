@@ -188,6 +188,7 @@ public class McpToolConfig {
         // 5. 기기 제어 · 알람 · 센서 (12개)
         int catDev = R.string.cat_device_alarm_sensor;
         list.add(new ToolInfo("a11y_device_status", R.string.tool_a11y_device_status_label, catDev, R.string.tool_a11y_device_status_desc));
+        list.add(new ToolInfo("a11y_self_update", R.string.tool_a11y_self_update_label, catDev, R.string.tool_a11y_self_update_desc));
         list.add(new ToolInfo("a11y_wake_screen", R.string.tool_a11y_wake_screen_label, catDev, R.string.tool_a11y_wake_screen_desc));
         list.add(new ToolInfo("a11y_set_volume", R.string.tool_a11y_set_volume_label, catDev, R.string.tool_a11y_set_volume_desc));
         list.add(new ToolInfo("a11y_set_brightness", R.string.tool_a11y_set_brightness_label, catDev, R.string.tool_a11y_set_brightness_desc));

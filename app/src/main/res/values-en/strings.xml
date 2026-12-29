@@ -1762,6 +1762,8 @@ Proceed?</string>
     <string name="ai_trace_suggest_title_pkg_fmt">🤖 %1$s Automation</string>
     <string name="ai_trace_suggest_title_steps_fmt">🤖 AI Trace (%1$d steps)</string>
     <string name="overlay_emergency_stop_confirm">■ Tap again</string>
+    <string name="tool_a11y_self_update_label">Self-update app</string>
+    <string name="tool_a11y_self_update_desc">Check latest GitHub release and perform verified unattended Shizuku self-update with automatic service recovery</string>
 </resources>
 
 
