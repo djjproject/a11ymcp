@@ -2160,6 +2160,18 @@ public class McpAccessibilityService extends AccessibilityService {
         }
     }
 
+    private static boolean matchesTextLoose(String haystack, String needle) {
+        if (needle == null || needle.isEmpty()) return true;
+        if (haystack == null || haystack.isEmpty()) return false;
+        if (haystack.contains(needle)) return true;
+        String hLow = haystack.toLowerCase(java.util.Locale.ROOT);
+        String nLow = needle.toLowerCase(java.util.Locale.ROOT);
+        if (hLow.contains(nLow)) return true;
+        String hCompact = hLow.replaceAll("\\s+", "");
+        String nCompact = nLow.replaceAll("\\s+", "");
+        return !nCompact.isEmpty() && hCompact.contains(nCompact);
+    }
+
     private void collectMatchingNodes(AccessibilityNodeInfo node, String text, String desc, String resourceId, List<AccessibilityNodeInfo> out) {
         if (node == null) return;
         Rect r = new Rect();
@@ -2169,8 +2181,8 @@ public class McpAccessibilityService extends AccessibilityService {
             String nDesc = node.getContentDescription() != null ? node.getContentDescription().toString() : "";
             String nId = node.getViewIdResourceName() != null ? node.getViewIdResourceName() : "";
             boolean ok = true;
-            if (text != null && !text.isEmpty()) ok &= nText.contains(text);
-            if (desc != null && !desc.isEmpty()) ok &= nDesc.contains(desc);
+            if (text != null && !text.isEmpty()) ok &= matchesTextLoose(nText, text);
+            if (desc != null && !desc.isEmpty()) ok &= matchesTextLoose(nDesc, desc);
             if (resourceId != null && !resourceId.isEmpty()) ok &= nId.endsWith(resourceId) || nId.equals(resourceId);
             if (ok && ((text != null && !text.isEmpty()) || (desc != null && !desc.isEmpty()) || (resourceId != null && !resourceId.isEmpty()))) {
                 out.add(AccessibilityNodeInfo.obtain(node));
@@ -3639,8 +3651,8 @@ public class McpAccessibilityService extends AccessibilityService {
             String nId = node.getViewIdResourceName() != null ? node.getViewIdResourceName() : "";
 
             boolean ok = true;
-            if (text != null && !text.isEmpty()) ok &= nText.contains(text);
-            if (desc != null && !desc.isEmpty()) ok &= nDesc.contains(desc);
+            if (text != null && !text.isEmpty()) ok &= matchesTextLoose(nText, text);
+            if (desc != null && !desc.isEmpty()) ok &= matchesTextLoose(nDesc, desc);
             if (resourceId != null && !resourceId.isEmpty()) ok &= nId.endsWith(resourceId) || nId.equals(resourceId);
             if (ok && ((text != null && !text.isEmpty()) || (desc != null && !desc.isEmpty()) || (resourceId != null && !resourceId.isEmpty()))) {
                 return AccessibilityNodeInfo.obtain(node);

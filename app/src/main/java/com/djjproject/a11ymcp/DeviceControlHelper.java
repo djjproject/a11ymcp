@@ -252,20 +252,40 @@ public class DeviceControlHelper {
 
     public static JSONObject listApps(Context ctx, String query, boolean includeSystem, int limit) throws Exception {
         String q = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
+        String qCompact = q.replaceAll("[\\s._-]+", "");
         int max = limit > 0 ? Math.min(limit, 500) : 100;
 
         boolean[] fromCache = new boolean[]{false};
         List<CachedAppEntry> all = loadOrGetCachedApps(ctx, fromCache);
-        JSONArray arr = new JSONArray();
+        List<CachedAppEntry> exactMatches = new ArrayList<>();
+        List<CachedAppEntry> partialMatches = new ArrayList<>();
         for (CachedAppEntry e : all) {
             if (!includeSystem && e.system && q.isEmpty()) {
                 continue;
             }
             if (!q.isEmpty()) {
-                if (!e.labelLower.contains(q) && !e.pkgLower.contains(q)) {
+                String lblCompact = e.labelLower.replaceAll("[\\s._-]+", "");
+                String pkgCompact = e.pkgLower.replaceAll("[\\s._-]+", "");
+                boolean rawHit = e.labelLower.contains(q) || e.pkgLower.contains(q);
+                boolean compactHit = !qCompact.isEmpty()
+                        && (lblCompact.contains(qCompact) || pkgCompact.contains(qCompact));
+                if (!rawHit && !compactHit) {
                     continue;
                 }
+                if (!qCompact.isEmpty() && (lblCompact.equals(qCompact) || e.pkgLower.equals(q))) {
+                    exactMatches.add(e);
+                } else {
+                    partialMatches.add(e);
+                }
+            } else {
+                partialMatches.add(e);
             }
+        }
+        JSONArray arr = new JSONArray();
+        List<CachedAppEntry> ordered = new ArrayList<>(exactMatches.size() + partialMatches.size());
+        ordered.addAll(exactMatches);
+        ordered.addAll(partialMatches);
+        for (CachedAppEntry e : ordered) {
             JSONObject obj = new JSONObject();
             obj.put("package_name", e.packageName);
             obj.put("label", e.label);

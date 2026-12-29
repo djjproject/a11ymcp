@@ -3796,6 +3796,21 @@ public class McpHttpServer {
             if (pkg.isEmpty()) {
                 pkg = args.optString("pkg", "").trim();
             }
+            if (pkg.isEmpty()) {
+                pkg = args.optString("query", args.optString("app", "")).trim();
+            }
+            if (!pkg.isEmpty() && !pkg.contains(".")) {
+                try {
+                    JSONObject appList = DeviceControlHelper.listApps(ctx, pkg, true, 5);
+                    JSONArray apps = appList.optJSONArray("apps");
+                    if (apps != null && apps.length() > 0) {
+                        String resolved = apps.optJSONObject(0).optString("package_name", "").trim();
+                        if (!resolved.isEmpty()) {
+                            pkg = resolved;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
             String act = args.optString("activity", "");
             if (pkg.isEmpty()) {
                 JSONObject errOut = new JSONObject();
