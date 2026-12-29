@@ -144,9 +144,9 @@ public final class LocalLlmAgent {
             + "- a11y_set_timer: {\"seconds\":300,\"message\":\"label\"}\n"
             + "- a11y_set_alarm: {\"hour\":7,\"minute\":30,\"message\":\"label\"}\n"
             + "- a11y_device_status: {}\n"
-            + "- a11y_launch_app: {\"query\":\"app name or package\"}\n"
+            + "- a11y_launch_app: {\"query\":\"installed Android app name or package ONLY\"}\n"
             + "- a11y_open_url: {\"url\":\"https://...\"}\n"
-            + "- a11y_dump: {} (read current screen UI only when needed)\n"
+            + "- a11y_dump: {} (read current screen UI when interacting with items on screen)\n"
             + "- a11y_click_node: {\"text\":\"visible label\"} or {\"desc\":\"description\"}\n"
             + "- a11y_tap: {\"x\":540,\"y\":1200}\n"
             + "- a11y_set_text: {\"text\":\"input text\",\"submit\":true}\n"
@@ -155,7 +155,9 @@ public final class LocalLlmAgent {
             + "- a11y_find_tools: {\"query\":\"tool name or keyword\"} (get exact args for any other tool listed below)\n"
             + "- done: {\"summary\":\"short summary in the selected app language\"}\n"
             + "Rules: Always prefer Core tools directly (e.g. Wi-Fi/BT/data/DND/airplane/NFC -> a11y_set_connectivity). "
-            + "Do not call a11y_dump unless you need to see the screen. "
+            + "Use a11y_launch_app ONLY for installed Android apps (e.g., KakaoTalk, YouTube, Naver Map, Settings). "
+            + "NEVER call a11y_launch_app for chat rooms, contacts, messages, menus, folders, or items inside the current app — when the user says 'X 열어줘/들어가줘/눌러줘' for an on-screen item (e.g., a chat room), use a11y_click_node or a11y_dump first. "
+            + "If a11y_launch_app fails, immediately switch to a11y_click_node or a11y_dump. "
             + "For any other tool in the catalog below, call a11y_find_tools first to inspect its exact args. "
             + "Never repeat a failed call. Return tool=done immediately once the goal is completed.";
 
@@ -1440,12 +1442,63 @@ public final class LocalLlmAgent {
                 }
             }
 
-            // 4) Launch app fast-path via installed app list (~0.3s)
+            // 4) Open on-screen item FIRST (e.g., chat room "존잘모임 열어줘"), then fallback to installed app launch (~0.3s)
             boolean hasOpenVerb = gLow.contains("열어") || gLow.contains("실행") || gLow.contains("켜줘") || gLow.contains("켜 ")
-                    || gLow.contains("open ") || gLow.contains("launch ");
+                    || gLow.contains("들어가") || gLow.contains("open ") || gLow.contains("launch ");
             if (hasOpenVerb && !gLow.contains("wifi") && !gLow.contains("와이파이") && !gLow.contains("블루투스") && !gLow.contains("bluetooth")) {
-                String target = extractFastPathTarget(g, new String[]{"열어줘", "열어", "실행해줘", "실행", "켜줘", "open ", "launch "});
+                String target = extractFastPathTarget(g, new String[]{"열어줘", "열어", "들어가줘", "들어가", "실행해줘", "실행", "켜줘", "open ", "launch "});
                 if (!target.isEmpty()) {
+                    // 4a) If target is already visible on the current screen (not A11yMCP own UI/EditText), tap it directly!
+                    boolean explicitAppHint = gLow.contains("앱") || gLow.contains("어플") || gLow.contains("실행") || gLow.contains("launch ");
+                    if (!explicitAppHint) {
+                        JSONObject dump = McpHttpServer.runInternalTool(ctx, "a11y_dump", new JSONObject().put("max_nodes", 120));
+                        String fgPkg = dump != null ? dump.optString("package", dump.optString("foreground_package", "")) : "";
+                        JSONArray nodes = (dump != null && !"com.djjproject.a11ymcp".equals(fgPkg)) ? dump.optJSONArray("nodes") : null;
+                        if (nodes != null) {
+                            String tLow = target.toLowerCase(java.util.Locale.US);
+                            JSONObject bestOnScreen = null;
+                            for (int i = 0; i < nodes.length(); i++) {
+                                JSONObject n = nodes.optJSONObject(i);
+                                if (n == null) continue;
+                                if (n.optBoolean("editable", n.optBoolean("e", false))) continue;
+                                String cls = n.optString("class", n.optString("cls", ""));
+                                if (cls.contains("EditText")) continue;
+                                String npkg = n.optString("package", n.optString("pkg", ""));
+                                if ("com.djjproject.a11ymcp".equals(npkg)) continue;
+                                String txt = n.optString("text", n.optString("t", "")).trim();
+                                String desc = n.optString("content_desc", n.optString("desc", n.optString("d", ""))).trim();
+                                String txLow = txt.toLowerCase(java.util.Locale.US);
+                                String dsLow = desc.toLowerCase(java.util.Locale.US);
+                                if (txLow.equals(tLow) || dsLow.equals(tLow)) {
+                                    bestOnScreen = n;
+                                    break;
+                                }
+                                if (bestOnScreen == null && tLow.length() >= 2
+                                        && ((txLow.length() > 0 && txLow.contains(tLow)) || (dsLow.length() > 0 && dsLow.contains(tLow)))) {
+                                    bestOnScreen = n;
+                                }
+                            }
+                            if (bestOnScreen != null) {
+                                int nid = bestOnScreen.optInt("id", bestOnScreen.optInt("node_id", -1));
+                                String matchedLabel = bestOnScreen.optString("text", bestOnScreen.optString("t", bestOnScreen.optString("content_desc", bestOnScreen.optString("desc", target))));
+                                int[] b = extractNodeBounds(bestOnScreen);
+                                if (b != null) {
+                                    VisionFeedbackOverlay.showTouchCursor(ctx, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+                                }
+                                if (nid >= 0) {
+                                    JSONObject clickRes = McpHttpServer.runInternalTool(ctx, "a11y_click_node", new JSONObject().put("node_id", nid));
+                                    if (clickRes != null && clickRes.optBoolean("ok", false)) {
+                                        boolean multi = gLow.contains("해서") || gLow.contains("하고") || gLow.contains("그리고") || gLow.contains("and ");
+                                        return new JSONObject().put("action", "click_node")
+                                                .put("summary", "Fast-path: \"" + matchedLabel + "\" 열기(탭)")
+                                                .put("done", !multi);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 4b) Otherwise launch matching installed app
                     JSONObject appsRes = McpHttpServer.runInternalTool(ctx, "a11y_list_apps", new JSONObject().put("query", target).put("limit", 5));
                     JSONArray apps = appsRes != null ? appsRes.optJSONArray("apps") : null;
                     JSONObject top = (apps != null && apps.length() > 0) ? apps.optJSONObject(0) : null;
@@ -1465,7 +1518,7 @@ public final class LocalLlmAgent {
                                         break;
                                     }
                                     if (partial == null && !normLbl.isEmpty()
-                                            && (normLbl.contains(normTarget) || normTarget.contains(normLbl))) {
+                                            && normTarget.length() >= 2 && normLbl.contains(normTarget)) {
                                         partial = a;
                                     }
                                 }

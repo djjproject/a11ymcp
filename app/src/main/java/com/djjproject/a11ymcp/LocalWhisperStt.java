@@ -62,6 +62,7 @@ public final class LocalWhisperStt {
     private static boolean nativeLoaded = false;
     private static long nativeCtx = 0L;
     private static String loadedModelPath = "";
+    private static boolean loadedUseGpu = false;
 
     private static final AtomicBoolean downloading = new AtomicBoolean(false);
     private static final AtomicBoolean listening = new AtomicBoolean(false);
@@ -81,7 +82,7 @@ public final class LocalWhisperStt {
         }
     }
 
-    private static native long nativeInit(String modelPath);
+    private static native long nativeInit(String modelPath, boolean useGpu);
     private static native String nativeTranscribe(long ctxPtr, float[] pcm16k, String lang, int threads);
     private static native void nativeFree(long ctxPtr);
 
@@ -263,7 +264,9 @@ public final class LocalWhisperStt {
         File f = getModelFileForTier(ctx, tier);
         if (!f.isFile() || f.length() < getMinValidBytesForTier(tier)) return false;
         String abs = f.getAbsolutePath();
-        if (nativeCtx != 0L && abs.equals(loadedModelPath)) {
+        String gpuMode = LocalLlmManager.getGpuMode(ctx);
+        boolean wantGpu = !"cpu".equalsIgnoreCase(gpuMode);
+        if (nativeCtx != 0L && abs.equals(loadedModelPath) && loadedUseGpu == wantGpu) {
             return true;
         }
         if (nativeCtx != 0L) {
@@ -271,9 +274,10 @@ public final class LocalWhisperStt {
             nativeCtx = 0L;
             loadedModelPath = "";
         }
-        nativeCtx = nativeInit(abs);
+        nativeCtx = nativeInit(abs, wantGpu);
         if (nativeCtx != 0L) {
             loadedModelPath = abs;
+            loadedUseGpu = wantGpu;
             return true;
         }
         return false;
@@ -513,7 +517,7 @@ public final class LocalWhisperStt {
             String text = "";
             synchronized (NATIVE_LOCK) {
                 if (ensureModelLoadedLocked(ctx)) {
-                    int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() / 2));
+                    int threads = Math.max(4, Math.min(6, Runtime.getRuntime().availableProcessors() - 2));
                     text = nativeTranscribe(nativeCtx, pcm, lang, threads);
                 }
             }

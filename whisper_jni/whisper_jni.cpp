@@ -25,23 +25,29 @@ static std::string trim_str(const std::string &s) {
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_djjproject_a11ymcp_LocalWhisperStt_nativeInit(
-        JNIEnv *env, jclass /*clazz*/, jstring modelPath) {
+        JNIEnv *env, jclass /*clazz*/, jstring modelPath, jboolean useGpu) {
     if (modelPath == nullptr) return 0;
     const char *cpath = env->GetStringUTFChars(modelPath, nullptr);
     if (cpath == nullptr) return 0;
 
     whisper_context_params cparams = whisper_context_default_params();
-    cparams.use_gpu = false;
-    cparams.flash_attn = false;
+    cparams.use_gpu = (useGpu == JNI_TRUE);
+    cparams.flash_attn = (useGpu == JNI_TRUE);
 
     whisper_context *ctx = whisper_init_from_file_with_params(cpath, cparams);
+    if (ctx == nullptr && cparams.use_gpu) {
+        LOGI("Vulkan GPU init failed; falling back to CPU");
+        cparams.use_gpu = false;
+        cparams.flash_attn = false;
+        ctx = whisper_init_from_file_with_params(cpath, cparams);
+    }
     env->ReleaseStringUTFChars(modelPath, cpath);
 
     if (ctx == nullptr) {
         LOGE("whisper_init_from_file_with_params failed");
         return 0;
     }
-    LOGI("whisper context initialized");
+    LOGI("whisper context initialized (use_gpu=%d)", cparams.use_gpu ? 1 : 0);
     return reinterpret_cast<jlong>(ctx);
 }
 
@@ -69,9 +75,9 @@ Java_com_djjproject_a11ymcp_LocalWhisperStt_nativeTranscribe(
         }
     }
 
-    whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH);
+    whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     wparams.n_threads = std::max(1, std::min(8, static_cast<int>(threads)));
-    wparams.beam_search.beam_size = 2;
+    wparams.greedy.best_of = 1;
     wparams.temperature = 0.0f;
     wparams.temperature_inc = 0.2f;
     wparams.no_speech_thold = 0.6f;
