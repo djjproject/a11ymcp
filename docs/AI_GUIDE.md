@@ -8,7 +8,7 @@
 ## 1. Connection & Authentication Summary
 
 - **MCP Endpoint (Streamable HTTP `2025-03-26` · `2024-11-05` compatible)**: `POST /mcp` · `GET /mcp` · `DELETE /mcp` (JSON-RPC 2.0) — 3-tool gateway mode via `POST /mcp?mode=gateway` (or enable **MCP 3-Tool Gateway Mode** in app settings).
-  - **Token & TTFT reduction**: Exposes only 3 meta-tools instead of all 129 tool schemas, significantly cutting per-turn prompt tokens and response latency.
+  - **Token & TTFT reduction**: Exposes only 3 meta-tools instead of all 130 tool schemas, significantly cutting per-turn prompt tokens and response latency.
 - **Streamable HTTP Sessions · `Last-Event-ID` SSE Replay · Progress Streaming**:
   - Include the `Mcp-Session-Id` header issued by `initialize` on subsequent requests to maintain a session (30-min idle TTL, max 32 sessions), and call `DELETE /mcp` to close it (sending an expired session ID returns `404` → re-initialize).
   - Open a server→client SSE stream via `GET /mcp` (`Accept: text/event-stream`; 25s keepalive, max 12 concurrent). Reconnecting with **`Last-Event-ID`** replays missed events in order from the per-session ring buffer (last 200 events). Switching tool mode via `a11y_set_tool_mode` automatically pushes `notifications/tools/list_changed` to active sessions.
@@ -62,6 +62,8 @@
   - `a11y_screenshot` masks password fields by default (`mask_passwords: true`) and should be reserved for visual-only checks (unlabeled icons, colors, photos, CAPTCHAs). When you only need pixel color/brightness at specific coordinates (button state, badge, boundary), prefer zero-image-token **`a11y_pixel_color`** (up to 512 coordinates in `points`, `radius` averaging + `luma`/`min_luma`). For region OCR, use `a11y_ocr(from_screen=true, crop={...})` or `a11y_screenshot(crop={...}, ocr=true, return_image=false)`. For full-res crop saving, pass `save_path` + `return_image: false`.
 - **Safety Guards**: Never attempt to bypass `RiskGuard` (blocks sensitive financial/destructive actions) or app blocklists — report clearly to the user. Stop immediately if the user triggers the Volume-Down ×3 kill switch.
 - **Standalone Routines (`goja` JS) & Screen Lease Policy**: Inside local scripts, `include_diff` defaults to `false`. Non-screen routines (`display_mode: "default"`) run immediately without acquiring the screen lease. For screen routines, **trigger (`trigger:*`) conflicts skip immediately without consuming `one_shot`/cooldown**, and **scheduled (`schedule`) conflicts wait up to 60s**. See [`docs/ROUTINES.md`](./ROUTINES.md) for full specs.
+- **Remote-Safe Unattended Self-Update (`a11y_self_update`)**: For remote/headless devices, call `a11y_self_update({"check_only": true})` first to inspect `current_version`, `latest_version`, `update_available`, and `shizuku_ready`. Calling `a11y_self_update({})` (optional `force`, `delay_sec` 1–10) pre-verifies Shizuku, downloads the matching Full/Lite APK, validates ZIP/`classes.dex`/package/version and **signing certificate match**, stages to `/data/local/tmp`, returns `status: "update_scheduled"` over HTTP first, and runs a `setsid`-detached atomic `pm install -r` that automatically restores `McpAccessibilityService`, `McpBridgeService`, and `MainActivity`.
+- **On-Device Local LLM & Always-On Whisper Voice (`a11y_local_llm` · Unified Agent/Vision Tab)**: Supports Observation-First screen dumps (`node_id`), app-launch settle waits, automatic Text/Vision (VLM) mode switching, and offline `whisper.cpp` voice commands (Base/Small/Turbo, ARMv8.2 FP16+DotProd + dynamic `audio_ctx`) via floating capsule overlay.
 - **On-Device Local LLM (`a11y_local_llm` · `llama.cpp` Vulkan → OpenCL → CPU)**: Download any of 9 recommended GGUF models (Hammer 2.1 1.5B/3B, mcp-dispatch Qwen3 1.7B, Qwen 3 1.7B/4B, Qwen 2.5 1.5B, EXAONE 3.5 2.4B, Gemma 4 E2B/E4B, or custom GGUF) in **`[Settings → Local LLM]`** for zero-token offline inference (Vulkan → OpenCL → CPU fallback, lazy load + idle auto-unload). Call **`call("a11y_local_llm", { action: "generate", system, prompt, max_tokens, temperature, json })`** from MCP or `goja` routines for notification classification, JSON extraction, or popup triage. Use **`action: "agent"`** (`prompt`, `max_steps` 1–30, default 6) to run an autonomous on-device agent loop over all registered `a11y_*` tools (core 15 schemas + full catalog + `a11y_find_tools` on-demand schema lookup, excluding recursive `a11y_local_llm`). Check status via `action: "status"` and free memory via `action: "unload"`.
 
 ---
@@ -86,13 +88,14 @@ Follow these rules when controlling Android via A11yMCP.
    - Need full toolset while in Fast Mode (26 tools): Call a11y_set_tool_mode(mode="default"), refresh tools/list, then switch back with mode="fast" when done.
    - Finish & return: Pass finish=true (close_vd=true for VD). Return to the previous app via a11y_launch_app(package_name=prev_pkg, include_diff=false, finish=true) or to A11yMCP via a11y_return_to().
 6. On-Device Local LLM (a11y_local_llm): Inside standalone goja routines, use call("a11y_local_llm", {action:"generate", system:"...", prompt:"...", max_tokens:128, temperature:0.2, json:true}) for zero-API classification/extraction, or action:"agent" (prompt, max_steps=1..30) for autonomous on-device tool control (status/unload supported; switch to mode="default" first if in Fast Mode).
+7. Remote Self-Update (a11y_self_update): Check with a11y_self_update({check_only:true}); apply unattended updates via a11y_self_update({}) when shizuku_ready=true (pre-verifies APK signature and auto-restores AccessibilityService + McpBridgeService).
 ```
 
 ---
 
 ## 5. Detailed Documentation
 
-- **[129 MCP Tools Reference (`docs/TOOLS.md`)](./TOOLS.md)** — Full (129) / Lite (90) tool list and parameters
+- **[130 MCP Tools Reference (`docs/TOOLS.md`)](./TOOLS.md)** — Full (130) / Lite (90) tool list and parameters
 - **[REST API & Notification Webhook (`docs/API.md`)](./API.md)** — `/api/*` HTTP endpoints and HMAC-signed Webhook spec
 - **[Automation Routines Guide (`docs/ROUTINES.md`)](./ROUTINES.md)** — `goja` JS runtime API, bundle JSON import, Automate `.flo` conversion rules
 

@@ -7,7 +7,7 @@
 **Android Accessibility & Shizuku MCP Server for AI Agents**
 
 [![Release](https://badgen.net/github/release/djjproject/a11ymcp?label=Release&color=06b6d4)](https://github.com/djjproject/a11ymcp/releases/latest)
-[![Tools](https://badgen.net/badge/MCP%20Tools/129%20Full%20%7C%2090%20Lite/34d399)](./docs/TOOLS.md)
+[![Tools](https://badgen.net/badge/MCP%20Tools/130%20Full%20%7C%2090%20Lite/34d399)](./docs/TOOLS.md)
 [![License](https://badgen.net/badge/License/MIT/blue)](./LICENSE)
 
 <p>
@@ -16,7 +16,7 @@
   <a href="./README.ko.md"><strong><img src="./docs/flags/kr.png" width="18" height="13" alt="KO" /> 한국어</strong></a>
 </p>
 
-**[Web Setup Wizard](https://djjproject.github.io/a11ymcp/en/)** · **[Routine Store](https://djjproject.github.io/a11ymcp-routines/?lang=en)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI Agent Guide](./docs/AI_GUIDE.md)** · **[129 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[Routines Guide](./docs/ROUTINES.md)**
+**[Web Setup Wizard](https://djjproject.github.io/a11ymcp/en/)** · **[Routine Store](https://djjproject.github.io/a11ymcp-routines/?lang=en)** · **[Latest APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI Agent Guide](./docs/AI_GUIDE.md)** · **[130 Tools Reference](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[Routines Guide](./docs/ROUTINES.md)**
 
 </div>
 
@@ -54,6 +54,8 @@
   Works across Main, Virtual, and Desktop displays with a 26-tool ultra-slim schema, `1005:C "Store | Free delivery"` compact lines (auto-aggregating non-clickable card text), piggybacked `ui_diff`, and autonomous Fast↔Full mode switching via `a11y_set_tool_mode`.
 - **3-Way User Interaction (`a11y_dialog_*` · `a11y_handover` · `a11y_guide_user`)**  
   In-place overlay choice/confirm/input dialogs without switching apps, non-blocking CAPTCHA/OTP handover banner, and touch-passthrough pointer with multiline guide banner (`watch_gone`/`watch_text` auto-finish).
+- **Remote-Safe Unattended Self-Update (`a11y_self_update`) & Unified Voice/Local LLM Agent**  
+  Update remote headless devices safely via `a11y_self_update` (APK ZIP/DEX & signing certificate verification + atomic detached Shizuku `pm install -r` + automatic `McpAccessibilityService`/`McpBridgeService` recovery), and control the phone hands-free with the unified Text/Vision Local LLM Agent and always-on offline `whisper.cpp` voice overlay.
 - **Safety Guards & Screen Lease Toggle**  
   Volume-Down triple-press killswitch, **3 MCP Security Guards** (`RiskGuard`, sensitive action confirmation sheet, and app screenshot block) with an **Apply to routines** toggle (default: bypass for local/scheduled routines), 26 Korean finance/auth app block preset, **Screen Lease (`Lock` / `Allow`)** toggle under `Control/Status → Display`, and Full-only **Shizuku ON/OFF glass widgets (2×1 & 1×1)**.
 

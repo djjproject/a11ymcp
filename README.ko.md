@@ -7,7 +7,7 @@
 **안드로이드 스마트폰을 AI 에이전트와 연결하는 MCP 서버 앱**
 
 [![Release](https://badgen.net/github/release/djjproject/a11ymcp?label=Release&color=06b6d4)](https://github.com/djjproject/a11ymcp/releases/latest)
-[![Tools](https://badgen.net/badge/MCP%20Tools/129%20Full%20%7C%2090%20Lite/34d399)](./docs/TOOLS.md)
+[![Tools](https://badgen.net/badge/MCP%20Tools/130%20Full%20%7C%2090%20Lite/34d399)](./docs/TOOLS.md)
 [![License](https://badgen.net/badge/License/MIT/blue)](./LICENSE)
 
 <p>
@@ -16,7 +16,7 @@
   <strong><img src="./docs/flags/kr.png" width="18" height="13" alt="KO" /> 한국어</strong>
 </p>
 
-**[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[루틴 스토어](https://djjproject.github.io/a11ymcp-routines/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI 에이전트 통합 가이드](./docs/AI_GUIDE.md)** · **[129개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[루틴 제작 가이드](./docs/ROUTINES.md)**
+**[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[루틴 스토어](https://djjproject.github.io/a11ymcp-routines/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI 에이전트 통합 가이드](./docs/AI_GUIDE.md)** · **[130개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[루틴 제작 가이드](./docs/ROUTINES.md)**
 
 </div>
 
@@ -26,7 +26,7 @@
 
 
 > **AI 에이전트 안내**  
-> AI에게 전달할 단일 통합 가이드(연결·고속 제어 규칙·프롬프트)는 **[docs/AI_GUIDE.md](./docs/AI_GUIDE.md)** 를 참고하세요. 세부 문서는 **[docs/TOOLS.md](./docs/TOOLS.md)**(129개 도구), **[docs/API.md](./docs/API.md)**(HTTP/Webhook), **[docs/ROUTINES.md](./docs/ROUTINES.md)**(`goja` JS 루틴 제작·변환)로 분리되어 있습니다.
+> AI에게 전달할 단일 통합 가이드(연결·고속 제어 규칙·프롬프트)는 **[docs/AI_GUIDE.md](./docs/AI_GUIDE.md)** 를 참고하세요. 세부 문서는 **[docs/TOOLS.md](./docs/TOOLS.md)**(130개 도구), **[docs/API.md](./docs/API.md)**(HTTP/Webhook), **[docs/ROUTINES.md](./docs/ROUTINES.md)**(`goja` JS 루틴 제작·변환)로 분리되어 있습니다.
 
 ---
 
@@ -54,6 +54,8 @@
   자체·가상·데스크탑 모든 디스플레이 모드에서 동작하는 **고속 모드(핵심 26개 초경량 스키마)**를 지원하며, `1005:C "매장명 | 배달팁 0원"` 형태의 초압축 출력(클릭 가능한 카드 하위 텍스트 자동 병합), 액션 응답 `ui_diff` 동봉, 고속↔전체 모드 자율 전환(`a11y_set_tool_mode`)으로 턴 수와 토큰을 최소화합니다.
 - **사용자 인터랙션 3종 (`a11y_dialog_*` · `a11y_handover` · `a11y_guide_user`)**  
   현재 앱 위 오버레이 선택/입력 팝업(`a11y_dialog_*`), 캡차·OTP 직접 조작 인계(`a11y_handover`), 터치 통과 포인터와 멀티라인 안내 배너(`a11y_guide_user`, `watch_gone`/`watch_text` 자동 완료)를 상황별로 구분해 제공합니다.
+- **원격 무인 자동 업데이트 (`a11y_self_update`) & 통합 음성·로컬 LLM 에이전트**  
+  원격 기기에서도 `a11y_self_update`로 APK 무결성·서명 인증서를 사전 검증한 뒤 Shizuku 분리 스크립트로 원자적 교체(`pm install -r`) 및 접근성·MCP 서버를 자동 복구합니다. 텍스트/비전 통합 에이전트 탭과 온디바이스 `whisper.cpp` 상시 음성 오버레이로 핸즈프리 제어도 지원합니다.
 - **안전 가드 & 화면 리스 제어**  
   볼륨 다운 3연타 킬스위치, **MCP 보안 보호 3종**(위험 액션 가드 `RiskGuard` · 민감 액션 사전 승인 시트 · 앱 화면 캡처 방지)과 **`루틴에서도 위 설정 따르기`** 토글(기본: 루틴 자동 통과), 한국 금융·인증 앱 26종 차단 프리셋, `제어/상태 → 디스플레이`의 **화면 리스 (`잠금` / `허용`)** 토글, 그리고 Full 전용 **Shizuku ON/OFF 글래스 위젯(2×1 · 1×1)** 을 제공합니다.
 

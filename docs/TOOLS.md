@@ -1,10 +1,10 @@
-# A11yMCP — 129 MCP Tools Reference
+# A11yMCP — 130 MCP Tools Reference
 
 > **AI Agent Summary**  
 > MCP Endpoint: `POST /mcp` (`Authorization: Bearer <token>` or `X-OTP: <8-digit>`)  
 > **High-Speed Control Tip (`include_diff` · `diff_wait_ms`)**: UI action and app launch tools (`a11y_tap`, `a11y_click_node`, `a11y_set_text`, `a11y_swipe`, `a11y_global_action`, `a11y_scroll_to`, `a11y_launch_app`, `a11y_open_url`, etc.) default to `include_diff: true` for external MCP callers, returning **`ui_diff`** (incremental diff or full compact tree on screen transition) right after event-driven settle (`settle_ms`). Read `ui_diff` and continue directly without an extra `a11y_dump`. Defaults (`diff_interactive_only: true`, shortened settle: `250ms` actions / `300ms` launches) keep responses fast and compact; for slow WebViews/network loads, pass `diff_wait_until` (returns immediately when target text appears) or `diff_wait_gone` (returns immediately when loading text disappears; `diff_wait_ms` up to `10000ms`). Pass `diff_interactive_only: false` when static text is needed, or `include_diff: false` to skip diffs (default `false` in `goja` routines and intermediate `a11y_batch` steps).  
 > Pass **`finish: true`** on your final control tool call to release the screen lease, stop edge lighting, and trigger completion feedback in one turn.  
-> **Full**: all 129 tools · **Lite**: 90 tools (no Shizuku required)
+> **Full**: all 130 tools · **Lite**: 90 tools (no Shizuku required)
 
 ## UI Control & App Launch (26)
 - **`a11y_dump`** (`Lite` · `Full`)  
@@ -122,9 +122,11 @@
 - **`a11y_notify`** (`Lite` · `Full`)  
   Post a local status bar notification.
 
-## Device Control, Connectivity, Media & Camera (22)
+## Device Control, Connectivity, Media & Camera (23)
 - **`a11y_device_status`** (`Lite` · `Full`)  
   Query battery, screen, network, and display state plus `saved_routines` summary (`id`, `name`, `tags`).
+- **`a11y_self_update`** (`Full` · Shizuku required for unattended install)  
+  Check latest GitHub Release (`check_only: true`) or perform a remote-safe unattended self-update (`force?: boolean`, `delay_sec?: 1..10`, default `2`). Pre-verifies Shizuku shell, APK ZIP/DEX integrity, package/version, and signing certificate match before staging and running an atomic detached `pm install -r` that auto-restores `McpAccessibilityService` and `McpBridgeService`.
 - **`a11y_wake_screen`** (`Lite` · `Full`)  
   Wake up a sleeping screen.
 - **`a11y_set_volume`** (`Lite` · `Full`)  
