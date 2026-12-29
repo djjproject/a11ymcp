@@ -5021,8 +5021,8 @@ public class MainActivity extends Activity {
                 }
                 if (VoiceCommandOverlay.show(this)) {
                     btnVoiceOverlay.setText(R.string.voice_cmd_overlay_close);
-                    VoiceCommandManager.setContinuousMode(this, false);
-                    VoiceCommandManager.startListening(this, false);
+                    boolean useCont = VoiceCommandManager.isContinuousMode(this) && LocalWhisperStt.isReady(this);
+                    VoiceCommandManager.startListening(this, useCont);
                 }
             }
         });
@@ -5398,6 +5398,56 @@ public class MainActivity extends Activity {
                 tag -> VoiceCommandManager.setTtsEnabled(this, "1".equals(tag)));
         setSelectedSegmentByTag(segVisionVoiceTts, VoiceCommandManager.isTtsEnabled(this) ? "1" : "0");
 
+        Button btnWhisperStt = makeBalancedPillButton(
+                LocalWhisperStt.isReady(this)
+                        ? "✓ 로컬 Whisper 상시 STT 준비됨 (연속 듣기 지원)"
+                        : (LocalWhisperStt.isNativeAvailable()
+                        ? "📥 로컬 상시 STT 모델 받기 (Whisper 57MB)"
+                        : "⚠️ Whisper 네이티브 라이브러리 없음"),
+                LocalWhisperStt.isReady(this) ? Style.TONAL : Style.OUTLINED, false);
+        LinearLayout.LayoutParams whLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
+        whLp.topMargin = dp(8);
+        cardVisionLive.addView(btnWhisperStt, whLp);
+        btnWhisperStt.setOnClickListener(v -> {
+            if (!LocalWhisperStt.isNativeAvailable()) {
+                Toast.makeText(this, "Whisper 네이티브 라이브러리가 포함되지 않은 빌드입니다.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (LocalWhisperStt.isReady(this)) {
+                VoiceCommandManager.setContinuousMode(this, true);
+                setSelectedSegmentByTag(segVisionVoiceMode, "1");
+                Toast.makeText(this, "로컬 Whisper 상시 대기 준비됨 (연속 듣기 ON)", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (LocalWhisperStt.isDownloading()) return;
+            btnWhisperStt.setEnabled(false);
+            btnWhisperStt.setText("⏳ Whisper Base 다운로드 중... 0%");
+            LocalWhisperStt.downloadModel(this, new LocalWhisperStt.DownloadListener() {
+                @Override
+                public void onProgress(int percent, long downloadedBytes, long totalBytes) {
+                    if (isFinishing() || isDestroyed()) return;
+                    btnWhisperStt.setText("⏳ Whisper Base 다운로드 중... " + (percent >= 0 ? (percent + "%") : (downloadedBytes / (1024 * 1024) + "MB")));
+                }
+
+                @Override
+                public void onComplete(boolean ok, String message) {
+                    if (isFinishing() || isDestroyed()) return;
+                    btnWhisperStt.setEnabled(true);
+                    if (ok) {
+                        btnWhisperStt.setText("✓ 로컬 Whisper 상시 STT 준비됨 (연속 듣기 지원)");
+                        applyButtonStyle(btnWhisperStt, Style.TONAL);
+                        VoiceCommandManager.setContinuousMode(MainActivity.this, true);
+                        setSelectedSegmentByTag(segVisionVoiceMode, "1");
+                        Toast.makeText(MainActivity.this, "Whisper STT 준비 완료! 이제 연속 듣기로 끊김 없이 명령할 수 있습니다.", Toast.LENGTH_LONG).show();
+                    } else {
+                        btnWhisperStt.setText("📥 로컬 상시 STT 모델 받기 (Whisper 57MB)");
+                        Toast.makeText(MainActivity.this, "다운로드 실패: " + message, Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
+        });
+
         LinearLayout visionLiveBtnRow = new LinearLayout(this);
         visionLiveBtnRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams vlbLp = new LinearLayout.LayoutParams(
@@ -5455,8 +5505,8 @@ public class MainActivity extends Activity {
                 }
                 if (VoiceCommandOverlay.show(this)) {
                     btnVisionLiveOverlay.setText(R.string.local_llm_vision_overlay_close);
-                    VoiceCommandManager.setContinuousMode(this, false);
-                    VoiceCommandManager.startListening(this, false);
+                    boolean useCont = VoiceCommandManager.isContinuousMode(this) && LocalWhisperStt.isReady(this);
+                    VoiceCommandManager.startListening(this, useCont);
                 }
             }
         });

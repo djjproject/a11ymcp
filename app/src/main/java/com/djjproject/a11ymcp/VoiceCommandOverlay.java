@@ -324,9 +324,9 @@ public final class VoiceCommandOverlay {
         } else if (st == VoiceCommandManager.State.RUNNING) {
             VoiceCommandManager.stopAll();
         } else {
-            // IDLE or SPEAKING: immediately interrupt any TTS and start listening on single tap
-            VoiceCommandManager.setContinuousMode(hostCtx, false);
-            VoiceCommandManager.startListening(hostCtx, false);
+            // IDLE or SPEAKING: if Local Whisper STT is ready & continuous mode is enabled, use true continuous VAD
+            boolean useCont = VoiceCommandManager.isContinuousMode(hostCtx) && LocalWhisperStt.isReady(hostCtx);
+            VoiceCommandManager.startListening(hostCtx, useCont);
         }
     }
 

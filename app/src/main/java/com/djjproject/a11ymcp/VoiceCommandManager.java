@@ -60,6 +60,7 @@ public final class VoiceCommandManager {
     private static volatile State currentState = State.IDLE;
     private static volatile boolean sessionActive = false;
     private static volatile boolean continuousSession = false;
+    private static volatile boolean usingLocalWhisper = false;
     private static final AtomicInteger commandEpoch = new AtomicInteger(0);
     private static final AtomicInteger recognizerGen = new AtomicInteger(0);
     private static boolean preferStandardFallback = false;
@@ -157,7 +158,14 @@ public final class VoiceCommandManager {
             continuousSession = continuous;
             consecutiveErrors = 0;
             preferStandardFallback = false;
-            startRecognizerInternal(appCtx);
+            if (continuous && LocalWhisperStt.isReady(appCtx)) {
+                startLocalWhisperContinuousLocked(appCtx);
+            } else {
+                usingLocalWhisper = false;
+                LocalWhisperStt.stopContinuous();
+                VoiceListenService.stop(appCtx);
+                startRecognizerInternal(appCtx);
+            }
         });
     }
 
@@ -166,7 +174,10 @@ public final class VoiceCommandManager {
             MAIN.removeCallbacks(restartRunnable);
             sessionActive = false;
             continuousSession = false;
+            usingLocalWhisper = false;
             consecutiveErrors = 0;
+            LocalWhisperStt.stopContinuous();
+            if (appCtx != null) VoiceListenService.stop(appCtx);
             destroyRecognizerLocked();
             stopTts();
             if (LocalLlmAgent.isRunning()) {
@@ -181,7 +192,10 @@ public final class VoiceCommandManager {
             MAIN.removeCallbacks(restartRunnable);
             sessionActive = false;
             continuousSession = false;
+            usingLocalWhisper = false;
             consecutiveErrors = 0;
+            LocalWhisperStt.stopContinuous();
+            if (appCtx != null) VoiceListenService.stop(appCtx);
             destroyRecognizerLocked();
             if (!LocalLlmAgent.isRunning()) {
                 notifyState(State.IDLE, "");
@@ -228,6 +242,71 @@ public final class VoiceCommandManager {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    private static void startLocalWhisperContinuousLocked(Context ctx) {
+        destroyRecognizerLocked();
+        usingLocalWhisper = true;
+        VoiceListenService.start(ctx);
+        String lang = AppLanguage.ENGLISH.equals(AppLanguage.get(ctx)) ? "en" : "ko";
+        notifyState(State.LISTENING, "Whisper 상시 대기 중");
+        LocalWhisperStt.startContinuous(ctx, lang, new LocalWhisperStt.TranscriptCallback() {
+            @Override
+            public void onSpeechStart() {
+                if (!sessionActive || !usingLocalWhisper) return;
+                if (!LocalLlmAgent.isRunning()) {
+                    for (VoiceListener l : listeners) {
+                        try { l.onPartialText("🎙️ 듣는 중..."); } catch (Throwable ignored) {}
+                    }
+                }
+            }
+
+            @Override
+            public void onTranscribing() {
+                if (!sessionActive || !usingLocalWhisper) return;
+                if (!LocalLlmAgent.isRunning()) {
+                    for (VoiceListener l : listeners) {
+                        try { l.onPartialText("⚡ 음성 변환 중..."); } catch (Throwable ignored) {}
+                    }
+                }
+            }
+
+            @Override
+            public void onTranscript(String text) {
+                if (!sessionActive || !usingLocalWhisper || text == null || text.trim().isEmpty()) return;
+                String spoken = text.trim();
+                if (isStopCommand(spoken)) {
+                    if (LocalLlmAgent.isRunning()) {
+                        commandEpoch.incrementAndGet();
+                        LocalLlmAgent.cancel();
+                        notifyState(State.LISTENING, "중단됨 · Whisper 상시 대기 중");
+                    }
+                    return;
+                }
+                String cmd = applyWakeWordFilter(ctx, spoken);
+                if (cmd == null || cmd.trim().isEmpty()) {
+                    return;
+                }
+                if (LocalLlmAgent.isRunning()) {
+                    commandEpoch.incrementAndGet();
+                    LocalLlmAgent.cancel();
+                }
+                for (VoiceListener l : listeners) {
+                    try { l.onFinalCommand(cmd); } catch (Throwable ignored) {}
+                }
+                executeVoiceAgentCommand(ctx, cmd);
+            }
+
+            @Override
+            public void onError(String message) {
+                if (!usingLocalWhisper) return;
+                usingLocalWhisper = false;
+                sessionActive = false;
+                continuousSession = false;
+                VoiceListenService.stop(ctx);
+                notifyState(State.IDLE, "Whisper 오류: " + message);
+            }
+        });
     }
 
     private static void startRecognizerInternal(Context ctx) {
@@ -494,7 +573,7 @@ public final class VoiceCommandManager {
         Context lctx = AppLanguage.wrap(ctx);
         notifyState(State.RUNNING, goal);
         // Keep microphone open in parallel during continuous mode so the user can barge in mid-action.
-        if (sessionActive && continuousSession) {
+        if (sessionActive && continuousSession && !usingLocalWhisper) {
             MAIN.removeCallbacks(restartRunnable);
             MAIN.postDelayed(restartRunnable, 650L);
         }
@@ -542,9 +621,13 @@ public final class VoiceCommandManager {
                         if (myEpoch != commandEpoch.get()) return;
                         currentState = State.IDLE;
                         if (shouldResume && sessionActive && continuousSession) {
-                            notifyState(State.LISTENING, lctx.getString(R.string.voice_cmd_listening_continuous));
-                            MAIN.removeCallbacks(restartRunnable);
-                            MAIN.postDelayed(restartRunnable, 400L);
+                            notifyState(State.LISTENING, usingLocalWhisper
+                                    ? "Whisper 상시 대기 중"
+                                    : lctx.getString(R.string.voice_cmd_listening_continuous));
+                            if (!usingLocalWhisper) {
+                                MAIN.removeCallbacks(restartRunnable);
+                                MAIN.postDelayed(restartRunnable, 400L);
+                            }
                         } else {
                             sessionActive = false;
                             notifyState(State.IDLE, finalSummary);
@@ -553,9 +636,13 @@ public final class VoiceCommandManager {
                 } else {
                     currentState = State.IDLE;
                     if (shouldResume && sessionActive && continuousSession) {
-                        notifyState(State.LISTENING, lctx.getString(R.string.voice_cmd_listening_continuous));
-                        MAIN.removeCallbacks(restartRunnable);
-                        MAIN.postDelayed(restartRunnable, 450L);
+                        notifyState(State.LISTENING, usingLocalWhisper
+                                ? "Whisper 상시 대기 중"
+                                : lctx.getString(R.string.voice_cmd_listening_continuous));
+                        if (!usingLocalWhisper) {
+                            MAIN.removeCallbacks(restartRunnable);
+                            MAIN.postDelayed(restartRunnable, 450L);
+                        }
                     } else {
                         sessionActive = false;
                         notifyState(State.IDLE, finalSummary);
