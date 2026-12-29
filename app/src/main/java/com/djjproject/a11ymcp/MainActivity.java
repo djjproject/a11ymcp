@@ -181,6 +181,7 @@ public class MainActivity extends Activity {
     private LinearLayout localLlmSecVision;
     private LinearLayout localLlmSecModels;
     private TextView tvVisionStatusBanner;
+    private TextView tvAgentModeBadge;
     private LinearLayout visionQuickActionsBox;
     private String localLlmSubTabSelection = "agent";
     private TextView tvInlineDlStatus;
@@ -4725,6 +4726,19 @@ public class MainActivity extends Activity {
 
         // Card 1.5: On-device Local LLM -> A11y MCP Agent runner (in Agent sub-tab)
         LinearLayout cardAgent = makeCard(localLlmSecAgent, getString(R.string.local_llm_agent_title));
+        tvAgentModeBadge = makeBodyText(cardAgent, 12f, true);
+        tvAgentModeBadge.setPadding(dp(10), dp(6), dp(10), dp(6));
+        GradientDrawable ambBg = new GradientDrawable();
+        ambBg.setCornerRadius(dp(10));
+        ambBg.setColor(isDark ? 0xFF1A2638 : 0xFFEAF2FF);
+        ambBg.setStroke(dp(1), isDark ? 0xFF2D4363 : 0xFFC5DBFA);
+        tvAgentModeBadge.setBackground(ambBg);
+        LinearLayout.LayoutParams ambLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ambLp.topMargin = dp(4);
+        ambLp.bottomMargin = dp(6);
+        tvAgentModeBadge.setLayoutParams(ambLp);
+        tvAgentModeBadge.setOnClickListener(v -> selectLocalLlmSubTab("models"));
         TextView tvAgentHint = makeBodyText(cardAgent, 12f, false);
         tvAgentHint.setText(R.string.local_llm_agent_hint);
 
@@ -5844,13 +5858,11 @@ public class MainActivity extends Activity {
 
         String[] labels = new String[]{
                 getString(R.string.local_llm_subtab_agent),
-                getString(R.string.local_llm_subtab_vision),
                 getString(R.string.local_llm_subtab_models)
         };
-        String[] tags = new String[]{"agent", "vision", "models"};
+        String[] tags = new String[]{"agent", "models"};
         int[] icons = new int[]{
                 R.drawable.ic_llm_agent,
-                R.drawable.ic_llm_vision,
                 R.drawable.ic_llm_models
         };
 
@@ -5886,7 +5898,7 @@ public class MainActivity extends Activity {
     }
 
     private void selectLocalLlmSubTab(String tag) {
-        if (tag == null || tag.isEmpty()) tag = "agent";
+        if (tag == null || tag.isEmpty() || "vision".equals(tag)) tag = "agent";
         localLlmSubTabSelection = tag;
         if (segLocalLlmSubTab != null) {
             for (int i = 0; i < segLocalLlmSubTab.getChildCount(); i++) {
@@ -5921,7 +5933,7 @@ public class MainActivity extends Activity {
             localLlmSecAgent.setVisibility("agent".equals(tag) ? View.VISIBLE : View.GONE);
         }
         if (localLlmSecVision != null) {
-            localLlmSecVision.setVisibility("vision".equals(tag) ? View.VISIBLE : View.GONE);
+            localLlmSecVision.setVisibility(View.GONE);
         }
         if (localLlmSecModels != null) {
             localLlmSecModels.setVisibility("models".equals(tag) ? View.VISIBLE : View.GONE);
@@ -6659,6 +6671,19 @@ public class MainActivity extends Activity {
                 : LocalLlmManager.getStatusJson(this);
         renderLocalLlmStatusText(st);
         String activeModel = st.optString("active_model", "");
+        if (tvAgentModeBadge != null) {
+            boolean isVlm = LocalLlmManager.isActiveModelVisionCapable(this);
+            if (activeModel == null || activeModel.isEmpty()) {
+                tvAgentModeBadge.setText("⚠️ 모델 미선택 · 탭하여 모델·엔진에서 선택");
+                tvAgentModeBadge.setTextColor(isDark ? 0xFFFBBF24 : 0xFFB45309);
+            } else if (isVlm) {
+                tvAgentModeBadge.setText("👁️ 비전(VLM) 에이전트 모드 · " + activeModel);
+                tvAgentModeBadge.setTextColor(isDark ? 0xFF93C5FD : 0xFF1D4ED8);
+            } else {
+                tvAgentModeBadge.setText("⚡ 텍스트 에이전트 모드 · " + activeModel);
+                tvAgentModeBadge.setTextColor(isDark ? 0xFF67E8F9 : 0xFF0E7490);
+            }
+        }
 
         if (localLlmPresetContainer != null) {
             localLlmPresetContainer.removeAllViews();

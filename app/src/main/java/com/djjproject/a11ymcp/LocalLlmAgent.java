@@ -456,7 +456,21 @@ public final class LocalLlmAgent {
                     }
 
                     emit(listener, step, limit, ctx.getString(R.string.agent_tool_running_fmt, toolName, compactJson(toolArgs, 90)));
+                    if ("a11y_tap".equals(toolName)) {
+                        int tx = toolArgs.optInt("x", -1);
+                        int ty = toolArgs.optInt("y", -1);
+                        if (tx >= 0 && ty >= 0) {
+                            VisionFeedbackOverlay.showTouchCursor(ctx, tx, ty);
+                        }
+                    }
                     JSONObject toolRes = McpHttpServer.runInternalTool(ctx, toolName, toolArgs);
+                    if ("a11y_click_node".equals(toolName) && toolRes.optBoolean("ok", false)) {
+                        int cx = toolRes.optInt("x", toolRes.optInt("cx", -1));
+                        int cy = toolRes.optInt("y", toolRes.optInt("cy", -1));
+                        if (cx >= 0 && cy >= 0) {
+                            VisionFeedbackOverlay.showTouchCursor(ctx, cx, cy);
+                        }
+                    }
                     boolean toolOk = toolRes.optBoolean("ok", !toolRes.optBoolean("isError", false));
                     String resBrief = summarizeToolResult(ctx, toolRes);
 
