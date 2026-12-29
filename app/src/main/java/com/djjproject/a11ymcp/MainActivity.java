@@ -4993,9 +4993,9 @@ public class MainActivity extends Activity {
         Runnable[] refresh_btnAgentWhisperStt = new Runnable[1];
         LinearLayout segAgentWhisperTier = makeSegmentedSection(
                 cardAgent,
-                "로컬 상시 STT 모델 (Whisper)",
-                new String[]{"Base 57M", "Small 181M ★", "Turbo 547M"},
-                new String[]{LocalWhisperStt.TIER_BASE, LocalWhisperStt.TIER_SMALL, LocalWhisperStt.TIER_TURBO},
+                "로컬 상시 STT 모델 (SenseVoice / Whisper)",
+                new String[]{"⚡SenseVoice★", "Base 57M", "Small 181M", "Turbo 547M"},
+                new String[]{LocalWhisperStt.TIER_SENSEVOICE, LocalWhisperStt.TIER_BASE, LocalWhisperStt.TIER_SMALL, LocalWhisperStt.TIER_TURBO},
                 tag -> {
                     LocalWhisperStt.setSelectedTier(this, tag);
                     if (refresh_btnAgentWhisperStt[0] != null) refresh_btnAgentWhisperStt[0].run();
@@ -5005,14 +5005,15 @@ public class MainActivity extends Activity {
         Button btnAgentWhisperStt = makeBalancedPillButton("", Style.OUTLINED, false);
         refresh_btnAgentWhisperStt[0] = () -> {
             String lbl = LocalWhisperStt.getDisplayLabelForTier(LocalWhisperStt.getSelectedTier(this));
+            String eng = LocalWhisperStt.getEngineDisplayName(this);
             if (LocalWhisperStt.isReady(this)) {
                 btnAgentWhisperStt.setText("✓ " + lbl + " 준비됨 (연속 듣기 지원)");
                 applyButtonStyle(btnAgentWhisperStt, Style.TONAL);
-            } else if (LocalWhisperStt.isNativeAvailable()) {
+            } else if (LocalWhisperStt.isNativeAvailable(this)) {
                 btnAgentWhisperStt.setText("📥 " + lbl + " 다운로드");
                 applyButtonStyle(btnAgentWhisperStt, Style.OUTLINED);
             } else {
-                btnAgentWhisperStt.setText("⚠️ Whisper 네이티브 라이브러리 없음");
+                btnAgentWhisperStt.setText("⚠️ " + eng + " 네이티브 라이브러리 없음");
                 applyButtonStyle(btnAgentWhisperStt, Style.OUTLINED);
             }
         };
@@ -5022,8 +5023,8 @@ public class MainActivity extends Activity {
         btnAgentWhisperSttLp.topMargin = dp(8);
         cardAgent.addView(btnAgentWhisperStt, btnAgentWhisperSttLp);
         btnAgentWhisperStt.setOnClickListener(v -> {
-            if (!LocalWhisperStt.isNativeAvailable()) {
-                Toast.makeText(this, "Whisper 네이티브 라이브러리가 포함되지 않은 빌드입니다.", Toast.LENGTH_SHORT).show();
+            if (!LocalWhisperStt.isNativeAvailable(this)) {
+                Toast.makeText(this, LocalWhisperStt.getEngineDisplayName(this) + " 네이티브 라이브러리가 포함되지 않은 빌드입니다.", Toast.LENGTH_SHORT).show();
                 return;
             }
             String lbl = LocalWhisperStt.getDisplayLabelForTier(LocalWhisperStt.getSelectedTier(this));
@@ -5485,9 +5486,9 @@ public class MainActivity extends Activity {
         Runnable[] refresh_btnWhisperStt = new Runnable[1];
         LinearLayout segVisionWhisperTier = makeSegmentedSection(
                 cardVisionLive,
-                "로컬 상시 STT 모델 (Whisper)",
-                new String[]{"Base 57M", "Small 181M ★", "Turbo 547M"},
-                new String[]{LocalWhisperStt.TIER_BASE, LocalWhisperStt.TIER_SMALL, LocalWhisperStt.TIER_TURBO},
+                "로컬 상시 STT 모델 (SenseVoice / Whisper)",
+                new String[]{"⚡SenseVoice★", "Base 57M", "Small 181M", "Turbo 547M"},
+                new String[]{LocalWhisperStt.TIER_SENSEVOICE, LocalWhisperStt.TIER_BASE, LocalWhisperStt.TIER_SMALL, LocalWhisperStt.TIER_TURBO},
                 tag -> {
                     LocalWhisperStt.setSelectedTier(this, tag);
                     if (refresh_btnWhisperStt[0] != null) refresh_btnWhisperStt[0].run();
@@ -5497,14 +5498,15 @@ public class MainActivity extends Activity {
         Button btnWhisperStt = makeBalancedPillButton("", Style.OUTLINED, false);
         refresh_btnWhisperStt[0] = () -> {
             String lbl = LocalWhisperStt.getDisplayLabelForTier(LocalWhisperStt.getSelectedTier(this));
+            String eng = LocalWhisperStt.getEngineDisplayName(this);
             if (LocalWhisperStt.isReady(this)) {
                 btnWhisperStt.setText("✓ " + lbl + " 준비됨 (연속 듣기 지원)");
                 applyButtonStyle(btnWhisperStt, Style.TONAL);
-            } else if (LocalWhisperStt.isNativeAvailable()) {
+            } else if (LocalWhisperStt.isNativeAvailable(this)) {
                 btnWhisperStt.setText("📥 " + lbl + " 다운로드");
                 applyButtonStyle(btnWhisperStt, Style.OUTLINED);
             } else {
-                btnWhisperStt.setText("⚠️ Whisper 네이티브 라이브러리 없음");
+                btnWhisperStt.setText("⚠️ " + eng + " 네이티브 라이브러리 없음");
                 applyButtonStyle(btnWhisperStt, Style.OUTLINED);
             }
         };
@@ -5514,8 +5516,8 @@ public class MainActivity extends Activity {
         btnWhisperSttLp.topMargin = dp(8);
         cardVisionLive.addView(btnWhisperStt, btnWhisperSttLp);
         btnWhisperStt.setOnClickListener(v -> {
-            if (!LocalWhisperStt.isNativeAvailable()) {
-                Toast.makeText(this, "Whisper 네이티브 라이브러리가 포함되지 않은 빌드입니다.", Toast.LENGTH_SHORT).show();
+            if (!LocalWhisperStt.isNativeAvailable(this)) {
+                Toast.makeText(this, LocalWhisperStt.getEngineDisplayName(this) + " 네이티브 라이브러리가 포함되지 않은 빌드입니다.", Toast.LENGTH_SHORT).show();
                 return;
             }
             String lbl = LocalWhisperStt.getDisplayLabelForTier(LocalWhisperStt.getSelectedTier(this));

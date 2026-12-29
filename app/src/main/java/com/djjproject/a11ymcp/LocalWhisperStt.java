@@ -8,6 +8,14 @@ import android.media.MediaRecorder;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.k2fsa.sherpa.onnx.FeatureConfig;
+import com.k2fsa.sherpa.onnx.OfflineModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineRecognizer;
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
+import com.k2fsa.sherpa.onnx.OfflineRecognizerResult;
+import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineStream;
+
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -29,9 +37,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class LocalWhisperStt {
 
+    public static final String TIER_SENSEVOICE = "sensevoice";
     public static final String TIER_BASE = "base";
     public static final String TIER_SMALL = "small";
     public static final String TIER_TURBO = "turbo";
+
+    private static final String SENSEVOICE_BASE_URL =
+            "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/";
+    private static final String SENSEVOICE_MODEL_FILE = "model.int8.onnx";
+    private static final String SENSEVOICE_TOKENS_FILE = "tokens.txt";
+    private static final long SENSEVOICE_MIN_MODEL_BYTES = 180L * 1024L * 1024L;
+    private static final long SENSEVOICE_MIN_TOKENS_BYTES = 50L * 1024L;
 
     private static final String PREF_NAME = "a11ymcp_prefs";
     private static final String PREF_TIER = "whisper_stt_model_tier";
@@ -61,8 +77,11 @@ public final class LocalWhisperStt {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Object NATIVE_LOCK = new Object();
     private static boolean nativeLoaded = false;
+    private static boolean sherpaNativeLoaded = false;
     private static long nativeCtx = 0L;
     private static String loadedModelPath = "";
+    private static OfflineRecognizer sherpaRecognizer = null;
+    private static String loadedSherpaKey = "";
 
     private static final AtomicBoolean downloading = new AtomicBoolean(false);
     private static final AtomicBoolean listening = new AtomicBoolean(false);
@@ -80,6 +99,12 @@ public final class LocalWhisperStt {
         } catch (Throwable ignored) {
             nativeLoaded = false;
         }
+        try {
+            System.loadLibrary("sherpa-onnx-jni");
+            sherpaNativeLoaded = true;
+        } catch (Throwable ignored) {
+            sherpaNativeLoaded = false;
+        }
     }
 
     private static native long nativeInit(String modelPath);
@@ -96,18 +121,21 @@ public final class LocalWhisperStt {
     public static String getSelectedTier(Context ctx) {
         if (ctx == null) return TIER_SMALL;
         String saved = prefs(ctx).getString(PREF_TIER, "");
-        if (TIER_BASE.equals(saved) || TIER_SMALL.equals(saved) || TIER_TURBO.equals(saved)) {
+        if (TIER_SENSEVOICE.equals(saved) || TIER_BASE.equals(saved)
+                || TIER_SMALL.equals(saved) || TIER_TURBO.equals(saved)) {
             return saved;
         }
-        // Preserve existing base install if user already downloaded it; otherwise default to small (recommended)
+        if (isTierDownloaded(ctx, TIER_SENSEVOICE)) return TIER_SENSEVOICE;
+        if (isTierDownloaded(ctx, TIER_SMALL)) return TIER_SMALL;
         if (isTierDownloaded(ctx, TIER_BASE)) return TIER_BASE;
-        return TIER_SMALL;
+        return sherpaNativeLoaded ? TIER_SENSEVOICE : TIER_SMALL;
     }
 
     public static void setSelectedTier(Context ctx, String tier) {
         if (ctx == null) return;
         String norm = TIER_SMALL;
-        if (TIER_BASE.equals(tier) || TIER_SMALL.equals(tier) || TIER_TURBO.equals(tier)) {
+        if (TIER_SENSEVOICE.equals(tier) || TIER_BASE.equals(tier)
+                || TIER_SMALL.equals(tier) || TIER_TURBO.equals(tier)) {
             norm = tier;
         }
         String prev = getSelectedTier(ctx);
@@ -117,35 +145,61 @@ public final class LocalWhisperStt {
         }
     }
 
+    public static String getEngineDisplayName(Context ctx) {
+        return TIER_SENSEVOICE.equals(getSelectedTier(ctx)) ? "SenseVoice" : "Whisper";
+    }
+
     public static String getFilenameForTier(String tier) {
+        if (TIER_SENSEVOICE.equals(tier)) return SENSEVOICE_MODEL_FILE;
         if (TIER_TURBO.equals(tier)) return "ggml-large-v3-turbo-q5_0.bin";
         if (TIER_SMALL.equals(tier)) return "ggml-small-q5_1.bin";
         return "ggml-base-q5_1.bin";
     }
 
     public static String getUrlForTier(String tier) {
+        if (TIER_SENSEVOICE.equals(tier)) return SENSEVOICE_BASE_URL + SENSEVOICE_MODEL_FILE;
         return "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + getFilenameForTier(tier);
     }
 
     public static long getMinValidBytesForTier(String tier) {
+        if (TIER_SENSEVOICE.equals(tier)) return SENSEVOICE_MIN_MODEL_BYTES;
         if (TIER_TURBO.equals(tier)) return 450L * 1024L * 1024L;
         if (TIER_SMALL.equals(tier)) return 150L * 1024L * 1024L;
         return 40L * 1024L * 1024L;
     }
 
     public static String getDisplayLabelForTier(String tier) {
+        if (TIER_SENSEVOICE.equals(tier)) return "SenseVoice Small (228MB)";
         if (TIER_TURBO.equals(tier)) return "Whisper Turbo (547MB)";
         if (TIER_SMALL.equals(tier)) return "Whisper Small (181MB)";
         return "Whisper Base (57MB)";
     }
 
     public static boolean isNativeAvailable() {
+        return nativeLoaded || sherpaNativeLoaded;
+    }
+
+    public static boolean isNativeAvailableForTier(String tier) {
+        if (TIER_SENSEVOICE.equals(tier)) return sherpaNativeLoaded;
         return nativeLoaded;
     }
 
+    public static boolean isNativeAvailable(Context ctx) {
+        return isNativeAvailableForTier(getSelectedTier(ctx));
+    }
+
     public static File getModelFileForTier(Context ctx, String tier) {
+        if (TIER_SENSEVOICE.equals(tier)) {
+            File dir = new File(ctx.getApplicationContext().getFilesDir(), "sensevoice_models");
+            return new File(dir, SENSEVOICE_MODEL_FILE);
+        }
         File dir = new File(ctx.getApplicationContext().getFilesDir(), "whisper_models");
         return new File(dir, getFilenameForTier(tier));
+    }
+
+    public static File getSenseVoiceTokensFile(Context ctx) {
+        File dir = new File(ctx.getApplicationContext().getFilesDir(), "sensevoice_models");
+        return new File(dir, SENSEVOICE_TOKENS_FILE);
     }
 
     public static File getModelFile(Context ctx) {
@@ -155,7 +209,12 @@ public final class LocalWhisperStt {
     public static boolean isTierDownloaded(Context ctx, String tier) {
         if (ctx == null) return false;
         File f = getModelFileForTier(ctx, tier);
-        return f.isFile() && f.length() >= getMinValidBytesForTier(tier);
+        if (!f.isFile() || f.length() < getMinValidBytesForTier(tier)) return false;
+        if (TIER_SENSEVOICE.equals(tier)) {
+            File tok = getSenseVoiceTokensFile(ctx);
+            return tok.isFile() && tok.length() >= SENSEVOICE_MIN_TOKENS_BYTES;
+        }
+        return true;
     }
 
     public static boolean isModelDownloaded(Context ctx) {
@@ -163,7 +222,8 @@ public final class LocalWhisperStt {
     }
 
     public static boolean isReady(Context ctx) {
-        return isNativeAvailable() && isModelDownloaded(ctx);
+        String tier = getSelectedTier(ctx);
+        return isNativeAvailableForTier(tier) && isTierDownloaded(ctx, tier);
     }
 
     public static boolean isDownloading() {
@@ -195,6 +255,12 @@ public final class LocalWhisperStt {
             }
             File part = new File(parent, target.getName() + ".part");
             try {
+                if (TIER_SENSEVOICE.equals(tier)) {
+                    File tokTarget = getSenseVoiceTokensFile(app);
+                    if (!tokTarget.isFile() || tokTarget.length() < SENSEVOICE_MIN_TOKENS_BYTES) {
+                        downloadFileToTarget(SENSEVOICE_BASE_URL + SENSEVOICE_TOKENS_FILE, tokTarget, SENSEVOICE_MIN_TOKENS_BYTES);
+                    }
+                }
                 URL url = new URL(urlStr);
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setInstanceFollowRedirects(true);
@@ -258,20 +324,111 @@ public final class LocalWhisperStt {
         }, "whisper-model-dl").start();
     }
 
-    private static boolean ensureModelLoadedLocked(Context ctx) {
-        if (!nativeLoaded) return false;
+    private static void downloadFileToTarget(String urlStr, File target, long minBytes) throws Exception {
+        File parent = target.getParentFile();
+        if (parent != null && !parent.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            parent.mkdirs();
+        }
+        File part = new File(parent, target.getName() + ".part");
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlStr);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            conn.setRequestProperty("User-Agent", "A11yMCP-Android");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new IllegalStateException("HTTP " + code);
+            }
+            try (InputStream in = new BufferedInputStream(conn.getInputStream(), 32768);
+                 FileOutputStream out = new FileOutputStream(part)) {
+                byte[] buf = new byte[32768];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                }
+                out.flush();
+            }
+            if (part.length() < minBytes) {
+                //noinspection ResultOfMethodCallIgnored
+                part.delete();
+                throw new IllegalStateException("Downloaded file too small: " + part.length());
+            }
+            if (target.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                target.delete();
+            }
+            if (!part.renameTo(target)) {
+                throw new IllegalStateException("Failed to finalize " + target.getName());
+            }
+        } finally {
+            if (conn != null) conn.disconnect();
+            if (part.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                part.delete();
+            }
+        }
+    }
+
+    private static boolean ensureModelLoadedLocked(Context ctx, String lang) {
         String tier = getSelectedTier(ctx);
+        if (TIER_SENSEVOICE.equals(tier)) {
+            if (!sherpaNativeLoaded) return false;
+            File modelFile = getModelFileForTier(ctx, TIER_SENSEVOICE);
+            File tokensFile = getSenseVoiceTokensFile(ctx);
+            if (!modelFile.isFile() || modelFile.length() < SENSEVOICE_MIN_MODEL_BYTES) return false;
+            if (!tokensFile.isFile() || tokensFile.length() < SENSEVOICE_MIN_TOKENS_BYTES) return false;
+            String useLang = ("en".equalsIgnoreCase(lang) || "ko".equalsIgnoreCase(lang))
+                    ? lang.toLowerCase(Locale.US) : "auto";
+            String key = modelFile.getAbsolutePath() + "|" + useLang;
+            if (sherpaRecognizer != null && key.equals(loadedSherpaKey)) {
+                return true;
+            }
+            releaseSherpaLocked();
+            releaseWhisperLocked();
+            try {
+                int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+                OfflineSenseVoiceModelConfig sv = new OfflineSenseVoiceModelConfig();
+                sv.setModel(modelFile.getAbsolutePath());
+                sv.setLanguage(useLang);
+                sv.setUseInverseTextNormalization(true);
+
+                OfflineModelConfig mc = new OfflineModelConfig();
+                mc.setSenseVoice(sv);
+                mc.setTokens(tokensFile.getAbsolutePath());
+                mc.setNumThreads(threads);
+                mc.setProvider("cpu");
+                mc.setDebug(false);
+
+                FeatureConfig fc = new FeatureConfig();
+                fc.setSampleRate(SAMPLE_RATE);
+                fc.setFeatureDim(80);
+
+                OfflineRecognizerConfig rc = new OfflineRecognizerConfig();
+                rc.setFeatConfig(fc);
+                rc.setModelConfig(mc);
+                rc.setDecodingMethod("greedy_search");
+
+                sherpaRecognizer = new OfflineRecognizer(null, rc);
+                loadedSherpaKey = key;
+                return true;
+            } catch (Throwable t) {
+                releaseSherpaLocked();
+                return false;
+            }
+        }
+        if (!nativeLoaded) return false;
         File f = getModelFileForTier(ctx, tier);
         if (!f.isFile() || f.length() < getMinValidBytesForTier(tier)) return false;
         String abs = f.getAbsolutePath();
         if (nativeCtx != 0L && abs.equals(loadedModelPath)) {
             return true;
         }
-        if (nativeCtx != 0L) {
-            try { nativeFree(nativeCtx); } catch (Throwable ignored) {}
-            nativeCtx = 0L;
-            loadedModelPath = "";
-        }
+        releaseSherpaLocked();
+        releaseWhisperLocked();
         nativeCtx = nativeInit(abs);
         if (nativeCtx != 0L) {
             loadedModelPath = abs;
@@ -280,16 +437,26 @@ public final class LocalWhisperStt {
         return false;
     }
 
+    private static void releaseWhisperLocked() {
+        if (nativeCtx != 0L) {
+            try { nativeFree(nativeCtx); } catch (Throwable ignored) {}
+            nativeCtx = 0L;
+            loadedModelPath = "";
+        }
+    }
+
+    private static void releaseSherpaLocked() {
+        if (sherpaRecognizer != null) {
+            try { sherpaRecognizer.release(); } catch (Throwable ignored) {}
+            sherpaRecognizer = null;
+            loadedSherpaKey = "";
+        }
+    }
+
     public static void unload() {
         synchronized (NATIVE_LOCK) {
-            if (nativeCtx != 0L) {
-                try {
-                    nativeFree(nativeCtx);
-                } catch (Throwable ignored) {
-                }
-                nativeCtx = 0L;
-                loadedModelPath = "";
-            }
+            releaseWhisperLocked();
+            releaseSherpaLocked();
         }
     }
 
@@ -321,9 +488,9 @@ public final class LocalWhisperStt {
 
     private static void runCaptureLoop(Context ctx, String lang, TranscriptCallback cb) {
         synchronized (NATIVE_LOCK) {
-            if (!ensureModelLoadedLocked(ctx)) {
+            if (!ensureModelLoadedLocked(ctx, lang)) {
                 listening.set(false);
-                MAIN.post(() -> cb.onError("Whisper 모델 로드 실패"));
+                MAIN.post(() -> cb.onError(getEngineDisplayName(ctx) + " 모델 로드 실패"));
                 return;
             }
         }
@@ -518,10 +685,27 @@ public final class LocalWhisperStt {
             if (!listening.get()) return;
             String text = "";
             synchronized (NATIVE_LOCK) {
-                if (ensureModelLoadedLocked(ctx)) {
-                    // Cap at 4 threads on typical 8-core Android SoCs to stay on Prime+Performance cores.
-                    int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
-                    text = nativeTranscribe(nativeCtx, pcm, lang, threads);
+                if (ensureModelLoadedLocked(ctx, lang)) {
+                    if (TIER_SENSEVOICE.equals(getSelectedTier(ctx)) && sherpaRecognizer != null) {
+                        OfflineStream stream = null;
+                        try {
+                            stream = sherpaRecognizer.createStream();
+                            stream.acceptWaveform(pcm, SAMPLE_RATE);
+                            sherpaRecognizer.decode(stream);
+                            OfflineRecognizerResult res = sherpaRecognizer.getResult(stream);
+                            text = (res != null && res.getText() != null) ? res.getText() : "";
+                        } catch (Throwable ignored) {
+                            text = "";
+                        } finally {
+                            if (stream != null) {
+                                try { stream.release(); } catch (Throwable ignored) {}
+                            }
+                        }
+                    } else if (nativeCtx != 0L) {
+                        // Cap at 4 threads on typical 8-core Android SoCs to stay on Prime+Performance cores.
+                        int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+                        text = nativeTranscribe(nativeCtx, pcm, lang, threads);
+                    }
                 }
             }
             String clean = cleanTranscript(text);
@@ -534,7 +718,10 @@ public final class LocalWhisperStt {
     private static String cleanTranscript(String raw) {
         if (raw == null) return "";
         String s = raw.trim();
-        s = s.replaceAll("\\[[^\\]]*\\]", "").replaceAll("\\([^\\)]*\\)", "").trim();
+        s = s.replaceAll("<\\|[^|]+\\|>", "")
+                .replaceAll("\\[[^\\]]*\\]", "")
+                .replaceAll("\\([^\\)]*\\)", "")
+                .trim();
         if (s.isEmpty()) return "";
         String low = s.toLowerCase(Locale.US);
         if (low.equals("you") || low.equals("thank you.") || low.equals("thanks for watching.")

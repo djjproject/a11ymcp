@@ -288,6 +288,24 @@ jobs:
           name: whisper-jni-arm64-v8a
           path: app/src/main/jniLibs/arm64-v8a
 
+      - name: Cache libsherpa-onnx-jni.so (arm64-v8a)
+        id: cache-sherpa
+        if: env.NEED_BUILD == 'true'
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so
+          key: libsherpa-onnx-jni-arm64-v2.0.4-static
+
+      - name: Fetch prebuilt libsherpa-onnx-jni.so (arm64-v8a)
+        if: env.NEED_BUILD == 'true' && steps.cache-sherpa.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          curl -fSL -o /tmp/sherpa-onnx-static.aar "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"
+          unzip -p /tmp/sherpa-onnx-static.aar jni/arm64-v8a/libsherpa-onnx-jni.so > app/src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so
+          rm -f /tmp/sherpa-onnx-static.aar
+          ls -lh app/src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so
+
       - name: Check Hexagon native libs
         id: check-hexagon
         if: env.NEED_BUILD == 'true'

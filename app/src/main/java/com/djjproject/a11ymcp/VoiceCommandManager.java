@@ -249,7 +249,7 @@ public final class VoiceCommandManager {
         usingLocalWhisper = true;
         VoiceListenService.start(ctx);
         String lang = AppLanguage.ENGLISH.equals(AppLanguage.get(ctx)) ? "en" : "ko";
-        notifyState(State.LISTENING, "Whisper 상시 대기 중");
+        notifyState(State.LISTENING, LocalWhisperStt.getEngineDisplayName(ctx) + " 상시 대기 중");
         LocalWhisperStt.startContinuous(ctx, lang, new LocalWhisperStt.TranscriptCallback() {
             @Override
             public void onSpeechStart() {
@@ -277,7 +277,7 @@ public final class VoiceCommandManager {
                 if (!sessionActive || !usingLocalWhisper) return;
                 if (text == null || text.trim().isEmpty()) {
                     if (!LocalLlmAgent.isRunning()) {
-                        notifyState(State.LISTENING, "Whisper 상시 대기 중");
+                        notifyState(State.LISTENING, LocalWhisperStt.getEngineDisplayName(ctx) + " 상시 대기 중");
                     }
                     return;
                 }
@@ -286,7 +286,7 @@ public final class VoiceCommandManager {
                     if (LocalLlmAgent.isRunning()) {
                         commandEpoch.incrementAndGet();
                         LocalLlmAgent.cancel();
-                        notifyState(State.LISTENING, "중단됨 · Whisper 상시 대기 중");
+                        notifyState(State.LISTENING, "중단됨 · " + LocalWhisperStt.getEngineDisplayName(ctx) + " 상시 대기 중");
                     }
                     return;
                 }
@@ -632,7 +632,7 @@ public final class VoiceCommandManager {
                         currentState = State.IDLE;
                         if (shouldResume && sessionActive && continuousSession) {
                             notifyState(State.LISTENING, usingLocalWhisper
-                                    ? "Whisper 상시 대기 중"
+                                    ? LocalWhisperStt.getEngineDisplayName(ctx) + " 상시 대기 중"
                                     : lctx.getString(R.string.voice_cmd_listening_continuous));
                             if (!usingLocalWhisper) {
                                 MAIN.removeCallbacks(restartRunnable);
@@ -647,7 +647,7 @@ public final class VoiceCommandManager {
                     currentState = State.IDLE;
                     if (shouldResume && sessionActive && continuousSession) {
                         notifyState(State.LISTENING, usingLocalWhisper
-                                ? "Whisper 상시 대기 중"
+                                ? LocalWhisperStt.getEngineDisplayName(ctx) + " 상시 대기 중"
                                 : lctx.getString(R.string.voice_cmd_listening_continuous));
                         if (!usingLocalWhisper) {
                             MAIN.removeCallbacks(restartRunnable);
