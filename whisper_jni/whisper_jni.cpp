@@ -11,6 +11,10 @@
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
+static const char *KO_INITIAL_PROMPT =
+        "스마트폰 음성 명령입니다. 네이버 지도, 구글 지도, 카카오톡, 유튜브, 설정, "
+        "홈 화면으로 가 줘, 뒤로가기, 최근 앱, 열어줘, 눌러줘, 검색해 줘, 알려줘.";
+
 static std::string trim_str(const std::string &s) {
     size_t a = 0;
     while (a < s.size() && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) a++;
@@ -65,8 +69,12 @@ Java_com_djjproject_a11ymcp_LocalWhisperStt_nativeTranscribe(
         }
     }
 
-    whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH);
     wparams.n_threads = std::max(1, std::min(8, static_cast<int>(threads)));
+    wparams.beam_search.beam_size = 2;
+    wparams.temperature = 0.0f;
+    wparams.temperature_inc = 0.2f;
+    wparams.no_speech_thold = 0.6f;
     wparams.translate = false;
     wparams.print_progress = false;
     wparams.print_special = false;
@@ -79,6 +87,9 @@ Java_com_djjproject_a11ymcp_LocalWhisperStt_nativeTranscribe(
     wparams.suppress_nst = true;
     wparams.language = (lang == "auto") ? nullptr : lang.c_str();
     wparams.detect_language = (lang == "auto");
+    if (lang == "ko") {
+        wparams.initial_prompt = KO_INITIAL_PROMPT;
+    }
 
     int rc = whisper_full(ctx, wparams, pcm.data(), static_cast<int>(pcm.size()));
     if (rc != 0) {

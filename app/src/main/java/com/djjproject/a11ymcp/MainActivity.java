@@ -4976,36 +4976,57 @@ public class MainActivity extends Activity {
         cardAgent.addView(etWakeWord, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        Button btnAgentWhisperStt = makeBalancedPillButton(
-                LocalWhisperStt.isReady(this)
-                        ? "✓ 로컬 Whisper 상시 STT 준비됨 (연속 듣기 지원)"
-                        : (LocalWhisperStt.isNativeAvailable()
-                        ? "📥 로컬 상시 STT 모델 받기 (Whisper 57MB)"
-                        : "⚠️ Whisper 네이티브 라이브러리 없음"),
-                LocalWhisperStt.isReady(this) ? Style.TONAL : Style.OUTLINED, false);
-        LinearLayout.LayoutParams awhLp = new LinearLayout.LayoutParams(
+        Runnable[] refresh_btnAgentWhisperStt = new Runnable[1];
+        LinearLayout segAgentWhisperTier = makeSegmentedSection(
+                cardAgent,
+                "로컬 상시 STT 모델 (Whisper)",
+                new String[]{"Base 57M", "Small 181M ★", "Turbo 547M"},
+                new String[]{LocalWhisperStt.TIER_BASE, LocalWhisperStt.TIER_SMALL, LocalWhisperStt.TIER_TURBO},
+                tag -> {
+                    LocalWhisperStt.setSelectedTier(this, tag);
+                    if (refresh_btnAgentWhisperStt[0] != null) refresh_btnAgentWhisperStt[0].run();
+                });
+        setSelectedSegmentByTag(segAgentWhisperTier, LocalWhisperStt.getSelectedTier(this));
+
+        Button btnAgentWhisperStt = makeBalancedPillButton("", Style.OUTLINED, false);
+        refresh_btnAgentWhisperStt[0] = () -> {
+            String lbl = LocalWhisperStt.getDisplayLabelForTier(LocalWhisperStt.getSelectedTier(this));
+            if (LocalWhisperStt.isReady(this)) {
+                btnAgentWhisperStt.setText("✓ " + lbl + " 준비됨 (연속 듣기 지원)");
+                applyButtonStyle(btnAgentWhisperStt, Style.TONAL);
+            } else if (LocalWhisperStt.isNativeAvailable()) {
+                btnAgentWhisperStt.setText("📥 " + lbl + " 다운로드");
+                applyButtonStyle(btnAgentWhisperStt, Style.OUTLINED);
+            } else {
+                btnAgentWhisperStt.setText("⚠️ Whisper 네이티브 라이브러리 없음");
+                applyButtonStyle(btnAgentWhisperStt, Style.OUTLINED);
+            }
+        };
+        refresh_btnAgentWhisperStt[0].run();
+        LinearLayout.LayoutParams btnAgentWhisperSttLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
-        awhLp.topMargin = dp(10);
-        cardAgent.addView(btnAgentWhisperStt, awhLp);
+        btnAgentWhisperSttLp.topMargin = dp(8);
+        cardAgent.addView(btnAgentWhisperStt, btnAgentWhisperSttLp);
         btnAgentWhisperStt.setOnClickListener(v -> {
             if (!LocalWhisperStt.isNativeAvailable()) {
                 Toast.makeText(this, "Whisper 네이티브 라이브러리가 포함되지 않은 빌드입니다.", Toast.LENGTH_SHORT).show();
                 return;
             }
+            String lbl = LocalWhisperStt.getDisplayLabelForTier(LocalWhisperStt.getSelectedTier(this));
             if (LocalWhisperStt.isReady(this)) {
                 VoiceCommandManager.setContinuousMode(this, true);
                 setSelectedSegmentByTag(segVoiceMode, "1");
-                Toast.makeText(this, "로컬 Whisper 상시 대기 준비됨 (연속 듣기 ON)", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, lbl + " 상시 대기 준비됨 (연속 듣기 ON)", Toast.LENGTH_SHORT).show();
                 return;
             }
             if (LocalWhisperStt.isDownloading()) return;
             btnAgentWhisperStt.setEnabled(false);
-            btnAgentWhisperStt.setText("⏳ Whisper Base 다운로드 중... 0%");
+            btnAgentWhisperStt.setText("⏳ " + lbl + " 다운로드 중... 0%");
             LocalWhisperStt.downloadModel(this, new LocalWhisperStt.DownloadListener() {
                 @Override
                 public void onProgress(int percent, long downloadedBytes, long totalBytes) {
                     if (isFinishing() || isDestroyed()) return;
-                    btnAgentWhisperStt.setText("⏳ Whisper Base 다운로드 중... " + (percent >= 0 ? (percent + "%") : (downloadedBytes / (1024 * 1024) + "MB")));
+                    btnAgentWhisperStt.setText("⏳ " + lbl + " 다운로드 중... " + (percent >= 0 ? (percent + "%") : (downloadedBytes / (1024 * 1024) + "MB")));
                 }
 
                 @Override
@@ -5013,13 +5034,12 @@ public class MainActivity extends Activity {
                     if (isFinishing() || isDestroyed()) return;
                     btnAgentWhisperStt.setEnabled(true);
                     if (ok) {
-                        btnAgentWhisperStt.setText("✓ 로컬 Whisper 상시 STT 준비됨 (연속 듣기 지원)");
-                        applyButtonStyle(btnAgentWhisperStt, Style.TONAL);
+                        refresh_btnAgentWhisperStt[0].run();
                         VoiceCommandManager.setContinuousMode(MainActivity.this, true);
                         setSelectedSegmentByTag(segVoiceMode, "1");
-                        Toast.makeText(MainActivity.this, "Whisper STT 준비 완료! 에이전트에서도 연속 듣기로 끊김 없이 명령할 수 있습니다.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(MainActivity.this, lbl + " 준비 완료! 연속 듣기로 끊김 없이 명령할 수 있습니다.", Toast.LENGTH_LONG).show();
                     } else {
-                        btnAgentWhisperStt.setText("📥 로컬 상시 STT 모델 받기 (Whisper 57MB)");
+                        refresh_btnAgentWhisperStt[0].run();
                         Toast.makeText(MainActivity.this, "다운로드 실패: " + message, Toast.LENGTH_LONG).show();
                     }
                 }
@@ -5448,36 +5468,57 @@ public class MainActivity extends Activity {
                 tag -> VoiceCommandManager.setTtsEnabled(this, "1".equals(tag)));
         setSelectedSegmentByTag(segVisionVoiceTts, VoiceCommandManager.isTtsEnabled(this) ? "1" : "0");
 
-        Button btnWhisperStt = makeBalancedPillButton(
-                LocalWhisperStt.isReady(this)
-                        ? "✓ 로컬 Whisper 상시 STT 준비됨 (연속 듣기 지원)"
-                        : (LocalWhisperStt.isNativeAvailable()
-                        ? "📥 로컬 상시 STT 모델 받기 (Whisper 57MB)"
-                        : "⚠️ Whisper 네이티브 라이브러리 없음"),
-                LocalWhisperStt.isReady(this) ? Style.TONAL : Style.OUTLINED, false);
-        LinearLayout.LayoutParams whLp = new LinearLayout.LayoutParams(
+        Runnable[] refresh_btnWhisperStt = new Runnable[1];
+        LinearLayout segVisionWhisperTier = makeSegmentedSection(
+                cardVisionLive,
+                "로컬 상시 STT 모델 (Whisper)",
+                new String[]{"Base 57M", "Small 181M ★", "Turbo 547M"},
+                new String[]{LocalWhisperStt.TIER_BASE, LocalWhisperStt.TIER_SMALL, LocalWhisperStt.TIER_TURBO},
+                tag -> {
+                    LocalWhisperStt.setSelectedTier(this, tag);
+                    if (refresh_btnWhisperStt[0] != null) refresh_btnWhisperStt[0].run();
+                });
+        setSelectedSegmentByTag(segVisionWhisperTier, LocalWhisperStt.getSelectedTier(this));
+
+        Button btnWhisperStt = makeBalancedPillButton("", Style.OUTLINED, false);
+        refresh_btnWhisperStt[0] = () -> {
+            String lbl = LocalWhisperStt.getDisplayLabelForTier(LocalWhisperStt.getSelectedTier(this));
+            if (LocalWhisperStt.isReady(this)) {
+                btnWhisperStt.setText("✓ " + lbl + " 준비됨 (연속 듣기 지원)");
+                applyButtonStyle(btnWhisperStt, Style.TONAL);
+            } else if (LocalWhisperStt.isNativeAvailable()) {
+                btnWhisperStt.setText("📥 " + lbl + " 다운로드");
+                applyButtonStyle(btnWhisperStt, Style.OUTLINED);
+            } else {
+                btnWhisperStt.setText("⚠️ Whisper 네이티브 라이브러리 없음");
+                applyButtonStyle(btnWhisperStt, Style.OUTLINED);
+            }
+        };
+        refresh_btnWhisperStt[0].run();
+        LinearLayout.LayoutParams btnWhisperSttLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
-        whLp.topMargin = dp(8);
-        cardVisionLive.addView(btnWhisperStt, whLp);
+        btnWhisperSttLp.topMargin = dp(8);
+        cardVisionLive.addView(btnWhisperStt, btnWhisperSttLp);
         btnWhisperStt.setOnClickListener(v -> {
             if (!LocalWhisperStt.isNativeAvailable()) {
                 Toast.makeText(this, "Whisper 네이티브 라이브러리가 포함되지 않은 빌드입니다.", Toast.LENGTH_SHORT).show();
                 return;
             }
+            String lbl = LocalWhisperStt.getDisplayLabelForTier(LocalWhisperStt.getSelectedTier(this));
             if (LocalWhisperStt.isReady(this)) {
                 VoiceCommandManager.setContinuousMode(this, true);
                 setSelectedSegmentByTag(segVisionVoiceMode, "1");
-                Toast.makeText(this, "로컬 Whisper 상시 대기 준비됨 (연속 듣기 ON)", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, lbl + " 상시 대기 준비됨 (연속 듣기 ON)", Toast.LENGTH_SHORT).show();
                 return;
             }
             if (LocalWhisperStt.isDownloading()) return;
             btnWhisperStt.setEnabled(false);
-            btnWhisperStt.setText("⏳ Whisper Base 다운로드 중... 0%");
+            btnWhisperStt.setText("⏳ " + lbl + " 다운로드 중... 0%");
             LocalWhisperStt.downloadModel(this, new LocalWhisperStt.DownloadListener() {
                 @Override
                 public void onProgress(int percent, long downloadedBytes, long totalBytes) {
                     if (isFinishing() || isDestroyed()) return;
-                    btnWhisperStt.setText("⏳ Whisper Base 다운로드 중... " + (percent >= 0 ? (percent + "%") : (downloadedBytes / (1024 * 1024) + "MB")));
+                    btnWhisperStt.setText("⏳ " + lbl + " 다운로드 중... " + (percent >= 0 ? (percent + "%") : (downloadedBytes / (1024 * 1024) + "MB")));
                 }
 
                 @Override
@@ -5485,13 +5526,12 @@ public class MainActivity extends Activity {
                     if (isFinishing() || isDestroyed()) return;
                     btnWhisperStt.setEnabled(true);
                     if (ok) {
-                        btnWhisperStt.setText("✓ 로컬 Whisper 상시 STT 준비됨 (연속 듣기 지원)");
-                        applyButtonStyle(btnWhisperStt, Style.TONAL);
+                        refresh_btnWhisperStt[0].run();
                         VoiceCommandManager.setContinuousMode(MainActivity.this, true);
                         setSelectedSegmentByTag(segVisionVoiceMode, "1");
-                        Toast.makeText(MainActivity.this, "Whisper STT 준비 완료! 이제 연속 듣기로 끊김 없이 명령할 수 있습니다.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(MainActivity.this, lbl + " 준비 완료! 연속 듣기로 끊김 없이 명령할 수 있습니다.", Toast.LENGTH_LONG).show();
                     } else {
-                        btnWhisperStt.setText("📥 로컬 상시 STT 모델 받기 (Whisper 57MB)");
+                        refresh_btnWhisperStt[0].run();
                         Toast.makeText(MainActivity.this, "다운로드 실패: " + message, Toast.LENGTH_LONG).show();
                     }
                 }

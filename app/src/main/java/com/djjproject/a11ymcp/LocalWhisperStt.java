@@ -1,6 +1,7 @@
 package com.djjproject.a11ymcp;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
@@ -23,21 +24,26 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * On-device continuous AudioRecord + Adaptive VAD + whisper.cpp STT engine.
- * Runs completely offline without Android SpeechRecognizer beeps or session timeouts.
+ * Supports 3 accuracy tiers (base 57MB, small 181MB, large-v3-turbo 547MB)
+ * with automatic PCM peak normalization and leading/trailing silence padding.
  */
 public final class LocalWhisperStt {
 
-    public static final String MODEL_FILENAME = "ggml-base-q5_1.bin";
-    public static final String MODEL_URL =
-            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin";
-    private static final long MIN_VALID_BYTES = 40L * 1024L * 1024L;
+    public static final String TIER_BASE = "base";
+    public static final String TIER_SMALL = "small";
+    public static final String TIER_TURBO = "turbo";
+
+    private static final String PREF_NAME = "a11ymcp_prefs";
+    private static final String PREF_TIER = "whisper_stt_model_tier";
+
     private static final int SAMPLE_RATE = 16000;
     private static final int FRAME_SAMPLES = 320; // 20ms at 16kHz
-    private static final int PRE_ROLL_FRAMES = 15; // 300ms pre-speech buffer
+    private static final int PRE_ROLL_FRAMES = 20; // 400ms pre-speech buffer
     private static final int START_SPEECH_FRAMES = 3; // 60ms consecutive speech
-    private static final int END_SILENCE_FRAMES = 35; // 700ms silence to finalize utterance
-    private static final int MIN_SPEECH_FRAMES = 12; // 240ms minimum voiced frames
-    private static final int MAX_UTTERANCE_FRAMES = 500; // 10s max single utterance
+    private static final int END_SILENCE_FRAMES = 30; // 600ms silence to finalize utterance promptly
+    private static final int MIN_SPEECH_FRAMES = 10; // 200ms minimum voiced frames
+    private static final int MAX_UTTERANCE_FRAMES = 300; // 6s max single utterance
+    private static final int PAD_SILENCE_SAMPLES = 3200; // 200ms leading & trailing silence pad
 
     public interface DownloadListener {
         void onProgress(int percent, long downloadedBytes, long totalBytes);
@@ -55,6 +61,7 @@ public final class LocalWhisperStt {
     private static final Object NATIVE_LOCK = new Object();
     private static boolean nativeLoaded = false;
     private static long nativeCtx = 0L;
+    private static String loadedModelPath = "";
 
     private static final AtomicBoolean downloading = new AtomicBoolean(false);
     private static final AtomicBoolean listening = new AtomicBoolean(false);
@@ -81,19 +88,77 @@ public final class LocalWhisperStt {
     private LocalWhisperStt() {
     }
 
+    private static SharedPreferences prefs(Context ctx) {
+        return ctx.getApplicationContext().getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+    }
+
+    public static String getSelectedTier(Context ctx) {
+        if (ctx == null) return TIER_SMALL;
+        String saved = prefs(ctx).getString(PREF_TIER, "");
+        if (TIER_BASE.equals(saved) || TIER_SMALL.equals(saved) || TIER_TURBO.equals(saved)) {
+            return saved;
+        }
+        // Preserve existing base install if user already downloaded it; otherwise default to small (recommended)
+        if (isTierDownloaded(ctx, TIER_BASE)) return TIER_BASE;
+        return TIER_SMALL;
+    }
+
+    public static void setSelectedTier(Context ctx, String tier) {
+        if (ctx == null) return;
+        String norm = TIER_SMALL;
+        if (TIER_BASE.equals(tier) || TIER_SMALL.equals(tier) || TIER_TURBO.equals(tier)) {
+            norm = tier;
+        }
+        String prev = getSelectedTier(ctx);
+        prefs(ctx).edit().putString(PREF_TIER, norm).apply();
+        if (!norm.equals(prev)) {
+            unload();
+        }
+    }
+
+    public static String getFilenameForTier(String tier) {
+        if (TIER_TURBO.equals(tier)) return "ggml-large-v3-turbo-q5_0.bin";
+        if (TIER_SMALL.equals(tier)) return "ggml-small-q5_1.bin";
+        return "ggml-base-q5_1.bin";
+    }
+
+    public static String getUrlForTier(String tier) {
+        return "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + getFilenameForTier(tier);
+    }
+
+    public static long getMinValidBytesForTier(String tier) {
+        if (TIER_TURBO.equals(tier)) return 450L * 1024L * 1024L;
+        if (TIER_SMALL.equals(tier)) return 150L * 1024L * 1024L;
+        return 40L * 1024L * 1024L;
+    }
+
+    public static String getDisplayLabelForTier(String tier) {
+        if (TIER_TURBO.equals(tier)) return "Whisper Turbo (547MB)";
+        if (TIER_SMALL.equals(tier)) return "Whisper Small (181MB)";
+        return "Whisper Base (57MB)";
+    }
+
     public static boolean isNativeAvailable() {
         return nativeLoaded;
     }
 
-    public static File getModelFile(Context ctx) {
+    public static File getModelFileForTier(Context ctx, String tier) {
         File dir = new File(ctx.getApplicationContext().getFilesDir(), "whisper_models");
-        return new File(dir, MODEL_FILENAME);
+        return new File(dir, getFilenameForTier(tier));
+    }
+
+    public static File getModelFile(Context ctx) {
+        return getModelFileForTier(ctx, getSelectedTier(ctx));
+    }
+
+    public static boolean isTierDownloaded(Context ctx, String tier) {
+        if (ctx == null) return false;
+        File f = getModelFileForTier(ctx, tier);
+        return f.isFile() && f.length() >= getMinValidBytesForTier(tier);
     }
 
     public static boolean isModelDownloaded(Context ctx) {
-        if (ctx == null) return false;
-        File f = getModelFile(ctx);
-        return f.isFile() && f.length() >= MIN_VALID_BYTES;
+        return isTierDownloaded(ctx, getSelectedTier(ctx));
     }
 
     public static boolean isReady(Context ctx) {
@@ -114,17 +179,22 @@ public final class LocalWhisperStt {
             return;
         }
         final Context app = ctx.getApplicationContext();
+        final String tier = getSelectedTier(app);
+        final String urlStr = getUrlForTier(tier);
+        final long minBytes = getMinValidBytesForTier(tier);
+        final String label = getDisplayLabelForTier(tier);
+
         new Thread(() -> {
             HttpURLConnection conn = null;
-            File target = getModelFile(app);
+            File target = getModelFileForTier(app, tier);
             File parent = target.getParentFile();
             if (parent != null && !parent.exists()) {
                 //noinspection ResultOfMethodCallIgnored
                 parent.mkdirs();
             }
-            File part = new File(parent, MODEL_FILENAME + ".part");
+            File part = new File(parent, target.getName() + ".part");
             try {
-                URL url = new URL(MODEL_URL);
+                URL url = new URL(urlStr);
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setInstanceFollowRedirects(true);
                 conn.setConnectTimeout(15000);
@@ -137,9 +207,9 @@ public final class LocalWhisperStt {
                 long total = conn.getContentLengthLong();
                 long done = 0L;
                 int lastPct = -1;
-                try (InputStream in = new BufferedInputStream(conn.getInputStream(), 32768);
+                try (InputStream in = new BufferedInputStream(conn.getInputStream(), 65536);
                      FileOutputStream out = new FileOutputStream(part)) {
-                    byte[] buf = new byte[32768];
+                    byte[] buf = new byte[65536];
                     int n;
                     while ((n = in.read(buf)) > 0) {
                         out.write(buf, 0, n);
@@ -155,7 +225,7 @@ public final class LocalWhisperStt {
                     }
                     out.flush();
                 }
-                if (part.length() < MIN_VALID_BYTES) {
+                if (part.length() < minBytes) {
                     //noinspection ResultOfMethodCallIgnored
                     part.delete();
                     throw new IllegalStateException("Downloaded file too small: " + part.length());
@@ -167,8 +237,9 @@ public final class LocalWhisperStt {
                 if (!part.renameTo(target)) {
                     throw new IllegalStateException("Failed to finalize model file");
                 }
+                unload();
                 if (listener != null) {
-                    MAIN.post(() -> listener.onComplete(true, "Whisper Base (57MB) 준비 완료"));
+                    MAIN.post(() -> listener.onComplete(true, label + " 준비 완료"));
                 }
             } catch (Throwable t) {
                 if (part.exists()) {
@@ -188,11 +259,24 @@ public final class LocalWhisperStt {
 
     private static boolean ensureModelLoadedLocked(Context ctx) {
         if (!nativeLoaded) return false;
-        if (nativeCtx != 0L) return true;
-        File f = getModelFile(ctx);
-        if (!f.isFile() || f.length() < MIN_VALID_BYTES) return false;
-        nativeCtx = nativeInit(f.getAbsolutePath());
-        return nativeCtx != 0L;
+        String tier = getSelectedTier(ctx);
+        File f = getModelFileForTier(ctx, tier);
+        if (!f.isFile() || f.length() < getMinValidBytesForTier(tier)) return false;
+        String abs = f.getAbsolutePath();
+        if (nativeCtx != 0L && abs.equals(loadedModelPath)) {
+            return true;
+        }
+        if (nativeCtx != 0L) {
+            try { nativeFree(nativeCtx); } catch (Throwable ignored) {}
+            nativeCtx = 0L;
+            loadedModelPath = "";
+        }
+        nativeCtx = nativeInit(abs);
+        if (nativeCtx != 0L) {
+            loadedModelPath = abs;
+            return true;
+        }
+        return false;
     }
 
     public static void unload() {
@@ -203,6 +287,7 @@ public final class LocalWhisperStt {
                 } catch (Throwable ignored) {
                 }
                 nativeCtx = 0L;
+                loadedModelPath = "";
             }
         }
     }
@@ -262,10 +347,12 @@ public final class LocalWhisperStt {
             ArrayDeque<float[]> preRoll = new ArrayDeque<>(PRE_ROLL_FRAMES + 2);
             List<float[]> speechFrames = new ArrayList<>(128);
 
-            float noiseFloor = 0.008f;
+            float noiseFloor = 0.007f;
+            float speechPeakRms = 0f;
             boolean inSpeech = false;
             int voicedStreak = 0;
             int silenceStreak = 0;
+            int resumeVoicedStreak = 0;
             int speechVoicedCount = 0;
 
             while (listening.get() && !Thread.currentThread().isInterrupted()) {
@@ -294,8 +381,8 @@ public final class LocalWhisperStt {
                 }
                 float rms = (float) Math.sqrt(sumSq / read);
 
-                float startThresh = Math.max(0.015f, noiseFloor * 2.6f);
-                float endThresh = Math.max(0.011f, noiseFloor * 1.85f);
+                float startThresh = Math.max(0.013f, noiseFloor * 2.5f);
+                float endThresh = Math.max(0.009f, noiseFloor * 1.8f);
 
                 if (!inSpeech) {
                     preRoll.addLast(fFrame);
@@ -306,7 +393,9 @@ public final class LocalWhisperStt {
                         voicedStreak++;
                         if (voicedStreak >= START_SPEECH_FRAMES) {
                             inSpeech = true;
+                            speechPeakRms = rms;
                             silenceStreak = 0;
+                            resumeVoicedStreak = 0;
                             speechVoicedCount = voicedStreak;
                             speechFrames.clear();
                             speechFrames.addAll(preRoll);
@@ -315,17 +404,25 @@ public final class LocalWhisperStt {
                         }
                     } else {
                         voicedStreak = 0;
-                        // Smoothly adapt ambient noise floor
                         noiseFloor = noiseFloor * 0.96f + rms * 0.04f;
-                        if (noiseFloor < 0.004f) noiseFloor = 0.004f;
-                        if (noiseFloor > 0.032f) noiseFloor = 0.032f;
+                        if (noiseFloor < 0.0035f) noiseFloor = 0.0035f;
+                        if (noiseFloor > 0.030f) noiseFloor = 0.030f;
                     }
                 } else {
                     speechFrames.add(fFrame);
-                    if (rms > endThresh) {
-                        silenceStreak = 0;
+                    if (rms > speechPeakRms) {
+                        speechPeakRms = rms;
+                    }
+                    // Dynamic end threshold relative to utterance peak so AGC / room hum never traps VAD in "listening"
+                    float dynEndThresh = Math.max(endThresh, Math.min(0.055f, speechPeakRms * 0.28f));
+                    if (rms > dynEndThresh) {
                         speechVoicedCount++;
+                        resumeVoicedStreak++;
+                        if (resumeVoicedStreak >= 2) {
+                            silenceStreak = 0;
+                        }
                     } else {
+                        resumeVoicedStreak = 0;
                         silenceStreak++;
                     }
 
@@ -334,17 +431,20 @@ public final class LocalWhisperStt {
                     if (reachedEnd) {
                         inSpeech = false;
                         voicedStreak = 0;
+                        resumeVoicedStreak = 0;
+                        speechPeakRms = 0f;
                         int voiced = speechVoicedCount;
                         speechVoicedCount = 0;
                         silenceStreak = 0;
 
                         if (voiced >= MIN_SPEECH_FRAMES) {
-                            float[] pcm = flattenFrames(speechFrames);
+                            float[] pcm = flattenAndNormalize(speechFrames);
                             speechFrames.clear();
                             MAIN.post(cb::onTranscribing);
                             submitDecode(ctx, pcm, lang, cb);
                         } else {
                             speechFrames.clear();
+                            MAIN.post(() -> cb.onTranscript(""));
                         }
                     }
                 }
@@ -371,14 +471,38 @@ public final class LocalWhisperStt {
         }
     }
 
-    private static float[] flattenFrames(List<float[]> frames) {
+    /**
+     * Concatenates speech frames, applies gentle peak normalization (critical for low-gain Android
+     * VOICE_RECOGNITION streams), and adds 200ms leading & trailing silence padding for Whisper.
+     */
+    private static float[] flattenAndNormalize(List<float[]> frames) {
         int total = 0;
-        for (float[] f : frames) total += f.length;
-        float[] out = new float[total];
-        int pos = 0;
+        float peak = 0f;
         for (float[] f : frames) {
-            System.arraycopy(f, 0, out, pos, f.length);
-            pos += f.length;
+            total += f.length;
+            for (float v : f) {
+                float av = Math.abs(v);
+                if (av > peak) peak = av;
+            }
+        }
+        float gain = 1.0f;
+        if (peak >= 0.015f && peak < 0.80f) {
+            gain = Math.min(8.0f, 0.85f / peak);
+        }
+        float[] out = new float[PAD_SILENCE_SAMPLES + total + PAD_SILENCE_SAMPLES];
+        int pos = PAD_SILENCE_SAMPLES;
+        for (float[] f : frames) {
+            if (gain == 1.0f) {
+                System.arraycopy(f, 0, out, pos, f.length);
+                pos += f.length;
+            } else {
+                for (float v : f) {
+                    float s = v * gain;
+                    if (s > 0.99f) s = 0.99f;
+                    else if (s < -0.99f) s = -0.99f;
+                    out[pos++] = s;
+                }
+            }
         }
         return out;
     }
@@ -389,12 +513,12 @@ public final class LocalWhisperStt {
             String text = "";
             synchronized (NATIVE_LOCK) {
                 if (ensureModelLoadedLocked(ctx)) {
-                    int threads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+                    int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() / 2));
                     text = nativeTranscribe(nativeCtx, pcm, lang, threads);
                 }
             }
             String clean = cleanTranscript(text);
-            if (!clean.isEmpty() && listening.get()) {
+            if (listening.get()) {
                 MAIN.post(() -> cb.onTranscript(clean));
             }
         });
@@ -403,17 +527,15 @@ public final class LocalWhisperStt {
     private static String cleanTranscript(String raw) {
         if (raw == null) return "";
         String s = raw.trim();
-        // Strip Whisper bracketed non-speech tokens like [BLANK_AUDIO], (음악), (박수)
         s = s.replaceAll("\\[[^\\]]*\\]", "").replaceAll("\\([^\\)]*\\)", "").trim();
         if (s.isEmpty()) return "";
         String low = s.toLowerCase(Locale.US);
-        // Filter common Whisper silence hallucinations
         if (low.equals("you") || low.equals("thank you.") || low.equals("thanks for watching.")
                 || low.equals("mbc 뉴스") || s.equals("시청해 주셔서 감사합니다.")
-                || s.equals("구독과 좋아요") || s.equals("감사합니다.") || s.equals("고맙습니다.")) {
+                || s.equals("구독과 좋아요") || s.equals("감사합니다.") || s.equals("고맙습니다.")
+                || s.startsWith("스마트폰 음성 명령입니다")) {
             return "";
         }
-        // Ignore pure punctuation
         if (s.replaceAll("[\\p{Punct}\\s]+", "").isEmpty()) {
             return "";
         }

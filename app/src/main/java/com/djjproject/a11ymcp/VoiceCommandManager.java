@@ -273,7 +273,13 @@ public final class VoiceCommandManager {
 
             @Override
             public void onTranscript(String text) {
-                if (!sessionActive || !usingLocalWhisper || text == null || text.trim().isEmpty()) return;
+                if (!sessionActive || !usingLocalWhisper) return;
+                if (text == null || text.trim().isEmpty()) {
+                    if (!LocalLlmAgent.isRunning()) {
+                        notifyState(State.LISTENING, "Whisper 상시 대기 중");
+                    }
+                    return;
+                }
                 String spoken = text.trim();
                 if (isStopCommand(spoken)) {
                     if (LocalLlmAgent.isRunning()) {
