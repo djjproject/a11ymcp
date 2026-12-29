@@ -323,6 +323,8 @@ public class McpAccessibilityService extends AccessibilityService {
             if (evClsTop.contains("EdgeLighting")
                     || evClsTop.contains("VirtualDisplayOverlay")
                     || evClsTop.contains("UserGuideOverlay")
+                    || evClsTop.contains("VoiceCommandOverlay")
+                    || evClsTop.contains("VisionFeedbackOverlay")
                     || evClsTop.contains("FrameLayout")
                     || evClsTop.contains("LinearLayout")
                     || evClsTop.contains("TextView")
@@ -545,9 +547,7 @@ public class McpAccessibilityService extends AccessibilityService {
                     if (wins != null) {
                         for (AccessibilityWindowInfo w : wins) {
                             if (w == null) continue;
-                            CharSequence title = w.getTitle();
-                            if (title != null && (EdgeLightingOverlay.WINDOW_TITLE.contentEquals(title)
-                                    || UserGuideOverlay.WINDOW_TITLE.contentEquals(title))) {
+                            if (isOwnOverlayWindow(w)) {
                                 continue;
                             }
                             AccessibilityNodeInfo root = w.getRoot();
@@ -606,6 +606,43 @@ public class McpAccessibilityService extends AccessibilityService {
         return false;
     }
 
+    private boolean isOwnOverlayWindow(AccessibilityWindowInfo w) {
+        if (w == null) return true;
+        int wType = w.getType();
+        if (wType == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) {
+            return true;
+        }
+        CharSequence title = w.getTitle();
+        if (title != null) {
+            String ts = title.toString();
+            if (EdgeLightingOverlay.WINDOW_TITLE.equals(ts)
+                    || VoiceCommandOverlay.WINDOW_TITLE.equals(ts)
+                    || VisionFeedbackOverlay.WINDOW_TITLE.equals(ts)
+                    || UserGuideOverlay.WINDOW_TITLE.equals(ts)
+                    || ts.startsWith("A11yMCP ")) {
+                return true;
+            }
+        }
+        if (wType != AccessibilityWindowInfo.TYPE_APPLICATION) {
+            AccessibilityNodeInfo r = null;
+            try {
+                r = w.getRoot();
+                if (r != null) {
+                    CharSequence rPkg = r.getPackageName();
+                    if (rPkg != null && getPackageName().contentEquals(rPkg)) {
+                        return true;
+                    }
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (r != null) {
+                    try { r.recycle(); } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return false;
+    }
+
     private List<AccessibilityNodeInfo> getRootsForDisplay(int displayId) {
         List<AccessibilityNodeInfo> roots = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -615,8 +652,7 @@ public class McpAccessibilityService extends AccessibilityService {
                 if (wins != null) {
                     for (AccessibilityWindowInfo w : wins) {
                         if (w != null) {
-                            CharSequence title = w.getTitle();
-                            if (title != null && EdgeLightingOverlay.WINDOW_TITLE.contentEquals(title)) {
+                            if (isOwnOverlayWindow(w)) {
                                 continue;
                             }
                             AccessibilityNodeInfo r = w.getRoot();
@@ -660,7 +696,7 @@ public class McpAccessibilityService extends AccessibilityService {
                     for (AccessibilityWindowInfo w : wins) {
                         if (w == null) continue;
                         CharSequence title = w.getTitle();
-                        if (title != null && EdgeLightingOverlay.WINDOW_TITLE.contentEquals(title)) continue;
+                        if (isOwnOverlayWindow(w)) continue;
                         Rect b = new Rect();
                         w.getBoundsInScreen(b);
                         sb.append(w.getType()).append('|')
@@ -901,7 +937,7 @@ public class McpAccessibilityService extends AccessibilityService {
             for (AccessibilityWindowInfo w : wins) {
                 if (w == null || w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
                 CharSequence title = w.getTitle();
-                if (title != null && EdgeLightingOverlay.WINDOW_TITLE.contentEquals(title)) continue;
+                if (isOwnOverlayWindow(w)) continue;
                 Rect b = new Rect();
                 w.getBoundsInScreen(b);
                 if (!b.isEmpty()) return b;
@@ -945,7 +981,7 @@ public class McpAccessibilityService extends AccessibilityService {
                     for (AccessibilityWindowInfo w : wins) {
                         if (w == null) continue;
                         CharSequence title = w.getTitle();
-                        if (title != null && EdgeLightingOverlay.WINDOW_TITLE.contentEquals(title)) continue;
+                        if (isOwnOverlayWindow(w)) continue;
                         Rect b = new Rect();
                         w.getBoundsInScreen(b);
                         sigSb.append(w.getType()).append('|')

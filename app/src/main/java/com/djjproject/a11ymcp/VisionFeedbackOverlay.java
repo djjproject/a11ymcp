@@ -22,6 +22,8 @@ import android.view.WindowManager;
  */
 public final class VisionFeedbackOverlay {
 
+    public static final String WINDOW_TITLE = "A11yMCP VisionFeedbackOverlay";
+
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static WindowManager activeWm;
     private static View cursorView;
@@ -117,6 +119,7 @@ public final class VisionFeedbackOverlay {
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                             | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     PixelFormat.TRANSLUCENT);
+            lp.setTitle(WINDOW_TITLE);
             lp.gravity = Gravity.TOP | Gravity.START;
             lp.x = Math.max(0, x - size / 2);
             lp.y = Math.max(0, y - size / 2);
@@ -220,6 +223,7 @@ public final class VisionFeedbackOverlay {
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
+            lp.setTitle(WINDOW_TITLE);
             lp.gravity = Gravity.TOP | Gravity.START;
 
             try {

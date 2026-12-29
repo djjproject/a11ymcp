@@ -35,6 +35,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class VoiceCommandOverlay {
 
+    public static final String WINDOW_TITLE = "A11yMCP VoiceCommandOverlay";
+
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static WindowManager wm;
@@ -337,6 +339,7 @@ public final class VoiceCommandOverlay {
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
+            lp.setTitle(WINDOW_TITLE);
             lp.gravity = Gravity.TOP | Gravity.END;
             lp.x = (int) (10 * d);
             lp.y = statusBarH + (int) (120 * d);
