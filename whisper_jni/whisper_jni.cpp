@@ -25,29 +25,25 @@ static std::string trim_str(const std::string &s) {
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_djjproject_a11ymcp_LocalWhisperStt_nativeInit(
-        JNIEnv *env, jclass /*clazz*/, jstring modelPath, jboolean useGpu) {
+        JNIEnv *env, jclass /*clazz*/, jstring modelPath) {
     if (modelPath == nullptr) return 0;
     const char *cpath = env->GetStringUTFChars(modelPath, nullptr);
     if (cpath == nullptr) return 0;
 
     whisper_context_params cparams = whisper_context_default_params();
-    cparams.use_gpu = (useGpu == JNI_TRUE);
-    cparams.flash_attn = (useGpu == JNI_TRUE);
+    // Always run Whisper on ARMv8.2-A FP16+DotProd CPU: Adreno Vulkan ggml-vulkan
+    // shaders can silently corrupt Whisper encoder logits into multilingual gibberish.
+    cparams.use_gpu = false;
+    cparams.flash_attn = false;
 
     whisper_context *ctx = whisper_init_from_file_with_params(cpath, cparams);
-    if (ctx == nullptr && cparams.use_gpu) {
-        LOGI("Vulkan GPU init failed; falling back to CPU");
-        cparams.use_gpu = false;
-        cparams.flash_attn = false;
-        ctx = whisper_init_from_file_with_params(cpath, cparams);
-    }
     env->ReleaseStringUTFChars(modelPath, cpath);
 
     if (ctx == nullptr) {
         LOGE("whisper_init_from_file_with_params failed");
         return 0;
     }
-    LOGI("whisper context initialized (use_gpu=%d)", cparams.use_gpu ? 1 : 0);
+    LOGI("whisper context initialized (cpu armv8.2 fp16+dotprod)");
     return reinterpret_cast<jlong>(ctx);
 }
 
@@ -78,6 +74,12 @@ Java_com_djjproject_a11ymcp_LocalWhisperStt_nativeTranscribe(
     whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     wparams.n_threads = std::max(1, std::min(8, static_cast<int>(threads)));
     wparams.greedy.best_of = 1;
+    wparams.max_tokens = 64;
+    // Dynamic audio_ctx: short voice commands (1-6s) don't need full 30s (1500) encoder context.
+    // Floor at 512 (~10.2s window, multiple of 64) with +192 frames (~3.8s) safety margin.
+    const int audioFrames = static_cast<int>((pcm.size() + 319) / 320);
+    const int audioCtx = ((audioFrames + 192 + 63) / 64) * 64;
+    wparams.audio_ctx = std::max(512, std::min(1500, audioCtx));
     wparams.temperature = 0.0f;
     wparams.temperature_inc = 0.2f;
     wparams.no_speech_thold = 0.6f;

@@ -62,7 +62,6 @@ public final class LocalWhisperStt {
     private static boolean nativeLoaded = false;
     private static long nativeCtx = 0L;
     private static String loadedModelPath = "";
-    private static boolean loadedUseGpu = false;
 
     private static final AtomicBoolean downloading = new AtomicBoolean(false);
     private static final AtomicBoolean listening = new AtomicBoolean(false);
@@ -82,7 +81,7 @@ public final class LocalWhisperStt {
         }
     }
 
-    private static native long nativeInit(String modelPath, boolean useGpu);
+    private static native long nativeInit(String modelPath);
     private static native String nativeTranscribe(long ctxPtr, float[] pcm16k, String lang, int threads);
     private static native void nativeFree(long ctxPtr);
 
@@ -264,9 +263,7 @@ public final class LocalWhisperStt {
         File f = getModelFileForTier(ctx, tier);
         if (!f.isFile() || f.length() < getMinValidBytesForTier(tier)) return false;
         String abs = f.getAbsolutePath();
-        String gpuMode = LocalLlmManager.getGpuMode(ctx);
-        boolean wantGpu = !"cpu".equalsIgnoreCase(gpuMode);
-        if (nativeCtx != 0L && abs.equals(loadedModelPath) && loadedUseGpu == wantGpu) {
+        if (nativeCtx != 0L && abs.equals(loadedModelPath)) {
             return true;
         }
         if (nativeCtx != 0L) {
@@ -274,10 +271,9 @@ public final class LocalWhisperStt {
             nativeCtx = 0L;
             loadedModelPath = "";
         }
-        nativeCtx = nativeInit(abs, wantGpu);
+        nativeCtx = nativeInit(abs);
         if (nativeCtx != 0L) {
             loadedModelPath = abs;
-            loadedUseGpu = wantGpu;
             return true;
         }
         return false;
