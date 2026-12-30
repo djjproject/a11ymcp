@@ -1054,18 +1054,40 @@ public class McpAccessibilityService extends AccessibilityService {
             try {
                 SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
                 List<AccessibilityWindowInfo> wins = all != null ? all.get(displayId) : null;
-                if (wins != null) {
+                if (wins != null && !wins.isEmpty()) {
+                    List<AccessibilityWindowInfo> sortedWins = new ArrayList<>();
                     for (AccessibilityWindowInfo w : wins) {
-                        if (w == null) continue;
+                        if (w != null && !isOwnOverlayWindow(w)) {
+                            sortedWins.add(w);
+                        }
+                    }
+                    sortedWins.sort((a, b2) -> {
+                        int pa = windowPriority(a);
+                        int pb = windowPriority(b2);
+                        if (pa != pb) return Integer.compare(pb, pa);
+                        return Integer.compare(b2.getLayer(), a.getLayer());
+                    });
+                    for (AccessibilityWindowInfo w : sortedWins) {
                         CharSequence title = w.getTitle();
-                        if (isOwnOverlayWindow(w)) continue;
                         Rect b = new Rect();
                         w.getBoundsInScreen(b);
+                        boolean isTinyEdgeStrip = (w.getType() != AccessibilityWindowInfo.TYPE_INPUT_METHOD)
+                                && (b.width() < 200 || b.height() < 200);
+                        AccessibilityNodeInfo root = w.getRoot();
+                        String rootPkg = (root != null && root.getPackageName() != null)
+                                ? root.getPackageName().toString() : "";
+                        if (!rootPkg.isEmpty() && isSystemOverlayPackage(rootPkg)) {
+                            if (root != null) root.recycle();
+                            continue;
+                        }
+                        if (isTinyEdgeStrip) {
+                            if (root != null) root.recycle();
+                            continue;
+                        }
                         sigSb.append(w.getType()).append('|')
                                 .append(title != null ? title : "").append('|')
                                 .append(b.left).append(',').append(b.top).append(',')
                                 .append(b.right).append(',').append(b.bottom).append(';');
-                        AccessibilityNodeInfo root = w.getRoot();
                         if (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
                             if (root == null) {
                                 activeAppUnreadable = true;
@@ -1077,11 +1099,8 @@ public class McpAccessibilityService extends AccessibilityService {
                         }
                         if (root != null) {
                             roots.add(root);
-                            if (fgPkg.isEmpty() && root.getPackageName() != null) {
-                                String p = root.getPackageName().toString();
-                                if (!p.isEmpty() && !isSystemOverlayPackage(p)) {
-                                    fgPkg = p;
-                                }
+                            if (fgPkg.isEmpty() && !rootPkg.isEmpty() && !isSystemOverlayPackage(rootPkg)) {
+                                fgPkg = rootPkg;
                             }
                         }
                     }
@@ -1116,12 +1135,18 @@ public class McpAccessibilityService extends AccessibilityService {
 
     private static boolean isSystemOverlayPackage(String pkg) {
         if (pkg == null || pkg.isEmpty()) return false;
-        return "com.android.systemui".equals(pkg)
+        if ("com.android.systemui".equals(pkg)
+                || "com.samsung.android.sidegesturepad".equals(pkg)
                 || "com.samsung.android.app.cocktailbarservice".equals(pkg)
                 || "com.samsung.android.app.appsedge".equals(pkg)
                 || "com.samsung.android.app.taskedge".equals(pkg)
                 || "com.samsung.android.app.clipboardedge".equals(pkg)
-                || "com.samsung.android.app.aodservice".equals(pkg);
+                || "com.samsung.android.app.aodservice".equals(pkg)
+                || "com.samsung.android.edgepanel".equals(pkg)) {
+            return true;
+        }
+        String lower = pkg.toLowerCase(java.util.Locale.US);
+        return lower.contains("sidegesturepad") || lower.contains("cocktailbarservice");
     }
 
     private static boolean shouldIncludeRootPackage(
