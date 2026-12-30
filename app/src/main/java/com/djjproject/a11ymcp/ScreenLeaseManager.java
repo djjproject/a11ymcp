@@ -122,6 +122,7 @@ public final class ScreenLeaseManager {
             "a11y_force_stop_app",
             "a11y_set_display_mode",
             "a11y_virtual_display_visibility",
+            "a11y_virtual_display_create",
             "a11y_virtual_display_close",
             "a11y_handover",
             "a11y_guide_user",
@@ -174,6 +175,7 @@ public final class ScreenLeaseManager {
             case "a11y_force_stop_app":
             case "a11y_set_display_mode":
             case "a11y_virtual_display_visibility":
+            case "a11y_virtual_display_create":
             case "a11y_virtual_display_close":
             case "a11y_handover":
             case "a11y_guide_user":

@@ -883,6 +883,179 @@ public class ShizukuBridge {
         }
     }
 
+    public static final int MAX_EXTRA_VIRTUAL_DISPLAYS = ShizukuControlService.MAX_EXTRA_VDS;
+
+    public static String createExtraVirtualDisplay(
+            Context ctx,
+            int width,
+            int height,
+            int dpi,
+            String label,
+            boolean desktopMode) {
+        IBinder b = ensureService(ctx);
+        if (b == null) {
+            return "{\"ok\":false,\"error\":\"Shizuku unavailable\"}";
+        }
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeInt(width);
+            data.writeInt(height);
+            data.writeInt(dpi);
+            data.writeString(label != null ? label : "");
+            data.writeInt(isVdIsolateFocus(ctx) ? 1 : 0);
+            data.writeInt(isVdScreenOffRun(ctx) ? 1 : 0);
+            data.writeInt(desktopMode ? 1 : 0);
+            b.transact(ShizukuControlService.TX_CREATE_EXTRA_VD, data, reply, 0);
+            reply.readException();
+            String res = reply.readString();
+            return res != null ? res : "{\"ok\":false,\"error\":\"empty_response\"}";
+        } catch (Exception e) {
+            return "{\"ok\":false,\"error\":\"" + e.toString().replace("\"", "'") + "\"}";
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    public static org.json.JSONArray listVirtualDisplaysOrNull() {
+        IBinder b = remoteBinder;
+        if (b == null || !b.pingBinder()) {
+            return null;
+        }
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            boolean ok = b.transact(ShizukuControlService.TX_LIST_VDS, data, reply, 0);
+            if (!ok) return null;
+            reply.readException();
+            String raw = reply.readString();
+            return (raw != null && !raw.isEmpty()) ? new org.json.JSONArray(raw) : new org.json.JSONArray();
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    public static org.json.JSONArray listVirtualDisplays() {
+        org.json.JSONArray arr = listVirtualDisplaysOrNull();
+        return arr != null ? arr : new org.json.JSONArray();
+    }
+
+    public static boolean destroyExtraVirtualDisplay(int displayId) {
+        IBinder b = remoteBinder;
+        if (b == null || !b.pingBinder() || displayId <= 0) {
+            return false;
+        }
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeInt(displayId);
+            boolean ok = b.transact(ShizukuControlService.TX_DESTROY_EXTRA_VD, data, reply, 0);
+            if (!ok) return false;
+            reply.readException();
+            return reply.readInt() != 0;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    public static int destroyAllVirtualDisplays(Context ctx) {
+        clearActiveVdPackage();
+        invalidateVirtualDisplayCache();
+        BackgroundMuteManager.getInstance().restoreAll(ctx);
+        IBinder b = remoteBinder;
+        if (b == null || !b.pingBinder()) {
+            return -1;
+        }
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            boolean ok = b.transact(ShizukuControlService.TX_DESTROY_ALL_VDS, data, reply, 0);
+            if (!ok) return -1;
+            reply.readException();
+            return reply.readInt();
+        } catch (Exception ignored) {
+            return -1;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    public static boolean isManagedVirtualDisplay(int displayId) {
+        if (displayId <= 0) return false;
+        if (getVirtualDisplayId() == displayId) return true;
+        org.json.JSONArray arr = listVirtualDisplaysOrNull();
+        if (arr == null) return false;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject item = arr.optJSONObject(i);
+            if (item != null && item.optInt("display_id", -1) == displayId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void setExtraVdPackage(int displayId, String pkg, int userId) {
+        IBinder b = remoteBinder;
+        if (b == null || !b.pingBinder() || displayId <= 0) return;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeInt(displayId);
+            data.writeString(encodePkgWithUser(pkg, userId));
+            b.transact(ShizukuControlService.TX_SET_EXTRA_VD_PKG, data, reply, 0);
+            reply.readException();
+        } catch (Exception ignored) {
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    private static final Pattern SAFE_PKG_PATTERN = Pattern.compile("^[A-Za-z0-9._]+$");
+    private static final Pattern SAFE_COMP_PATTERN = Pattern.compile("^[A-Za-z0-9._$/]+$");
+
+    public static boolean launchOnSpecificVirtualDisplay(Context ctx, int displayId, String pkg, String activity, int userId) {
+        if (displayId <= 0 || pkg == null || pkg.trim().isEmpty()) return false;
+        String cleanPkg = pkg.trim();
+        if (!SAFE_PKG_PATTERN.matcher(cleanPkg).matches()) {
+            return false;
+        }
+        if (displayId == getVirtualDisplayId()) {
+            return launchOnVirtualDisplay(ctx, cleanPkg, activity, userId);
+        }
+        boolean explicitAct = (activity != null && !activity.trim().isEmpty());
+        String explicitComp = explicitAct ? formatExplicitComponent(cleanPkg, activity) : null;
+        String resolvedComp = explicitAct ? explicitComp : resolveLauncherComponentFast(ctx, cleanPkg, userId);
+        if (resolvedComp != null && !resolvedComp.isEmpty() && !SAFE_COMP_PATTERN.matcher(resolvedComp).matches()) {
+            return false;
+        }
+        setExtraVdPackage(displayId, cleanPkg, userId);
+        movePkgStackToDisplay(ctx, cleanPkg, displayId, userId);
+        String userFlag = userId >= 0 ? (" --user " + userId) : "";
+        String target = (resolvedComp != null && resolvedComp.contains("/"))
+                ? "am start" + userFlag + " --display " + displayId + " -n " + resolvedComp
+                : "am start" + userFlag + " --display " + displayId + " -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p " + cleanPkg;
+        String out = execShell(ctx, target);
+        try {
+            return new JSONObject(out).optInt("exit", -1) == 0;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     public static void destroyVirtualDisplay(Context ctx) {
         clearActiveVdPackage();
         invalidateVirtualDisplayCache();

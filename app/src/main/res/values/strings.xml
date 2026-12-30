@@ -612,6 +612,10 @@
     <string name="tool_a11y_share_text_desc">Android 공유 시트(ACTION_SEND)로 텍스트를 전달합니다.</string>
     <string name="tool_a11y_virtual_display_visibility_label">가상 디스플레이 창 표시/숨김</string>
     <string name="tool_a11y_virtual_display_visibility_desc">가상 디스플레이 앱을 유지한 채 PiP 창과 알약 모드를 전환합니다.</string>
+    <string name="tool_a11y_virtual_display_create_label">가상 디스플레이 추가 생성</string>
+    <string name="tool_a11y_virtual_display_create_desc">독립된 추가 헤드리스 가상 디스플레이를 생성해 여러 앱을 병렬 실행합니다.</string>
+    <string name="tool_a11y_virtual_display_list_label">가상 디스플레이 목록 조회</string>
+    <string name="tool_a11y_virtual_display_list_desc">활성화된 기본 및 추가 가상 디스플레이 목록과 상태를 조회합니다.</string>
     <string name="tool_a11y_virtual_display_close_label">가상 디스플레이 닫기/종료</string>
     <string name="tool_a11y_virtual_display_close_desc">실행 중인 가상 디스플레이와 PiP/헤드리스 세션을 종료합니다.</string>
     <string name="tool_a11y_set_display_mode_label">앱 실행 디스플레이 모드 전환</string>

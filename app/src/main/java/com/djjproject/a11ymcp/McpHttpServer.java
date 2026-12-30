@@ -1809,13 +1809,28 @@ public class McpHttpServer {
         launchProps.put("wait_loading", propDef("boolean", "When true and async=false, wait up to 1.5s for any visible ProgressBar to clear (default false)."));
         addIncludeDiffProp(launchProps);
         launchProps.put("user_id", propDef("integer", "Optional Android user/profile ID for dual/work apps (e.g. 95 for Samsung Dual Messenger, 10 for Work Profile; requires Shizuku/WADB)"));
+        launchProps.put("display_id", propDef("integer", "Optional target display ID (0 for main display, or an active virtual display ID from a11y_virtual_display_list / a11y_virtual_display_create)."));
         tools.put(toolDef("a11y_launch_app", "Launch an Android app by package name on the display mode and window visibility (ON/pill/bubble/OFF) configured in the app UI.", launchProps));
 
         JSONObject vdVisProps = new JSONObject();
         vdVisProps.put("visible", propDef("boolean", "true to show the Virtual Display PiP window, false to minimize to pill/bubble while keeping apps running. Omit to follow the app UI setting."));
         tools.put(toolDef("a11y_virtual_display_visibility", "Show or hide the Virtual Display PiP window only when explicitly requested by the user; do not override the app UI window setting automatically (Full only).", vdVisProps));
 
-        tools.put(toolDef("a11y_virtual_display_close", "Close and destroy the active Virtual Display (PiP window, floating bubble, and headless display) (Full only).", new JSONObject()));
+        JSONObject vdCreateProps = new JSONObject();
+        vdCreateProps.put("label", propDef("string", "Optional short label for this virtual display session (e.g. work, shopping)."));
+        vdCreateProps.put("package_name", propDef("string", "Optional app package name to launch onto the newly created virtual display immediately."));
+        vdCreateProps.put("width", propDef("integer", "Optional display width in pixels (360-2560, default 1080)."));
+        vdCreateProps.put("height", propDef("integer", "Optional display height in pixels (640-3840, default 2400)."));
+        vdCreateProps.put("dpi", propDef("integer", "Optional display density DPI (120-640, default 420)."));
+        vdCreateProps.put("desktop_mode", propDef("boolean", "Optional desktop windowing mode for this virtual display (default false)."));
+        tools.put(toolDef("a11y_virtual_display_create", "Create an additional independent headless Virtual Display session (up to 3 extra, 4 total including primary) so multiple apps can run in parallel (Full only).", vdCreateProps));
+
+        tools.put(toolDef("a11y_virtual_display_list", "List all active Virtual Display sessions (primary and extra headless displays) with display_id, label, package, and dimensions (Full only).", new JSONObject()));
+
+        JSONObject vdCloseProps = new JSONObject();
+        vdCloseProps.put("display_id", propDef("integer", "Optional specific virtual display ID to close. Omit to close the primary virtual display."));
+        vdCloseProps.put("close_all", propDef("boolean", "When true, close the primary virtual display and all extra virtual displays (default false)."));
+        tools.put(toolDef("a11y_virtual_display_close", "Close and destroy a Virtual Display session (primary by default, a specific display_id, or all with close_all=true) (Full only).", vdCloseProps));
 
         JSONObject setDispProps = new JSONObject();
         setDispProps.put("mode", propDef("string", "Launch display mode: virtual, desktop, or main (omit to query current mode)"));
@@ -3654,8 +3669,39 @@ public class McpHttpServer {
                 }
             }
         }
+        Integer prevDisplayOverride = null;
+        boolean hasDisplayOverride = args != null
+                && args.has("display_id")
+                && !args.isNull("display_id")
+                && !"a11y_virtual_display_create".equals(name)
+                && !"a11y_virtual_display_close".equals(name)
+                && !"a11y_virtual_display_list".equals(name)
+                && !"a11y_launch_app".equals(name);
+        if (hasDisplayOverride) {
+            Integer parsedDid = parseStrictNonNegativeInt(args.opt("display_id"));
+            if (parsedDid == null || (parsedDid != 0 && !ShizukuBridge.isManagedVirtualDisplay(parsedDid))) {
+                JSONObject err = new JSONObject();
+                err.put("ok", false);
+                err.put("error", "invalid_display_id");
+                err.put("hint", "Pass display_id=0 for main display or an active ID from a11y_virtual_display_list.");
+                JSONObject wrapped = new JSONObject();
+                wrapped.put("isError", true);
+                JSONArray c = new JSONArray();
+                c.put(textContent(err.toString()));
+                wrapped.put("content", c);
+                return wrapped;
+            }
+            prevDisplayOverride = McpAccessibilityService.setTargetDisplayOverride(parsedDid);
+        }
         long traceStartMs = android.os.SystemClock.uptimeMillis();
-        JSONObject res = executeToolInner(name, args, authCtx);
+        JSONObject res;
+        try {
+            res = executeToolInner(name, args, authCtx);
+        } finally {
+            if (hasDisplayOverride) {
+                McpAccessibilityService.restoreTargetDisplayOverride(prevDisplayOverride);
+            }
+        }
         long traceDurationMs = Math.max(0L, android.os.SystemClock.uptimeMillis() - traceStartMs);
         boolean okRes = res != null && !res.optBoolean("isError", false);
         boolean isFinish = args != null && args.optBoolean("finish", false);
@@ -3835,18 +3881,46 @@ public class McpHttpServer {
             Boolean showOverride = null;
             boolean effectiveShowWindow = ShizukuBridge.isVdShowWindow(ctx);
             int userId = (args.has("user_id") && !args.isNull("user_id")) ? args.optInt("user_id", -1) : -1;
+            int requestedDisplayId = -1;
+            if (args.has("display_id") && !args.isNull("display_id")) {
+                Integer parsedDid = parseStrictNonNegativeInt(args.opt("display_id"));
+                if (parsedDid == null || (parsedDid > 0 && !ShizukuBridge.isManagedVirtualDisplay(parsedDid))) {
+                    JSONObject errOut = new JSONObject();
+                    errOut.put("ok", false);
+                    errOut.put("error", "invalid_display_id");
+                    content.put(textContent(errOut.toString()));
+                    res.put("isError", true);
+                    res.put("content", content);
+                    return res;
+                }
+                requestedDisplayId = parsedDid;
+            }
             long beforeSeq = McpAccessibilityService.getUiEventSeq();
-            boolean ok = launchOnConfiguredDisplay(pkg, act, showOverride, userId);
+            boolean ok;
+            int targetDid;
+            if (requestedDisplayId == 0) {
+                ok = ShizukuBridge.launchOnMainDisplay(ctx, pkg, act, userId);
+                targetDid = 0;
+                useVd = false;
+                mode = ShizukuBridge.MODE_MAIN;
+            } else if (requestedDisplayId > 0) {
+                ok = ShizukuBridge.launchOnSpecificVirtualDisplay(ctx, requestedDisplayId, pkg, act, userId);
+                targetDid = requestedDisplayId;
+                useVd = true;
+                mode = ShizukuBridge.MODE_VIRTUAL;
+            } else {
+                ok = launchOnConfiguredDisplay(pkg, act, showOverride, userId);
+                targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
+            }
             McpAccessibilityService a11y = McpAccessibilityService.getInstance();
             if (ok) {
                 McpBridgeService.pulseControlling(ctx, authCtx != null ? authCtx.clientName : null);
                 if (a11y != null && !useVd) {
                     EdgeLightingOverlay.pulse(a11y, true, authCtx != null ? authCtx.clientName : null, "a11y_launch_app");
-                } else if (useVd && !pkg.trim().isEmpty()) {
+                } else if (useVd && requestedDisplayId <= 0 && !pkg.trim().isEmpty()) {
                     VirtualDisplayOverlay.notifyTargetApp(ctx, pkg.trim());
                 }
             }
-            int targetDid = useVd ? ShizukuBridge.getVirtualDisplayId() : 0;
             JSONObject out = new JSONObject();
             out.put("ok", ok);
             out.put("display_id", targetDid);
@@ -3862,50 +3936,66 @@ public class McpHttpServer {
                         ? AppLanguage.wrap(ctx).getString(R.string.mcp_vd_launch_failed_hint)
                         : AppLanguage.wrap(ctx).getString(R.string.mcp_vd_unavailable_hint));
             }
-            boolean isAsync = args.optBoolean("async", false);
-            if (isAsync) {
-                out.put("async", true);
-                out.put("package_name", pkg.trim());
-                out.put("launched", ok);
-                out.put("status", ok ? "launching" : "failed");
-                if (ok && a11y != null && args.optBoolean("include_diff", false)) {
-                    attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 150L, false);
-                }
-            } else {
-                if (ok && !pkg.trim().isEmpty()) {
-                    JSONObject wRes = waitForPackageArrival(a11y, pkg.trim(), timeoutMs);
-                    boolean arrived = wRes.optBoolean("launched", false);
-                    if (!arrived && useVd && ShizukuBridge.getVirtualDisplayId() > 0) {
-                        ShizukuBridge.launchOnVirtualDisplay(ctx, pkg.trim(), act, userId);
-                        wRes = waitForPackageArrival(a11y, pkg.trim(), Math.min(2000, timeoutMs));
-                        arrived = wRes.optBoolean("launched", false);
+            Integer prevLaunchOverride = null;
+            if (requestedDisplayId >= 0) {
+                prevLaunchOverride = McpAccessibilityService.setTargetDisplayOverride(requestedDisplayId);
+            }
+            try {
+                boolean isAsync = args.optBoolean("async", false);
+                if (isAsync) {
+                    out.put("async", true);
+                    out.put("package_name", pkg.trim());
+                    out.put("launched", ok);
+                    out.put("status", ok ? "launching" : "failed");
+                    if (ok && a11y != null && args.optBoolean("include_diff", false)) {
+                        attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 150L, false);
                     }
-                    out.put("launched", arrived);
-                    out.put("foreground_package", wRes.optString("foreground_package", ""));
-                    out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
-                    if (!arrived && useVd) {
-                        boolean vdAlive = ShizukuBridge.getVirtualDisplayId() > 0;
-                        out.put("vd_alive", vdAlive);
-                        out.put("hint", vdAlive
-                                ? AppLanguage.wrap(ctx).getString(R.string.mcp_vd_foreground_failed_hint)
-                                : AppLanguage.wrap(ctx).getString(R.string.mcp_vd_terminated_hint));
+                } else {
+                    if (ok && !pkg.trim().isEmpty()) {
+                        JSONObject wRes = waitForPackageArrival(a11y, pkg.trim(), timeoutMs);
+                        boolean arrived = wRes.optBoolean("launched", false);
+                        if (!arrived && useVd && targetDid > 0) {
+                            if (requestedDisplayId > 0) {
+                                ShizukuBridge.launchOnSpecificVirtualDisplay(ctx, requestedDisplayId, pkg.trim(), act, userId);
+                            } else if (ShizukuBridge.getVirtualDisplayId() > 0) {
+                                ShizukuBridge.launchOnVirtualDisplay(ctx, pkg.trim(), act, userId);
+                            }
+                            wRes = waitForPackageArrival(a11y, pkg.trim(), Math.min(2000, timeoutMs));
+                            arrived = wRes.optBoolean("launched", false);
+                        }
+                        out.put("launched", arrived);
+                        out.put("foreground_package", wRes.optString("foreground_package", ""));
+                        out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
+                        if (!arrived && useVd) {
+                            boolean vdAlive = requestedDisplayId > 0
+                                    ? ShizukuBridge.isManagedVirtualDisplay(requestedDisplayId)
+                                    : ShizukuBridge.getVirtualDisplayId() > 0;
+                            out.put("vd_alive", vdAlive);
+                            out.put("hint", vdAlive
+                                    ? AppLanguage.wrap(ctx).getString(R.string.mcp_vd_foreground_failed_hint)
+                                    : AppLanguage.wrap(ctx).getString(R.string.mcp_vd_terminated_hint));
+                        }
+                    }
+                    if (ok && a11y != null && args.optBoolean("wait_settled", true)) {
+                        int splashCap = McpToolConfig.isPhoneUseFastModeActive(ctx) ? 600 : 1500;
+                        String splashSt = a11y.waitForSplashPass(pkg.trim(), Math.min(splashCap, timeoutMs));
+                        if (!"not_splash".equals(splashSt)) {
+                            out.put("splash_status", splashSt);
+                        }
+                    }
+                    if (ok && a11y != null && args.optBoolean("wait_loading", false) && !shouldIncludeDiff(args, authCtx)) {
+                        String loadSt = a11y.waitForProgressBarClear(1500);
+                        if (!"none".equals(loadSt)) {
+                            out.put("loading_status", loadSt);
+                        }
+                    }
+                    if (ok && a11y != null) {
+                        attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 300L, true);
                     }
                 }
-                if (ok && a11y != null && args.optBoolean("wait_settled", true)) {
-                    int splashCap = McpToolConfig.isPhoneUseFastModeActive(ctx) ? 600 : 1500;
-                    String splashSt = a11y.waitForSplashPass(pkg.trim(), Math.min(splashCap, timeoutMs));
-                    if (!"not_splash".equals(splashSt)) {
-                        out.put("splash_status", splashSt);
-                    }
-                }
-                if (ok && a11y != null && args.optBoolean("wait_loading", false) && !shouldIncludeDiff(args, authCtx)) {
-                    String loadSt = a11y.waitForProgressBarClear(1500);
-                    if (!"none".equals(loadSt)) {
-                        out.put("loading_status", loadSt);
-                    }
-                }
-                if (ok && a11y != null) {
-                    attachPiggybackUiDiff(out, a11y, args, authCtx, beforeSeq, 300L, true);
+            } finally {
+                if (requestedDisplayId >= 0) {
+                    McpAccessibilityService.restoreTargetDisplayOverride(prevLaunchOverride);
                 }
             }
             content.put(textContent(out.toString()));
@@ -4981,20 +5071,115 @@ public class McpHttpServer {
             res.put("content", content);
             return res;
         }
+        if ("a11y_virtual_display_create".equals(name)) {
+            JSONObject out = new JSONObject();
+            if (McpToolConfig.isLiteFlavor(ctx)) {
+                out.put("ok", false);
+                out.put("error", "Virtual display is only supported in Full build");
+            } else {
+                String label = args.optString("label", "").trim();
+                int reqW = args.optInt("width", 1080);
+                int reqH = args.optInt("height", 2400);
+                int reqDpi = args.optInt("dpi", 420);
+                boolean desktopMode = args.optBoolean("desktop_mode", false);
+                String raw = ShizukuBridge.createExtraVirtualDisplay(ctx, reqW, reqH, reqDpi, label, desktopMode);
+                try {
+                    out = new JSONObject(raw);
+                } catch (Exception e) {
+                    out.put("ok", false);
+                    out.put("error", raw);
+                }
+                String launchPkg = args.optString("package_name", "").trim();
+                if (out.optBoolean("ok", false) && !launchPkg.isEmpty()) {
+                    int newDid = out.optInt("display_id", -1);
+                    if (newDid > 0) {
+                        if (!McpToolConfig.isToolEnabled(ctx, "a11y_launch_app")) {
+                            out.put("launched", false);
+                            out.put("launch_error", "launch_tool_disabled");
+                        } else if (!AppAccessConfig.isAppAllowed(ctx, launchPkg)) {
+                            out.put("launched", false);
+                            out.put("launch_error", "app_blocked");
+                        } else {
+                            boolean launched = ShizukuBridge.launchOnSpecificVirtualDisplay(ctx, newDid, launchPkg, "", -1);
+                            out.put("launched", launched);
+                            out.put("package_name", launchPkg);
+                        }
+                    }
+                }
+            }
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_virtual_display_list".equals(name)) {
+            JSONObject out = new JSONObject();
+            if (McpToolConfig.isLiteFlavor(ctx)) {
+                out.put("ok", false);
+                out.put("error", "Virtual display is only supported in Full build");
+            } else {
+                JSONArray list = ShizukuBridge.listVirtualDisplaysOrNull();
+                if (list == null) {
+                    out.put("ok", false);
+                    out.put("error", "shizuku_unavailable");
+                } else {
+                    out.put("ok", true);
+                    out.put("count", list.length());
+                    out.put("max_total", ShizukuBridge.MAX_EXTRA_VIRTUAL_DISPLAYS + 1);
+                    out.put("displays", list);
+                }
+            }
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
         if ("a11y_virtual_display_close".equals(name)) {
             JSONObject out = new JSONObject();
             if (McpToolConfig.isLiteFlavor(ctx)) {
                 out.put("ok", false);
                 out.put("error", "Virtual display is only supported in Full build");
             } else {
-                int prevDisplayId = ShizukuBridge.getVirtualDisplayId();
-                boolean wasOpen = VirtualDisplayOverlay.isOpen() || prevDisplayId > 0;
-                VirtualDisplayOverlay.close(ctx);
-                out.put("ok", true);
-                out.put("was_open", wasOpen);
-                out.put("previous_display_id", prevDisplayId);
-                out.put("closing", wasOpen);
-                out.put("overlay_open", VirtualDisplayOverlay.isOpen());
+                boolean closeAll = args.optBoolean("close_all", false);
+                boolean hasExplicitDid = args.has("display_id") && !args.isNull("display_id");
+                Integer parsedDid = hasExplicitDid ? parseStrictNonNegativeInt(args.opt("display_id")) : null;
+                int primaryDid = ShizukuBridge.getVirtualDisplayId();
+                if (closeAll) {
+                    int extraClosed = ShizukuBridge.destroyAllVirtualDisplays(ctx);
+                    VirtualDisplayOverlay.close(ctx);
+                    if (extraClosed < 0) {
+                        out.put("ok", false);
+                        out.put("error", "shizuku_unavailable");
+                    } else {
+                        out.put("ok", true);
+                        out.put("closed_all", true);
+                        out.put("closed_count", extraClosed);
+                        out.put("overlay_open", VirtualDisplayOverlay.isOpen());
+                    }
+                } else if (hasExplicitDid && (parsedDid == null || parsedDid <= 0)) {
+                    out.put("ok", false);
+                    out.put("error", "invalid_display_id");
+                } else if (parsedDid != null && parsedDid != primaryDid) {
+                    boolean closed = ShizukuBridge.destroyExtraVirtualDisplay(parsedDid);
+                    out.put("ok", closed);
+                    out.put("display_id", parsedDid);
+                    out.put("closed", closed);
+                    if (!closed) {
+                        out.put("error", "virtual_display_not_found");
+                    }
+                    JSONArray rem = ShizukuBridge.listVirtualDisplaysOrNull();
+                    if (rem != null) {
+                        out.put("remaining_count", rem.length());
+                    }
+                } else {
+                    boolean wasOpen = VirtualDisplayOverlay.isOpen() || primaryDid > 0;
+                    VirtualDisplayOverlay.close(ctx);
+                    out.put("ok", true);
+                    out.put("was_open", wasOpen);
+                    out.put("previous_display_id", primaryDid);
+                    out.put("closing", wasOpen);
+                    out.put("overlay_open", VirtualDisplayOverlay.isOpen());
+                }
             }
             content.put(textContent(out.toString()));
             res.put("isError", !out.optBoolean("ok", false));
@@ -6700,6 +6885,29 @@ public class McpHttpServer {
             default:
                 return false;
         }
+    }
+
+    private static Integer parseStrictNonNegativeInt(Object raw) {
+        if (raw == null || raw == JSONObject.NULL) return null;
+        if (raw instanceof Integer) {
+            int v = (Integer) raw;
+            return v >= 0 ? v : null;
+        }
+        if (raw instanceof Long) {
+            long v = (Long) raw;
+            return (v >= 0 && v <= Integer.MAX_VALUE) ? (int) v : null;
+        }
+        if (raw instanceof String) {
+            String s = ((String) raw).trim();
+            if (s.isEmpty()) return null;
+            try {
+                int v = Integer.parseInt(s);
+                return v >= 0 ? v : null;
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private boolean launchOnConfiguredDisplay(String pkg, String activity) {

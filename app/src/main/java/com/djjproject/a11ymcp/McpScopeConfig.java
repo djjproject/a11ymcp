@@ -64,6 +64,7 @@ public final class McpScopeConfig {
         m.put("a11y_ping", Scope.READ);
         m.put("a11y_file_info", Scope.READ);
         m.put("a11y_app_info", Scope.READ);
+        m.put("a11y_virtual_display_list", Scope.READ);
         m.put("a11y_logcat", Scope.READ);
         m.put("a11y_ocr", Scope.READ);
         m.put("a11y_local_llm", Scope.READ);
