@@ -1464,8 +1464,18 @@ public final class LocalLlmAgent {
             }
 
             String a11yHint = buildCompactVisionA11yHint(ctx, origW, origH);
+            String fgPkgNow = "";
+            try {
+                McpAccessibilityService svcNow = McpAccessibilityService.getInstance();
+                if (svcNow != null) {
+                    fgPkgNow = svcNow.getForegroundPackageOnDisplay(McpAccessibilityService.getTargetDisplayId());
+                }
+            } catch (Throwable ignored) {}
             StringBuilder userPrompt = new StringBuilder();
             userPrompt.append("Task:\n").append(effectiveGoal.trim());
+            if (fgPkgNow != null && !fgPkgNow.isEmpty()) {
+                userPrompt.append("\n\nForeground App: ").append(fgPkgNow);
+            }
             if (!a11yHint.isEmpty()) {
                 userPrompt.append("\n\nAccessibility UI Nodes (normalized [x,y]):\n").append(a11yHint);
             }

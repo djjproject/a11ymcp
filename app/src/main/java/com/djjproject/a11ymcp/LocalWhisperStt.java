@@ -89,6 +89,7 @@ public final class LocalWhisperStt {
     private static final ExecutorService decodeExec = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "whisper-stt-decode");
         t.setDaemon(true);
+        t.setPriority(Math.min(Thread.MAX_PRIORITY, Thread.NORM_PRIORITY + 2));
         return t;
     });
 

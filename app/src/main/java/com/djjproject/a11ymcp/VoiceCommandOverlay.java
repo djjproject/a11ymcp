@@ -407,7 +407,11 @@ public final class VoiceCommandOverlay {
         if (st == VoiceCommandManager.State.LISTENING) {
             VoiceCommandManager.stopListeningOnly();
         } else if (st == VoiceCommandManager.State.RUNNING) {
-            VoiceCommandManager.stopAll();
+            if (VoiceCommandManager.isContinuousActive()) {
+                VoiceCommandManager.cancelAgentKeepListening(hostCtx);
+            } else {
+                VoiceCommandManager.stopAll();
+            }
         } else {
             // IDLE or SPEAKING: if Local Whisper STT is ready & continuous mode is enabled, use true continuous VAD
             boolean useCont = VoiceCommandManager.isContinuousMode(hostCtx) && LocalWhisperStt.isReady(hostCtx);

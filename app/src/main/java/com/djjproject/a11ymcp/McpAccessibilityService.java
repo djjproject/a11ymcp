@@ -184,6 +184,18 @@ public class McpAccessibilityService extends AccessibilityService {
         lastVdInteractionMs = android.os.SystemClock.uptimeMillis();
     }
 
+    private static boolean isOverlayUtilityPkg(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return true;
+        if ("com.android.systemui".equals(pkg)
+                || "com.samsung.android.sidegesturepad".equals(pkg)
+                || "com.samsung.android.app.cocktailbarservice".equals(pkg)
+                || "com.samsung.android.edgepanel".equals(pkg)) {
+            return true;
+        }
+        String lower = pkg.toLowerCase(java.util.Locale.US);
+        return lower.contains("sidegesturepad") || lower.contains("cocktailbarservice");
+    }
+
     private static boolean isSystemOrLauncherPkg(String pkg) {
         if (pkg == null || pkg.isEmpty()) return true;
         if ("com.android.systemui".equals(pkg) || "com.djjproject.a11ymcp".equals(pkg)
@@ -193,37 +205,65 @@ public class McpAccessibilityService extends AccessibilityService {
     }
 
     public String getForegroundPackageOnDisplay(int displayId) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || displayId < 0) {
+        if (displayId < 0) {
             return "";
         }
         try {
-            SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
-            if (all == null) return "";
-            List<AccessibilityWindowInfo> wins = all.get(displayId);
-            if (wins == null) return "";
-            String fallbackPkg = "";
-            for (AccessibilityWindowInfo w : wins) {
-                if (w == null) continue;
-                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
-                AccessibilityNodeInfo r = w.getRoot();
-                if (r != null) {
-                    try {
-                        CharSequence p = r.getPackageName();
-                        if (p != null && p.length() > 0) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
+                List<AccessibilityWindowInfo> wins = all != null ? all.get(displayId) : null;
+                if (wins != null && !wins.isEmpty()) {
+                    String bestPkg = "";
+                    long bestScore = Long.MIN_VALUE;
+                    Rect bounds = new Rect();
+                    for (AccessibilityWindowInfo w : wins) {
+                        if (w == null) continue;
+                        if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                        if (isOwnOverlayWindow(w)) continue;
+                        w.getBoundsInScreen(bounds);
+                        if (bounds.width() < 240 || bounds.height() < 240) continue;
+                        AccessibilityNodeInfo r = w.getRoot();
+                        if (r == null) continue;
+                        try {
+                            CharSequence p = r.getPackageName();
+                            if (p == null || p.length() == 0) continue;
                             String ps = p.toString();
-                            if (w.isFocused() || w.isActive()) {
-                                return ps;
+                            if (isOverlayUtilityPkg(ps)) continue;
+                            long areaBonus = Math.min(200000L, ((long) bounds.width() * (long) bounds.height()) / 10L);
+                            long score = (w.isFocused() ? 1000000L : 0L)
+                                    + (w.isActive() ? 500000L : 0L)
+                                    + (long) w.getLayer() * 1000L
+                                    + areaBonus;
+                            if (!isSystemOrLauncherPkg(ps)) {
+                                score += 500L;
                             }
-                            if (fallbackPkg.isEmpty()) {
-                                fallbackPkg = ps;
+                            if (score > bestScore) {
+                                bestScore = score;
+                                bestPkg = ps;
                             }
+                        } finally {
+                            r.recycle();
                         }
-                    } finally {
-                        r.recycle();
+                    }
+                    if (!bestPkg.isEmpty()) {
+                        return bestPkg;
                     }
                 }
             }
-            return fallbackPkg;
+            if (displayId == Display.DEFAULT_DISPLAY) {
+                AccessibilityNodeInfo activeRoot = getRootInActiveWindow();
+                if (activeRoot != null) {
+                    try {
+                        CharSequence p = activeRoot.getPackageName();
+                        if (p != null && p.length() > 0) {
+                            return p.toString();
+                        }
+                    } finally {
+                        activeRoot.recycle();
+                    }
+                }
+            }
+            return "";
         } catch (Throwable ignored) {
             return "";
         }
@@ -649,16 +689,36 @@ public class McpAccessibilityService extends AccessibilityService {
             SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
             if (all != null) {
                 List<AccessibilityWindowInfo> wins = all.get(displayId);
-                if (wins != null) {
+                if (wins != null && !wins.isEmpty()) {
+                    // Sort windows so topmost active/focused TYPE_APPLICATION comes first,
+                    // preventing status bar or background windows from consuming max_nodes.
+                    List<AccessibilityWindowInfo> sorted = new ArrayList<>();
+                    Rect wb = new Rect();
                     for (AccessibilityWindowInfo w : wins) {
-                        if (w != null) {
-                            if (isOwnOverlayWindow(w)) {
+                        if (w == null || isOwnOverlayWindow(w)) continue;
+                        w.getBoundsInScreen(wb);
+                        if (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION
+                                && (wb.width() < 200 || wb.height() < 200)) {
+                            continue;
+                        }
+                        sorted.add(w);
+                    }
+                    sorted.sort((a, b) -> {
+                        int pa = windowPriority(a);
+                        int pb = windowPriority(b);
+                        if (pa != pb) return Integer.compare(pb, pa);
+                        return Integer.compare(b.getLayer(), a.getLayer());
+                    });
+                    for (AccessibilityWindowInfo w : sorted) {
+                        AccessibilityNodeInfo r = w.getRoot();
+                        if (r != null) {
+                            CharSequence rp = r.getPackageName();
+                            if (rp != null && isOverlayUtilityPkg(rp.toString())
+                                    && w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                                r.recycle();
                                 continue;
                             }
-                            AccessibilityNodeInfo r = w.getRoot();
-                            if (r != null) {
-                                roots.add(r);
-                            }
+                            roots.add(r);
                         }
                     }
                 }
@@ -671,6 +731,18 @@ public class McpAccessibilityService extends AccessibilityService {
             }
         }
         return roots;
+    }
+
+    private static int windowPriority(AccessibilityWindowInfo w) {
+        int type = w.getType();
+        if (type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+            if (w.isFocused() && w.isActive()) return 50;
+            if (w.isActive() || w.isFocused()) return 40;
+            return 30;
+        }
+        if (type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) return 20;
+        if (type == AccessibilityWindowInfo.TYPE_SYSTEM) return 10;
+        return 5;
     }
 
     private volatile long lastCachedCompactSeq = -1L;

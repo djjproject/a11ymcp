@@ -187,6 +187,23 @@ public final class VoiceCommandManager {
         });
     }
 
+    public static void cancelAgentKeepListening(Context ctx) {
+        MAIN.post(() -> {
+            commandEpoch.incrementAndGet();
+            if (LocalLlmAgent.isRunning()) {
+                LocalLlmAgent.cancel();
+            }
+            stopTts();
+            if (sessionActive && continuousSession) {
+                notifyState(State.LISTENING, usingLocalWhisper && ctx != null
+                        ? "중단됨 · " + LocalWhisperStt.getEngineDisplayName(ctx) + " 상시 대기 중"
+                        : "중단됨 · 대기 중");
+            } else {
+                notifyState(State.IDLE, "");
+            }
+        });
+    }
+
     public static void stopListeningOnly() {
         MAIN.post(() -> {
             MAIN.removeCallbacks(restartRunnable);
@@ -254,21 +271,22 @@ public final class VoiceCommandManager {
             @Override
             public void onSpeechStart() {
                 if (!sessionActive || !usingLocalWhisper) return;
-                if (!LocalLlmAgent.isRunning()) {
+                boolean busy = LocalLlmAgent.isRunning();
+                if (!busy) {
                     LocalLlmAgent.preCaptureScreenAsync(ctx);
-                    for (VoiceListener l : listeners) {
-                        try { l.onPartialText("🎙️ 듣는 중..."); } catch (Throwable ignored) {}
-                    }
+                }
+                String msg = busy ? "🎙️ 새 명령 듣는 중..." : "🎙️ 듣는 중...";
+                for (VoiceListener l : listeners) {
+                    try { l.onPartialText(msg); } catch (Throwable ignored) {}
                 }
             }
 
             @Override
             public void onTranscribing() {
                 if (!sessionActive || !usingLocalWhisper) return;
-                if (!LocalLlmAgent.isRunning()) {
-                    for (VoiceListener l : listeners) {
-                        try { l.onPartialText("⚡ 음성 변환 중..."); } catch (Throwable ignored) {}
-                    }
+                String msg = LocalLlmAgent.isRunning() ? "⚡ 새 명령 변환 중..." : "⚡ 음성 변환 중...";
+                for (VoiceListener l : listeners) {
+                    try { l.onPartialText(msg); } catch (Throwable ignored) {}
                 }
             }
 
@@ -591,7 +609,7 @@ public final class VoiceCommandManager {
         new Thread(() -> {
             if (LocalLlmAgent.isRunning()) {
                 LocalLlmAgent.cancel();
-                long waitEnd = android.os.SystemClock.uptimeMillis() + 3500L;
+                long waitEnd = android.os.SystemClock.uptimeMillis() + 10000L;
                 while (LocalLlmAgent.isRunning() && android.os.SystemClock.uptimeMillis() < waitEnd) {
                     if (myEpoch != commandEpoch.get()) {
                         return;
