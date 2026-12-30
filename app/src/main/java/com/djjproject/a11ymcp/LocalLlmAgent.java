@@ -150,7 +150,7 @@ public final class LocalLlmAgent {
     public static final String BASE_SYSTEM_PROMPT =
             "/no_think\n"
             + "Android phone control agent. Reply ONLY with compact JSON (no markdown, no thinking, no null values):\n"
-            + "Fast shortcuts (preferred): {\"do\":\"tap\",\"id\":12} | {\"do\":\"tap\",\"text\":\"label\"} | {\"do\":\"type\",\"id\":12,\"text\":\"abc\",\"submit\":true} | {\"do\":\"launch\",\"app\":\"앱이름\"} | {\"do\":\"scroll\",\"dir\":\"down|up|left|right\"} | {\"do\":\"back\"} | {\"do\":\"home\"} | {\"do\":\"done\",\"summary\":\"...\"}\n"
+            + "Fast shortcuts (preferred): {\"do\":\"tap\",\"id\":<id>} | {\"do\":\"tap\",\"text\":\"label\"} | {\"do\":\"type\",\"text\":\"abc\",\"submit\":true} | {\"do\":\"launch\",\"app\":\"앱이름\"} | {\"do\":\"scroll\",\"dir\":\"down|up|left|right\"} | {\"do\":\"back\"} | {\"do\":\"home\"} | {\"do\":\"done\",\"summary\":\"...\"}\n"
             + "Batch (2-3 obvious steps on same screen, e.g. tap input + type): {\"actions\":[{\"do\":\"tap\",\"id\":5},{\"do\":\"type\",\"text\":\"강남역\",\"submit\":true}]}\n"
             + "Or full MCP tool JSON {\"tool\":\"<name>\",\"args\":{...}} for:\n"
             + "- a11y_tap: {\"x\":540,\"y\":1200} | a11y_open_url: {\"url\":\"https://...\"} | a11y_dump: {} | a11y_find_tools: {\"query\":\"keyword\"}\n"
@@ -536,6 +536,18 @@ public final class LocalLlmAgent {
                             }
                         }
                         JSONObject toolRes = McpHttpServer.runInternalTool(ctx, toolName, toolArgs);
+                        // If a11y_set_text failed because node_id became stale (e.g. live chat message arrived
+                        // or model copied an example id), retry immediately targeting the active/visible EditText.
+                        if ("a11y_set_text".equals(toolName)
+                                && !toolRes.optBoolean("ok", !toolRes.optBoolean("isError", false))
+                                && toolArgs.has("node_id")) {
+                            JSONObject retryArgs = new JSONObject(toolArgs.toString());
+                            retryArgs.remove("node_id");
+                            JSONObject retryRes = McpHttpServer.runInternalTool(ctx, toolName, retryArgs);
+                            if (retryRes != null && retryRes.optBoolean("ok", !retryRes.optBoolean("isError", false))) {
+                                toolRes = retryRes;
+                            }
+                        }
                         if ("a11y_click_node".equals(toolName) && toolRes.optBoolean("ok", false)) {
                             int cx = toolRes.optInt("x", toolRes.optInt("cx", -1));
                             int cy = toolRes.optInt("y", toolRes.optInt("cy", -1));

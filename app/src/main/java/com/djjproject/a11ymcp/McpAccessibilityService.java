@@ -2973,9 +2973,14 @@ public class McpAccessibilityService extends AccessibilityService {
     }
 
     public NodeActionResult clickNodeById(int nodeId, boolean fallbackTap) {
-        NodeRef ref = nodeRefs.get(nodeId);
         int curGen = treeGeneration.get();
-        if (ref == null || (nodeId / 1000) != curGen) {
+        int effId = nodeId;
+        NodeRef ref = nodeRefs.get(effId);
+        if (ref == null && nodeId > 0 && nodeId < 1000) {
+            effId = curGen * 1000 + nodeId;
+            ref = nodeRefs.get(effId);
+        }
+        if (ref == null || (effId / 1000) != curGen) {
             return NodeActionResult.stale("node_id " + nodeId + " is stale (current generation=" + curGen + ")");
         }
         int displayId = getTargetDisplayId();
@@ -3013,9 +3018,14 @@ public class McpAccessibilityService extends AccessibilityService {
     }
 
     public NodeActionResult setTextById(int nodeId, String text, boolean submit) {
-        NodeRef ref = nodeRefs.get(nodeId);
         int curGen = treeGeneration.get();
-        if (ref == null || (nodeId / 1000) != curGen) {
+        int effId = nodeId;
+        NodeRef ref = nodeRefs.get(effId);
+        if (ref == null && nodeId > 0 && nodeId < 1000) {
+            effId = curGen * 1000 + nodeId;
+            ref = nodeRefs.get(effId);
+        }
+        if (ref == null || (effId / 1000) != curGen) {
             return NodeActionResult.stale("node_id " + nodeId + " is stale (current generation=" + curGen + ")");
         }
         int displayId = getTargetDisplayId();

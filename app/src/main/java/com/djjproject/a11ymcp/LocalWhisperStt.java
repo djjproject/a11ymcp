@@ -54,13 +54,13 @@ public final class LocalWhisperStt {
 
     private static final int SAMPLE_RATE = 16000;
     private static final int FRAME_SAMPLES = 320; // 20ms at 16kHz
-    private static final int PRE_ROLL_FRAMES = 15; // 300ms pre-speech buffer
+    private static final int PRE_ROLL_FRAMES = 20; // 400ms pre-speech buffer
     private static final int START_SPEECH_FRAMES = 3; // 60ms consecutive speech
-    private static final int END_SILENCE_FRAMES = 20; // 400ms silence to finalize utterance rapidly
-    private static final int MAX_TRAILING_SILENCE_KEEP = 6; // keep at most 120ms tail silence for Whisper
+    private static final int END_SILENCE_FRAMES = 35; // 700ms silence so natural mid-sentence pauses aren't cut off
+    private static final int MAX_TRAILING_SILENCE_KEEP = 14; // keep 280ms tail so soft final syllables are preserved
     private static final int MIN_SPEECH_FRAMES = 10; // 200ms minimum voiced frames
-    private static final int MAX_UTTERANCE_FRAMES = 300; // 6s max single utterance
-    private static final int PAD_SILENCE_SAMPLES = 1600; // 100ms leading & trailing silence pad
+    private static final int MAX_UTTERANCE_FRAMES = 500; // 10s max single utterance
+    private static final int PAD_SILENCE_SAMPLES = 3200; // 200ms leading & trailing silence pad for CTC & Whisper
 
     public interface DownloadListener {
         void onProgress(int percent, long downloadedBytes, long totalBytes);
@@ -582,14 +582,12 @@ public final class LocalWhisperStt {
                     if (rms > speechPeakRms) {
                         speechPeakRms = rms;
                     }
-                    // Dynamic end threshold relative to utterance peak so AGC / room hum never traps VAD in "listening"
-                    float dynEndThresh = Math.max(endThresh, Math.min(0.055f, speechPeakRms * 0.28f));
+                    // Gentle dynamic end threshold so soft final Korean syllables are not mistaken for silence.
+                    float dynEndThresh = Math.max(endThresh, Math.min(0.025f, speechPeakRms * 0.14f));
                     if (rms > dynEndThresh) {
                         speechVoicedCount++;
                         resumeVoicedStreak++;
-                        if (resumeVoicedStreak >= 2) {
-                            silenceStreak = 0;
-                        }
+                        silenceStreak = 0;
                     } else {
                         resumeVoicedStreak = 0;
                         silenceStreak++;
