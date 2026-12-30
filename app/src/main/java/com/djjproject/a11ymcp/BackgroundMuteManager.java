@@ -2,6 +2,7 @@ package com.djjproject.a11ymcp;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import android.util.Log;
 import java.util.Iterator;
 import java.util.concurrent.ExecutorService;
@@ -10,7 +11,8 @@ import org.json.JSONObject;
 
 /**
  * Mutes only the active Virtual Display package via PLAY_AUDIO AppOp while
- * preserving and restoring each app's prior audio mode on switch, close, or crash recovery.
+ * preserving and restoring each app's prior audio mode on switch, main-display launch,
+ * close, or crash recovery.
  */
 public final class BackgroundMuteManager {
     private static final String TAG = "BackgroundMuteManager";
@@ -21,6 +23,8 @@ public final class BackgroundMuteManager {
 
     private final ExecutorService exec = Executors.newSingleThreadExecutor(r -> new Thread(r, "vd-auto-mute"));
     private volatile String activeMutedPackage = null;
+    private volatile String lastMainCheckPkg = "";
+    private volatile long lastMainCheckUptimeMs = 0L;
 
     private BackgroundMuteManager() {
     }
@@ -47,9 +51,11 @@ public final class BackgroundMuteManager {
         if (stdout == null) return "unknown";
         String lower = stdout.toLowerCase(java.util.Locale.US);
         if (lower.contains("no operations")) return "default";
-        if (lower.contains("play_audio: allow")) return "allow";
+        // Check restrictive modes first: Android 11+ may print "Uid mode: PLAY_AUDIO: allow"
+        // above a package-level "PLAY_AUDIO: ignore" entry.
         if (lower.contains("play_audio: ignore")) return "ignore";
         if (lower.contains("play_audio: deny")) return "deny";
+        if (lower.contains("play_audio: allow")) return "allow";
         if (lower.contains("play_audio: default")) return "default";
         return "unknown";
     }
@@ -59,6 +65,19 @@ public final class BackgroundMuteManager {
         final Context appCtx = rawCtx.getApplicationContext();
         final String cleanNext = nextPackage != null ? nextPackage.trim() : "";
         exec.execute(() -> handlePackageChangedLocked(appCtx, cleanNext));
+    }
+
+    public boolean hasTrackedMutedPackages(Context rawCtx) {
+        if (activeMutedPackage != null) return true;
+        if (rawCtx == null) return false;
+        Context appCtx = rawCtx.getApplicationContext();
+        SharedPreferences sp = appCtx.getSharedPreferences(ShizukuBridge.UI_PREFS, Context.MODE_PRIVATE);
+        String raw = sp.getString(PREF_MUTED_PACKAGES_JSON, "{}");
+        return raw != null && raw.length() > 2;
+    }
+
+    public boolean shouldCheckMainDisplayForeground(Context rawCtx) {
+        return hasTrackedMutedPackages(rawCtx) || isEnabled(rawCtx);
     }
 
     public boolean isPackageMuted(Context rawCtx, String pkg) {
@@ -78,13 +97,37 @@ public final class BackgroundMuteManager {
     public void onMainDisplayForeground(Context rawCtx, String pkg) {
         if (rawCtx == null || pkg == null) return;
         final String cleanPkg = pkg.trim();
-        if (cleanPkg.isEmpty()) return;
+        if (cleanPkg.isEmpty() || "com.djjproject.a11ymcp".equals(cleanPkg)) return;
         final Context appCtx = rawCtx.getApplicationContext();
-        if (!isPackageMuted(appCtx, cleanPkg)) return;
+        final boolean trackedMuted = isPackageMuted(appCtx, cleanPkg);
+        if (!trackedMuted && !isEnabled(appCtx)) {
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (!trackedMuted && cleanPkg.equals(lastMainCheckPkg) && (now - lastMainCheckUptimeMs) < 1500L) {
+            return;
+        }
+        lastMainCheckPkg = cleanPkg;
+        lastMainCheckUptimeMs = now;
         exec.execute(() -> {
-            restorePackageInternal(appCtx, cleanPkg);
-            if (cleanPkg.equals(activeMutedPackage)) {
-                activeMutedPackage = null;
+            if (trackedMuted || isPackageMuted(appCtx, cleanPkg)) {
+                restorePackageInternal(appCtx, cleanPkg, true);
+                if (cleanPkg.equals(activeMutedPackage)) {
+                    activeMutedPackage = null;
+                }
+                return;
+            }
+            // Auto-recover packages left stuck in PLAY_AUDIO: ignore from an earlier session
+            String curMode = ShellBackendRegistry.get().getPlayAudioOpMode(appCtx, cleanPkg);
+            if ("ignore".equals(curMode)) {
+                boolean ok = ShellBackendRegistry.get().setPlayAudioOpMode(appCtx, cleanPkg, "allow");
+                if (ok) {
+                    removePrevMode(appCtx, cleanPkg);
+                    if (cleanPkg.equals(activeMutedPackage)) {
+                        activeMutedPackage = null;
+                    }
+                    Log.i(TAG, "Recovered stuck PLAY_AUDIO ignore on main display for " + cleanPkg);
+                }
             }
         });
     }
@@ -110,7 +153,7 @@ public final class BackgroundMuteManager {
             return;
         }
         if (activeMutedPackage != null) {
-            restorePackageInternal(ctx, activeMutedPackage);
+            restorePackageInternal(ctx, activeMutedPackage, false);
             activeMutedPackage = null;
         }
         if (!isEnabled(ctx) || nextPackage.isEmpty() || "com.djjproject.a11ymcp".equals(nextPackage)) {
@@ -136,21 +179,39 @@ public final class BackgroundMuteManager {
         }
     }
 
-    private void restorePackageInternal(Context ctx, String pkg) {
+    private static String resolveRestoreMode(String prevMode) {
+        // Explicit "allow" (MODE_ALLOWED) matches PLAY_AUDIO's Android default and reliably
+        // notifies AudioService.PlaybackActivityMonitor to unmute active players on One UI / Android 14+.
+        if (prevMode == null || prevMode.isEmpty() || "default".equals(prevMode) || "allow".equals(prevMode)) {
+            return "allow";
+        }
+        return prevMode;
+    }
+
+    private void restorePackageInternal(Context ctx, String pkg, boolean forceEvenIfUntracked) {
         JSONObject map = loadPrevModes(ctx);
         String prevMode = map.optString(pkg, "");
-        if (prevMode.isEmpty()) return;
-        boolean ok = ShellBackendRegistry.get().setPlayAudioOpMode(ctx, pkg, prevMode);
+        if (prevMode.isEmpty() && !forceEvenIfUntracked) return;
+        String targetMode = resolveRestoreMode(prevMode);
+        boolean ok = ShellBackendRegistry.get().setPlayAudioOpMode(ctx, pkg, targetMode);
+        if (ok && "ignore".equals(ShellBackendRegistry.get().getPlayAudioOpMode(ctx, pkg))) {
+            ok = ShellBackendRegistry.get().setPlayAudioOpMode(ctx, pkg, "allow");
+        }
         if (ok) {
-            map.remove(pkg);
-            commitPrevModes(ctx, map);
-            Log.i(TAG, "Restored PLAY_AUDIO for " + pkg + " -> " + prevMode);
+            if (map.has(pkg)) {
+                map.remove(pkg);
+                commitPrevModes(ctx, map);
+            }
+            Log.i(TAG, "Restored PLAY_AUDIO for " + pkg + " -> " + targetMode);
         }
     }
 
     private void restoreAllInternal(Context ctx) {
         JSONObject map = loadPrevModes(ctx);
         if (map.length() == 0) {
+            if (activeMutedPackage != null) {
+                ShellBackendRegistry.get().setPlayAudioOpMode(ctx, activeMutedPackage, "allow");
+            }
             activeMutedPackage = null;
             return;
         }
@@ -160,14 +221,18 @@ public final class BackgroundMuteManager {
             String pkg = keys.next();
             String prevMode = map.optString(pkg, "");
             if (prevMode.isEmpty()) continue;
-            boolean ok = ShellBackendRegistry.get().setPlayAudioOpMode(ctx, pkg, prevMode);
+            String targetMode = resolveRestoreMode(prevMode);
+            boolean ok = ShellBackendRegistry.get().setPlayAudioOpMode(ctx, pkg, targetMode);
+            if (ok && "ignore".equals(ShellBackendRegistry.get().getPlayAudioOpMode(ctx, pkg))) {
+                ok = ShellBackendRegistry.get().setPlayAudioOpMode(ctx, pkg, "allow");
+            }
             if (!ok) {
                 try {
                     remaining.put(pkg, prevMode);
                 } catch (Exception ignored) {
                 }
             } else {
-                Log.i(TAG, "Restored PLAY_AUDIO for " + pkg + " -> " + prevMode);
+                Log.i(TAG, "Restored PLAY_AUDIO for " + pkg + " -> " + targetMode);
             }
         }
         commitPrevModes(ctx, remaining);
@@ -195,8 +260,10 @@ public final class BackgroundMuteManager {
 
     private static void removePrevMode(Context ctx, String pkg) {
         JSONObject map = loadPrevModes(ctx);
-        map.remove(pkg);
-        commitPrevModes(ctx, map);
+        if (map.has(pkg)) {
+            map.remove(pkg);
+            commitPrevModes(ctx, map);
+        }
     }
 
     private static void commitPrevModes(Context ctx, JSONObject map) {

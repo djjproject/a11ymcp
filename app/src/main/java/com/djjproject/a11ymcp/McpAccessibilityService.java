@@ -409,6 +409,14 @@ public class McpAccessibilityService extends AccessibilityService {
                 }
             }
         }
+        if (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            final android.content.Context appCtxWin = getApplicationContext();
+            if (BackgroundMuteManager.getInstance().shouldCheckMainDisplayForeground(appCtxWin)) {
+                String mainTop = getForegroundPackageOnDisplay(Display.DEFAULT_DISPLAY);
+                maybeUnmuteMainDisplayForeground(appCtxWin, mainTop);
+            }
+            return;
+        }
         if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             return;
         }
@@ -421,20 +429,15 @@ public class McpAccessibilityService extends AccessibilityService {
             }
         });
         final String mainEvPkg = evWinPkg != null ? evWinPkg.toString().trim() : "";
-        if (!mainEvPkg.isEmpty()
-                && !isSystemOrLauncherPkg(mainEvPkg)
-                && BackgroundMuteManager.getInstance().isPackageMuted(appCtxForEv, mainEvPkg)
-                && isPackageVisibleOnMainDisplay(mainEvPkg)) {
-            int curVd = ShizukuBridge.getVirtualDisplayId();
-            String curActiveVdPkg = ShizukuBridge.getActiveVdPackage();
-            String curVdTop = (curVd > 0) ? getForegroundPackageOnDisplay(curVd) : null;
-            boolean guardedOnOpenVd = ShizukuBridge.isPreferVirtualDisplay(this)
-                    && curVd > 0
-                    && VirtualDisplayOverlay.isOpen()
-                    && (mainEvPkg.equals(curActiveVdPkg) || mainEvPkg.equals(curVdTop));
-            if (!guardedOnOpenVd) {
-                BackgroundMuteManager.getInstance().onMainDisplayForeground(appCtxForEv, mainEvPkg);
+        if (BackgroundMuteManager.getInstance().shouldCheckMainDisplayForeground(appCtxForEv)) {
+            String candidateMainPkg = mainEvPkg;
+            if (candidateMainPkg.isEmpty()
+                    || isSystemOrLauncherPkg(candidateMainPkg)
+                    || isOverlayUtilityPkg(candidateMainPkg)
+                    || !isPackageVisibleOnMainDisplay(candidateMainPkg)) {
+                candidateMainPkg = getForegroundPackageOnDisplay(Display.DEFAULT_DISPLAY);
             }
+            maybeUnmuteMainDisplayForeground(appCtxForEv, candidateMainPkg);
         }
         if (!ShizukuBridge.isPreferVirtualDisplay(this)) {
             return;
@@ -499,6 +502,30 @@ public class McpAccessibilityService extends AccessibilityService {
         // Debounce so SchemeActivity/WebViewActivity trampolines finish routing before moving stack back to VD
         vdGuardHandler.removeCallbacks(vdGuardTask);
         vdGuardHandler.postDelayed(vdGuardTask, delayMs);
+    }
+
+    private void maybeUnmuteMainDisplayForeground(android.content.Context appCtx, String pkg) {
+        if (appCtx == null || pkg == null) return;
+        String cleanPkg = pkg.trim();
+        if (cleanPkg.isEmpty() || isSystemOrLauncherPkg(cleanPkg) || isOverlayUtilityPkg(cleanPkg)) {
+            return;
+        }
+        if (!isPackageVisibleOnMainDisplay(cleanPkg)) {
+            return;
+        }
+        int curVd = ShizukuBridge.getVirtualDisplayId();
+        String curVdTop = (curVd > 0) ? getForegroundPackageOnDisplay(curVd) : null;
+        long sinceVdTap = android.os.SystemClock.uptimeMillis() - lastVdInteractionMs;
+        // Only suppress unmuting during an active VD interaction drift window while the app is still top on VD.
+        // If the user directly opens the app on the main display, unmute it immediately even if VD is still open.
+        boolean activeVdDrift = ShizukuBridge.isPreferVirtualDisplay(this)
+                && curVd > 0
+                && VirtualDisplayOverlay.isOpen()
+                && cleanPkg.equals(curVdTop)
+                && sinceVdTap >= 0L && sinceVdTap <= 2500L;
+        if (!activeVdDrift) {
+            BackgroundMuteManager.getInstance().onMainDisplayForeground(appCtx, cleanPkg);
+        }
     }
 
     private boolean isPackageVisibleOnMainDisplay(String pkg) {

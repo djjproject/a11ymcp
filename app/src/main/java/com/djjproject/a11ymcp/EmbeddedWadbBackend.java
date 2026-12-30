@@ -130,9 +130,18 @@ public final class EmbeddedWadbBackend implements ShellBackend {
         }
         String pkg = packageName.trim().replaceAll("[^a-zA-Z0-9_.]", "");
         if (pkg.isEmpty()) return false;
+        boolean unmuting = !"ignore".equals(mode);
+        String shellMode = unmuting ? "allow" : "ignore";
         try {
-            String out = execShell(ctx, "cmd appops set " + pkg + " PLAY_AUDIO " + mode);
-            return new org.json.JSONObject(out).optInt("exit", -1) == 0;
+            String out = execShell(ctx, "cmd appops set " + pkg + " PLAY_AUDIO " + shellMode);
+            boolean ok = new org.json.JSONObject(out).optInt("exit", -1) == 0;
+            if (unmuting) {
+                try {
+                    execShell(ctx, "cmd appops set --uid " + pkg + " PLAY_AUDIO allow");
+                } catch (Exception ignored) {
+                }
+            }
+            return ok;
         } catch (Exception e) {
             return false;
         }

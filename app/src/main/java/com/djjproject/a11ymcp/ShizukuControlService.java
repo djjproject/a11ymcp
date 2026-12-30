@@ -329,15 +329,6 @@ public class ShizukuControlService extends Binder {
         String pkg = packageName.trim().replaceAll("[^a-zA-Z0-9_.]", "");
         if (pkg.isEmpty()) return "unknown";
         try {
-            String out = execShell("cmd appops get " + pkg + " PLAY_AUDIO");
-            String stdout = new JSONObject(out).optString("stdout", "");
-            String parsed = BackgroundMuteManager.parseAppOpsModeOutput(stdout);
-            if (!"unknown".equals(parsed)) {
-                return parsed;
-            }
-        } catch (Throwable ignored) {
-        }
-        try {
             int uid = ctx.getPackageManager().getPackageUid(pkg, 0);
             Class<?> smCls = Class.forName("android.os.ServiceManager");
             IBinder appOpsBinder = (IBinder) smCls.getMethod("getService", String.class)
@@ -353,6 +344,15 @@ public class ShizukuControlService extends Binder {
             if (mode == 3) return "default";
         } catch (Throwable ignored) {
         }
+        try {
+            String out = execShell("cmd appops get " + pkg + " PLAY_AUDIO");
+            String stdout = new JSONObject(out).optString("stdout", "");
+            String parsed = BackgroundMuteManager.parseAppOpsModeOutput(stdout);
+            if (!"unknown".equals(parsed)) {
+                return parsed;
+            }
+        } catch (Throwable ignored) {
+        }
         return "unknown";
     }
 
@@ -363,7 +363,10 @@ public class ShizukuControlService extends Binder {
         }
         String pkg = packageName.trim().replaceAll("[^a-zA-Z0-9_.]", "");
         if (pkg.isEmpty()) return false;
-        int modeInt = "allow".equals(mode) ? 0 : ("ignore".equals(mode) ? 1 : 3);
+        boolean unmuting = !"ignore".equals(mode);
+        // Use MODE_ALLOWED (0) when unmuting so AudioService immediately unmutes active players.
+        int modeInt = unmuting ? 0 : 1;
+        String shellMode = unmuting ? "allow" : "ignore";
         try {
             int uid = ctx.getPackageManager().getPackageUid(pkg, 0);
             Class<?> smCls = Class.forName("android.os.ServiceManager");
@@ -373,12 +376,33 @@ public class ShizukuControlService extends Binder {
             Object appOps = stubCls.getMethod("asInterface", IBinder.class).invoke(null, appOpsBinder);
             appOps.getClass().getMethod("setMode", int.class, int.class, String.class, int.class)
                     .invoke(appOps, 28, uid, pkg, modeInt);
-            return true;
+            if (unmuting) {
+                try {
+                    appOps.getClass().getMethod("setUidMode", int.class, int.class, int.class)
+                            .invoke(appOps, 28, uid, 0);
+                } catch (Throwable ignored) {
+                }
+                int verify = (Integer) appOps.getClass()
+                        .getMethod("checkOperation", int.class, int.class, String.class)
+                        .invoke(appOps, 28, uid, pkg);
+                if (verify != 1) {
+                    return true;
+                }
+            } else {
+                return true;
+            }
         } catch (Throwable ignored) {
         }
         try {
-            String out = execShell("cmd appops set " + pkg + " PLAY_AUDIO " + mode);
-            return new JSONObject(out).optInt("exit", -1) == 0;
+            String out = execShell("cmd appops set " + pkg + " PLAY_AUDIO " + shellMode);
+            boolean ok = new JSONObject(out).optInt("exit", -1) == 0;
+            if (unmuting) {
+                try {
+                    execShell("cmd appops set --uid " + pkg + " PLAY_AUDIO allow");
+                } catch (Throwable ignored) {
+                }
+            }
+            return ok;
         } catch (Throwable ignored) {
             return false;
         }

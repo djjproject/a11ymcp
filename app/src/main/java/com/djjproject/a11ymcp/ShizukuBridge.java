@@ -1458,7 +1458,9 @@ public class ShizukuBridge {
         if (pkg != null && !pkg.isEmpty()) {
             // Do not skip when activePkgs already contains pkg on VD: a newly opened menu/WebView
             // task of the same package can escape to Display 0 while the root task remains on VD.
-            movePkgStackToDisplay(ctx, pkg, vd, uid);
+            if (movePkgStackToDisplay(ctx, pkg, vd, uid)) {
+                BackgroundMuteManager.getInstance().onActiveVdPackageChanged(ctx, pkg);
+            }
         }
         // Also guard the package currently visible on VD (handles cross-app switches like Chrome -> NaverPay
         // where activeVdPackage might still point to the originating app).
