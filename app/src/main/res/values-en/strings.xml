@@ -612,6 +612,10 @@
     <string name="tool_a11y_share_text_desc">Shares text to another app via the Android share sheet.</string>
     <string name="tool_a11y_virtual_display_visibility_label">Virtual display visibility</string>
     <string name="tool_a11y_virtual_display_visibility_desc">Toggles between PiP window and bubble mode while keeping the VD app alive.</string>
+    <string name="tool_a11y_virtual_display_create_label">Create virtual display</string>
+    <string name="tool_a11y_virtual_display_create_desc">Creates an additional independent headless virtual display for parallel apps.</string>
+    <string name="tool_a11y_virtual_display_list_label">List virtual displays</string>
+    <string name="tool_a11y_virtual_display_list_desc">Lists active primary and extra virtual displays with their IDs and dimensions.</string>
     <string name="tool_a11y_virtual_display_close_label">Close virtual display</string>
     <string name="tool_a11y_virtual_display_close_desc">Closes the active virtual display and PiP/headless session.</string>
     <string name="tool_a11y_set_display_mode_label">Set launch display mode</string>

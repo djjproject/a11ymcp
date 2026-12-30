@@ -1,8 +1,10 @@
 package com.djjproject.a11ymcp;
 
 import android.content.Context;
+import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
+import android.media.ImageReader;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.Parcel;
@@ -18,8 +20,11 @@ import android.view.Surface;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -43,8 +48,77 @@ public class ShizukuControlService extends Binder {
     public static final int TX_SET_CLIPBOARD = IBinder.FIRST_CALL_TRANSACTION + 13;
     public static final int TX_TOUCH_DISPLAY = IBinder.FIRST_CALL_TRANSACTION + 14;
     public static final int TX_SET_ACTIVE_VD_PKG = IBinder.FIRST_CALL_TRANSACTION + 15;
+    public static final int TX_CREATE_EXTRA_VD = IBinder.FIRST_CALL_TRANSACTION + 16;
+    public static final int TX_LIST_VDS = IBinder.FIRST_CALL_TRANSACTION + 17;
+    public static final int TX_DESTROY_EXTRA_VD = IBinder.FIRST_CALL_TRANSACTION + 18;
+    public static final int TX_DESTROY_ALL_VDS = IBinder.FIRST_CALL_TRANSACTION + 19;
+    public static final int TX_SET_EXTRA_VD_PKG = IBinder.FIRST_CALL_TRANSACTION + 20;
+    public static final int MAX_EXTRA_VDS = 3;
     // Shizuku UserService official destroy transaction (rikka.shizuku.ShizukuProvider.USER_SERVICE_TRANSACTION_destroy)
     public static final int TX_SHIZUKU_DESTROY = 16777114;
+
+    private static final class ExtraVdSession {
+        final int displayId;
+        final VirtualDisplay virtualDisplay;
+        final ImageReader imageReader;
+        final Surface surface;
+        final String label;
+        final int width;
+        final int height;
+        final int dpi;
+        final boolean desktopMode;
+        final long createdMs;
+        volatile String pkg = "";
+        volatile int userId = -1;
+
+        ExtraVdSession(
+                int displayId,
+                VirtualDisplay virtualDisplay,
+                ImageReader imageReader,
+                Surface surface,
+                String label,
+                int width,
+                int height,
+                int dpi,
+                boolean desktopMode) {
+            this.displayId = displayId;
+            this.virtualDisplay = virtualDisplay;
+            this.imageReader = imageReader;
+            this.surface = surface;
+            this.label = label;
+            this.width = width;
+            this.height = height;
+            this.dpi = dpi;
+            this.desktopMode = desktopMode;
+            this.createdMs = System.currentTimeMillis();
+        }
+    }
+
+    private final ConcurrentHashMap<Integer, ExtraVdSession> extraVds = new ConcurrentHashMap<>();
+    private final AtomicInteger extraVdSeq = new AtomicInteger(1);
+    private android.os.HandlerThread extraVdDrainThread = null;
+    private android.os.Handler extraVdDrainHandler = null;
+
+    private synchronized android.os.Handler ensureExtraVdDrainHandler() {
+        if (extraVdDrainThread == null || !extraVdDrainThread.isAlive()) {
+            extraVdDrainThread = new android.os.HandlerThread("a11ymcp-vd-drain");
+            extraVdDrainThread.setDaemon(true);
+            extraVdDrainThread.start();
+            extraVdDrainHandler = new android.os.Handler(extraVdDrainThread.getLooper());
+        }
+        return extraVdDrainHandler;
+    }
+
+    private synchronized void stopExtraVdDrainHandlerIfIdle() {
+        if (extraVds.isEmpty() && extraVdDrainThread != null) {
+            try {
+                extraVdDrainThread.quitSafely();
+            } catch (Throwable ignored) {
+            }
+            extraVdDrainThread = null;
+            extraVdDrainHandler = null;
+        }
+    }
 
     private final Context ctx;
     private VirtualDisplay virtualDisplay;
@@ -288,8 +362,57 @@ public class ShizukuControlService extends Binder {
                 reply.writeInt(ok ? 1 : 0);
                 return true;
             }
+            case TX_CREATE_EXTRA_VD: {
+                data.enforceInterface(DESCRIPTOR);
+                int w = data.readInt();
+                int h = data.readInt();
+                int dpi = data.readInt();
+                String label = data.readString();
+                boolean isolateFocus = data.dataAvail() > 0 && data.readInt() != 0;
+                boolean screenOffRun = data.dataAvail() > 0 && data.readInt() != 0;
+                boolean desktopMode = data.dataAvail() > 0 && data.readInt() != 0;
+                String res = createExtraVirtualDisplay(w, h, dpi, label, isolateFocus, screenOffRun, desktopMode);
+                reply.writeNoException();
+                reply.writeString(res);
+                return true;
+            }
+            case TX_LIST_VDS: {
+                data.enforceInterface(DESCRIPTOR);
+                String res = listVirtualDisplaysJson();
+                reply.writeNoException();
+                reply.writeString(res);
+                return true;
+            }
+            case TX_DESTROY_EXTRA_VD: {
+                data.enforceInterface(DESCRIPTOR);
+                int targetId = data.readInt();
+                boolean ok = destroyExtraVirtualDisplay(targetId);
+                reply.writeNoException();
+                reply.writeInt(ok ? 1 : 0);
+                return true;
+            }
+            case TX_DESTROY_ALL_VDS: {
+                data.enforceInterface(DESCRIPTOR);
+                int closed = destroyAllVirtualDisplays();
+                reply.writeNoException();
+                reply.writeInt(closed);
+                return true;
+            }
+            case TX_SET_EXTRA_VD_PKG: {
+                data.enforceInterface(DESCRIPTOR);
+                int targetId = data.readInt();
+                String spec = data.readString();
+                ExtraVdSession s = extraVds.get(targetId);
+                if (s != null) {
+                    s.pkg = parseSpecPkg(spec);
+                    s.userId = parseSpecUserId(spec);
+                }
+                reply.writeNoException();
+                reply.writeInt(s != null ? 1 : 0);
+                return true;
+            }
             case TX_SHIZUKU_DESTROY: {
-                destroyVirtualDisplay();
+                destroyAllVirtualDisplays();
                 reply.writeNoException();
                 new Thread(() -> {
                     try { Thread.sleep(100L); } catch (InterruptedException ignored) {}
@@ -1652,6 +1775,251 @@ public class ShizukuControlService extends Binder {
         return false;
     }
 
+    private java.util.List<Integer> buildLegacyFlagCandidates(boolean isolateFocus, boolean screenOffRun, boolean desktopMode) {
+        int baseFlags = desktopMode ? (1 | 8 | 64 | 128 | 512) : (1 | 8 | 64 | 128);
+        int fallbackBase = 1 | 8 | 64 | 128;
+        int flagTrusted = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_TRUSTED", 1024);
+        int flagOwnDisplayGroup = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP", 2048);
+        int flagAlwaysUnlocked = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED", 4096);
+        int flagOwnFocus = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_OWN_FOCUS", 16384);
+        int flagStealDisabled = getStaticIntField(DisplayManager.class, "VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED", 65536);
+
+        java.util.List<Integer> baseCandidates = new java.util.ArrayList<>();
+        if (isolateFocus) {
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                if (flagTrusted > 0 && flagStealDisabled > 0 && flagOwnFocus > 0) {
+                    baseCandidates.add(baseFlags | flagTrusted | flagStealDisabled | flagOwnFocus);
+                    if (desktopMode) {
+                        baseCandidates.add(fallbackBase | flagTrusted | flagStealDisabled | flagOwnFocus);
+                    }
+                }
+                if (flagTrusted > 0 && flagOwnFocus > 0) {
+                    baseCandidates.add(baseFlags | flagTrusted | flagOwnFocus);
+                }
+                if (flagTrusted > 0) {
+                    baseCandidates.add(baseFlags | flagTrusted);
+                    if (desktopMode) {
+                        baseCandidates.add(fallbackBase | flagTrusted);
+                    }
+                }
+            }
+        } else if (flagTrusted > 0) {
+            if (flagOwnFocus > 0) {
+                baseCandidates.add(baseFlags | flagTrusted | flagOwnFocus);
+            }
+            baseCandidates.add(baseFlags | flagTrusted);
+            if (desktopMode) {
+                baseCandidates.add(fallbackBase | flagTrusted);
+            }
+        }
+        baseCandidates.add(baseFlags);
+        if (desktopMode) {
+            baseCandidates.add(fallbackBase);
+        }
+        baseCandidates.add(1 | 8);
+
+        java.util.LinkedHashSet<Integer> candidateSet = new java.util.LinkedHashSet<>();
+        if (screenOffRun) {
+            int trustedBoth = flagTrusted | flagAlwaysUnlocked | flagOwnDisplayGroup;
+            int trustedUnlocked = flagTrusted | flagAlwaysUnlocked;
+            int trustedGroup = flagTrusted | flagOwnDisplayGroup;
+            for (int c : baseCandidates) candidateSet.add(c | trustedBoth);
+            for (int c : baseCandidates) candidateSet.add(c | trustedUnlocked);
+            for (int c : baseCandidates) candidateSet.add(c | trustedGroup);
+            for (int c : baseCandidates) candidateSet.add(c | flagOwnDisplayGroup);
+        }
+        candidateSet.addAll(baseCandidates);
+        return new java.util.ArrayList<>(candidateSet);
+    }
+
+    private synchronized String createExtraVirtualDisplay(
+            int width,
+            int height,
+            int dpi,
+            String rawLabel,
+            boolean isolateFocus,
+            boolean screenOffRun,
+            boolean desktopMode) {
+        JSONObject obj = new JSONObject();
+        ImageReader reader = null;
+        VirtualDisplay extraVd = null;
+        try {
+            if (extraVds.size() >= MAX_EXTRA_VDS) {
+                obj.put("ok", false);
+                obj.put("error", "max_virtual_displays_reached");
+                obj.put("max_extra", MAX_EXTRA_VDS);
+                obj.put("max_total", MAX_EXTRA_VDS + 1);
+                return obj.toString();
+            }
+            int reqW = Math.max(360, Math.min(width > 0 ? width : 1080, 2560));
+            int reqH = Math.max(640, Math.min(height > 0 ? height : 2400, 3840));
+            int reqDpi = Math.max(120, Math.min(dpi > 0 ? dpi : 420, 640));
+            String safeLabel = (rawLabel != null ? rawLabel.trim() : "").replaceAll("[^A-Za-z0-9_\\-가-힣 ]", "");
+            if (safeLabel.length() > 32) safeLabel = safeLabel.substring(0, 32);
+            if (safeLabel.isEmpty()) safeLabel = "vd_" + extraVdSeq.getAndIncrement();
+            String vdName = "a11ymcp_vd_" + safeLabel;
+
+            Context dmCtx = ctx;
+            try {
+                dmCtx = ctx.createPackageContext("com.android.shell", Context.CONTEXT_IGNORE_SECURITY);
+            } catch (Exception ignored) {
+            }
+            DisplayManager dm = (DisplayManager) dmCtx.getSystemService(Context.DISPLAY_SERVICE);
+            if (dm == null) {
+                obj.put("ok", false);
+                obj.put("error", "DisplayManager unavailable");
+                return obj.toString();
+            }
+
+            reader = ImageReader.newInstance(reqW, reqH, PixelFormat.RGBA_8888, 2);
+            reader.setOnImageAvailableListener(r -> {
+                android.media.Image img = null;
+                try {
+                    img = r.acquireLatestImage();
+                } catch (Throwable ignored) {
+                } finally {
+                    if (img != null) {
+                        try { img.close(); } catch (Throwable ignored) {}
+                    }
+                }
+            }, ensureExtraVdDrainHandler());
+            Surface surf = reader.getSurface();
+            java.util.List<Integer> candidates = buildLegacyFlagCandidates(isolateFocus, screenOffRun, desktopMode);
+            int usedFlags = 0;
+            Exception lastErr = null;
+            for (int f : candidates) {
+                try {
+                    extraVd = dm.createVirtualDisplay(vdName, reqW, reqH, reqDpi, surf, f);
+                    if (extraVd != null) {
+                        usedFlags = f;
+                        break;
+                    }
+                } catch (Exception e) {
+                    lastErr = e;
+                }
+            }
+            if (extraVd == null) {
+                reader.close();
+                reader = null;
+                obj.put("ok", false);
+                obj.put("error", lastErr != null ? lastErr.toString() : "createVirtualDisplay returned null");
+                return obj.toString();
+            }
+            Display d = extraVd.getDisplay();
+            int did = d != null ? d.getDisplayId() : -1;
+            if (did <= 0) {
+                extraVd.release();
+                reader.close();
+                obj.put("ok", false);
+                obj.put("error", "invalid_display_id");
+                return obj.toString();
+            }
+            if (desktopMode) {
+                configureDesktopDisplay(did);
+            }
+            configureFocusIsolation(did, isolateFocus);
+            if (screenOffRun && (usedFlags & 1) == 0) {
+                configureKeyguardAllowed(did);
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 34 || !isolateFocus) {
+                hideImeOnDisplay(did);
+            }
+            ExtraVdSession session = new ExtraVdSession(did, extraVd, reader, surf, safeLabel, reqW, reqH, reqDpi, desktopMode);
+            extraVds.put(did, session);
+            obj.put("ok", true);
+            obj.put("display_id", did);
+            obj.put("label", safeLabel);
+            obj.put("width", reqW);
+            obj.put("height", reqH);
+            obj.put("dpi", reqDpi);
+            obj.put("desktop_mode", desktopMode);
+            obj.put("used_flags", usedFlags);
+            obj.put("is_primary", false);
+            obj.put("active_count", (virtualDisplayId > 0 ? 1 : 0) + extraVds.size());
+            obj.put("max_total", MAX_EXTRA_VDS + 1);
+            android.util.Log.i("ShizukuControl", "createExtraVirtualDisplay id=" + did + " label=" + safeLabel + " activeExtras=" + extraVds.size());
+            return obj.toString();
+        } catch (Throwable t) {
+            if (extraVd != null) {
+                try { extraVd.release(); } catch (Throwable ignored) {}
+            }
+            if (reader != null) {
+                try { reader.close(); } catch (Throwable ignored) {}
+            }
+            try {
+                obj.put("ok", false);
+                obj.put("error", t.toString());
+            } catch (Exception ignored) {}
+            return obj.toString();
+        }
+    }
+
+    private synchronized String listVirtualDisplaysJson() {
+        JSONArray arr = new JSONArray();
+        try {
+            if (virtualDisplayId > 0 && virtualDisplay != null) {
+                JSONObject p = new JSONObject();
+                p.put("display_id", virtualDisplayId);
+                p.put("label", "primary");
+                p.put("package", activeVdPkg);
+                p.put("user_id", activeVdUserId);
+                p.put("width", vdWidth);
+                p.put("height", vdHeight);
+                p.put("dpi", vdDpi);
+                p.put("desktop_mode", "vdm".equals(vdBackendActive));
+                p.put("is_primary", true);
+                arr.put(p);
+            }
+            for (ExtraVdSession s : extraVds.values()) {
+                JSONObject item = new JSONObject();
+                item.put("display_id", s.displayId);
+                item.put("label", s.label);
+                item.put("package", s.pkg);
+                item.put("user_id", s.userId);
+                item.put("width", s.width);
+                item.put("height", s.height);
+                item.put("dpi", s.dpi);
+                item.put("desktop_mode", s.desktopMode);
+                item.put("is_primary", false);
+                item.put("created_ms", s.createdMs);
+                arr.put(item);
+            }
+        } catch (Exception ignored) {
+        }
+        return arr.toString();
+    }
+
+    private synchronized boolean destroyExtraVirtualDisplay(int targetDisplayId) {
+        ExtraVdSession s = extraVds.remove(targetDisplayId);
+        if (s == null) {
+            return false;
+        }
+        cleanupOrphanedSplitTasksOnDisplay(targetDisplayId);
+        try { s.imageReader.setOnImageAvailableListener(null, null); } catch (Throwable ignored) {}
+        try { s.virtualDisplay.release(); } catch (Throwable ignored) {}
+        try { s.imageReader.close(); } catch (Throwable ignored) {}
+        stopExtraVdDrainHandlerIfIdle();
+        if (virtualDisplayId <= 0 && extraVds.isEmpty()) {
+            ensureMainDisplayIme();
+        }
+        return true;
+    }
+
+    private synchronized int destroyAllVirtualDisplays() {
+        int count = 0;
+        if (virtualDisplayId > 0 || virtualDisplay != null) {
+            destroyVirtualDisplay();
+            count++;
+        }
+        java.util.List<Integer> ids = new java.util.ArrayList<>(extraVds.keySet());
+        for (Integer id : ids) {
+            if (destroyExtraVirtualDisplay(id)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     private synchronized void destroyVirtualDisplay() {
         unregisterVdActivityController();
         unregisterVdTaskStackListener();
@@ -1680,7 +2048,9 @@ public class ShizukuControlService extends Binder {
         vdWidth = 0;
         vdHeight = 0;
         vdDpi = 0;
-        ensureMainDisplayIme();
+        if (extraVds.isEmpty()) {
+            ensureMainDisplayIme();
+        }
     }
 
     private static int extractRootTaskUserId(Object info) {

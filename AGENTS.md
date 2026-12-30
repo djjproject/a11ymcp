@@ -6,7 +6,7 @@
 - **기능 단위 커밋 & 언어 규칙**: 하나의 기능이나 수정을 구현·검증할 때마다 기능 단위로 바로 커밋합니다(여러 기능을 한꺼번에 몰아서 커밋하지 않음). **git 커밋 메시지, annotated tag, GitHub Release 노트는 모두 영어**로 작성합니다.
 - **Lite 동시 반영**: Full 버전에 기능을 추가하거나 수정할 때 Lite 버전(`AndroidManifest.lite.xml`, `McpToolConfig.isLiteFlavor()`)에도 반영 가능한 내용은 누락 없이 함께 반영합니다.
 - **문서 동시 업데이트**: 기능·UI·권한·도구가 변경되면 `README.md`, `README.ko.md`, `ARCHITECTURE_AND_HANDOFF.md`, `docs/index.html`, `docs/en/index.html`을 함께 최신화합니다.
-- **MCP 도구 수 일치**: 문서 내 MCP 도구 수 표기는 실제 코드(`McpHttpServer.java` / `McpToolConfig.java`)와 반드시 일치시킵니다 (현재 Full **129개** + 게이트웨이 3도구 / Lite **90개**).
+- **MCP 도구 수 일치**: 문서 내 MCP 도구 수 표기는 실제 코드(`McpHttpServer.java` / `McpToolConfig.java`)와 반드시 일치시킵니다 (현재 Full **131개** + 게이트웨이 3도구 / Lite **90개**).
 
 ## 2. 빌드 · 설치 · 릴리즈 규칙
 - **온디바이스 빌드 및 스크립트 보존**: APK 빌드는 `bash build_apk.sh`(필요 시 `APP_VERSION_NAME`, `APP_VERSION_CODE` 환경변수 주입)로 서명된 Full(`a11ymcp-full.apk`, `a11ymcp.apk`)과 Lite(`a11ymcp-lite.apk`) arm64-v8a APK를 함께 생성합니다. `versionCode`는 로컬·CI 모두 `build_apk.sh`의 `git rev-list --count HEAD + 200`으로 통일되어 있으므로 별도 오프셋을 수동 주입하거나 `release.yml`에 중복 가산하지 않습니다(`git clone --depth 1` 등 얕은 클론 금지 / `fetch-depth: 0` 유지, 여러 환경에서 동시 작업 시 `git pull --rebase` 사용). Termux 호환성을 위해 `build_apk.sh`는 임의로 수정하지 않으며, 빌드 후 `apksigner verify`로 서명을 검증합니다.

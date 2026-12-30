@@ -572,7 +572,39 @@ public class McpAccessibilityService extends AccessibilityService {
         super.onDestroy();
     }
 
+    private static final ThreadLocal<Integer> TARGET_DISPLAY_OVERRIDE = new ThreadLocal<>();
+
+    public static Integer getTargetDisplayOverride() {
+        return TARGET_DISPLAY_OVERRIDE.get();
+    }
+
+    public static Integer setTargetDisplayOverride(int displayId) {
+        Integer prev = TARGET_DISPLAY_OVERRIDE.get();
+        if (displayId >= 0) {
+            TARGET_DISPLAY_OVERRIDE.set(displayId);
+        } else {
+            TARGET_DISPLAY_OVERRIDE.remove();
+        }
+        return prev;
+    }
+
+    public static void restoreTargetDisplayOverride(Integer previous) {
+        if (previous != null && previous >= 0) {
+            TARGET_DISPLAY_OVERRIDE.set(previous);
+        } else {
+            TARGET_DISPLAY_OVERRIDE.remove();
+        }
+    }
+
+    public static void clearTargetDisplayOverride() {
+        TARGET_DISPLAY_OVERRIDE.remove();
+    }
+
     public static int getTargetDisplayId() {
+        Integer override = TARGET_DISPLAY_OVERRIDE.get();
+        if (override != null && override >= 0) {
+            return override;
+        }
         McpAccessibilityService svc = instance;
         if (svc != null && !ShizukuBridge.isUsingVirtualDisplay(svc)) {
             return Display.DEFAULT_DISPLAY;

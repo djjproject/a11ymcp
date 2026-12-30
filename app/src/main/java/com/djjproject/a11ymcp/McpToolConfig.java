@@ -48,6 +48,8 @@ public class McpToolConfig {
             "a11y_shizuku_control",
             "a11y_force_stop_app",
             "a11y_virtual_display_visibility",
+            "a11y_virtual_display_create",
+            "a11y_virtual_display_list",
             "a11y_virtual_display_close",
             "a11y_set_display_mode",
             "a11y_inspect_deeplinks",
@@ -134,6 +136,8 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_app_info", R.string.tool_a11y_app_info_label, catApp, R.string.tool_a11y_app_info_desc));
         list.add(new ToolInfo("a11y_share_text", R.string.tool_a11y_share_text_label, catApp, R.string.tool_a11y_share_text_desc));
         list.add(new ToolInfo("a11y_virtual_display_visibility", R.string.tool_a11y_virtual_display_visibility_label, catApp, R.string.tool_a11y_virtual_display_visibility_desc));
+        list.add(new ToolInfo("a11y_virtual_display_create", R.string.tool_a11y_virtual_display_create_label, catApp, R.string.tool_a11y_virtual_display_create_desc));
+        list.add(new ToolInfo("a11y_virtual_display_list", R.string.tool_a11y_virtual_display_list_label, catApp, R.string.tool_a11y_virtual_display_list_desc));
         list.add(new ToolInfo("a11y_virtual_display_close", R.string.tool_a11y_virtual_display_close_label, catApp, R.string.tool_a11y_virtual_display_close_desc));
         list.add(new ToolInfo("a11y_set_display_mode", R.string.tool_a11y_set_display_mode_label, catApp, R.string.tool_a11y_set_display_mode_desc));
         list.add(new ToolInfo("a11y_set_tool_mode", R.string.tool_a11y_set_tool_mode_label, catApp, R.string.tool_a11y_set_tool_mode_desc));
