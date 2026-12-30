@@ -730,7 +730,13 @@ public final class LocalWhisperStt {
                 || s.startsWith("스마트폰 음성 명령입니다")) {
             return "";
         }
-        if (s.replaceAll("[\\p{Punct}\\s]+", "").isEmpty()) {
+        String bare = s.replaceAll("[\\p{Punct}\\s]+", "");
+        if (bare.isEmpty()) {
+            return "";
+        }
+        // Drop single-character ambient noise / filler syllables (e.g. "그.", "어.", "아.", "음.")
+        // except the explicit 1-char command "홈".
+        if (bare.length() == 1 && !"홈".equals(bare)) {
             return "";
         }
         return s;

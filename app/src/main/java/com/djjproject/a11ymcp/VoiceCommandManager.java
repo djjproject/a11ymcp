@@ -589,6 +589,24 @@ public final class VoiceCommandManager {
         }
         final int maxSteps = LocalLlmManager.getAgentMaxSteps(ctx);
         new Thread(() -> {
+            if (LocalLlmAgent.isRunning()) {
+                LocalLlmAgent.cancel();
+                long waitEnd = android.os.SystemClock.uptimeMillis() + 3500L;
+                while (LocalLlmAgent.isRunning() && android.os.SystemClock.uptimeMillis() < waitEnd) {
+                    if (myEpoch != commandEpoch.get()) {
+                        return;
+                    }
+                    try {
+                        Thread.sleep(40L);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            }
+            if (myEpoch != commandEpoch.get()) {
+                return;
+            }
             JSONObject res = LocalLlmAgent.run(ctx, goal, maxSteps, 0.1f, (step, total, msg) -> {
                 if (myEpoch != commandEpoch.get()) return;
                 MAIN.post(() -> {
