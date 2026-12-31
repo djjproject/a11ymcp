@@ -619,6 +619,19 @@
     <string name="tool_a11y_virtual_display_close_label">Close virtual display</string>
     <string name="btn_close_extra_vds">Close all extra virtual displays</string>
     <string name="status_extra_vds_active">%1$d extra headless virtual display(s) running (%2$s)</string>
+    <string name="extra_vd_idle">Idle (no app)</string>
+    <string name="extra_vd_pulled_out_fmt">On main: %1$s</string>
+    <string name="extra_vd_preview_on_main">Running on main
+Tap to push back</string>
+    <string name="extra_vd_preview_waiting">Waiting for frame…</string>
+    <string name="btn_extra_vd_pull_main">Pull to main</string>
+    <string name="btn_extra_vd_push_back">Push back to VD</string>
+    <string name="btn_extra_vd_close_one">Close this VD</string>
+    <string name="toast_extra_vd_no_app">No running app on this display.</string>
+    <string name="toast_extra_vd_pulled_main">Moved %1$s to main display.</string>
+    <string name="toast_extra_vd_pushed_back">Pushed %1$s back to VD #%2$d.</string>
+    <string name="toast_extra_vd_closed_one">Closed virtual display #%1$d.</string>
+    <string name="toast_extra_vd_action_failed">Failed to move app between displays.</string>
     <string name="toast_extra_vds_closed">Closed %1$d extra virtual display(s).</string>
     <string name="tool_a11y_virtual_display_close_desc">Closes the active virtual display and PiP/headless session.</string>
     <string name="tool_a11y_set_display_mode_label">Set launch display mode</string>

@@ -1,12 +1,12 @@
-# A11yMCP — 130 MCP Tools Reference
+# A11yMCP — 131 MCP Tools Reference
 
 > **AI Agent Summary**  
 > MCP Endpoint: `POST /mcp` (`Authorization: Bearer <token>` or `X-OTP: <8-digit>`)  
 > **High-Speed Control Tip (`include_diff` · `diff_wait_ms`)**: UI action and app launch tools (`a11y_tap`, `a11y_click_node`, `a11y_set_text`, `a11y_swipe`, `a11y_global_action`, `a11y_scroll_to`, `a11y_launch_app`, `a11y_open_url`, etc.) default to `include_diff: true` for external MCP callers, returning **`ui_diff`** (incremental diff or full compact tree on screen transition) right after event-driven settle (`settle_ms`). Read `ui_diff` and continue directly without an extra `a11y_dump`. Defaults (`diff_interactive_only: true`, shortened settle: `250ms` actions / `300ms` launches) keep responses fast and compact; for slow WebViews/network loads, pass `diff_wait_until` (returns immediately when target text appears) or `diff_wait_gone` (returns immediately when loading text disappears; `diff_wait_ms` up to `10000ms`). Pass `diff_interactive_only: false` when static text is needed, or `include_diff: false` to skip diffs (default `false` in `goja` routines and intermediate `a11y_batch` steps).  
 > Pass **`finish: true`** on your final control tool call to release the screen lease, stop edge lighting, and trigger completion feedback in one turn.  
-> **Full**: all 130 tools · **Lite**: 90 tools (no Shizuku required)
+> **Full**: all 131 tools · **Lite**: 90 tools (no Shizuku required)
 
-## UI Control & App Launch (26)
+## UI Control & App Launch (28)
 - **`a11y_dump`** (`Lite` · `Full`)  
   Dump the current UI tree (`format: "compact"`, `diff: true`, `interactive_only: true`, `package_name`/`exclude_systemui` target-app filtering, `max_nodes` cap, event-sequence cache, generational `node_id`, and `stable_key`).
 - **`a11y_tap`** (`Lite` · `Full`)  
@@ -39,8 +39,12 @@
   Launch an app by package name (`package_name`/`package`/`pkg` aliases; `async: true` non-blocking for warm starts or when followed by `wait_for_node`; `include_diff: false` recommended for heavy cold starts; optional `user_id`; automatically respects app UI display & VD window mode; supports `include_diff`/`diff_wait_ms`/`diff_max_nodes`).
 - **`a11y_virtual_display_visibility`** (`Full`)  
   Show or minimize the Virtual Display PiP window when explicitly requested by the user (keeps running app alive; do not override automatically).
+- **`a11y_virtual_display_create`** (`Full` · Shizuku)  
+  Create an additional independent headless Virtual Display session (up to 3 extra, 4 total including primary; optional `label`, `package_name`, `width`, `height`, `dpi`, `desktop_mode`). Pass the returned `display_id` to `a11y_launch_app` and UI tools (`a11y_dump`, `a11y_click_node`, `a11y_screenshot`, etc.).
+- **`a11y_virtual_display_list`** (`Full` · Shizuku · `READ`)  
+  List all active Virtual Display sessions (primary + extra headless displays) with `display_id`, `label`, `package`, `pulled_out_package`, and dimensions.
 - **`a11y_virtual_display_close`** (`Full`)  
-  Close and tear down the Virtual Display (releases PiP window, bubble, or headless VD).
+  Close and tear down a Virtual Display session (primary by default, a specific `display_id`, or all with `close_all: true`).
 - **`a11y_set_display_mode`** (`Full`)  
   Query or switch the app launch display mode (`virtual`, `desktop`, `main`).
 - **`a11y_return_to`** (`Full`)  

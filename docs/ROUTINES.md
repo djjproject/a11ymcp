@@ -69,7 +69,7 @@ A11yMCP uses **`ScreenLeaseManager`** to prevent external AI agents and local ro
 
 #### How Screen Routines Are Auto-Detected
 A routine is classified as a **screen routine** (acquiring the screen lease) if any of the following hold:
-1. Its code references any screen read/control MCP tool (`a11y_dump`, `a11y_screenshot`, `a11y_pixel_color`, `a11y_wait_for_node`, `a11y_ocr`, `a11y_tap`, `a11y_double_tap`, `a11y_multi_tap`, `a11y_tap_sequence`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_scroll`, `a11y_scroll_to`, `a11y_global_action`, `a11y_launch_app`, `a11y_open_url`, `a11y_force_stop_app`, `a11y_set_display_mode`, `a11y_virtual_display_visibility`, `a11y_virtual_display_close`, `a11y_handover`, `a11y_guide_user`, `a11y_batch`, `a11y_wake_screen`, `a11y_read_list`, `a11y_return_to`, `a11y_notification_click`).
+1. Its code references any screen read/control MCP tool (`a11y_dump`, `a11y_screenshot`, `a11y_pixel_color`, `a11y_wait_for_node`, `a11y_ocr`, `a11y_tap`, `a11y_double_tap`, `a11y_multi_tap`, `a11y_tap_sequence`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_scroll`, `a11y_scroll_to`, `a11y_global_action`, `a11y_launch_app`, `a11y_open_url`, `a11y_force_stop_app`, `a11y_set_display_mode`, `a11y_virtual_display_visibility`, `a11y_virtual_display_create`, `a11y_virtual_display_close`, `a11y_handover`, `a11y_guide_user`, `a11y_batch`, `a11y_wake_screen`, `a11y_read_list`, `a11y_return_to`, `a11y_notification_click`).
 2. It calls `waitForText(...)` or `runRoutine(...)` *(conservatively treated as screen-using since a subroutine may touch the screen)*.
 3. Its `display_mode` is explicitly set to something other than `"default"` (`"virtual"`, `"desktop"`, `"main"`).
 
@@ -384,7 +384,7 @@ function unwrapNodes(res) {
 ---
 
 ## 12. Related Docs
-- [129 MCP Tools Reference (`docs/TOOLS.md`)](./TOOLS.md)
+- [131 MCP Tools Reference (`docs/TOOLS.md`)](./TOOLS.md)
 - [REST API & Webhook Guide (`docs/API.md`)](./API.md)
 
 ## On-Device Local LLM Calls (`a11y_local_llm`)

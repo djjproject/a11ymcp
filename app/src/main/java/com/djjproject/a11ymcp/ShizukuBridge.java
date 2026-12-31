@@ -975,6 +975,75 @@ public class ShizukuBridge {
         }
     }
 
+    public static byte[] captureExtraVdThumbnail(int displayId, int maxWidth) {
+        IBinder b = remoteBinder;
+        if (b == null || !b.pingBinder() || displayId <= 0) {
+            return null;
+        }
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeInt(displayId);
+            data.writeInt(maxWidth);
+            boolean ok = b.transact(ShizukuControlService.TX_CAPTURE_EXTRA_VD_THUMB, data, reply, 0);
+            if (!ok) return null;
+            reply.readException();
+            return reply.createByteArray();
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    public static String moveExtraVdToMain(Context ctx, int displayId, String pkgFilter) {
+        IBinder b = ensureService(ctx);
+        if (b == null || displayId <= 0) {
+            return "{\"ok\":false,\"error\":\"Shizuku unavailable\"}";
+        }
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeInt(displayId);
+            data.writeString(pkgFilter != null ? pkgFilter : "");
+            boolean txOk = b.transact(ShizukuControlService.TX_MOVE_EXTRA_VD_TO_MAIN, data, reply, 0);
+            if (!txOk) {
+                return "{\"ok\":false,\"error\":\"transact_failed\"}";
+            }
+            reply.readException();
+            String res = reply.readString();
+            if (res != null && ctx != null) {
+                try {
+                    JSONObject jo = new JSONObject(res);
+                    if (jo.optBoolean("ok", false)) {
+                        String movedPkg = jo.optString("package", "");
+                        BackgroundMuteManager.getInstance().onVdClosed(ctx, displayId);
+                        if (!movedPkg.isEmpty()) {
+                            BackgroundMuteManager.getInstance().onMainDisplayForeground(ctx, movedPkg);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            return res != null ? res : "{\"ok\":false,\"error\":\"empty_response\"}";
+        } catch (Exception e) {
+            return "{\"ok\":false,\"error\":\"" + e.toString().replace("\"", "'") + "\"}";
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    public static boolean pushAppBackToExtraVd(Context ctx, int displayId, String pkg, int userId) {
+        if (ctx == null || displayId <= 0 || pkg == null || pkg.trim().isEmpty()) {
+            return false;
+        }
+        return launchOnSpecificVirtualDisplay(ctx, displayId, pkg.trim(), "", userId);
+    }
+
     public static int destroyAllExtraVirtualDisplays(Context ctx) {
         org.json.JSONArray arr = listVirtualDisplaysOrNull();
         if (arr == null) return -1;

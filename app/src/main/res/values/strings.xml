@@ -619,6 +619,19 @@
     <string name="tool_a11y_virtual_display_close_label">가상 디스플레이 닫기/종료</string>
     <string name="btn_close_extra_vds">추가 가상 디스플레이 모두 닫기</string>
     <string name="status_extra_vds_active">추가 헤드리스 가상 디스플레이 %1$d개 실행 중 (%2$s)</string>
+    <string name="extra_vd_idle">대기 중 (앱 없음)</string>
+    <string name="extra_vd_pulled_out_fmt">메인으로 꺼냄: %1$s</string>
+    <string name="extra_vd_preview_on_main">메인 화면에서 실행 중
+탭해서 다시 넣기</string>
+    <string name="extra_vd_preview_waiting">미리보기 준비 중…</string>
+    <string name="btn_extra_vd_pull_main">메인으로 빼기</string>
+    <string name="btn_extra_vd_push_back">다시 VD로 넣기</string>
+    <string name="btn_extra_vd_close_one">이 VD 닫기</string>
+    <string name="toast_extra_vd_no_app">실행 중인 앱이 없습니다.</string>
+    <string name="toast_extra_vd_pulled_main">%1$s 앱을 메인 화면으로 가져왔습니다.</string>
+    <string name="toast_extra_vd_pushed_back">%1$s 앱을 VD #%2$d로 다시 넣었습니다.</string>
+    <string name="toast_extra_vd_closed_one">가상 디스플레이 #%1$d를 닫았습니다.</string>
+    <string name="toast_extra_vd_action_failed">디스플레이 이동에 실패했습니다.</string>
     <string name="toast_extra_vds_closed">추가 가상 디스플레이 %1$d개를 닫았습니다.</string>
     <string name="tool_a11y_virtual_display_close_desc">실행 중인 가상 디스플레이와 PiP/헤드리스 세션을 종료합니다.</string>
     <string name="tool_a11y_set_display_mode_label">앱 실행 디스플레이 모드 전환</string>

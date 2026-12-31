@@ -54,6 +54,10 @@
 ## 3. Display Modes, Safety & Routine Rules
 
 - **Respect App UI Display Settings**: `a11y_launch_app` and `a11y_open_url` automatically follow the display mode (`virtual` / `desktop` / `main`) and VD window mode (`on` / `pill` / `bubble` / `off`) configured in the app UI. Do not override VD visibility via `a11y_virtual_display_visibility` unless explicitly requested by the user. Dual Messenger / Work Profile apps can be targeted with `user_id` (e.g. `user_id=95`), and `a11y_inspect_deeplinks` inspects registered deep-link schemes.
+- **Multi-Virtual-Display & Parallel Headless Execution (`a11y_virtual_display_create` · `a11y_virtual_display_list`, Full + Shizuku)**:
+  - When the user asks to run apps in parallel or in a headless background display (even while the app UI default mode is `main`), call **`a11y_virtual_display_create`** (up to **3 extra headless VDs**, **4 total** including primary; optional `label`, `package_name`, `width`, `height`, `dpi`, `desktop_mode`) and use the returned **`display_id`** on **`a11y_launch_app`** and UI tools (`a11y_dump`, `a11y_click_node`, `a11y_screenshot`, `a11y_set_text`, `a11y_tap`, `a11y_batch`, `a11y_ocr`, etc.) to target that display independently.
+  - Inspect active sessions with **`a11y_virtual_display_list`**, and clean up with **`a11y_virtual_display_close(display_id=...)`** or **`a11y_virtual_display_close(close_all=true)`**.
+  - **Same-Package `singleTask` Caveat**: Android's single-task model prevents most apps from running two instances of the **same package** simultaneously across displays (launching the same package on another display moves its existing task instead), unless a separate Android profile (`user_id`, e.g. Dual Messenger / Work Profile) is used.
 - **Manual Intervention (`a11y_guide_user`) & Screenshot Protection**:
   - For CAPTCHA, 2FA, or biometrics, call `a11y_guide_user` to show a pass-through pointer and draggable instruction banner (`title`, `message`, `pointer_label`, `banner_x`/`banner_y`/`banner_position`).
   - **Auto-Complete on Screen Change**: Pass `watch_gone` (e.g. `"Confirm fingerprint"`) or `watch_text` (e.g. `"Charge Complete"`) so `a11y_guide_user` automatically completes (`completed_by: "watch_gone" | "watch_text"`) as soon as the screen transitions — including Display 0 system biometric prompts during VD sessions.
@@ -89,13 +93,14 @@ Follow these rules when controlling Android via A11yMCP.
    - Finish & return: Pass finish=true (close_vd=true for VD). Return to the previous app via a11y_launch_app(package_name=prev_pkg, include_diff=false, finish=true) or to A11yMCP via a11y_return_to().
 6. On-Device Local LLM (a11y_local_llm): Inside standalone goja routines, use call("a11y_local_llm", {action:"generate", system:"...", prompt:"...", max_tokens:128, temperature:0.2, json:true}) for zero-API classification/extraction, or action:"agent" (prompt, max_steps=1..30) for autonomous on-device tool control (status/unload supported; switch to mode="default" first if in Fast Mode).
 7. Remote Self-Update (a11y_self_update): Check with a11y_self_update({check_only:true}); apply unattended updates via a11y_self_update({}) when shizuku_ready=true (pre-verifies APK signature and auto-restores AccessibilityService + McpBridgeService).
+8. Multi-VD Parallel Headless Execution (Full + Shizuku): For headless/parallel app requests, call a11y_virtual_display_create (up to 3 extra, 4 total) and pass the returned display_id to a11y_launch_app and UI tools (a11y_dump, a11y_click_node, a11y_screenshot, etc.); list via a11y_virtual_display_list and clean up via a11y_virtual_display_close(display_id=... or close_all=true). Note: avoid launching the same package on two displays at once (Android singleTask moves the existing task unless a different user_id is used).
 ```
 
 ---
 
 ## 5. Detailed Documentation
 
-- **[130 MCP Tools Reference (`docs/TOOLS.md`)](./TOOLS.md)** — Full (130) / Lite (90) tool list and parameters
+- **[131 MCP Tools Reference (`docs/TOOLS.md`)](./TOOLS.md)** — Full (131) / Lite (90) tool list and parameters
 - **[REST API & Notification Webhook (`docs/API.md`)](./API.md)** — `/api/*` HTTP endpoints and HMAC-signed Webhook spec
 - **[Automation Routines Guide (`docs/ROUTINES.md`)](./ROUTINES.md)** — `goja` JS runtime API, bundle JSON import, Automate `.flo` conversion rules
 

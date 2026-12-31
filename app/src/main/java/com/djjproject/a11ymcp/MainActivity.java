@@ -258,7 +258,11 @@ public class MainActivity extends Activity {
     private Style lastUpdateBtnStyle = null;
     private Button btnVdPip;
     private TextView tvExtraVdStatus;
+    private android.widget.HorizontalScrollView extraVdPreviewScroll;
+    private LinearLayout extraVdPreviewContainer;
     private Button btnCloseExtraVds;
+    private final java.util.concurrent.atomic.AtomicBoolean extraVdRefreshing = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private volatile long lastExtraVdRefreshMs = 0L;
     private LinearLayout segVdVisibility;
     private LinearLayout segLaunchMode;
     private LinearLayout segPhoneUseFastMode;
@@ -1670,9 +1674,18 @@ public class MainActivity extends Activity {
         tvExtraVdStatus = new TextView(this);
         tvExtraVdStatus.setTextSize(12);
         tvExtraVdStatus.setTextColor(colTextSecondary);
-        tvExtraVdStatus.setPadding(dp(2), dp(8), dp(2), dp(4));
+        tvExtraVdStatus.setPadding(dp(2), dp(10), dp(2), dp(6));
         tvExtraVdStatus.setVisibility(View.GONE);
         cardVd.addView(tvExtraVdStatus);
+
+        extraVdPreviewScroll = new android.widget.HorizontalScrollView(this);
+        extraVdPreviewScroll.setHorizontalScrollBarEnabled(false);
+        extraVdPreviewScroll.setVisibility(View.GONE);
+        extraVdPreviewContainer = new LinearLayout(this);
+        extraVdPreviewContainer.setOrientation(LinearLayout.HORIZONTAL);
+        extraVdPreviewContainer.setPadding(0, dp(2), 0, dp(8));
+        extraVdPreviewScroll.addView(extraVdPreviewContainer);
+        cardVd.addView(extraVdPreviewScroll);
 
         btnCloseExtraVds = makeMaterialButton(cardVd, getString(R.string.btn_close_extra_vds), Style.OUTLINED);
         btnCloseExtraVds.setVisibility(View.GONE);
@@ -7382,6 +7395,190 @@ public class MainActivity extends Activity {
         super.onBackPressed();
     }
 
+    private void renderExtraVdPreviews(
+            java.util.List<org.json.JSONObject> extras,
+            java.util.List<android.graphics.Bitmap> thumbs,
+            String idsSummary) {
+        if (tvExtraVdStatus == null || extraVdPreviewScroll == null || extraVdPreviewContainer == null || btnCloseExtraVds == null) {
+            return;
+        }
+        if (extras == null || extras.isEmpty()) {
+            tvExtraVdStatus.setVisibility(View.GONE);
+            extraVdPreviewScroll.setVisibility(View.GONE);
+            extraVdPreviewContainer.removeAllViews();
+            btnCloseExtraVds.setVisibility(View.GONE);
+            return;
+        }
+        tvExtraVdStatus.setText(getString(R.string.status_extra_vds_active, extras.size(), idsSummary));
+        tvExtraVdStatus.setVisibility(View.VISIBLE);
+        extraVdPreviewScroll.setVisibility(View.VISIBLE);
+        btnCloseExtraVds.setVisibility(View.VISIBLE);
+        extraVdPreviewContainer.removeAllViews();
+
+        android.content.pm.PackageManager pm = getPackageManager();
+        for (int i = 0; i < extras.size(); i++) {
+            org.json.JSONObject item = extras.get(i);
+            final int did = item.optInt("display_id", -1);
+            final String label = item.optString("label", "vd");
+            final String curPkg = item.optString("package", "").trim();
+            final int curUid = item.optInt("user_id", -1);
+            final String pulledPkg = item.optString("pulled_out_package", "").trim();
+            final int pulledUid = item.optInt("pulled_out_user_id", -1);
+            final boolean isPulledOut = curPkg.isEmpty() && !pulledPkg.isEmpty();
+            final String targetPkg = isPulledOut ? pulledPkg : curPkg;
+            final int targetUid = isPulledOut ? pulledUid : curUid;
+            String appLabel = targetPkg;
+            if (!targetPkg.isEmpty()) {
+                try {
+                    android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(targetPkg, 0);
+                    CharSequence cs = pm.getApplicationLabel(ai);
+                    if (cs != null && cs.length() > 0) appLabel = cs.toString();
+                } catch (Throwable ignored) {
+                }
+            }
+
+            LinearLayout tile = new LinearLayout(this);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setPadding(dp(10), dp(10), dp(10), dp(10));
+            android.graphics.drawable.GradientDrawable tileBg = new android.graphics.drawable.GradientDrawable();
+            tileBg.setColor(colSurfaceAlt);
+            tileBg.setCornerRadius(dp(14));
+            tileBg.setStroke(dp(1), colOutline);
+            tile.setBackground(tileBg);
+            LinearLayout.LayoutParams tileLp = new LinearLayout.LayoutParams(dp(164), LinearLayout.LayoutParams.WRAP_CONTENT);
+            tileLp.rightMargin = dp(10);
+            tile.setLayoutParams(tileLp);
+
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText("#" + did + " · " + label);
+            tvTitle.setTextSize(12);
+            tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+            tvTitle.setTextColor(colTextPrimary);
+            tvTitle.setSingleLine(true);
+            tvTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tile.addView(tvTitle);
+
+            TextView tvApp = new TextView(this);
+            if (isPulledOut) {
+                tvApp.setText(getString(R.string.extra_vd_pulled_out_fmt, appLabel));
+            } else if (!appLabel.isEmpty()) {
+                tvApp.setText(appLabel);
+            } else {
+                tvApp.setText(getString(R.string.extra_vd_idle));
+            }
+            tvApp.setTextSize(11);
+            tvApp.setTextColor(colTextSecondary);
+            tvApp.setSingleLine(true);
+            tvApp.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tvApp.setPadding(0, dp(2), 0, dp(6));
+            tile.addView(tvApp);
+
+            android.widget.FrameLayout thumbBox = new android.widget.FrameLayout(this);
+            android.graphics.drawable.GradientDrawable thumbBg = new android.graphics.drawable.GradientDrawable();
+            thumbBg.setColor(0xFF101318);
+            thumbBg.setCornerRadius(dp(10));
+            thumbBox.setBackground(thumbBg);
+            thumbBox.setClipToOutline(true);
+            LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(200));
+            thumbLp.bottomMargin = dp(8);
+            thumbBox.setLayoutParams(thumbLp);
+
+            android.graphics.Bitmap bmp = (thumbs != null && i < thumbs.size()) ? thumbs.get(i) : null;
+            if (bmp != null) {
+                android.widget.ImageView iv = new android.widget.ImageView(this);
+                iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                iv.setImageBitmap(bmp);
+                iv.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+                thumbBox.addView(iv);
+            } else {
+                TextView tvEmpty = new TextView(this);
+                tvEmpty.setText(isPulledOut
+                        ? getString(R.string.extra_vd_preview_on_main)
+                        : getString(R.string.extra_vd_preview_waiting));
+                tvEmpty.setTextSize(11);
+                tvEmpty.setTextColor(0xFF9AA3B2);
+                tvEmpty.setGravity(android.view.Gravity.CENTER);
+                tvEmpty.setPadding(dp(8), dp(8), dp(8), dp(8));
+                thumbBox.addView(tvEmpty);
+            }
+
+            final String fAppLabel = appLabel;
+            View.OnClickListener primaryAction = v -> {
+                if (targetPkg.isEmpty()) {
+                    Toast.makeText(this, getString(R.string.toast_extra_vd_no_app), Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                v.setEnabled(false);
+                if (isPulledOut) {
+                    new Thread(() -> {
+                        boolean ok = ShizukuBridge.pushAppBackToExtraVd(getApplicationContext(), did, targetPkg, targetUid);
+                        runOnUiThread(() -> {
+                            v.setEnabled(true);
+                            Toast.makeText(this,
+                                    ok ? getString(R.string.toast_extra_vd_pushed_back, fAppLabel, did)
+                                       : getString(R.string.toast_extra_vd_action_failed),
+                                    Toast.LENGTH_SHORT).show();
+                            lastExtraVdRefreshMs = 0L;
+                            refreshUi();
+                        });
+                    }, "push-back-extra-vd").start();
+                } else {
+                    new Thread(() -> {
+                        String raw = ShizukuBridge.moveExtraVdToMain(getApplicationContext(), did, targetPkg);
+                        boolean ok = false;
+                        try { ok = new org.json.JSONObject(raw).optBoolean("ok", false); } catch (Exception ignored) {}
+                        final boolean fOk = ok;
+                        runOnUiThread(() -> {
+                            v.setEnabled(true);
+                            Toast.makeText(this,
+                                    fOk ? getString(R.string.toast_extra_vd_pulled_main, fAppLabel)
+                                        : getString(R.string.toast_extra_vd_action_failed),
+                                    Toast.LENGTH_SHORT).show();
+                            lastExtraVdRefreshMs = 0L;
+                            refreshUi();
+                        });
+                    }, "pull-main-extra-vd").start();
+                }
+            };
+            thumbBox.setOnClickListener(primaryAction);
+            tile.addView(thumbBox);
+
+            Button btnMove = makeMaterialButton(
+                    tile,
+                    isPulledOut ? getString(R.string.btn_extra_vd_push_back) : getString(R.string.btn_extra_vd_pull_main),
+                    isPulledOut ? Style.FILLED : Style.TONAL);
+            btnMove.setTextSize(11);
+            btnMove.setPadding(dp(8), dp(4), dp(8), dp(4));
+            btnMove.setMinHeight(dp(34));
+            btnMove.setEnabled(!targetPkg.isEmpty());
+            btnMove.setAlpha(targetPkg.isEmpty() ? 0.45f : 1.0f);
+            btnMove.setOnClickListener(primaryAction);
+
+            Button btnCloseOne = makeMaterialButton(tile, getString(R.string.btn_extra_vd_close_one), Style.OUTLINED);
+            btnCloseOne.setTextSize(11);
+            btnCloseOne.setPadding(dp(8), dp(4), dp(8), dp(4));
+            btnCloseOne.setMinHeight(dp(32));
+            btnCloseOne.setOnClickListener(v -> {
+                v.setEnabled(false);
+                new Thread(() -> {
+                    boolean closed = ShizukuBridge.destroyExtraVirtualDisplay(getApplicationContext(), did);
+                    runOnUiThread(() -> {
+                        if (closed) {
+                            Toast.makeText(this, getString(R.string.toast_extra_vd_closed_one, did), Toast.LENGTH_SHORT).show();
+                        }
+                        lastExtraVdRefreshMs = 0L;
+                        refreshUi();
+                    });
+                }, "close-one-extra-vd").start();
+            });
+
+            extraVdPreviewContainer.addView(tile);
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -7617,40 +7814,50 @@ public class MainActivity extends Activity {
             btnVdPip.setEnabled(vdEnabled);
             btnVdPip.setAlpha(vdEnabled ? 1.0f : 0.42f);
         }
-        if (tvExtraVdStatus != null && btnCloseExtraVds != null && !McpToolConfig.isLiteFlavor(this)) {
+        if (tvExtraVdStatus != null && btnCloseExtraVds != null && extraVdPreviewScroll != null
+                && !McpToolConfig.isLiteFlavor(this)) {
             if (ShizukuBridge.hasPermission()) {
-                new Thread(() -> {
-                    org.json.JSONArray arr = ShizukuBridge.listVirtualDisplaysOrNull();
-                    int extraCount = 0;
-                    StringBuilder ids = new StringBuilder();
-                    if (arr != null) {
-                        for (int i = 0; i < arr.length(); i++) {
-                            org.json.JSONObject item = arr.optJSONObject(i);
-                            if (item != null && !item.optBoolean("is_primary", false)) {
-                                extraCount++;
-                                if (ids.length() > 0) ids.append(", ");
-                                ids.append("#").append(item.optInt("display_id", -1));
-                                String lbl = item.optString("label", "");
-                                if (!lbl.isEmpty()) ids.append("(").append(lbl).append(")");
+                long nowMs = android.os.SystemClock.uptimeMillis();
+                if (currentPage == 0 && (nowMs - lastExtraVdRefreshMs) >= 1500L
+                        && extraVdRefreshing.compareAndSet(false, true)) {
+                    lastExtraVdRefreshMs = nowMs;
+                    new Thread(() -> {
+                        try {
+                            org.json.JSONArray arr = ShizukuBridge.listVirtualDisplaysOrNull();
+                            final java.util.List<org.json.JSONObject> extras = new java.util.ArrayList<>();
+                            final java.util.List<android.graphics.Bitmap> thumbs = new java.util.ArrayList<>();
+                            StringBuilder ids = new StringBuilder();
+                            if (arr != null) {
+                                for (int i = 0; i < arr.length(); i++) {
+                                    org.json.JSONObject item = arr.optJSONObject(i);
+                                    if (item != null && !item.optBoolean("is_primary", false)) {
+                                        extras.add(item);
+                                        int did = item.optInt("display_id", -1);
+                                        if (ids.length() > 0) ids.append(", ");
+                                        ids.append("#").append(did);
+                                        String lbl = item.optString("label", "");
+                                        if (!lbl.isEmpty()) ids.append("(").append(lbl).append(")");
+                                        android.graphics.Bitmap bmp = null;
+                                        if (did > 0) {
+                                            byte[] jpeg = ShizukuBridge.captureExtraVdThumbnail(did, 260);
+                                            if (jpeg != null && jpeg.length > 0) {
+                                                bmp = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+                                            }
+                                        }
+                                        thumbs.add(bmp);
+                                    }
+                                }
                             }
+                            final String fIds = ids.toString();
+                            runOnUiThread(() -> renderExtraVdPreviews(extras, thumbs, fIds));
+                        } finally {
+                            extraVdRefreshing.set(false);
                         }
-                    }
-                    final int fCount = extraCount;
-                    final String fIds = ids.toString();
-                    runOnUiThread(() -> {
-                        if (tvExtraVdStatus == null || btnCloseExtraVds == null) return;
-                        if (fCount > 0) {
-                            tvExtraVdStatus.setText(getString(R.string.status_extra_vds_active, fCount, fIds));
-                            tvExtraVdStatus.setVisibility(View.VISIBLE);
-                            btnCloseExtraVds.setVisibility(View.VISIBLE);
-                        } else {
-                            tvExtraVdStatus.setVisibility(View.GONE);
-                            btnCloseExtraVds.setVisibility(View.GONE);
-                        }
-                    });
-                }, "refresh-extra-vds").start();
+                    }, "refresh-extra-vds").start();
+                }
             } else {
                 tvExtraVdStatus.setVisibility(View.GONE);
+                extraVdPreviewScroll.setVisibility(View.GONE);
                 btnCloseExtraVds.setVisibility(View.GONE);
             }
         }

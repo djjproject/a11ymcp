@@ -118,7 +118,7 @@ Body: {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"<tool_name
 [Operating Rules]
 1. Never guess app package names — query them with `a11y_list_apps` first.
 2. **Display Mode & Cleanup**:
-   - Unless instructed otherwise, run apps in **Virtual Display (`virtual`)** to avoid disturbing the main screen, and close it with `a11y_virtual_display_close` (or `close_vd: true`) when done.
+   - Unless instructed otherwise, run apps in **Virtual Display (`virtual`)** to avoid disturbing the main screen, and close it with `a11y_virtual_display_close` (or `close_vd: true`) when done. For parallel headless execution (Full + Shizuku), create up to 3 extra displays via `a11y_virtual_display_create`, list them via `a11y_virtual_display_list`, pass `display_id` to target tools, and close with `a11y_virtual_display_close(display_id=... | close_all=true)`.
    - Always include **`"finish": true`** on your final tool call to release the screen lease, stop edge lighting, and trigger completion feedback in one turn.
    - If asked to inspect a screen I already have open, do not `force_stop` the app.
    - Return to the previous app only when operating directly on `main` (`display_id: 0`).

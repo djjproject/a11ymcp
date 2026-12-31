@@ -53,6 +53,8 @@ public class ShizukuControlService extends Binder {
     public static final int TX_DESTROY_EXTRA_VD = IBinder.FIRST_CALL_TRANSACTION + 18;
     public static final int TX_DESTROY_ALL_VDS = IBinder.FIRST_CALL_TRANSACTION + 19;
     public static final int TX_SET_EXTRA_VD_PKG = IBinder.FIRST_CALL_TRANSACTION + 20;
+    public static final int TX_CAPTURE_EXTRA_VD_THUMB = IBinder.FIRST_CALL_TRANSACTION + 21;
+    public static final int TX_MOVE_EXTRA_VD_TO_MAIN = IBinder.FIRST_CALL_TRANSACTION + 22;
     public static final int MAX_EXTRA_VDS = 3;
     // Shizuku UserService official destroy transaction (rikka.shizuku.ShizukuProvider.USER_SERVICE_TRANSACTION_destroy)
     public static final int TX_SHIZUKU_DESTROY = 16777114;
@@ -70,6 +72,12 @@ public class ShizukuControlService extends Binder {
         final long createdMs;
         volatile String pkg = "";
         volatile int userId = -1;
+        volatile String pulledOutPkg = "";
+        volatile int pulledOutUserId = -1;
+        volatile byte[] lastThumbJpeg = null;
+        volatile long lastThumbMs = 0L;
+        volatile long thumbRequestedMs = 0L;
+        volatile int thumbMaxWidth = 240;
 
         ExtraVdSession(
                 int displayId,
@@ -406,9 +414,31 @@ public class ShizukuControlService extends Binder {
                 if (s != null) {
                     s.pkg = parseSpecPkg(spec);
                     s.userId = parseSpecUserId(spec);
+                    if (!s.pkg.isEmpty()) {
+                        s.pulledOutPkg = "";
+                        s.pulledOutUserId = -1;
+                    }
                 }
                 reply.writeNoException();
                 reply.writeInt(s != null ? 1 : 0);
+                return true;
+            }
+            case TX_CAPTURE_EXTRA_VD_THUMB: {
+                data.enforceInterface(DESCRIPTOR);
+                int targetId = data.readInt();
+                int maxW = data.dataAvail() > 0 ? data.readInt() : 240;
+                byte[] jpeg = captureExtraVdThumbnail(targetId, maxW);
+                reply.writeNoException();
+                reply.writeByteArray(jpeg);
+                return true;
+            }
+            case TX_MOVE_EXTRA_VD_TO_MAIN: {
+                data.enforceInterface(DESCRIPTOR);
+                int targetId = data.readInt();
+                String pkgSpec = data.readString();
+                String res = moveExtraVdTaskToMain(targetId, pkgSpec);
+                reply.writeNoException();
+                reply.writeString(res);
                 return true;
             }
             case TX_SHIZUKU_DESTROY: {
@@ -1872,10 +1902,24 @@ public class ShizukuControlService extends Binder {
             }
 
             reader = ImageReader.newInstance(reqW, reqH, PixelFormat.RGBA_8888, 2);
+            final java.util.concurrent.atomic.AtomicReference<ExtraVdSession> sessionRef = new java.util.concurrent.atomic.AtomicReference<>();
             reader.setOnImageAvailableListener(r -> {
                 android.media.Image img = null;
                 try {
                     img = r.acquireLatestImage();
+                    ExtraVdSession curS = sessionRef.get();
+                    if (img != null && curS != null) {
+                        long nowMs = System.currentTimeMillis();
+                        boolean wantThumb = (nowMs - curS.thumbRequestedMs) < 4500L
+                                && (curS.lastThumbJpeg == null || (nowMs - curS.lastThumbMs) >= 900L);
+                        if (wantThumb) {
+                            byte[] enc = encodeImageToJpegThumb(img, curS.thumbMaxWidth);
+                            if (enc != null && enc.length > 0) {
+                                curS.lastThumbJpeg = enc;
+                                curS.lastThumbMs = nowMs;
+                            }
+                        }
+                    }
                 } catch (Throwable ignored) {
                 } finally {
                     if (img != null) {
@@ -1925,6 +1969,7 @@ public class ShizukuControlService extends Binder {
                 hideImeOnDisplay(did);
             }
             ExtraVdSession session = new ExtraVdSession(did, extraVd, reader, surf, safeLabel, reqW, reqH, reqDpi, desktopMode);
+            sessionRef.set(session);
             extraVds.put(did, session);
             obj.put("ok", true);
             obj.put("display_id", did);
@@ -1976,6 +2021,8 @@ public class ShizukuControlService extends Binder {
                 item.put("label", s.label);
                 item.put("package", s.pkg);
                 item.put("user_id", s.userId);
+                item.put("pulled_out_package", s.pulledOutPkg);
+                item.put("pulled_out_user_id", s.pulledOutUserId);
                 item.put("width", s.width);
                 item.put("height", s.height);
                 item.put("dpi", s.dpi);
@@ -1987,6 +2034,223 @@ public class ShizukuControlService extends Binder {
         } catch (Exception ignored) {
         }
         return arr.toString();
+    }
+
+    private static byte[] encodeImageToJpegThumb(android.media.Image img, int maxWidth) {
+        if (img == null) return null;
+        android.graphics.Bitmap full = null;
+        android.graphics.Bitmap cropped = null;
+        android.graphics.Bitmap scaled = null;
+        try {
+            android.media.Image.Plane[] planes = img.getPlanes();
+            if (planes == null || planes.length == 0) return null;
+            java.nio.ByteBuffer buf = planes[0].getBuffer();
+            if (buf == null) return null;
+            buf.rewind();
+            int pixelStride = Math.max(1, planes[0].getPixelStride());
+            int rowStride = planes[0].getRowStride();
+            int imgW = img.getWidth();
+            int imgH = img.getHeight();
+            if (imgW <= 0 || imgH <= 0) return null;
+            int rowPadding = Math.max(0, rowStride - pixelStride * imgW);
+            int bmpW = imgW + rowPadding / pixelStride;
+            full = android.graphics.Bitmap.createBitmap(bmpW, imgH, android.graphics.Bitmap.Config.ARGB_8888);
+            full.copyPixelsFromBuffer(buf);
+            cropped = (bmpW != imgW) ? android.graphics.Bitmap.createBitmap(full, 0, 0, imgW, imgH) : full;
+            int targetW = Math.max(120, Math.min(maxWidth > 0 ? maxWidth : 240, imgW));
+            int targetH = Math.max(120, Math.round((float) imgH * targetW / (float) imgW));
+            scaled = (targetW < imgW) ? android.graphics.Bitmap.createScaledBitmap(cropped, targetW, targetH, true) : cropped;
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 65, bos);
+            return bos.toByteArray();
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (scaled != null && scaled != cropped && scaled != full) {
+                try { scaled.recycle(); } catch (Throwable ignored) {}
+            }
+            if (cropped != null && cropped != full) {
+                try { cropped.recycle(); } catch (Throwable ignored) {}
+            }
+            if (full != null) {
+                try { full.recycle(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private byte[] captureExtraVdThumbnail(int targetDisplayId, int maxWidth) {
+        ExtraVdSession s = extraVds.get(targetDisplayId);
+        if (s == null) return null;
+        int clampedW = Math.max(120, Math.min(maxWidth > 0 ? maxWidth : 240, 480));
+        s.thumbMaxWidth = clampedW;
+        long now = System.currentTimeMillis();
+        s.thumbRequestedMs = now;
+        if (s.lastThumbJpeg != null && (now - s.lastThumbMs) < 900L) {
+            return s.lastThumbJpeg;
+        }
+        android.media.Image img = null;
+        try {
+            img = s.imageReader.acquireLatestImage();
+            if (img != null) {
+                byte[] enc = encodeImageToJpegThumb(img, clampedW);
+                if (enc != null && enc.length > 0) {
+                    s.lastThumbJpeg = enc;
+                    s.lastThumbMs = System.currentTimeMillis();
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (img != null) {
+                try { img.close(); } catch (Throwable ignored) {}
+            }
+        }
+        return s.lastThumbJpeg;
+    }
+
+    private String moveExtraVdTaskToMain(int targetDisplayId, String pkgSpec) {
+        JSONObject obj = new JSONObject();
+        try {
+            ExtraVdSession s = extraVds.get(targetDisplayId);
+            if (s == null) {
+                obj.put("ok", false);
+                obj.put("error", "virtual_display_not_found");
+                return obj.toString();
+            }
+            String pkgFilter = parseSpecPkg(pkgSpec);
+            int userIdFilter = parseSpecUserId(pkgSpec);
+            if (pkgFilter.isEmpty() && s.pkg != null && !s.pkg.isEmpty()) {
+                pkgFilter = s.pkg;
+                if (userIdFilter < 0) userIdFilter = s.userId;
+            }
+            int taskId = -1;
+            int stackId = -1;
+            String movedPkg = pkgFilter;
+            int movedUserId = userIdFilter;
+            String topComp = "";
+            boolean ok = false;
+
+            // 1. Try Binder IActivityTaskManager.getAllRootTaskInfosOnDisplay(targetDisplayId)
+            try {
+                Class<?> atmCls = Class.forName("android.app.ActivityTaskManager");
+                Object iatm = atmCls.getMethod("getService").invoke(null);
+                if (iatm != null) {
+                    java.util.List<?> infos = (java.util.List<?>) iatm.getClass()
+                            .getMethod("getAllRootTaskInfosOnDisplay", int.class)
+                            .invoke(iatm, targetDisplayId);
+                    if (infos != null) {
+                        for (Object info : infos) {
+                            if (info == null) continue;
+                            String compPkg = "";
+                            try {
+                                Object topAct = info.getClass().getField("topActivity").get(info);
+                                if (topAct instanceof android.content.ComponentName) {
+                                    android.content.ComponentName cn = (android.content.ComponentName) topAct;
+                                    compPkg = cn.getPackageName();
+                                    topComp = cn.flattenToShortString();
+                                }
+                            } catch (Throwable ignored) {}
+                            if (!pkgFilter.isEmpty() && !pkgFilter.equals(compPkg)) {
+                                continue;
+                            }
+                            if ("com.android.systemui".equals(compPkg) || "com.djjproject.a11ymcp".equals(compPkg)) {
+                                continue;
+                            }
+                            int tid = -1;
+                            try { tid = info.getClass().getField("taskId").getInt(info); } catch (Throwable ignored) {}
+                            if (tid <= 0) {
+                                try { tid = info.getClass().getField("stackId").getInt(info); } catch (Throwable ignored) {}
+                            }
+                            if (tid > 0) {
+                                iatm.getClass().getMethod("moveRootTaskToDisplay", int.class, int.class)
+                                        .invoke(iatm, tid, 0);
+                                taskId = tid;
+                                stackId = tid;
+                                if (!compPkg.isEmpty()) movedPkg = compPkg;
+                                int uid = extractRootTaskUserId(info);
+                                if (uid >= 0) movedUserId = uid;
+                                ok = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+
+            // 2. Fallback to am stack list + am display move-stack
+            if (!ok) {
+                String stacks = new JSONObject(execShell("am stack list")).optString("stdout", "");
+                StackTarget target = findStackOnDisplay(stacks, targetDisplayId, pkgFilter, false, userIdFilter);
+                if (target != null && target.stackId > 0) {
+                    stackId = target.stackId;
+                    taskId = target.taskId;
+                    if (target.topComponent != null && !target.topComponent.isEmpty()) {
+                        topComp = target.topComponent;
+                        int slash = topComp.indexOf('/');
+                        if (slash > 0 && movedPkg.isEmpty()) {
+                            movedPkg = topComp.substring(0, slash);
+                        }
+                    }
+                    try {
+                        Class<?> atmCls = Class.forName("android.app.ActivityTaskManager");
+                        Object iatm = atmCls.getMethod("getService").invoke(null);
+                        if (iatm != null) {
+                            iatm.getClass().getMethod("moveRootTaskToDisplay", int.class, int.class)
+                                    .invoke(iatm, stackId, 0);
+                            ok = true;
+                        }
+                    } catch (Throwable ignored) {}
+                    if (!ok) {
+                        JSONObject mv = new JSONObject(execShell("am display move-stack " + stackId + " 0"));
+                        ok = mv.optInt("exit", -1) == 0;
+                    }
+                }
+            }
+
+            if (ok) {
+                try { Thread.sleep(100L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                boolean fronted = bringTaskToFront(taskId, stackId);
+                if (!fronted && topComp != null && !topComp.isEmpty()) {
+                    execShell("am start --display 0 -f 0x10200000 -n " + topComp);
+                }
+                if (movedPkg != null && !movedPkg.isEmpty()) {
+                    s.pulledOutPkg = movedPkg;
+                    s.pulledOutUserId = movedUserId;
+                    if (movedPkg.equals(s.pkg)) {
+                        s.pkg = "";
+                    }
+                }
+                s.lastThumbJpeg = null;
+            } else if (movedPkg != null && !movedPkg.isEmpty()) {
+                // Fallback launch on Display 0 if task wasn't movable directly
+                String userFlag = movedUserId >= 0 ? (" --user " + movedUserId) : "";
+                JSONObject st = new JSONObject(execShell(
+                        "am start" + userFlag + " --display 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p " + movedPkg));
+                ok = st.optInt("exit", -1) == 0;
+                if (ok) {
+                    s.pulledOutPkg = movedPkg;
+                    s.pulledOutUserId = movedUserId;
+                    if (movedPkg.equals(s.pkg)) {
+                        s.pkg = "";
+                    }
+                    s.lastThumbJpeg = null;
+                }
+            }
+
+            obj.put("ok", ok);
+            obj.put("display_id", targetDisplayId);
+            obj.put("package", movedPkg != null ? movedPkg : "");
+            obj.put("user_id", movedUserId);
+            if (!ok) {
+                obj.put("error", "No movable task found on display " + targetDisplayId);
+            }
+        } catch (Throwable t) {
+            try {
+                obj.put("ok", false);
+                obj.put("error", t.toString());
+            } catch (Exception ignored) {}
+        }
+        return obj.toString();
     }
 
     private synchronized boolean destroyExtraVirtualDisplay(int targetDisplayId) {
