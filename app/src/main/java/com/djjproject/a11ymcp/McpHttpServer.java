@@ -3715,6 +3715,9 @@ public class McpHttpServer {
                 wrapped.put("content", c);
                 return wrapped;
             }
+            if (parsedDid > 0) {
+                ShizukuBridge.touchExtraVdActivity(parsedDid);
+            }
             prevDisplayOverride = McpAccessibilityService.setTargetDisplayOverride(parsedDid);
         }
         long traceStartMs = android.os.SystemClock.uptimeMillis();

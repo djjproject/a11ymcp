@@ -1143,7 +1143,13 @@ Proceed?</string>
     <string name="dlg_var_delete_msg_fmt">Delete variable \'%1$s\'?</string>
     <string name="dlg_vars_clear_title">Clear All Variables</string>
     <string name="dlg_vars_clear_msg_fmt">Delete all %1$d saved variables?</string>
-    <string name="label_max_extra_vds">Max headless displays\n(8GB: 2–3 · 12GB: 5 · 16GB+: 8)</string>
+    <string name="label_max_extra_vds">Max headless VDs (8G:2-3/12G:5/16G+:8)</string>
+    <string name="label_extra_vd_idle_timeout">Headless VD idle auto-close</string>
+    <string name="opt_extra_vd_idle_10m">10m</string>
+    <string name="opt_extra_vd_idle_30m">30m</string>
+    <string name="opt_extra_vd_idle_60m">60m</string>
+    <string name="toast_extra_vd_idle_on">Headless VD idle auto-close: %1$dm</string>
+    <string name="toast_extra_vd_idle_off">Headless VD idle auto-close turned off.</string>
     <string name="opt_max_extra_vds_2">2</string>
     <string name="opt_max_extra_vds_3">3</string>
     <string name="opt_max_extra_vds_5">5</string>

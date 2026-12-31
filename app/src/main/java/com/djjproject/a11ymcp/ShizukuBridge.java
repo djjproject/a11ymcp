@@ -902,6 +902,61 @@ public class ShizukuBridge {
                 .apply();
     }
 
+    public static final String PREF_EXTRA_VD_IDLE_TIMEOUT_MIN = "vd_extra_idle_timeout_min";
+    public static final int DEFAULT_EXTRA_VD_IDLE_TIMEOUT_MIN = 30;
+
+    public static int getExtraVdIdleTimeoutMin(Context ctx) {
+        if (ctx == null) return DEFAULT_EXTRA_VD_IDLE_TIMEOUT_MIN;
+        int v = ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .getInt(PREF_EXTRA_VD_IDLE_TIMEOUT_MIN, DEFAULT_EXTRA_VD_IDLE_TIMEOUT_MIN);
+        return Math.max(0, Math.min(v, 240));
+    }
+
+    public static void setExtraVdIdleTimeoutMin(Context ctx, int minutes) {
+        if (ctx == null) return;
+        int clamped = Math.max(0, Math.min(minutes, 240));
+        ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(PREF_EXTRA_VD_IDLE_TIMEOUT_MIN, clamped)
+                .apply();
+        syncExtraVdIdleTimeoutToShizuku(clamped);
+    }
+
+    public static void syncExtraVdIdleTimeoutToShizuku(int minutes) {
+        IBinder b = remoteBinder;
+        if (b == null || !b.pingBinder()) return;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeInt(minutes);
+            b.transact(ShizukuControlService.TX_SET_EXTRA_VD_IDLE_TIMEOUT, data, reply, 0);
+            reply.readException();
+        } catch (Throwable ignored) {
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    public static void touchExtraVdActivity(int displayId) {
+        if (displayId <= 0 || displayId == getVirtualDisplayId()) return;
+        IBinder b = remoteBinder;
+        if (b == null || !b.pingBinder()) return;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeInt(displayId);
+            b.transact(ShizukuControlService.TX_TOUCH_EXTRA_VD_ACTIVITY, data, reply, 0);
+            reply.readException();
+        } catch (Throwable ignored) {
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
     public static String createExtraVirtualDisplay(
             Context ctx,
             int width,
@@ -925,6 +980,7 @@ public class ShizukuBridge {
             data.writeInt(isVdScreenOffRun(ctx) ? 1 : 0);
             data.writeInt(desktopMode ? 1 : 0);
             data.writeInt(getMaxExtraVirtualDisplays(ctx));
+            data.writeInt(getExtraVdIdleTimeoutMin(ctx));
             b.transact(ShizukuControlService.TX_CREATE_EXTRA_VD, data, reply, 0);
             reply.readException();
             String res = reply.readString();

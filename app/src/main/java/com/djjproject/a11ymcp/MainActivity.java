@@ -264,6 +264,7 @@ public class MainActivity extends Activity {
     private String lastExtraVdLayoutSig = "";
     private Button btnCloseExtraVds;
     private LinearLayout segMaxExtraVds;
+    private LinearLayout segExtraVdIdleTimeout;
     private final java.util.concurrent.atomic.AtomicBoolean extraVdRefreshing = new java.util.concurrent.atomic.AtomicBoolean(false);
     private volatile long lastExtraVdRefreshMs = 0L;
     private LinearLayout segVdVisibility;
@@ -1906,6 +1907,28 @@ public class MainActivity extends Activity {
                     try { nextCount = Integer.parseInt(tag); } catch (NumberFormatException ignored) {}
                     ShizukuBridge.setMaxExtraVirtualDisplays(this, nextCount);
                     Toast.makeText(this, getString(R.string.toast_max_extra_vds, nextCount), Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        segExtraVdIdleTimeout = makeSegmentedSection(
+                cardVd,
+                getString(R.string.label_extra_vd_idle_timeout),
+                new String[]{
+                        getString(R.string.opt_extra_vd_idle_10m),
+                        getString(R.string.opt_extra_vd_idle_30m),
+                        getString(R.string.opt_extra_vd_idle_60m),
+                        getString(R.string.opt_off)
+                },
+                new String[]{"10", "30", "60", "0"},
+                tag -> {
+                    int nextMin = 30;
+                    try { nextMin = Integer.parseInt(tag); } catch (NumberFormatException ignored) {}
+                    ShizukuBridge.setExtraVdIdleTimeoutMin(this, nextMin);
+                    Toast.makeText(this,
+                            nextMin > 0
+                                    ? getString(R.string.toast_extra_vd_idle_on, nextMin)
+                                    : getString(R.string.toast_extra_vd_idle_off),
+                            Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
         if (McpToolConfig.isLiteFlavor(this)) {
@@ -7892,6 +7915,11 @@ public class MainActivity extends Activity {
             int curMax = ShizukuBridge.getMaxExtraVirtualDisplays(this);
             String tag = curMax <= 2 ? "2" : (curMax <= 3 ? "3" : (curMax <= 5 ? "5" : "8"));
             setSelectedSegmentByTag(segMaxExtraVds, tag);
+        }
+        if (segExtraVdIdleTimeout != null) {
+            int curMin = ShizukuBridge.getExtraVdIdleTimeoutMin(this);
+            String tag = curMin <= 0 ? "0" : (curMin <= 10 ? "10" : (curMin <= 30 ? "30" : "60"));
+            setSelectedSegmentByTag(segExtraVdIdleTimeout, tag);
         }
         boolean vdEnabled = !ShizukuBridge.MODE_MAIN.equals(launchMode);
         if (btnVdPip != null) {

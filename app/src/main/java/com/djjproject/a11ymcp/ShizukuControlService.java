@@ -55,6 +55,8 @@ public class ShizukuControlService extends Binder {
     public static final int TX_SET_EXTRA_VD_PKG = IBinder.FIRST_CALL_TRANSACTION + 20;
     public static final int TX_CAPTURE_EXTRA_VD_THUMB = IBinder.FIRST_CALL_TRANSACTION + 21;
     public static final int TX_MOVE_EXTRA_VD_TO_MAIN = IBinder.FIRST_CALL_TRANSACTION + 22;
+    public static final int TX_TOUCH_EXTRA_VD_ACTIVITY = IBinder.FIRST_CALL_TRANSACTION + 23;
+    public static final int TX_SET_EXTRA_VD_IDLE_TIMEOUT = IBinder.FIRST_CALL_TRANSACTION + 24;
     public static final int MAX_EXTRA_VDS = 3;
     // Shizuku UserService official destroy transaction (rikka.shizuku.ShizukuProvider.USER_SERVICE_TRANSACTION_destroy)
     public static final int TX_SHIZUKU_DESTROY = 16777114;
@@ -70,6 +72,7 @@ public class ShizukuControlService extends Binder {
         final int dpi;
         final boolean desktopMode;
         final long createdMs;
+        volatile long lastActivityMs;
         volatile String pkg = "";
         volatile int userId = -1;
         volatile String pulledOutPkg = "";
@@ -99,6 +102,7 @@ public class ShizukuControlService extends Binder {
             this.dpi = dpi;
             this.desktopMode = desktopMode;
             this.createdMs = System.currentTimeMillis();
+            this.lastActivityMs = this.createdMs;
         }
     }
 
@@ -106,6 +110,55 @@ public class ShizukuControlService extends Binder {
     private final AtomicInteger extraVdSeq = new AtomicInteger(1);
     private android.os.HandlerThread extraVdDrainThread = null;
     private android.os.Handler extraVdDrainHandler = null;
+    private volatile int extraVdIdleTimeoutMin = 30;
+    private volatile boolean extraVdIdleSweeperScheduled = false;
+    private final Runnable extraVdIdleSweeper = new Runnable() {
+        @Override
+        public void run() {
+            extraVdIdleSweeperScheduled = false;
+            if (extraVds.isEmpty()) {
+                return;
+            }
+            int timeoutMin = extraVdIdleTimeoutMin;
+            if (timeoutMin > 0) {
+                long limitMs = timeoutMin * 60_000L;
+                long now = System.currentTimeMillis();
+                java.util.List<Integer> toClose = new java.util.ArrayList<>();
+                for (ExtraVdSession s : extraVds.values()) {
+                    if (s == null) continue;
+                    // Do not auto-close while the user has pulled its app out to main display
+                    if (s.pulledOutPkg != null && !s.pulledOutPkg.isEmpty()) continue;
+                    if ((now - s.lastActivityMs) >= limitMs) {
+                        toClose.add(s.displayId);
+                    }
+                }
+                for (Integer did : toClose) {
+                    ExtraVdSession s = extraVds.get(did);
+                    String pkgToRestore = (s != null) ? s.pkg : "";
+                    if (destroyExtraVirtualDisplay(did)) {
+                        if (pkgToRestore != null && !pkgToRestore.isEmpty()
+                                && "ignore".equals(getPlayAudioOpMode(pkgToRestore))) {
+                            setPlayAudioOpMode(pkgToRestore, "allow");
+                        }
+                        android.util.Log.i("ShizukuControl",
+                                "Auto-closed idle extra VD #" + did + " after " + timeoutMin + "m");
+                    }
+                }
+            }
+            scheduleExtraVdIdleSweeperIfNeeded();
+        }
+    };
+
+    private synchronized void scheduleExtraVdIdleSweeperIfNeeded() {
+        if (extraVds.isEmpty() || extraVdIdleTimeoutMin <= 0 || extraVdIdleSweeperScheduled) {
+            return;
+        }
+        android.os.Handler h = ensureExtraVdDrainHandler();
+        if (h != null) {
+            extraVdIdleSweeperScheduled = true;
+            h.postDelayed(extraVdIdleSweeper, 30_000L);
+        }
+    }
 
     private synchronized android.os.Handler ensureExtraVdDrainHandler() {
         if (extraVdDrainThread == null || !extraVdDrainThread.isAlive()) {
@@ -119,6 +172,7 @@ public class ShizukuControlService extends Binder {
 
     private synchronized void stopExtraVdDrainHandlerIfIdle() {
         if (extraVds.isEmpty() && extraVdDrainThread != null) {
+            extraVdIdleSweeperScheduled = false;
             try {
                 extraVdDrainThread.quitSafely();
             } catch (Throwable ignored) {
@@ -380,6 +434,9 @@ public class ShizukuControlService extends Binder {
                 boolean screenOffRun = data.dataAvail() > 0 && data.readInt() != 0;
                 boolean desktopMode = data.dataAvail() > 0 && data.readInt() != 0;
                 int maxExtra = data.dataAvail() > 0 ? Math.max(1, Math.min(data.readInt(), 8)) : MAX_EXTRA_VDS;
+                if (data.dataAvail() > 0) {
+                    extraVdIdleTimeoutMin = Math.max(0, Math.min(data.readInt(), 240));
+                }
                 String res = createExtraVirtualDisplay(w, h, dpi, label, isolateFocus, screenOffRun, desktopMode, maxExtra);
                 reply.writeNoException();
                 reply.writeString(res);
@@ -415,6 +472,7 @@ public class ShizukuControlService extends Binder {
                 if (s != null) {
                     s.pkg = parseSpecPkg(spec);
                     s.userId = parseSpecUserId(spec);
+                    s.lastActivityMs = System.currentTimeMillis();
                     if (!s.pkg.isEmpty()) {
                         s.pulledOutPkg = "";
                         s.pulledOutUserId = -1;
@@ -440,6 +498,26 @@ public class ShizukuControlService extends Binder {
                 String res = moveExtraVdTaskToMain(targetId, pkgSpec);
                 reply.writeNoException();
                 reply.writeString(res);
+                return true;
+            }
+            case TX_TOUCH_EXTRA_VD_ACTIVITY: {
+                data.enforceInterface(DESCRIPTOR);
+                int targetId = data.readInt();
+                ExtraVdSession s = extraVds.get(targetId);
+                if (s != null) {
+                    s.lastActivityMs = System.currentTimeMillis();
+                }
+                reply.writeNoException();
+                reply.writeInt(s != null ? 1 : 0);
+                return true;
+            }
+            case TX_SET_EXTRA_VD_IDLE_TIMEOUT: {
+                data.enforceInterface(DESCRIPTOR);
+                int minutes = data.readInt();
+                extraVdIdleTimeoutMin = Math.max(0, Math.min(minutes, 240));
+                scheduleExtraVdIdleSweeperIfNeeded();
+                reply.writeNoException();
+                reply.writeInt(extraVdIdleTimeoutMin);
                 return true;
             }
             case TX_SHIZUKU_DESTROY: {
@@ -1974,6 +2052,7 @@ public class ShizukuControlService extends Binder {
             ExtraVdSession session = new ExtraVdSession(did, extraVd, reader, surf, safeLabel, reqW, reqH, reqDpi, desktopMode);
             sessionRef.set(session);
             extraVds.put(did, session);
+            scheduleExtraVdIdleSweeperIfNeeded();
             obj.put("ok", true);
             obj.put("display_id", did);
             obj.put("label", safeLabel);
@@ -2033,6 +2112,7 @@ public class ShizukuControlService extends Binder {
                 item.put("desktop_mode", s.desktopMode);
                 item.put("is_primary", false);
                 item.put("created_ms", s.createdMs);
+                item.put("idle_sec", Math.max(0L, (System.currentTimeMillis() - s.lastActivityMs) / 1000L));
                 arr.put(item);
             }
         } catch (Exception ignored) {
