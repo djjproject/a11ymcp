@@ -143,8 +143,8 @@
 
 - **[AI 에이전트 통합 가이드 (`docs/AI_GUIDE.md`)](./docs/AI_GUIDE.md)**  
   AI에 링크 1개로 전달하는 연결·고속 제어(`ui_diff`·`diff_wait_ms`·`a11y_batch`)·안전 규칙 및 복사용 프롬프트
-- **[129개 MCP 도구 목록 (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
-  AI가 바로 읽고 호출할 수 있는 전체 도구 카탈로그 (Full 129개 / Lite 90개)
+- **[131개 MCP 도구 목록 (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
+  AI가 바로 읽고 호출할 수 있는 전체 도구 카탈로그 (Full 131개 / Lite 90개)
 - **[REST API & 알림 Webhook (`docs/API.md`)](./docs/API.md)**  
   `/api/*` 엔드포인트 JSON 예시 및 HMAC 서명 Webhook 페이로드
 

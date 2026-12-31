@@ -1823,9 +1823,9 @@ public class McpHttpServer {
         vdCreateProps.put("height", propDef("integer", "Optional display height in pixels (640-3840, default 2400)."));
         vdCreateProps.put("dpi", propDef("integer", "Optional display density DPI (120-640, default 420)."));
         vdCreateProps.put("desktop_mode", propDef("boolean", "Optional desktop windowing mode for this virtual display (default false)."));
-        tools.put(toolDef("a11y_virtual_display_create", "Create an additional independent headless Virtual Display session (up to 3 extra, 4 total including primary) so multiple apps can run in parallel (Full only).", vdCreateProps));
+        tools.put(toolDef("a11y_virtual_display_create", "Create an additional independent headless Virtual Display session (up to 3 extra, 4 total including primary) so multiple apps can run in parallel (Full only, requires Shizuku). Pass the returned display_id to UI tools (a11y_dump, a11y_click_node, a11y_screenshot, etc.) to target that display.", vdCreateProps));
 
-        tools.put(toolDef("a11y_virtual_display_list", "List all active Virtual Display sessions (primary and extra headless displays) with display_id, label, package, and dimensions (Full only).", new JSONObject()));
+        tools.put(toolDef("a11y_virtual_display_list", "List all active Virtual Display sessions (primary and extra headless displays) with display_id, label, package, and dimensions (Full only, requires Shizuku).", new JSONObject()));
 
         JSONObject vdCloseProps = new JSONObject();
         vdCloseProps.put("display_id", propDef("integer", "Optional specific virtual display ID to close. Omit to close the primary virtual display."));
@@ -2591,35 +2591,59 @@ public class McpHttpServer {
         tools.put(toolDef("a11y_automation_stop", "Immediately interrupt and stop the currently running script or automation routine.", new JSONObject()));
 
         boolean fastSlim = McpToolConfig.isPhoneUseFastModeActive(ctx);
+        boolean allowMultiVd = !McpToolConfig.isLiteFlavor(ctx);
         JSONArray enabled = new JSONArray();
         for (int i = 0; i < tools.length(); i++) {
             JSONObject t = tools.getJSONObject(i);
             String tName = t.optString("name", "");
             if (McpToolConfig.isToolEnabled(ctx, tName)
                     && (authCtx == null || McpScopeConfig.hasScope(authCtx.scopes, tName))) {
+                if (allowMultiVd && DISPLAY_ID_AWARE_TOOLS.contains(tName)) {
+                    JSONObject schema = t.optJSONObject("inputSchema");
+                    if (schema != null) {
+                        JSONObject props = schema.optJSONObject("properties");
+                        if (props == null) {
+                            props = new JSONObject();
+                            schema.put("properties", props);
+                        }
+                        if (!props.has("display_id")) {
+                            props.put("display_id", propDef("integer", "Optional target display ID (0=main display, or an active virtual display ID from a11y_virtual_display_list)."));
+                        }
+                    }
+                }
                 enabled.put(fastSlim ? slimToolForFastMode(t) : t);
             }
         }
         return enabled;
     }
 
+    private static final java.util.Set<String> DISPLAY_ID_AWARE_TOOLS = new HashSet<>(Arrays.asList(
+            "a11y_dump", "a11y_screenshot", "a11y_pixel_color", "a11y_ocr",
+            "a11y_click_node", "a11y_click_text", "a11y_tap", "a11y_double_tap",
+            "a11y_long_press", "a11y_swipe", "a11y_drag", "a11y_pinch",
+            "a11y_scroll", "a11y_scroll_to", "a11y_set_text", "a11y_clear_text",
+            "a11y_key", "a11y_global_action", "a11y_find_nodes",
+            "a11y_wait_for_node", "a11y_wait_for_change", "a11y_get_current_app",
+            "a11y_batch", "a11y_screen_info"
+    ));
+
     private static final java.util.Map<String, java.util.Set<String>> FAST_SLIM_PROPS = buildFastSlimProps();
 
     private static java.util.Map<String, java.util.Set<String>> buildFastSlimProps() {
         java.util.Map<String, java.util.Set<String>> m = new java.util.HashMap<>();
-        m.put("a11y_dump", new HashSet<>(Arrays.asList("format", "diff", "interactive_only", "max_nodes")));
-        m.put("a11y_screenshot", new HashSet<>(Arrays.asList("crop", "ocr", "return_image")));
-        m.put("a11y_click_node", new HashSet<>(Arrays.asList("node_id", "text", "desc", "match_index", "wait_ms", "finish", "close_vd")));
-        m.put("a11y_tap", new HashSet<>(Arrays.asList("x", "y", "finish", "close_vd")));
-        m.put("a11y_long_press", new HashSet<>(Arrays.asList("x", "y", "duration_ms", "finish", "close_vd")));
-        m.put("a11y_swipe", new HashSet<>(Arrays.asList("x1", "y1", "x2", "y2", "duration_ms", "finish", "close_vd")));
-        m.put("a11y_scroll", new HashSet<>(Arrays.asList("direction", "finish", "close_vd")));
-        m.put("a11y_scroll_to", new HashSet<>(Arrays.asList("text", "direction", "max_scrolls")));
-        m.put("a11y_set_text", new HashSet<>(Arrays.asList("node_id", "text", "submit", "then_click_text", "finish", "close_vd")));
-        m.put("a11y_wait_for_node", new HashSet<>(Arrays.asList("text", "timeout_ms")));
-        m.put("a11y_global_action", new HashSet<>(Arrays.asList("action", "finish", "close_vd")));
-        m.put("a11y_batch", new HashSet<>(Arrays.asList("steps", "stop_on_error", "finish", "close_vd")));
-        m.put("a11y_launch_app", new HashSet<>(Arrays.asList("package_name", "async", "finish")));
+        m.put("a11y_dump", new HashSet<>(Arrays.asList("format", "diff", "interactive_only", "max_nodes", "display_id")));
+        m.put("a11y_screenshot", new HashSet<>(Arrays.asList("crop", "ocr", "return_image", "display_id")));
+        m.put("a11y_click_node", new HashSet<>(Arrays.asList("node_id", "text", "desc", "match_index", "wait_ms", "finish", "close_vd", "display_id")));
+        m.put("a11y_tap", new HashSet<>(Arrays.asList("x", "y", "finish", "close_vd", "display_id")));
+        m.put("a11y_long_press", new HashSet<>(Arrays.asList("x", "y", "duration_ms", "finish", "close_vd", "display_id")));
+        m.put("a11y_swipe", new HashSet<>(Arrays.asList("x1", "y1", "x2", "y2", "duration_ms", "finish", "close_vd", "display_id")));
+        m.put("a11y_scroll", new HashSet<>(Arrays.asList("direction", "finish", "close_vd", "display_id")));
+        m.put("a11y_scroll_to", new HashSet<>(Arrays.asList("text", "direction", "max_scrolls", "display_id")));
+        m.put("a11y_set_text", new HashSet<>(Arrays.asList("node_id", "text", "submit", "then_click_text", "finish", "close_vd", "display_id")));
+        m.put("a11y_wait_for_node", new HashSet<>(Arrays.asList("text", "timeout_ms", "display_id")));
+        m.put("a11y_global_action", new HashSet<>(Arrays.asList("action", "finish", "close_vd", "display_id")));
+        m.put("a11y_batch", new HashSet<>(Arrays.asList("steps", "stop_on_error", "finish", "close_vd", "display_id")));
+        m.put("a11y_launch_app", new HashSet<>(Arrays.asList("package_name", "async", "finish", "display_id")));
         m.put("a11y_open_url", new HashSet<>(Arrays.asList("url", "package_name", "async", "finish")));
         m.put("a11y_list_apps", new HashSet<>(Arrays.asList("query", "limit")));
         m.put("a11y_get_notifications", new HashSet<>(Arrays.asList("package_name", "limit")));
@@ -5089,6 +5113,9 @@ public class McpHttpServer {
                     out.put("ok", false);
                     out.put("error", raw);
                 }
+                if (!out.optBoolean("ok", false) && "Shizuku unavailable".equals(out.optString("error", ""))) {
+                    out.put("hint", "Extra headless virtual displays require Shizuku (not supported on WADB-only backend).");
+                }
                 String launchPkg = args.optString("package_name", "").trim();
                 if (out.optBoolean("ok", false) && !launchPkg.isEmpty()) {
                     int newDid = out.optInt("display_id", -1);
@@ -5122,6 +5149,7 @@ public class McpHttpServer {
                 if (list == null) {
                     out.put("ok", false);
                     out.put("error", "shizuku_unavailable");
+                    out.put("hint", "Listing extra headless virtual displays requires Shizuku (not supported on WADB-only backend).");
                 } else {
                     out.put("ok", true);
                     out.put("count", list.length());
@@ -5145,22 +5173,26 @@ public class McpHttpServer {
                 Integer parsedDid = hasExplicitDid ? parseStrictNonNegativeInt(args.opt("display_id")) : null;
                 int primaryDid = ShizukuBridge.getVirtualDisplayId();
                 if (closeAll) {
+                    boolean wasPrimaryOpen = VirtualDisplayOverlay.isOpen() || primaryDid > 0;
                     int extraClosed = ShizukuBridge.destroyAllVirtualDisplays(ctx);
                     VirtualDisplayOverlay.close(ctx);
-                    if (extraClosed < 0) {
+                    if (extraClosed < 0 && !wasPrimaryOpen) {
                         out.put("ok", false);
                         out.put("error", "shizuku_unavailable");
                     } else {
                         out.put("ok", true);
                         out.put("closed_all", true);
-                        out.put("closed_count", extraClosed);
+                        out.put("closed_count", Math.max(0, extraClosed));
+                        if (extraClosed < 0) {
+                            out.put("warning", "shizuku_unavailable_for_extra_vds");
+                        }
                         out.put("overlay_open", VirtualDisplayOverlay.isOpen());
                     }
                 } else if (hasExplicitDid && (parsedDid == null || parsedDid <= 0)) {
                     out.put("ok", false);
                     out.put("error", "invalid_display_id");
                 } else if (parsedDid != null && parsedDid != primaryDid) {
-                    boolean closed = ShizukuBridge.destroyExtraVirtualDisplay(parsedDid);
+                    boolean closed = ShizukuBridge.destroyExtraVirtualDisplay(ctx, parsedDid);
                     out.put("ok", closed);
                     out.put("display_id", parsedDid);
                     out.put("closed", closed);

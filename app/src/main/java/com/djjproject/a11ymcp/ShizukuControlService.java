@@ -1966,7 +1966,7 @@ public class ShizukuControlService extends Binder {
                 p.put("width", vdWidth);
                 p.put("height", vdHeight);
                 p.put("dpi", vdDpi);
-                p.put("desktop_mode", "vdm".equals(vdBackendActive));
+                p.put("desktop_mode", vdWidth > vdHeight);
                 p.put("is_primary", true);
                 arr.put(p);
             }

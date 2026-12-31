@@ -947,6 +947,13 @@ public class ShizukuBridge {
     }
 
     public static boolean destroyExtraVirtualDisplay(int displayId) {
+        return destroyExtraVirtualDisplay(null, displayId);
+    }
+
+    public static boolean destroyExtraVirtualDisplay(Context ctx, int displayId) {
+        if (ctx != null && displayId > 0) {
+            BackgroundMuteManager.getInstance().onVdClosed(ctx, displayId);
+        }
         IBinder b = remoteBinder;
         if (b == null || !b.pingBinder() || displayId <= 0) {
             return false;
@@ -966,6 +973,21 @@ public class ShizukuBridge {
             data.recycle();
             reply.recycle();
         }
+    }
+
+    public static int destroyAllExtraVirtualDisplays(Context ctx) {
+        org.json.JSONArray arr = listVirtualDisplaysOrNull();
+        if (arr == null) return -1;
+        int closed = 0;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject item = arr.optJSONObject(i);
+            if (item == null || item.optBoolean("is_primary", false)) continue;
+            int did = item.optInt("display_id", -1);
+            if (did > 0 && destroyExtraVirtualDisplay(ctx, did)) {
+                closed++;
+            }
+        }
+        return closed;
     }
 
     public static int destroyAllVirtualDisplays(Context ctx) {
@@ -1043,6 +1065,7 @@ public class ShizukuBridge {
             return false;
         }
         setExtraVdPackage(displayId, cleanPkg, userId);
+        BackgroundMuteManager.getInstance().onActiveVdPackageChanged(ctx, displayId, cleanPkg);
         movePkgStackToDisplay(ctx, cleanPkg, displayId, userId);
         String userFlag = userId >= 0 ? (" --user " + userId) : "";
         String target = (resolvedComp != null && resolvedComp.contains("/"))

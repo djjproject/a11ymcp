@@ -257,6 +257,8 @@ public class MainActivity extends Activity {
     private Button btnDoUpdate;
     private Style lastUpdateBtnStyle = null;
     private Button btnVdPip;
+    private TextView tvExtraVdStatus;
+    private Button btnCloseExtraVds;
     private LinearLayout segVdVisibility;
     private LinearLayout segLaunchMode;
     private LinearLayout segPhoneUseFastMode;
@@ -1663,6 +1665,29 @@ public class MainActivity extends Activity {
             }
             VirtualDisplayOverlay.open(this, "", ShizukuBridge.isDesktopVirtualDisplay(this), Boolean.TRUE);
             refreshUi();
+        });
+
+        tvExtraVdStatus = new TextView(this);
+        tvExtraVdStatus.setTextSize(12);
+        tvExtraVdStatus.setTextColor(colTextSecondary);
+        tvExtraVdStatus.setPadding(dp(2), dp(8), dp(2), dp(4));
+        tvExtraVdStatus.setVisibility(View.GONE);
+        cardVd.addView(tvExtraVdStatus);
+
+        btnCloseExtraVds = makeMaterialButton(cardVd, getString(R.string.btn_close_extra_vds), Style.OUTLINED);
+        btnCloseExtraVds.setVisibility(View.GONE);
+        btnCloseExtraVds.setOnClickListener(v -> {
+            btnCloseExtraVds.setEnabled(false);
+            new Thread(() -> {
+                int closed = ShizukuBridge.destroyAllExtraVirtualDisplays(getApplicationContext());
+                runOnUiThread(() -> {
+                    btnCloseExtraVds.setEnabled(true);
+                    if (closed > 0) {
+                        Toast.makeText(this, getString(R.string.toast_extra_vds_closed, closed), Toast.LENGTH_SHORT).show();
+                    }
+                    refreshUi();
+                });
+            }, "close-extra-vds").start();
         });
         if (McpToolConfig.isLiteFlavor(this)) {
             cardVd.setVisibility(View.GONE);
@@ -7591,6 +7616,43 @@ public class MainActivity extends Activity {
         if (btnVdPip != null) {
             btnVdPip.setEnabled(vdEnabled);
             btnVdPip.setAlpha(vdEnabled ? 1.0f : 0.42f);
+        }
+        if (tvExtraVdStatus != null && btnCloseExtraVds != null && !McpToolConfig.isLiteFlavor(this)) {
+            if (ShizukuBridge.hasPermission()) {
+                new Thread(() -> {
+                    org.json.JSONArray arr = ShizukuBridge.listVirtualDisplaysOrNull();
+                    int extraCount = 0;
+                    StringBuilder ids = new StringBuilder();
+                    if (arr != null) {
+                        for (int i = 0; i < arr.length(); i++) {
+                            org.json.JSONObject item = arr.optJSONObject(i);
+                            if (item != null && !item.optBoolean("is_primary", false)) {
+                                extraCount++;
+                                if (ids.length() > 0) ids.append(", ");
+                                ids.append("#").append(item.optInt("display_id", -1));
+                                String lbl = item.optString("label", "");
+                                if (!lbl.isEmpty()) ids.append("(").append(lbl).append(")");
+                            }
+                        }
+                    }
+                    final int fCount = extraCount;
+                    final String fIds = ids.toString();
+                    runOnUiThread(() -> {
+                        if (tvExtraVdStatus == null || btnCloseExtraVds == null) return;
+                        if (fCount > 0) {
+                            tvExtraVdStatus.setText(getString(R.string.status_extra_vds_active, fCount, fIds));
+                            tvExtraVdStatus.setVisibility(View.VISIBLE);
+                            btnCloseExtraVds.setVisibility(View.VISIBLE);
+                        } else {
+                            tvExtraVdStatus.setVisibility(View.GONE);
+                            btnCloseExtraVds.setVisibility(View.GONE);
+                        }
+                    });
+                }, "refresh-extra-vds").start();
+            } else {
+                tvExtraVdStatus.setVisibility(View.GONE);
+                btnCloseExtraVds.setVisibility(View.GONE);
+            }
         }
         setSegmentEnabled(segVdVisibility, vdEnabled);
         setSegmentEnabled(segVdBackend, vdEnabled);

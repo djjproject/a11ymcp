@@ -141,8 +141,8 @@
 
 ## Detailed Documentation
 
-- **[129 MCP Tools Reference (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
-  AI-ready stacked catalog of all 129 Full / 90 Lite MCP tools
+- **[131 MCP Tools Reference (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
+  AI-ready stacked catalog of all 131 Full / 90 Lite MCP tools
 - **[REST API & Notification Webhook (`docs/API.md`)](./docs/API.md)**  
   Endpoint examples and HMAC-signed webhook payload specification
 

@@ -617,6 +617,9 @@
     <string name="tool_a11y_virtual_display_list_label">List virtual displays</string>
     <string name="tool_a11y_virtual_display_list_desc">Lists active primary and extra virtual displays with their IDs and dimensions.</string>
     <string name="tool_a11y_virtual_display_close_label">Close virtual display</string>
+    <string name="btn_close_extra_vds">Close all extra virtual displays</string>
+    <string name="status_extra_vds_active">%1$d extra headless virtual display(s) running (%2$s)</string>
+    <string name="toast_extra_vds_closed">Closed %1$d extra virtual display(s).</string>
     <string name="tool_a11y_virtual_display_close_desc">Closes the active virtual display and PiP/headless session.</string>
     <string name="tool_a11y_set_display_mode_label">Set launch display mode</string>
     <string name="tool_a11y_set_display_mode_desc">Switches the app launch display mode between virtual, desktop, and main (Display 0).</string>
