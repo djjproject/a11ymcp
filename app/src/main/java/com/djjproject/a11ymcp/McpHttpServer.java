@@ -1823,7 +1823,7 @@ public class McpHttpServer {
         vdCreateProps.put("height", propDef("integer", "Optional display height in pixels (640-3840, default 2400)."));
         vdCreateProps.put("dpi", propDef("integer", "Optional display density DPI (120-640, default 420)."));
         vdCreateProps.put("desktop_mode", propDef("boolean", "Optional desktop windowing mode for this virtual display (default false)."));
-        tools.put(toolDef("a11y_virtual_display_create", "Create an additional independent headless Virtual Display session (up to 3 extra, 4 total including primary) so multiple apps can run in parallel (Full only, requires Shizuku). Pass the returned display_id to UI tools (a11y_dump, a11y_click_node, a11y_screenshot, etc.) to target that display.", vdCreateProps));
+        tools.put(toolDef("a11y_virtual_display_create", "Create an additional independent headless Virtual Display session (configurable 2-8 extra in app UI, default 3, up to 9 total including primary) so multiple apps can run in parallel (Full only, requires Shizuku). Pass the returned display_id to UI tools (a11y_dump, a11y_click_node, a11y_screenshot, etc.) to target that display.", vdCreateProps));
 
         tools.put(toolDef("a11y_virtual_display_list", "List all active Virtual Display sessions (primary and extra headless displays) with display_id, label, package, and dimensions (Full only, requires Shizuku).", new JSONObject()));
 
@@ -5151,9 +5151,11 @@ public class McpHttpServer {
                     out.put("error", "shizuku_unavailable");
                     out.put("hint", "Listing extra headless virtual displays requires Shizuku (not supported on WADB-only backend).");
                 } else {
+                    int maxExtra = ShizukuBridge.getMaxExtraVirtualDisplays(ctx);
                     out.put("ok", true);
                     out.put("count", list.length());
-                    out.put("max_total", ShizukuBridge.MAX_EXTRA_VIRTUAL_DISPLAYS + 1);
+                    out.put("max_extra", maxExtra);
+                    out.put("max_total", maxExtra + 1);
                     out.put("displays", list);
                 }
             }

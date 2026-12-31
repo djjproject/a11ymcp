@@ -86,6 +86,9 @@ public class VirtualDisplayOverlay {
     private static WindowManager.LayoutParams returnPipPillLp = null;
     private static String lastMovedToMainPkg = "";
     private static boolean lastMovedWasDesktop = false;
+    private static int lastReturnExtraVdId = -1;
+    private static int lastReturnExtraVdUserId = -1;
+    private static String lastReturnExtraVdLabel = "";
     private static final Object headlessFrameLock = new Object();
     private static Bitmap lastHeadlessBitmap = null;
     private static long lastHeadlessCopyMs = 0L;
@@ -2011,6 +2014,34 @@ public class VirtualDisplayOverlay {
         return lower.contains("launcher") || lower.contains("trebuchet") || lower.endsWith(".home");
     }
 
+    public static void showReturnToExtraVdPill(Context rawCtx, int targetDisplayId, String label, String movedPkg, int userId) {
+        if (rawCtx == null || targetDisplayId <= 0) return;
+        final Context appCtx = rawCtx.getApplicationContext();
+        mainHandler.post(() -> {
+            if (!Settings.canDrawOverlays(appCtx)) return;
+            if (wm == null) {
+                wm = (WindowManager) appCtx.getSystemService(Context.WINDOW_SERVICE);
+            }
+            if (wm == null) return;
+            dismissReturnPipPillOnMain();
+            lastMovedToMainPkg = movedPkg != null ? movedPkg : "";
+            lastMovedWasDesktop = false;
+            lastReturnExtraVdId = targetDisplayId;
+            lastReturnExtraVdUserId = userId;
+            lastReturnExtraVdLabel = label != null ? label : "";
+            showReturnPillInternalOnMain(appCtx, appCtx.getString(R.string.vdo_to_extra_vd, targetDisplayId), true);
+        });
+    }
+
+    public static void dismissReturnExtraVdPillIfMatches(int displayId) {
+        mainHandler.post(() -> {
+            if (displayId <= 0 || lastReturnExtraVdId == displayId) {
+                dismissReturnPipPillOnMain();
+                lastReturnExtraVdId = -1;
+            }
+        });
+    }
+
     private static void showReturnPipPillOnMain(Context appCtx, String movedPkg, boolean wasDesktop) {
         if (appCtx == null || !Settings.canDrawOverlays(appCtx)) return;
         if (wm == null) {
@@ -2020,6 +2051,13 @@ public class VirtualDisplayOverlay {
         dismissReturnPipPillOnMain();
         lastMovedToMainPkg = movedPkg != null ? movedPkg : "";
         lastMovedWasDesktop = wasDesktop;
+        lastReturnExtraVdId = -1;
+        lastReturnExtraVdUserId = -1;
+        lastReturnExtraVdLabel = "";
+        showReturnPillInternalOnMain(appCtx, appCtx.getString(R.string.vdo_to_pip), false);
+    }
+
+    private static void showReturnPillInternalOnMain(Context appCtx, String pillText, boolean isExtraVd) {
 
         LinearLayout pill = new LinearLayout(appCtx);
         pill.setOrientation(LinearLayout.HORIZONTAL);
@@ -2033,7 +2071,7 @@ public class VirtualDisplayOverlay {
         pill.setElevation(dp(6));
 
         TextView tvReturn = new TextView(appCtx);
-        tvReturn.setText(R.string.vdo_to_pip);
+        tvReturn.setText(pillText);
         tvReturn.setTextColor(Color.WHITE);
         tvReturn.setTextSize(12.5f);
         tvReturn.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
@@ -2103,7 +2141,11 @@ public class VirtualDisplayOverlay {
                     case MotionEvent.ACTION_UP:
                         mainHandler.removeCallbacks(longPressTask);
                         if (!moved && !longPressed) {
-                            returnCurrentAppToPip(appCtx);
+                            if (isExtraVd && lastReturnExtraVdId > 0) {
+                                returnCurrentAppToExtraVd(appCtx);
+                            } else {
+                                returnCurrentAppToPip(appCtx);
+                            }
                         }
                         return true;
                     case MotionEvent.ACTION_CANCEL:
@@ -2122,6 +2164,37 @@ public class VirtualDisplayOverlay {
             returnPipPillLp = plp;
         } catch (Throwable ignored) {
         }
+    }
+
+    private static void returnCurrentAppToExtraVd(Context appCtx) {
+        final int targetDid = lastReturnExtraVdId;
+        final int targetUid = lastReturnExtraVdUserId;
+        final String fallbackPkg = lastMovedToMainPkg;
+        lastReturnExtraVdId = -1;
+        dismissReturnPipPillOnMain();
+        if (targetDid <= 0) return;
+        new Thread(() -> {
+            String targetPkg = fallbackPkg != null ? fallbackPkg.trim() : "";
+            if (targetPkg.isEmpty()) {
+                try {
+                    McpAccessibilityService svc = McpAccessibilityService.getInstance();
+                    if (svc != null) {
+                        String fg = svc.getForegroundPackageOnDisplay(android.view.Display.DEFAULT_DISPLAY);
+                        if (fg != null && !isSystemOrLauncherPkg(appCtx, fg)) {
+                            targetPkg = fg;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+            boolean ok = !targetPkg.isEmpty()
+                    && ShizukuBridge.pushAppBackToExtraVd(appCtx, targetDid, targetPkg, targetUid);
+            final String fPkg = targetPkg;
+            mainHandler.post(() -> Toast.makeText(
+                    appCtx,
+                    ok ? appCtx.getString(R.string.toast_extra_vd_pushed_back, fPkg, targetDid)
+                       : appCtx.getString(R.string.toast_extra_vd_action_failed),
+                    Toast.LENGTH_SHORT).show());
+        }, "return-extra-vd-pill").start();
     }
 
     private static void returnCurrentAppToPip(Context appCtx) {

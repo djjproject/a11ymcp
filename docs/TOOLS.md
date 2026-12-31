@@ -40,7 +40,7 @@
 - **`a11y_virtual_display_visibility`** (`Full`)  
   Show or minimize the Virtual Display PiP window when explicitly requested by the user (keeps running app alive; do not override automatically).
 - **`a11y_virtual_display_create`** (`Full` · Shizuku)  
-  Create an additional independent headless Virtual Display session (up to 3 extra, 4 total including primary; optional `label`, `package_name`, `width`, `height`, `dpi`, `desktop_mode`). Pass the returned `display_id` to `a11y_launch_app` and UI tools (`a11y_dump`, `a11y_click_node`, `a11y_screenshot`, etc.).
+  Create an additional independent headless Virtual Display session (default 3, configurable 2–8 extra in app UI, up to 9 total including primary; optional `label`, `package_name`, `width`, `height`, `dpi`, `desktop_mode`). Pass the returned `display_id` to `a11y_launch_app` and UI tools (`a11y_dump`, `a11y_click_node`, `a11y_screenshot`, etc.).
 - **`a11y_virtual_display_list`** (`Full` · Shizuku · `READ`)  
   List all active Virtual Display sessions (primary + extra headless displays) with `display_id`, `label`, `package`, `pulled_out_package`, and dimensions.
 - **`a11y_virtual_display_close`** (`Full`)  

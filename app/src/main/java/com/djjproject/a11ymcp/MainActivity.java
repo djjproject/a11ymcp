@@ -260,7 +260,10 @@ public class MainActivity extends Activity {
     private TextView tvExtraVdStatus;
     private android.widget.HorizontalScrollView extraVdPreviewScroll;
     private LinearLayout extraVdPreviewContainer;
+    private final java.util.Map<Integer, android.widget.ImageView> extraVdThumbViews = new java.util.HashMap<>();
+    private String lastExtraVdLayoutSig = "";
     private Button btnCloseExtraVds;
+    private LinearLayout segMaxExtraVds;
     private final java.util.concurrent.atomic.AtomicBoolean extraVdRefreshing = new java.util.concurrent.atomic.AtomicBoolean(false);
     private volatile long lastExtraVdRefreshMs = 0L;
     private LinearLayout segVdVisibility;
@@ -1678,8 +1681,25 @@ public class MainActivity extends Activity {
         tvExtraVdStatus.setVisibility(View.GONE);
         cardVd.addView(tvExtraVdStatus);
 
-        extraVdPreviewScroll = new android.widget.HorizontalScrollView(this);
-        extraVdPreviewScroll.setHorizontalScrollBarEnabled(false);
+        extraVdPreviewScroll = new android.widget.HorizontalScrollView(this) {
+            @Override
+            public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+                if (ev != null && (canScrollHorizontally(1) || canScrollHorizontally(-1))) {
+                    android.view.ViewParent p = getParent();
+                    if (p != null) {
+                        int action = ev.getActionMasked();
+                        if (action == android.view.MotionEvent.ACTION_DOWN || action == android.view.MotionEvent.ACTION_MOVE) {
+                            p.requestDisallowInterceptTouchEvent(true);
+                        } else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                            p.requestDisallowInterceptTouchEvent(false);
+                        }
+                    }
+                }
+                return super.dispatchTouchEvent(ev);
+            }
+        };
+        extraVdPreviewScroll.setHorizontalScrollBarEnabled(true);
+        extraVdPreviewScroll.setScrollbarFadingEnabled(false);
         extraVdPreviewScroll.setVisibility(View.GONE);
         extraVdPreviewContainer = new LinearLayout(this);
         extraVdPreviewContainer.setOrientation(LinearLayout.HORIZONTAL);
@@ -1693,6 +1713,7 @@ public class MainActivity extends Activity {
             btnCloseExtraVds.setEnabled(false);
             new Thread(() -> {
                 int closed = ShizukuBridge.destroyAllExtraVirtualDisplays(getApplicationContext());
+                VirtualDisplayOverlay.dismissReturnExtraVdPillIfMatches(-1);
                 runOnUiThread(() -> {
                     btnCloseExtraVds.setEnabled(true);
                     if (closed > 0) {
@@ -1867,6 +1888,24 @@ public class MainActivity extends Activity {
                     Toast.makeText(this,
                             getString(next ? R.string.toast_screen_lease_on : R.string.toast_screen_lease_off),
                             Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                });
+
+        segMaxExtraVds = makeSegmentedSection(
+                cardVd,
+                getString(R.string.label_max_extra_vds),
+                new String[]{
+                        getString(R.string.opt_max_extra_vds_2),
+                        getString(R.string.opt_max_extra_vds_3),
+                        getString(R.string.opt_max_extra_vds_5),
+                        getString(R.string.opt_max_extra_vds_8)
+                },
+                new String[]{"2", "3", "5", "8"},
+                tag -> {
+                    int nextCount = 3;
+                    try { nextCount = Integer.parseInt(tag); } catch (NumberFormatException ignored) {}
+                    ShizukuBridge.setMaxExtraVirtualDisplays(this, nextCount);
+                    Toast.makeText(this, getString(R.string.toast_max_extra_vds, nextCount), Toast.LENGTH_SHORT).show();
                     refreshUi();
                 });
         if (McpToolConfig.isLiteFlavor(this)) {
@@ -7406,6 +7445,8 @@ public class MainActivity extends Activity {
             tvExtraVdStatus.setVisibility(View.GONE);
             extraVdPreviewScroll.setVisibility(View.GONE);
             extraVdPreviewContainer.removeAllViews();
+            extraVdThumbViews.clear();
+            lastExtraVdLayoutSig = "";
             btnCloseExtraVds.setVisibility(View.GONE);
             return;
         }
@@ -7413,7 +7454,33 @@ public class MainActivity extends Activity {
         tvExtraVdStatus.setVisibility(View.VISIBLE);
         extraVdPreviewScroll.setVisibility(View.VISIBLE);
         btnCloseExtraVds.setVisibility(View.VISIBLE);
+
+        StringBuilder sigSb = new StringBuilder();
+        for (int i = 0; i < extras.size(); i++) {
+            org.json.JSONObject it = extras.get(i);
+            boolean hasThumb = (thumbs != null && i < thumbs.size() && thumbs.get(i) != null);
+            sigSb.append(it.optInt("display_id", -1)).append('|')
+                    .append(it.optString("label", "")).append('|')
+                    .append(it.optString("package", "")).append('|')
+                    .append(it.optString("pulled_out_package", "")).append('|')
+                    .append(hasThumb ? '1' : '0').append(';');
+        }
+        String newSig = sigSb.toString();
+        if (newSig.equals(lastExtraVdLayoutSig) && extraVdPreviewContainer.getChildCount() == extras.size()) {
+            for (int i = 0; i < extras.size(); i++) {
+                int did = extras.get(i).optInt("display_id", -1);
+                android.graphics.Bitmap bmp = (thumbs != null && i < thumbs.size()) ? thumbs.get(i) : null;
+                android.widget.ImageView iv = extraVdThumbViews.get(did);
+                if (iv != null && bmp != null) {
+                    iv.setImageBitmap(bmp);
+                }
+            }
+            return;
+        }
+        final int savedScrollX = extraVdPreviewScroll.getScrollX();
+        lastExtraVdLayoutSig = newSig;
         extraVdPreviewContainer.removeAllViews();
+        extraVdThumbViews.clear();
 
         android.content.pm.PackageManager pm = getPackageManager();
         for (int i = 0; i < extras.size(); i++) {
@@ -7492,6 +7559,7 @@ public class MainActivity extends Activity {
                 iv.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
                         android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
                         android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+                extraVdThumbViews.put(did, iv);
                 thumbBox.addView(iv);
             } else {
                 TextView tvEmpty = new TextView(this);
@@ -7515,6 +7583,9 @@ public class MainActivity extends Activity {
                 if (isPulledOut) {
                     new Thread(() -> {
                         boolean ok = ShizukuBridge.pushAppBackToExtraVd(getApplicationContext(), did, targetPkg, targetUid);
+                        if (ok) {
+                            VirtualDisplayOverlay.dismissReturnExtraVdPillIfMatches(did);
+                        }
                         runOnUiThread(() -> {
                             v.setEnabled(true);
                             Toast.makeText(this,
@@ -7533,6 +7604,10 @@ public class MainActivity extends Activity {
                         final boolean fOk = ok;
                         runOnUiThread(() -> {
                             v.setEnabled(true);
+                            if (fOk) {
+                                VirtualDisplayOverlay.showReturnToExtraVdPill(
+                                        getApplicationContext(), did, label, targetPkg, targetUid);
+                            }
                             Toast.makeText(this,
                                     fOk ? getString(R.string.toast_extra_vd_pulled_main, fAppLabel)
                                         : getString(R.string.toast_extra_vd_action_failed),
@@ -7565,6 +7640,7 @@ public class MainActivity extends Activity {
                 v.setEnabled(false);
                 new Thread(() -> {
                     boolean closed = ShizukuBridge.destroyExtraVirtualDisplay(getApplicationContext(), did);
+                    VirtualDisplayOverlay.dismissReturnExtraVdPillIfMatches(did);
                     runOnUiThread(() -> {
                         if (closed) {
                             Toast.makeText(this, getString(R.string.toast_extra_vd_closed_one, did), Toast.LENGTH_SHORT).show();
@@ -7576,6 +7652,9 @@ public class MainActivity extends Activity {
             });
 
             extraVdPreviewContainer.addView(tile);
+        }
+        if (savedScrollX > 0) {
+            extraVdPreviewScroll.post(() -> extraVdPreviewScroll.scrollTo(savedScrollX, 0));
         }
     }
 
@@ -7808,6 +7887,11 @@ public class MainActivity extends Activity {
         if (segScreenLease != null) {
             setSelectedSegmentByTag(segScreenLease,
                     ScreenLeaseManager.isEnabled(this) ? "on" : "off");
+        }
+        if (segMaxExtraVds != null) {
+            int curMax = ShizukuBridge.getMaxExtraVirtualDisplays(this);
+            String tag = curMax <= 2 ? "2" : (curMax <= 3 ? "3" : (curMax <= 5 ? "5" : "8"));
+            setSelectedSegmentByTag(segMaxExtraVds, tag);
         }
         boolean vdEnabled = !ShizukuBridge.MODE_MAIN.equals(launchMode);
         if (btnVdPip != null) {

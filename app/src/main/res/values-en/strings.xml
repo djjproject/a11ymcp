@@ -1143,6 +1143,12 @@ Proceed?</string>
     <string name="dlg_var_delete_msg_fmt">Delete variable \'%1$s\'?</string>
     <string name="dlg_vars_clear_title">Clear All Variables</string>
     <string name="dlg_vars_clear_msg_fmt">Delete all %1$d saved variables?</string>
+    <string name="label_max_extra_vds">Max headless displays (8GB: 2–3 · 12GB: 5 · 16GB+: 8)</string>
+    <string name="opt_max_extra_vds_2">2</string>
+    <string name="opt_max_extra_vds_3">3</string>
+    <string name="opt_max_extra_vds_5">5</string>
+    <string name="opt_max_extra_vds_8">8</string>
+    <string name="toast_max_extra_vds">Max headless displays: %1$d</string>
     <string name="label_screen_lease">Screen Lease (Exclusive Lock)</string>
     <string name="opt_lease_lock">Lock</string>
     <string name="opt_lease_allow">Allow</string>
@@ -1352,6 +1358,7 @@ Proceed?</string>
     <string name="vd_error_fmt">Error: %1$s</string>
     <string name="vdo_create_failed">Virtual display creation failed</string>
     <string name="vdo_move_fullscreen">Move to full screen</string>
+    <string name="vdo_to_extra_vd">↩ Back to VD #%1$d</string>
     <string name="vdo_to_pip">To PiP</string>
     <string name="vdo_hide_pip">Hide PiP button</string>
     <string name="vdo_prepare_failed">Virtual display preparation failed</string>

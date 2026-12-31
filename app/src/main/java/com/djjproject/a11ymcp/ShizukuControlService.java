@@ -379,7 +379,8 @@ public class ShizukuControlService extends Binder {
                 boolean isolateFocus = data.dataAvail() > 0 && data.readInt() != 0;
                 boolean screenOffRun = data.dataAvail() > 0 && data.readInt() != 0;
                 boolean desktopMode = data.dataAvail() > 0 && data.readInt() != 0;
-                String res = createExtraVirtualDisplay(w, h, dpi, label, isolateFocus, screenOffRun, desktopMode);
+                int maxExtra = data.dataAvail() > 0 ? Math.max(1, Math.min(data.readInt(), 8)) : MAX_EXTRA_VDS;
+                String res = createExtraVirtualDisplay(w, h, dpi, label, isolateFocus, screenOffRun, desktopMode, maxExtra);
                 reply.writeNoException();
                 reply.writeString(res);
                 return true;
@@ -1869,16 +1870,18 @@ public class ShizukuControlService extends Binder {
             String rawLabel,
             boolean isolateFocus,
             boolean screenOffRun,
-            boolean desktopMode) {
+            boolean desktopMode,
+            int maxExtra) {
         JSONObject obj = new JSONObject();
         ImageReader reader = null;
         VirtualDisplay extraVd = null;
+        int effMaxExtra = Math.max(1, Math.min(maxExtra, 8));
         try {
-            if (extraVds.size() >= MAX_EXTRA_VDS) {
+            if (extraVds.size() >= effMaxExtra) {
                 obj.put("ok", false);
                 obj.put("error", "max_virtual_displays_reached");
-                obj.put("max_extra", MAX_EXTRA_VDS);
-                obj.put("max_total", MAX_EXTRA_VDS + 1);
+                obj.put("max_extra", effMaxExtra);
+                obj.put("max_total", effMaxExtra + 1);
                 return obj.toString();
             }
             int reqW = Math.max(360, Math.min(width > 0 ? width : 1080, 2560));
@@ -1981,7 +1984,8 @@ public class ShizukuControlService extends Binder {
             obj.put("used_flags", usedFlags);
             obj.put("is_primary", false);
             obj.put("active_count", (virtualDisplayId > 0 ? 1 : 0) + extraVds.size());
-            obj.put("max_total", MAX_EXTRA_VDS + 1);
+            obj.put("max_extra", effMaxExtra);
+            obj.put("max_total", effMaxExtra + 1);
             android.util.Log.i("ShizukuControl", "createExtraVirtualDisplay id=" + did + " label=" + safeLabel + " activeExtras=" + extraVds.size());
             return obj.toString();
         } catch (Throwable t) {

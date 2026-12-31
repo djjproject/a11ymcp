@@ -884,6 +884,23 @@ public class ShizukuBridge {
     }
 
     public static final int MAX_EXTRA_VIRTUAL_DISPLAYS = ShizukuControlService.MAX_EXTRA_VDS;
+    public static final String PREF_MAX_EXTRA_VDS = "vd_max_extra_count";
+
+    public static int getMaxExtraVirtualDisplays(Context ctx) {
+        if (ctx == null) return MAX_EXTRA_VIRTUAL_DISPLAYS;
+        int v = ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .getInt(PREF_MAX_EXTRA_VDS, MAX_EXTRA_VIRTUAL_DISPLAYS);
+        return Math.max(1, Math.min(v, 8));
+    }
+
+    public static void setMaxExtraVirtualDisplays(Context ctx, int count) {
+        if (ctx == null) return;
+        int clamped = Math.max(1, Math.min(count, 8));
+        ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(PREF_MAX_EXTRA_VDS, clamped)
+                .apply();
+    }
 
     public static String createExtraVirtualDisplay(
             Context ctx,
@@ -907,6 +924,7 @@ public class ShizukuBridge {
             data.writeInt(isVdIsolateFocus(ctx) ? 1 : 0);
             data.writeInt(isVdScreenOffRun(ctx) ? 1 : 0);
             data.writeInt(desktopMode ? 1 : 0);
+            data.writeInt(getMaxExtraVirtualDisplays(ctx));
             b.transact(ShizukuControlService.TX_CREATE_EXTRA_VD, data, reply, 0);
             reply.readException();
             String res = reply.readString();
