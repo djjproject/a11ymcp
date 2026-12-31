@@ -1143,7 +1143,7 @@
     <string name="dlg_var_delete_msg_fmt">변수 \'%1$s\'를 삭제할까요?</string>
     <string name="dlg_vars_clear_title">저장된 변수 전체 삭제</string>
     <string name="dlg_vars_clear_msg_fmt">저장된 변수 %1$d개를 모두 삭제할까요?</string>
-    <string name="label_max_extra_vds">헤드리스 디스플레이 최대 개수 (8GB: 2~3 · 12GB: 5 · 16GB+: 8)</string>
+    <string name="label_max_extra_vds">헤드리스 디스플레이 최대 개수\n(8GB: 2~3 · 12GB: 5 · 16GB+: 8)</string>
     <string name="opt_max_extra_vds_2">2개</string>
     <string name="opt_max_extra_vds_3">3개</string>
     <string name="opt_max_extra_vds_5">5개</string>
