@@ -361,9 +361,13 @@
     <string name="opt_routine_disp_virtual">Virtual display</string>
     <string name="opt_routine_disp_desktop">Desktop (1920×1080)</string>
     <string name="opt_routine_disp_main">Own (Display 0)</string>
+    <string name="opt_routine_disp_headless">Headless (auto-create &amp; close dedicated VD)</string>
+    <string name="opt_routine_disp_headless_desktop">Headless Desktop (1920×1080 dedicated VD)</string>
     <string name="badge_disp_virtual">[Virtual]</string>
     <string name="badge_disp_desktop">[Desktop]</string>
     <string name="badge_disp_main">[Own (Display 0)]</string>
+    <string name="badge_disp_headless">[Headless]</string>
+    <string name="badge_disp_headless_desktop">[Headless Desktop]</string>
     <string name="badge_disp_default">[Default]</string>
     <string name="cd_more_options">More options</string>
     <string name="menu_view_script">View script</string>
@@ -1624,7 +1628,7 @@ Proceed?</string>
     <string name="script_api_list_vars_desc">List variable keys in the SQLite persistent KV store.</string>
     <string name="script_api_now_ms_desc">Return the current Unix epoch time in milliseconds.</string>
     <string name="script_api_wait_for_text_desc">Shortcut helper for a11y_wait_for_node.</string>
-    <string name="script_api_env_desc">Read-only metadata object: { flavor, run_id, source, display_mode, args }.</string>
+    <string name="script_api_env_desc">Read-only metadata object: { flavor, run_id, source, display_mode, display_id, args }.</string>
     <string name="script_api_lease_non_screen">Non-screen routines (no screen tools/runRoutine and display_mode=default) run immediately without a screen lease.</string>
     <string name="script_api_lease_trigger_screen">Screen routines from triggers (trigger:*) are skipped immediately without waiting while the screen is in use (one_shot/cooldown are not consumed).</string>
     <string name="script_api_lease_schedule_screen">Screen routines from scheduled tasks (schedule) wait up to 60 seconds for the screen lease to be released.</string>

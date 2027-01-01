@@ -38,13 +38,14 @@ Since the app's `Routines` tab provides `Edit` and `Import (JSON)`, create new r
 | `listVars(query?)` | Lists variable keys (`string[]`) stored in persistent KV storage. |
 | `nowMs()` | Returns current Unix epoch time in milliseconds (`number`). |
 | `waitForText(text, timeoutMs?)` | Shorthand wrapper for `a11y_wait_for_node`. |
-| `env` | Read-only metadata object: `{ flavor, run_id, source, display_mode, args }` |
+| `env` | Read-only metadata object: `{ flavor, run_id, source, display_mode, display_id, args }` |
 
 ### `env` Fields
 - `flavor`: `"full"` or `"lite"`
 - `run_id`: Current execution ID (e.g. `"run_a1b2c3d4e5f6"`)
 - `source`: Trigger source (`"ai"`, `"user"`, `"schedule"`, `"trigger:*"`, etc.)
-- `display_mode`: Active display mode (`"virtual"`, `"desktop"`, `"main"`)
+- `display_mode`: Active display mode (`"virtual"`, `"desktop"`, `"main"`, `"headless"`, `"headless_desktop"`)
+- `display_id`: Bound dedicated headless virtual display ID (`integer`) when `display_mode` is `"headless"` or `"headless_desktop"`, otherwise `null`
 - `args`: Arguments object passed via `a11y_automation_run` or `runRoutine` (`{}`)
 
 ---
@@ -71,7 +72,7 @@ A11yMCP uses **`ScreenLeaseManager`** to prevent external AI agents and local ro
 A routine is classified as a **screen routine** (acquiring the screen lease) if any of the following hold:
 1. Its code references any screen read/control MCP tool (`a11y_dump`, `a11y_screenshot`, `a11y_pixel_color`, `a11y_wait_for_node`, `a11y_ocr`, `a11y_tap`, `a11y_double_tap`, `a11y_multi_tap`, `a11y_tap_sequence`, `a11y_long_press`, `a11y_swipe`, `a11y_pinch_zoom`, `a11y_click_node`, `a11y_set_text`, `a11y_scroll`, `a11y_scroll_to`, `a11y_global_action`, `a11y_launch_app`, `a11y_open_url`, `a11y_force_stop_app`, `a11y_set_display_mode`, `a11y_virtual_display_visibility`, `a11y_virtual_display_create`, `a11y_virtual_display_close`, `a11y_handover`, `a11y_guide_user`, `a11y_batch`, `a11y_wake_screen`, `a11y_read_list`, `a11y_return_to`, `a11y_notification_click`).
 2. It calls `waitForText(...)` or `runRoutine(...)` *(conservatively treated as screen-using since a subroutine may touch the screen)*.
-3. Its `display_mode` is explicitly set to something other than `"default"` (`"virtual"`, `"desktop"`, `"main"`).
+3. Its `display_mode` is explicitly set to something other than `"default"` (`"virtual"`, `"desktop"`, `"main"`, `"headless"`, `"headless_desktop"`).
 
 > **Non-screen routines**: Background routines (HTTP requests, `getVar`/`setVar`, notification reads/sends, battery/device status, clipboard/file ops) do **not** acquire the screen lease and run immediately even while an AI or another routine is using the screen. *(If a dynamically constructed tool name invokes a screen tool at runtime, the lease is checked then and returns `busy` on conflict.)*
 
@@ -100,7 +101,7 @@ A routine is classified as a **screen routine** (acquiring the screen lease) if 
 | `code` | `string` | Required | `goja` JS code verified with `a11y_script_run` |
 | `timeout_sec` | `integer` | Optional | `0` (unlimited, default) or `>= 5` |
 | `tags` | `string[]` | Optional | Tags for filtering/search |
-| `display_mode` | `string` | Optional | Per-routine display mode: `default` (app setting), `virtual`, `desktop`, `main` (restored after run) |
+| `display_mode` | `string` | Optional | Per-routine display mode: `default` (app setting), `virtual`, `desktop`, `main` (restored after run), `headless` (auto-creates/closes dedicated headless VD + auto-routes UI/app calls), or `headless_desktop` (1920×1080 headless VD) |
 
 ### Routine MCP Tools
 - `a11y_script_api`: Inspect built-in API signatures, blocked tools, and examples
@@ -333,7 +334,7 @@ The `Import` button (`AutomationBackupHelper`) requires a bundle JSON (`.a11ymcp
 
 - Top-level `"format"` must be `"a11ymcp_automation_bundle"` with ≥ 1 object in `"routines"`.
 - Matching `id` overwrites by default (or clones with a new ID depending on conflict option).
-- `display_mode`: `default`, `virtual`, `desktop`, or `main`.
+- `display_mode`: `default`, `virtual`, `desktop`, `main`, `headless`, or `headless_desktop`.
 - Bundles may also include `"scheduled_tasks"`, `"notification_triggers"`, and `"script_vars"`.
 
 ---

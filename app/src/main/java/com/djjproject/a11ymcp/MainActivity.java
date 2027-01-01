@@ -10665,6 +10665,8 @@ public class MainActivity extends Activity {
         if ("virtual".equals(mode)) return getString(R.string.badge_disp_virtual);
         if ("desktop".equals(mode)) return getString(R.string.badge_disp_desktop);
         if ("main".equals(mode)) return getString(R.string.badge_disp_main);
+        if ("headless".equals(mode)) return getString(R.string.badge_disp_headless);
+        if ("headless_desktop".equals(mode)) return getString(R.string.badge_disp_headless_desktop);
         return "";
     }
 
@@ -12796,12 +12798,14 @@ public class MainActivity extends Activity {
     }
 
     private void showRoutineDisplayModeDialog(AutomationStore.Routine r) {
-        final String[] modes = new String[]{"default", "virtual", "desktop", "main"};
+        final String[] modes = new String[]{"default", "virtual", "desktop", "main", "headless", "headless_desktop"};
         final String[] labels = new String[]{
                 getString(R.string.opt_routine_disp_default),
                 getString(R.string.opt_routine_disp_virtual),
                 getString(R.string.opt_routine_disp_desktop),
-                getString(R.string.opt_routine_disp_main)
+                getString(R.string.opt_routine_disp_main),
+                getString(R.string.opt_routine_disp_headless),
+                getString(R.string.opt_routine_disp_headless_desktop)
         };
         int checked = 0;
         for (int i = 0; i < modes.length; i++) {

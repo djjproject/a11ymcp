@@ -65,7 +65,7 @@ public final class AutomationStore {
         public String description = "";
         public String code = "";
         public int timeoutSec = 0;
-        public String displayMode = "default"; // default | virtual | desktop | main
+        public String displayMode = "default"; // default | virtual | desktop | main | headless | headless_desktop
         public boolean favorite = false;
         public List<String> tags = new ArrayList<>();
         public String storeId = "";
@@ -399,10 +399,16 @@ public final class AutomationStore {
     public static String normalizeDisplayMode(String mode) {
         if (mode == null) return "default";
         String m = mode.trim().toLowerCase(Locale.US);
-        if ("virtual".equals(m) || "desktop".equals(m) || "main".equals(m)) {
+        if ("virtual".equals(m) || "desktop".equals(m) || "main".equals(m)
+                || "headless".equals(m) || "headless_desktop".equals(m)) {
             return m;
         }
         return "default";
+    }
+
+    public static boolean isHeadlessDisplayMode(String mode) {
+        String m = normalizeDisplayMode(mode);
+        return "headless".equals(m) || "headless_desktop".equals(m);
     }
 
     public static synchronized JSONObject saveRoutine(

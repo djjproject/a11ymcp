@@ -32,6 +32,11 @@ public final class ScriptRunner {
     private static volatile String activeLeaseLabel = "";
     private static volatile String activeCallerClientId = null;
     private static volatile boolean activeScreenLeaseHeld = false;
+    private static volatile int activeDisplayId = -1;
+
+    public static int getActiveDisplayId() {
+        return activeDisplayId;
+    }
     private static final Deque<String> recentLogs = new ArrayDeque<>();
 
     private ScriptRunner() {
@@ -275,7 +280,40 @@ public final class ScriptRunner {
                 String prevMode = null;
                 boolean prevIsolateFocus = true;
                 boolean switchedMode = false;
-                if (!McpToolConfig.isLiteFlavor(ctx) && !"default".equals(mode)) {
+                int createdHeadlessDid = -1;
+                boolean headlessMode = AutomationStore.isHeadlessDisplayMode(mode);
+                if (!McpToolConfig.isLiteFlavor(ctx) && headlessMode) {
+                    boolean isDesktopHd = "headless_desktop".equals(mode);
+                    int hdW = isDesktopHd ? 1920 : 1080;
+                    int hdH = isDesktopHd ? 1080 : 2400;
+                    int hdDpi = isDesktopHd ? 240 : 420;
+                    String rawName = !rId.isEmpty() ? rId : srcLabel;
+                    try {
+                        if (!rId.isEmpty()) {
+                            AutomationStore.Routine rt = AutomationStore.getById(ctx, rId);
+                            if (rt != null && rt.name != null && !rt.name.trim().isEmpty()) {
+                                rawName = rt.name.trim();
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    String vdLabel = "routine-" + rawName;
+                    String createRaw = ShizukuBridge.createExtraVirtualDisplay(ctx, hdW, hdH, hdDpi, vdLabel, isDesktopHd);
+                    try {
+                        JSONObject cObj = new JSONObject(createRaw);
+                        if (cObj.optBoolean("ok", false) && cObj.optInt("display_id", -1) > 0) {
+                            createdHeadlessDid = cObj.optInt("display_id", -1);
+                        } else {
+                            res.put("ok", false);
+                            res.put("error", "headless_vd_create_failed: " + cObj.optString("error", createRaw));
+                            return res;
+                        }
+                    } catch (Exception ce) {
+                        res.put("ok", false);
+                        res.put("error", "headless_vd_create_failed: " + createRaw);
+                        return res;
+                    }
+                } else if (!McpToolConfig.isLiteFlavor(ctx) && !"default".equals(mode)) {
                     prevMode = ShizukuBridge.getLaunchMode(ctx);
                     prevIsolateFocus = ShizukuBridge.isVdIsolateFocus(ctx);
                     if (!mode.equals(prevMode)) {
@@ -298,6 +336,7 @@ public final class ScriptRunner {
                 activeLeaseLabel = leaseLabel;
                 activeCallerClientId = callerClientId;
                 activeScreenLeaseHeld = preAcquiredLease;
+                activeDisplayId = createdHeadlessDid;
                 boolean bypassSecureScreen = !RiskGuard.isApplyGuardsToRoutines(ctx);
                 if (bypassSecureScreen) {
                     MainActivity.setRoutineSecureScreenBypass(true);
@@ -307,7 +346,8 @@ public final class ScriptRunner {
                     env.put("flavor", McpToolConfig.isLiteFlavor(ctx) ? "lite" : "full");
                     env.put("run_id", runId);
                     env.put("source", activeSource);
-                    env.put("display_mode", ShizukuBridge.getEffectiveLaunchMode(ctx));
+                    env.put("display_mode", createdHeadlessDid > 0 ? mode : ShizukuBridge.getEffectiveLaunchMode(ctx));
+                    env.put("display_id", createdHeadlessDid > 0 ? createdHeadlessDid : JSONObject.NULL);
                     env.put("args", initialArgs != null ? initialArgs : new JSONObject());
 
                     String rpcUrl = "http://127.0.0.1:" + (serverPort > 0 ? serverPort : McpBridgeService.getServerPort(ctx))
@@ -330,6 +370,13 @@ public final class ScriptRunner {
                 } finally {
                     if (bypassSecureScreen) {
                         MainActivity.setRoutineSecureScreenBypass(false);
+                    }
+                    activeDisplayId = -1;
+                    if (createdHeadlessDid > 0) {
+                        try {
+                            ShizukuBridge.destroyExtraVirtualDisplay(ctx, createdHeadlessDid);
+                        } catch (Throwable ignored) {
+                        }
                     }
                     if (switchedMode && prevMode != null) {
                         ShizukuBridge.setLaunchMode(ctx, prevMode);
@@ -379,7 +426,7 @@ public final class ScriptRunner {
         globals.put(fnDoc("listVars(query?)", scriptApiText(localizedCtx, R.string.script_api_list_vars_desc, "List variable keys in the SQLite persistent KV store.")));
         globals.put(fnDoc("nowMs()", scriptApiText(localizedCtx, R.string.script_api_now_ms_desc, "Return the current Unix epoch time in milliseconds.")));
         globals.put(fnDoc("waitForText(text, timeoutMs?)", scriptApiText(localizedCtx, R.string.script_api_wait_for_text_desc, "Shortcut helper for a11y_wait_for_node.")));
-        globals.put(fnDoc("env", scriptApiText(localizedCtx, R.string.script_api_env_desc, "Read-only metadata object: { flavor, run_id, source, display_mode, args }.")));
+        globals.put(fnDoc("env", scriptApiText(localizedCtx, R.string.script_api_env_desc, "Read-only metadata object: { flavor, run_id, source, display_mode, display_id, args }.")));
         api.put("globals", globals);
 
         JSONArray blocked = new JSONArray(ctx != null

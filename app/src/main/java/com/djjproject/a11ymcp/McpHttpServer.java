@@ -2573,7 +2573,7 @@ public class McpHttpServer {
         autoTagsArr.put("items", propDef("string", "Tag name"));
         autoTagsArr.put("description", "Optional tags array");
         autoSaveProps.put("tags", autoTagsArr);
-        autoSaveProps.put("display_mode", propDef("string", "Optional per-routine launch display mode: default (app setting), virtual, desktop, or main (restores after run)"));
+        autoSaveProps.put("display_mode", propDef("string", "Optional per-routine launch display mode: default (app setting), virtual, desktop, main, headless (auto-creates/closes a dedicated headless VD and auto-routes UI/app calls), or headless_desktop (1920x1080 dedicated headless VD)"));
         tools.put(toolDef("a11y_automation_save", "Save or update a reusable JS automation routine so the user can run it standalone without AI.", autoSaveProps));
 
         JSONObject autoIdProps = new JSONObject();
@@ -2625,6 +2625,11 @@ public class McpHttpServer {
             "a11y_key", "a11y_global_action", "a11y_find_nodes",
             "a11y_wait_for_node", "a11y_wait_for_change", "a11y_get_current_app",
             "a11y_batch", "a11y_screen_info"
+    ));
+
+    private static final java.util.Set<String> ROUTINE_EXTRA_DISPLAY_ID_TOOLS = new HashSet<>(Arrays.asList(
+            "a11y_launch_app", "a11y_open_url", "a11y_multi_tap",
+            "a11y_tap_sequence", "a11y_pinch_zoom", "a11y_read_list", "a11y_return_to"
     ));
 
     private static final java.util.Map<String, java.util.Set<String>> FAST_SLIM_PROPS = buildFastSlimProps();
@@ -2816,6 +2821,12 @@ public class McpHttpServer {
                 McpScopeConfig.SCOPE_READ, McpScopeConfig.SCOPE_CONTROL));
         AuthContext scriptAuth = new AuthContext("script", "goja-script", fullScopes, false);
         JSONObject toolArgs = args != null ? args : new JSONObject();
+        int routineDid = ScriptRunner.getActiveDisplayId();
+        if (routineDid > 0
+                && (DISPLAY_ID_AWARE_TOOLS.contains(cleanTool) || ROUTINE_EXTRA_DISPLAY_ID_TOOLS.contains(cleanTool))
+                && (!toolArgs.has("display_id") || toolArgs.isNull("display_id"))) {
+            toolArgs.put("display_id", routineDid);
+        }
         resetScreenOffTimeout();
         String activeRunId = ScriptRunner.getActiveRunId();
         if (ScreenLeaseManager.isScreenTool(cleanTool) && !ScriptRunner.hasActiveScreenLease()) {

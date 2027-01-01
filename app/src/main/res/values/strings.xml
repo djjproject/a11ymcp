@@ -361,9 +361,13 @@
     <string name="opt_routine_disp_virtual">가상 디스플레이</string>
     <string name="opt_routine_disp_desktop">데스크탑 (1920×1080)</string>
     <string name="opt_routine_disp_main">자체 (Display 0)</string>
+    <string name="opt_routine_disp_headless">헤드리스 (전용 VD 자동 생성·정리)</string>
+    <string name="opt_routine_disp_headless_desktop">헤드리스 데스크탑 (1920×1080 전용 VD)</string>
     <string name="badge_disp_virtual">[가상]</string>
     <string name="badge_disp_desktop">[데스크탑]</string>
     <string name="badge_disp_main">[자체(Display 0)]</string>
+    <string name="badge_disp_headless">[헤드리스]</string>
+    <string name="badge_disp_headless_desktop">[헤드리스 데스크탑]</string>
     <string name="badge_disp_default">[기본]</string>
     <string name="cd_more_options">더보기</string>
     <string name="menu_view_script">스크립트 보기</string>
@@ -1624,7 +1628,7 @@
     <string name="script_api_list_vars_desc">SQLite 영속 KV 저장소에 저장된 변수 키 목록을 반환합니다.</string>
     <string name="script_api_now_ms_desc">현재 Unix Epoch 시간을 밀리초 단위로 반환합니다.</string>
     <string name="script_api_wait_for_text_desc">a11y_wait_for_node의 간편 헬퍼입니다.</string>
-    <string name="script_api_env_desc">읽기 전용 메타데이터 객체: { flavor, run_id, source, display_mode, args }.</string>
+    <string name="script_api_env_desc">읽기 전용 메타데이터 객체: { flavor, run_id, source, display_mode, display_id, args }.</string>
     <string name="script_api_lease_non_screen">화면 도구/runRoutine을 사용하지 않고 display_mode=default인 비화면 루틴은 화면 리스 없이 즉시 실행됩니다.</string>
     <string name="script_api_lease_trigger_screen">트리거(trigger:*)로 실행되는 화면 루틴은 화면 사용 중 대기하지 않고 즉시 건너뜁니다(one_shot/cooldown은 소모되지 않음).</string>
     <string name="script_api_lease_schedule_screen">예약 작업(schedule)의 화면 루틴은 화면 리스가 해제될 때까지 최대 60초 대기합니다.</string>
