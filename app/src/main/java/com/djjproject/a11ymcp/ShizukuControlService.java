@@ -57,6 +57,7 @@ public class ShizukuControlService extends Binder {
     public static final int TX_MOVE_EXTRA_VD_TO_MAIN = IBinder.FIRST_CALL_TRANSACTION + 22;
     public static final int TX_TOUCH_EXTRA_VD_ACTIVITY = IBinder.FIRST_CALL_TRANSACTION + 23;
     public static final int TX_SET_EXTRA_VD_IDLE_TIMEOUT = IBinder.FIRST_CALL_TRANSACTION + 24;
+    public static final int TX_SET_EXTRA_VD_SURFACE = IBinder.FIRST_CALL_TRANSACTION + 25;
     public static final int MAX_EXTRA_VDS = 3;
     // Shizuku UserService official destroy transaction (rikka.shizuku.ShizukuProvider.USER_SERVICE_TRANSACTION_destroy)
     public static final int TX_SHIZUKU_DESTROY = 16777114;
@@ -81,6 +82,7 @@ public class ShizukuControlService extends Binder {
         volatile long lastThumbMs = 0L;
         volatile long thumbRequestedMs = 0L;
         volatile int thumbMaxWidth = 240;
+        volatile Surface previewSurface = null;
 
         ExtraVdSession(
                 int displayId,
@@ -518,6 +520,15 @@ public class ShizukuControlService extends Binder {
                 scheduleExtraVdIdleSweeperIfNeeded();
                 reply.writeNoException();
                 reply.writeInt(extraVdIdleTimeoutMin);
+                return true;
+            }
+            case TX_SET_EXTRA_VD_SURFACE: {
+                data.enforceInterface(DESCRIPTOR);
+                int targetId = data.readInt();
+                Surface surf = data.readInt() != 0 ? Surface.CREATOR.createFromParcel(data) : null;
+                boolean ok = setExtraVdSurface(targetId, surf);
+                reply.writeNoException();
+                reply.writeInt(ok ? 1 : 0);
                 return true;
             }
             case TX_SHIZUKU_DESTROY: {
@@ -2162,9 +2173,48 @@ public class ShizukuControlService extends Binder {
         }
     }
 
+    private boolean setExtraVdSurface(int targetDisplayId, Surface surface) {
+        ExtraVdSession s = extraVds.get(targetDisplayId);
+        if (s == null) {
+            if (surface != null) {
+                try { surface.release(); } catch (Throwable ignored) {}
+            }
+            return false;
+        }
+        synchronized (s) {
+            Surface prev = s.previewSurface;
+            try {
+                if (surface != null && surface.isValid()) {
+                    s.virtualDisplay.setSurface(surface);
+                    s.previewSurface = surface;
+                } else {
+                    s.virtualDisplay.setSurface(s.surface);
+                    s.previewSurface = null;
+                    if (surface != null) {
+                        try { surface.release(); } catch (Throwable ignored) {}
+                    }
+                }
+                if (prev != null && prev != s.previewSurface) {
+                    try { prev.release(); } catch (Throwable ignored) {}
+                }
+                return true;
+            } catch (Throwable t) {
+                try { s.virtualDisplay.setSurface(s.surface); } catch (Throwable ignored) {}
+                s.previewSurface = null;
+                if (surface != null) {
+                    try { surface.release(); } catch (Throwable ignored) {}
+                }
+                if (prev != null && prev != surface) {
+                    try { prev.release(); } catch (Throwable ignored) {}
+                }
+                return false;
+            }
+        }
+    }
+
     private byte[] captureExtraVdThumbnail(int targetDisplayId, int maxWidth) {
         ExtraVdSession s = extraVds.get(targetDisplayId);
-        if (s == null) return null;
+        if (s == null || s.previewSurface != null) return null;
         int clampedW = Math.max(120, Math.min(maxWidth > 0 ? maxWidth : 240, 480));
         s.thumbMaxWidth = clampedW;
         long now = System.currentTimeMillis();
@@ -2345,6 +2395,11 @@ public class ShizukuControlService extends Binder {
         cleanupOrphanedSplitTasksOnDisplay(targetDisplayId);
         try { s.imageReader.setOnImageAvailableListener(null, null); } catch (Throwable ignored) {}
         try { s.virtualDisplay.release(); } catch (Throwable ignored) {}
+        Surface prevSurf = s.previewSurface;
+        s.previewSurface = null;
+        if (prevSurf != null) {
+            try { prevSurf.release(); } catch (Throwable ignored) {}
+        }
         try { s.imageReader.close(); } catch (Throwable ignored) {}
         stopExtraVdDrainHandlerIfIdle();
         if (virtualDisplayId <= 0 && extraVds.isEmpty()) {

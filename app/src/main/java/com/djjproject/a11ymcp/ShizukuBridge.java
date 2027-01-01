@@ -1089,6 +1089,33 @@ public class ShizukuBridge {
         }
     }
 
+    public static boolean setExtraVdSurface(int displayId, Surface surface) {
+        if (displayId <= 0) return false;
+        IBinder b = remoteBinder;
+        if (b == null || !b.pingBinder()) return false;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            data.writeInt(displayId);
+            if (surface != null && surface.isValid()) {
+                data.writeInt(1);
+                surface.writeToParcel(data, 0);
+            } else {
+                data.writeInt(0);
+            }
+            boolean ok = b.transact(ShizukuControlService.TX_SET_EXTRA_VD_SURFACE, data, reply, 0);
+            if (!ok) return false;
+            reply.readException();
+            return reply.readInt() == 1;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
     public static byte[] captureExtraVdThumbnail(int displayId, int maxWidth) {
         IBinder b = remoteBinder;
         if (b == null || !b.pingBinder() || displayId <= 0) {

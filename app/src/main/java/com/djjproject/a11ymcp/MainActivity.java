@@ -260,7 +260,7 @@ public class MainActivity extends Activity {
     private TextView tvExtraVdStatus;
     private android.widget.HorizontalScrollView extraVdPreviewScroll;
     private LinearLayout extraVdPreviewContainer;
-    private final java.util.Map<Integer, android.widget.ImageView> extraVdThumbViews = new java.util.HashMap<>();
+    private final java.util.Map<Integer, android.view.Surface> extraVdLiveSurfaces = new java.util.HashMap<>();
     private String lastExtraVdLayoutSig = "";
     private Button btnCloseExtraVds;
     private LinearLayout segMaxExtraVds;
@@ -1274,6 +1274,12 @@ public class MainActivity extends Activity {
         else if (navTab == 1) activeConnectSubTab = subTab;
         else if (navTab == 2) activeAutomationSubTab = subTab;
         else if (navTab == 4) activeSettingsSubTab = subTab;
+        if (clamped != 0 && !extraVdLiveSurfaces.isEmpty()) {
+            detachAllExtraVdLiveSurfaces();
+            lastExtraVdLayoutSig = "";
+        } else if (clamped == 0) {
+            lastExtraVdRefreshMs = 0L;
+        }
         if (pendingBackReturnPage >= 0 && clamped != 9) {
             pendingBackReturnPage = -1;
         }
@@ -7457,18 +7463,48 @@ public class MainActivity extends Activity {
         super.onBackPressed();
     }
 
+    private void detachExtraVdLiveSurface(int did) {
+        final android.view.Surface surf = extraVdLiveSurfaces.remove(did);
+        if (surf == null) return;
+        new Thread(() -> {
+            try {
+                ShizukuBridge.setExtraVdSurface(did, null);
+            } catch (Throwable ignored) {
+            } finally {
+                try { surf.release(); } catch (Throwable ignored) {}
+            }
+        }, "detach-extra-vd-surf-" + did).start();
+    }
+
+    private void detachAllExtraVdLiveSurfaces() {
+        if (extraVdLiveSurfaces.isEmpty()) return;
+        final java.util.Map<Integer, android.view.Surface> copy = new java.util.HashMap<>(extraVdLiveSurfaces);
+        extraVdLiveSurfaces.clear();
+        new Thread(() -> {
+            for (java.util.Map.Entry<Integer, android.view.Surface> e : copy.entrySet()) {
+                try {
+                    ShizukuBridge.setExtraVdSurface(e.getKey(), null);
+                } catch (Throwable ignored) {
+                } finally {
+                    if (e.getValue() != null) {
+                        try { e.getValue().release(); } catch (Throwable ignored) {}
+                    }
+                }
+            }
+        }, "detach-all-extra-vd-surfs").start();
+    }
+
     private void renderExtraVdPreviews(
             java.util.List<org.json.JSONObject> extras,
-            java.util.List<android.graphics.Bitmap> thumbs,
             String idsSummary) {
         if (tvExtraVdStatus == null || extraVdPreviewScroll == null || extraVdPreviewContainer == null || btnCloseExtraVds == null) {
             return;
         }
         if (extras == null || extras.isEmpty()) {
+            detachAllExtraVdLiveSurfaces();
             tvExtraVdStatus.setVisibility(View.GONE);
             extraVdPreviewScroll.setVisibility(View.GONE);
             extraVdPreviewContainer.removeAllViews();
-            extraVdThumbViews.clear();
             lastExtraVdLayoutSig = "";
             btnCloseExtraVds.setVisibility(View.GONE);
             return;
@@ -7481,29 +7517,20 @@ public class MainActivity extends Activity {
         StringBuilder sigSb = new StringBuilder();
         for (int i = 0; i < extras.size(); i++) {
             org.json.JSONObject it = extras.get(i);
-            boolean hasThumb = (thumbs != null && i < thumbs.size() && thumbs.get(i) != null);
             sigSb.append(it.optInt("display_id", -1)).append('|')
                     .append(it.optString("label", "")).append('|')
                     .append(it.optString("package", "")).append('|')
                     .append(it.optString("pulled_out_package", "")).append('|')
-                    .append(hasThumb ? '1' : '0').append(';');
+                    .append(it.optInt("width", 0)).append('x').append(it.optInt("height", 0)).append(';');
         }
         String newSig = sigSb.toString();
         if (newSig.equals(lastExtraVdLayoutSig) && extraVdPreviewContainer.getChildCount() == extras.size()) {
-            for (int i = 0; i < extras.size(); i++) {
-                int did = extras.get(i).optInt("display_id", -1);
-                android.graphics.Bitmap bmp = (thumbs != null && i < thumbs.size()) ? thumbs.get(i) : null;
-                android.widget.ImageView iv = extraVdThumbViews.get(did);
-                if (iv != null && bmp != null) {
-                    iv.setImageBitmap(bmp);
-                }
-            }
             return;
         }
         final int savedScrollX = extraVdPreviewScroll.getScrollX();
+        detachAllExtraVdLiveSurfaces();
         lastExtraVdLayoutSig = newSig;
         extraVdPreviewContainer.removeAllViews();
-        extraVdThumbViews.clear();
 
         android.content.pm.PackageManager pm = getPackageManager();
         for (int i = 0; i < extras.size(); i++) {
@@ -7574,26 +7601,71 @@ public class MainActivity extends Activity {
             thumbLp.bottomMargin = dp(8);
             thumbBox.setLayoutParams(thumbLp);
 
-            android.graphics.Bitmap bmp = (thumbs != null && i < thumbs.size()) ? thumbs.get(i) : null;
-            if (bmp != null) {
-                android.widget.ImageView iv = new android.widget.ImageView(this);
-                iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-                iv.setImageBitmap(bmp);
-                iv.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
-                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
-                extraVdThumbViews.put(did, iv);
-                thumbBox.addView(iv);
-            } else {
+            final int vdW = Math.max(360, item.optInt("width", 1080));
+            final int vdH = Math.max(640, item.optInt("height", 2400));
+            if (isPulledOut) {
                 TextView tvEmpty = new TextView(this);
-                tvEmpty.setText(isPulledOut
-                        ? getString(R.string.extra_vd_preview_on_main)
-                        : getString(R.string.extra_vd_preview_waiting));
+                tvEmpty.setText(getString(R.string.extra_vd_preview_on_main));
                 tvEmpty.setTextSize(11);
                 tvEmpty.setTextColor(0xFF9AA3B2);
                 tvEmpty.setGravity(android.view.Gravity.CENTER);
                 tvEmpty.setPadding(dp(8), dp(8), dp(8), dp(8));
                 thumbBox.addView(tvEmpty);
+            } else {
+                int boxMaxW = dp(144);
+                int boxMaxH = dp(200);
+                float aspect = (float) vdW / (float) vdH;
+                int tvW;
+                int tvH;
+                if (aspect >= ((float) boxMaxW / (float) boxMaxH)) {
+                    tvW = boxMaxW;
+                    tvH = Math.max(dp(48), Math.round(boxMaxW / aspect));
+                } else {
+                    tvH = boxMaxH;
+                    tvW = Math.max(dp(48), Math.round(boxMaxH * aspect));
+                }
+                android.view.TextureView tv = new android.view.TextureView(this);
+                android.widget.FrameLayout.LayoutParams tvLp = new android.widget.FrameLayout.LayoutParams(tvW, tvH);
+                tvLp.gravity = android.view.Gravity.CENTER;
+                tv.setLayoutParams(tvLp);
+                tv.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener() {
+                    @Override
+                    public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture st, int w, int h) {
+                        try {
+                            st.setDefaultBufferSize(vdW, vdH);
+                        } catch (Throwable ignored) {
+                        }
+                        final android.view.Surface surf = new android.view.Surface(st);
+                        android.view.Surface old = extraVdLiveSurfaces.put(did, surf);
+                        if (old != null && old != surf) {
+                            try { old.release(); } catch (Throwable ignored) {}
+                        }
+                        new Thread(() -> {
+                            boolean attached = ShizukuBridge.setExtraVdSurface(did, surf);
+                            if (!attached) {
+                                runOnUiThread(() -> {
+                                    if (extraVdLiveSurfaces.get(did) == surf) {
+                                        extraVdLiveSurfaces.remove(did);
+                                    }
+                                    try { surf.release(); } catch (Throwable ignored) {}
+                                });
+                            }
+                        }, "attach-extra-vd-surf-" + did).start();
+                    }
+
+                    @Override
+                    public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture st, int w, int h) {}
+
+                    @Override
+                    public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture st) {
+                        detachExtraVdLiveSurface(did);
+                        return true;
+                    }
+
+                    @Override
+                    public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture st) {}
+                });
+                thumbBox.addView(tv);
             }
 
             final String fAppLabel = appLabel;
@@ -7704,10 +7776,14 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(refresher);
+        detachAllExtraVdLiveSurfaces();
+        lastExtraVdLayoutSig = "";
+        lastExtraVdRefreshMs = 0L;
     }
 
     @Override
     protected void onDestroy() {
+        detachAllExtraVdLiveSurfaces();
         if (localLlmVoiceListener != null) {
             VoiceCommandManager.removeListener(localLlmVoiceListener);
             localLlmVoiceListener = null;
@@ -7930,14 +8006,13 @@ public class MainActivity extends Activity {
                 && !McpToolConfig.isLiteFlavor(this)) {
             if (ShizukuBridge.hasPermission()) {
                 long nowMs = android.os.SystemClock.uptimeMillis();
-                if (currentPage == 0 && (nowMs - lastExtraVdRefreshMs) >= 1500L
+                if (currentPage == 0 && (nowMs - lastExtraVdRefreshMs) >= 2000L
                         && extraVdRefreshing.compareAndSet(false, true)) {
                     lastExtraVdRefreshMs = nowMs;
                     new Thread(() -> {
                         try {
                             org.json.JSONArray arr = ShizukuBridge.listVirtualDisplaysOrNull();
                             final java.util.List<org.json.JSONObject> extras = new java.util.ArrayList<>();
-                            final java.util.List<android.graphics.Bitmap> thumbs = new java.util.ArrayList<>();
                             StringBuilder ids = new StringBuilder();
                             if (arr != null) {
                                 for (int i = 0; i < arr.length(); i++) {
@@ -7949,19 +8024,11 @@ public class MainActivity extends Activity {
                                         ids.append("#").append(did);
                                         String lbl = item.optString("label", "");
                                         if (!lbl.isEmpty()) ids.append("(").append(lbl).append(")");
-                                        android.graphics.Bitmap bmp = null;
-                                        if (did > 0) {
-                                            byte[] jpeg = ShizukuBridge.captureExtraVdThumbnail(did, 260);
-                                            if (jpeg != null && jpeg.length > 0) {
-                                                bmp = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
-                                            }
-                                        }
-                                        thumbs.add(bmp);
                                     }
                                 }
                             }
                             final String fIds = ids.toString();
-                            runOnUiThread(() -> renderExtraVdPreviews(extras, thumbs, fIds));
+                            runOnUiThread(() -> renderExtraVdPreviews(extras, fIds));
                         } finally {
                             extraVdRefreshing.set(false);
                         }
