@@ -1819,9 +1819,9 @@ public class McpHttpServer {
         JSONObject vdCreateProps = new JSONObject();
         vdCreateProps.put("label", propDef("string", "Optional short label for this virtual display session (e.g. work, shopping)."));
         vdCreateProps.put("package_name", propDef("string", "Optional app package name to launch onto the newly created virtual display immediately."));
-        vdCreateProps.put("width", propDef("integer", "Optional display width in pixels (360-2560, default 1080)."));
-        vdCreateProps.put("height", propDef("integer", "Optional display height in pixels (640-3840, default 2400)."));
-        vdCreateProps.put("dpi", propDef("integer", "Optional display density DPI (120-640, default 420)."));
+        vdCreateProps.put("width", propDef("integer", "Optional display width in pixels (360-2560, default: device native width, or 1920 in desktop_mode)."));
+        vdCreateProps.put("height", propDef("integer", "Optional display height in pixels (640-3840, default: device native height, or 1080 in desktop_mode)."));
+        vdCreateProps.put("dpi", propDef("integer", "Optional display density DPI (120-640, default: device native DPI, or 240 in desktop_mode)."));
         vdCreateProps.put("desktop_mode", propDef("boolean", "Optional desktop windowing mode for this virtual display (default false)."));
         tools.put(toolDef("a11y_virtual_display_create", "Create an additional independent headless Virtual Display session (configurable 2-8 extra in app UI, default 3, up to 9 total including primary) so multiple apps can run in parallel (Full only, requires Shizuku). Pass the returned display_id to UI tools (a11y_dump, a11y_click_node, a11y_screenshot, etc.) to target that display.", vdCreateProps));
 
@@ -5116,10 +5116,10 @@ public class McpHttpServer {
                 out.put("error", "Virtual display is only supported in Full build");
             } else {
                 String label = args.optString("label", "").trim();
-                int reqW = args.optInt("width", 1080);
-                int reqH = args.optInt("height", 2400);
-                int reqDpi = args.optInt("dpi", 420);
                 boolean desktopMode = args.optBoolean("desktop_mode", false);
+                int reqW = args.optInt("width", 0);
+                int reqH = args.optInt("height", 0);
+                int reqDpi = args.optInt("dpi", 0);
                 String raw = ShizukuBridge.createExtraVirtualDisplay(ctx, reqW, reqH, reqDpi, label, desktopMode);
                 try {
                     out = new JSONObject(raw);

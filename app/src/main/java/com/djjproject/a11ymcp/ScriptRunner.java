@@ -284,9 +284,9 @@ public final class ScriptRunner {
                 boolean headlessMode = AutomationStore.isHeadlessDisplayMode(mode);
                 if (!McpToolConfig.isLiteFlavor(ctx) && headlessMode) {
                     boolean isDesktopHd = "headless_desktop".equals(mode);
-                    int hdW = isDesktopHd ? 1920 : 1080;
-                    int hdH = isDesktopHd ? 1080 : 2400;
-                    int hdDpi = isDesktopHd ? 240 : 420;
+                    int hdW = isDesktopHd ? 1920 : 0;
+                    int hdH = isDesktopHd ? 1080 : 0;
+                    int hdDpi = isDesktopHd ? 240 : 0;
                     String rawName = !rId.isEmpty() ? rId : srcLabel;
                     try {
                         if (!rId.isEmpty()) {

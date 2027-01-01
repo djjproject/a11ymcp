@@ -957,6 +957,33 @@ public class ShizukuBridge {
         }
     }
 
+    public static int[] getDeviceDisplayMetrics(Context ctx) {
+        int w = 1080;
+        int h = 2400;
+        int dpi = 420;
+        if (ctx != null) {
+            try {
+                android.view.WindowManager wm = (android.view.WindowManager)
+                        ctx.getApplicationContext().getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null && wm.getDefaultDisplay() != null) {
+                    android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+                    wm.getDefaultDisplay().getRealMetrics(dm);
+                    int sw = Math.min(dm.widthPixels, dm.heightPixels);
+                    int sh = Math.max(dm.widthPixels, dm.heightPixels);
+                    if (sw > 0 && sh > 0) {
+                        w = sw;
+                        h = sh;
+                    }
+                    if (dm.densityDpi >= 120) {
+                        dpi = Math.max(160, dm.densityDpi);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return new int[]{w, h, dpi};
+    }
+
     public static String createExtraVirtualDisplay(
             Context ctx,
             int width,
@@ -968,13 +995,26 @@ public class ShizukuBridge {
         if (b == null) {
             return "{\"ok\":false,\"error\":\"Shizuku unavailable\"}";
         }
+        int effW = width;
+        int effH = height;
+        int effDpi = dpi;
+        if (desktopMode) {
+            if (effW <= 0) effW = 1920;
+            if (effH <= 0) effH = 1080;
+            if (effDpi <= 0) effDpi = 240;
+        } else if (effW <= 0 || effH <= 0 || effDpi <= 0) {
+            int[] dev = getDeviceDisplayMetrics(ctx);
+            if (effW <= 0) effW = dev[0];
+            if (effH <= 0) effH = dev[1];
+            if (effDpi <= 0) effDpi = dev[2];
+        }
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
         try {
             data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
-            data.writeInt(width);
-            data.writeInt(height);
-            data.writeInt(dpi);
+            data.writeInt(effW);
+            data.writeInt(effH);
+            data.writeInt(effDpi);
             data.writeString(label != null ? label : "");
             data.writeInt(isVdIsolateFocus(ctx) ? 1 : 0);
             data.writeInt(isVdScreenOffRun(ctx) ? 1 : 0);
