@@ -2290,6 +2290,7 @@ Read this guide and pair with my phone.
       btn.disabled = true;
       document.getElementById('oc-log').textContent = 'Starting one-click batch provisioning...';
 
+      let restoreAnimsSafe = async () => {};
       try {
         const pkg = 'com.djjproject.a11ymcp';
         const serialRaw = await ocShell('getprop ro.serialno').catch(() => 'dev');
@@ -2370,22 +2371,72 @@ Read this guide and pair with my phone.
           const m = b && b.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
           if (!m) return null;
           const x1 = +m[1], y1 = +m[2], x2 = +m[3], y2 = +m[4];
+          if (x2 <= x1 || y2 <= y1) return null;
           return { x1, y1, x2, y2, cx: Math.round((x1 + x2) / 2), cy: Math.round((y1 + y2) / 2) };
         };
-        const dumpUiDoc = async () => {
-          for (let tries = 0; tries < 2; tries++) {
-            const xml = await ocShell('rm -f /data/local/tmp/oc_ui.xml && uiautomator dump /data/local/tmp/oc_ui.xml >/dev/null 2>&1 && cat /data/local/tmp/oc_ui.xml 2>/dev/null || true');
+        let screenW = 1080, screenH = 2400;
+        const loadScreenSize = async () => {
+          const wm = await ocShell('wm size 2>/dev/null || true').catch(() => '');
+          const ms = [...(wm || '').matchAll(/(\d+)x(\d+)/g)];
+          if (ms.length > 0) {
+            const last = ms[ms.length - 1];
+            screenW = parseInt(last[1], 10) || 1080;
+            screenH = parseInt(last[2], 10) || 2400;
+          }
+        };
+        const swipeRel = async (x1r, y1r, x2r, y2r, dur = 240) => {
+          const x1 = Math.round(screenW * x1r), y1 = Math.round(screenH * y1r);
+          const x2 = Math.round(screenW * x2r), y2 = Math.round(screenH * y2r);
+          await ocShell(`input swipe ${x1} ${y1} ${x2} ${y2} ${dur}`).catch(() => {});
+        };
+        let origAnims = null;
+        const disableAnims = async () => {
+          if (origAnims) return;
+          const [w, t, d] = await Promise.all([
+            ocShell('settings get global window_animation_scale 2>/dev/null || true').catch(() => ''),
+            ocShell('settings get global transition_animation_scale 2>/dev/null || true').catch(() => ''),
+            ocShell('settings get global animator_duration_scale 2>/dev/null || true').catch(() => '')
+          ]);
+          origAnims = {
+            w: /^[0-9.]+$/.test((w || '').trim()) ? w.trim() : '1.0',
+            t: /^[0-9.]+$/.test((t || '').trim()) ? t.trim() : '1.0',
+            d: /^[0-9.]+$/.test((d || '').trim()) ? d.trim() : '1.0'
+          };
+          await ocShell('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0').catch(() => {});
+        };
+        const restoreAnims = async () => {
+          if (!origAnims) return;
+          const a = origAnims;
+          origAnims = null;
+          await ocShell(`settings put global window_animation_scale ${a.w}; settings put global transition_animation_scale ${a.t}; settings put global animator_duration_scale ${a.d}; rm -f /data/local/tmp/oc_ui.xml`).catch(() => {});
+        };
+        restoreAnimsSafe = restoreAnims;
+        const dumpUiDoc = async (maxTries = 3) => {
+          for (let tries = 0; tries < maxTries; tries++) {
+            const xml = await ocShell('rm -f /data/local/tmp/oc_ui.xml && (uiautomator dump --compressed /data/local/tmp/oc_ui.xml >/dev/null 2>&1 || uiautomator dump /data/local/tmp/oc_ui.xml >/dev/null 2>&1) && cat /data/local/tmp/oc_ui.xml 2>/dev/null || true');
             if (xml && xml.includes('<hierarchy')) {
               return new DOMParser().parseFromString(xml.slice(xml.indexOf('<')), 'text/xml');
             }
-            if (tries === 0) await new Promise(r => setTimeout(r, 350));
+            if (tries < maxTries - 1) await new Promise(r => setTimeout(r, 350 + tries * 250));
           }
           return null;
         };
         const getNodes = (doc) => doc ? Array.from(doc.querySelectorAll('node')) : [];
+        const logManualPairGuide = () => {
+          ocLog('→ Manual pairing (needed only for PC-less auto-start after reboot): 1) Shizuku app "Start via Wireless debugging → Pairing" 2) Developer options → Wireless debugging → "Pair device with pairing code" 3) Enter the 6-digit code in the Shizuku notification and send');
+        };
+
+        const wantSzAuto = document.getElementById('oc-shizuku-auto').checked;
+        const wantSzPair = !!document.getElementById('oc-shizuku-wireless-pair')?.checked;
+        const wantSzSettings = !!document.getElementById('oc-shizuku-settings-on')?.checked;
+        const wantSzToken = !!document.getElementById('oc-shizuku-token-sync')?.checked;
+        if ((wantSzAuto && wantSzPair) || wantSzSettings || wantSzToken) {
+          await loadScreenSize();
+          await disableAnims();
+        }
 
         // 2. Shizuku Permissions + First Launch + Wireless Debugging Pairing + Auto Start
-        if (document.getElementById('oc-shizuku-auto').checked) {
+        if (wantSzAuto) {
           const szPkg = 'moe.shizuku.privileged.api';
           ocLog('Granting Shizuku required & extended permissions...');
           await ocShell('settings put global adb_wifi_enabled 1').catch(() => {});
@@ -2403,10 +2454,10 @@ Read this guide and pair with my phone.
           await ocShell(`dumpsys deviceidle whitelist +${szPkg}`).catch(() => {});
           ocLog('Launching Shizuku for initial setup...');
           await ocShell(`monkey -p ${szPkg} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`).catch(() => {});
-          await new Promise(r => setTimeout(r, 1500));
+          await new Promise(r => setTimeout(r, 1400));
 
           // 2a. Automated Wireless Debugging Pairing (Shizuku AdbPairingService + 6-digit code + Notification RemoteInput)
-          if (document.getElementById('oc-shizuku-wireless-pair')?.checked) {
+          if (wantSzPair) {
             try {
               ocLog('Starting automated Shizuku wireless debugging pairing...');
               await ocShell('settings put global adb_wifi_enabled 1').catch(() => {});
@@ -2414,10 +2465,11 @@ Read this guide and pair with my phone.
               const wifiDbgState = (await ocShell('settings get global adb_wifi_enabled').catch(() => '')).trim();
               if (wifiDbgState !== '1') {
                 ocLog('Notice: Wireless debugging did not turn on (Wi-Fi required). Skipping wireless pairing and starting Shizuku over USB.');
+                logManualPairGuide();
               } else {
                 // Step A: Tap "페어링" / "Pairing" in Shizuku to start AdbPairingService
                 let pairBtn = null;
-                for (let attempt = 0; attempt < 3; attempt++) {
+                for (let attempt = 0; attempt < 4; attempt++) {
                   const doc = await dumpUiDoc();
                   const nodes = getNodes(doc);
                   pairBtn = nodes.find(n => {
@@ -2425,41 +2477,43 @@ Read this guide and pair with my phone.
                     return /^(페어링|Pairing)$/i.test(txt) && parseBounds(n.getAttribute('bounds'));
                   });
                   if (pairBtn) break;
-                  await ocShell('input swipe 540 1650 540 700 260').catch(() => {});
-                  await new Promise(r => setTimeout(r, 550));
+                  await swipeRel(0.5, 0.75, 0.5, 0.30, 240);
+                  await new Promise(r => setTimeout(r, 450));
                 }
                 if (!pairBtn) {
                   ocLog('Notice: Could not find Pairing button on Shizuku home; skipping wireless pairing.');
+                  logManualPairGuide();
                 } else {
                   const pb = parseBounds(pairBtn.getAttribute('bounds'));
                   await ocShell(`input tap ${pb.cx} ${pb.cy}`);
-                  await new Promise(r => setTimeout(r, 1200));
+                  await new Promise(r => setTimeout(r, 1000));
                   ocLog('Shizuku pairing listener started → opening Developer options (Wireless debugging)...');
 
                   // Step B: Open Developer Options -> Wireless Debugging
                   await ocShell('am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null 2>&1').catch(() => {});
-                  await new Promise(r => setTimeout(r, 1200));
+                  await new Promise(r => setTimeout(r, 1000));
 
                   let wdNode = null;
-                  for (let scroll = 0; scroll < 12; scroll++) {
+                  for (let scroll = 0; scroll < 14; scroll++) {
                     const doc = await dumpUiDoc();
                     const nodes = getNodes(doc);
                     wdNode = nodes.find(n => /^(무선 디버깅|Wireless debugging)$/i.test((n.getAttribute('text') || '').trim()));
                     if (wdNode) break;
-                    await ocShell('input swipe 540 1700 540 520 260').catch(() => {});
-                    await new Promise(r => setTimeout(r, 500));
+                    await swipeRel(0.5, 0.78, 0.5, 0.25, 250);
+                    await new Promise(r => setTimeout(r, 400));
                   }
 
                   if (!wdNode) {
                     ocLog('Notice: Could not find "Wireless debugging" in Developer options.');
+                    logManualPairGuide();
                   } else {
                     const wdb = parseBounds(wdNode.getAttribute('bounds'));
                     await ocShell(`input tap ${wdb.cx} ${wdb.cy}`);
-                    await new Promise(r => setTimeout(r, 1200));
+                    await new Promise(r => setTimeout(r, 1000));
 
                     // Ensure Wireless Debugging screen is active and tap "페어링 코드로 기기 페어링"
                     let codeBtn = null;
-                    for (let retry = 0; retry < 3; retry++) {
+                    for (let retry = 0; retry < 4; retry++) {
                       const doc = await dumpUiDoc();
                       const nodes = getNodes(doc);
                       codeBtn = nodes.find(n => /페어링 코드로 기기 페어링|Pair device with pairing code/i.test(n.getAttribute('text') || ''));
@@ -2470,26 +2524,36 @@ Read this guide and pair with my phone.
                         const sb = parseBounds(offSw.getAttribute('bounds'));
                         if (sb) {
                           await ocShell(`input tap ${sb.cx} ${sb.cy}`);
-                          await new Promise(r => setTimeout(r, 900));
+                          await new Promise(r => setTimeout(r, 800));
                           const dlgDoc = await dumpUiDoc();
-                          const allowBtn = getNodes(dlgDoc).find(n => /^(허용|Allow)$/i.test((n.getAttribute('text') || '').trim()));
+                          const dlgNodes = getNodes(dlgDoc);
+                          const alwaysChk = dlgNodes.find(n => n.getAttribute('checkable') === 'true' && n.getAttribute('checked') === 'false');
+                          if (alwaysChk) {
+                            const ab0 = parseBounds(alwaysChk.getAttribute('bounds'));
+                            if (ab0) {
+                              await ocShell(`input tap ${ab0.cx} ${ab0.cy}`);
+                              await new Promise(r => setTimeout(r, 250));
+                            }
+                          }
+                          const allowBtn = dlgNodes.find(n => /^(허용|Allow)$/i.test((n.getAttribute('text') || '').trim()));
                           if (allowBtn) {
                             const ab = parseBounds(allowBtn.getAttribute('bounds'));
                             if (ab) await ocShell(`input tap ${ab.cx} ${ab.cy}`);
                           }
-                          await new Promise(r => setTimeout(r, 800));
+                          await new Promise(r => setTimeout(r, 700));
                         }
                       } else {
-                        await new Promise(r => setTimeout(r, 600));
+                        await new Promise(r => setTimeout(r, 500));
                       }
                     }
 
                     if (!codeBtn) {
                       ocLog('Notice: Could not find "Pair device with pairing code".');
+                      logManualPairGuide();
                     } else {
                       const cb = parseBounds(codeBtn.getAttribute('bounds'));
                       await ocShell(`input tap ${cb.cx} ${cb.cy}`);
-                      await new Promise(r => setTimeout(r, 1100));
+                      await new Promise(r => setTimeout(r, 950));
 
                       // Step C: Extract 6-digit pairing code while keeping the dialog open
                       const codeDoc = await dumpUiDoc();
@@ -2516,41 +2580,64 @@ Read this guide and pair with my phone.
 
                       if (!pairingCode) {
                         ocLog('Notice: Could not read the 6-digit wireless pairing code from screen.');
+                        logManualPairGuide();
                       } else {
                         ocLog(`Detected wireless pairing code (${pairingCode}) → entering into Shizuku notification...`);
-                        await new Promise(r => setTimeout(r, 1500));
+                        await new Promise(r => setTimeout(r, 1200));
 
                         // Step D: Expand notification shade without closing the pairing dialog
                         await ocShell('cmd statusbar expand-notifications').catch(() => {});
-                        await new Promise(r => setTimeout(r, 900));
+                        await new Promise(r => setTimeout(r, 850));
 
                         let replyBtn = null;
-                        for (let wait = 0; wait < 5; wait++) {
+                        for (let wait = 0; wait < 8; wait++) {
                           const nDoc = await dumpUiDoc();
                           const nNodes = getNodes(nDoc);
                           replyBtn = nNodes.find(n => /페어링 코드 입력|Enter pairing code/i.test((n.getAttribute('text') || '') + ' ' + (n.getAttribute('content-desc') || '')));
                           if (replyBtn) break;
-                          // If Shizuku notification is collapsed, try tapping its header/expand button
                           const szNoti = nNodes.find(n => /페어링 서비스를 찾았습니다|Pairing service found|페어링 서비스 검색|Searching for pairing/i.test(n.getAttribute('text') || ''));
                           if (szNoti) {
                             const nb = parseBounds(szNoti.getAttribute('bounds'));
                             if (nb) {
-                              await ocShell(`input swipe ${nb.cx} ${nb.cy} ${nb.cx} ${nb.cy + 180} 200`).catch(() => {});
+                              const yEnd = Math.min(screenH - 100, nb.cy + Math.round(screenH * 0.12));
+                              await ocShell(`input swipe ${nb.cx} ${nb.cy} ${nb.cx} ${yEnd} 220`).catch(() => {});
+                            }
+                          } else {
+                            const expBtn = nNodes.find(n =>
+                              /expand_button/i.test(n.getAttribute('resource-id') || '') ||
+                              (/확장|Expand/i.test(n.getAttribute('content-desc') || '') && !(n.getAttribute('text') || '').trim())
+                            );
+                            if (expBtn) {
+                              const eb = parseBounds(expBtn.getAttribute('bounds'));
+                              if (eb) await ocShell(`input tap ${eb.cx} ${eb.cy}`).catch(() => {});
                             }
                           }
-                          await new Promise(r => setTimeout(r, 1200));
+                          await new Promise(r => setTimeout(r, 1000));
                         }
 
                         if (!replyBtn) {
-                          ocLog('Notice: Could not find Shizuku "Enter pairing code" notification. (Manual entry required)');
+                          ocLog(`Notice: Could not find Shizuku "Enter pairing code" notification. (Detected code: ${pairingCode})`);
+                          logManualPairGuide();
                         } else {
                           const rb = parseBounds(replyBtn.getAttribute('bounds'));
                           await ocShell(`input tap ${rb.cx} ${rb.cy}`);
-                          await new Promise(r => setTimeout(r, 700));
+                          await new Promise(r => setTimeout(r, 650));
+
+                          const inpDoc = await dumpUiDoc();
+                          const inpNodes = getNodes(inpDoc);
+                          const inlineEdits = inpNodes.filter(n => /EditText/i.test(n.getAttribute('class') || ''));
+                          const inlineEdit = inlineEdits.length ? inlineEdits[inlineEdits.length - 1] : null;
+                          if (inlineEdit && inlineEdit.getAttribute('focused') !== 'true') {
+                            const ib = parseBounds(inlineEdit.getAttribute('bounds'));
+                            if (ib) {
+                              await ocShell(`input tap ${ib.cx} ${ib.cy}`).catch(() => {});
+                              await new Promise(r => setTimeout(r, 300));
+                            }
+                          }
+
                           await ocShell(`input text ${pairingCode}`);
                           await new Promise(r => setTimeout(r, 450));
 
-                          // Tap Send button in notification inline reply, or press ENTER
                           const sendDoc = await dumpUiDoc();
                           const sendNodes = getNodes(sendDoc);
                           const sendBtn = sendNodes.find(n =>
@@ -2563,7 +2650,7 @@ Read this guide and pair with my phone.
                           } else {
                             await ocShell('input keyevent 66').catch(() => {});
                           }
-                          await new Promise(r => setTimeout(r, 2000));
+                          await new Promise(r => setTimeout(r, 1800));
 
                           const resDoc = await dumpUiDoc();
                           const pairedOk = getNodes(resDoc).some(n => /페어링 성공|Pairing successful/i.test(n.getAttribute('text') || ''));
@@ -2571,10 +2658,11 @@ Read this guide and pair with my phone.
                             ocLog(`Shizuku wireless debugging paired successfully! (code=${pairingCode})`);
                           } else {
                             ocLog(`Submitted Shizuku pairing code (${pairingCode}) (check notification for status)`);
+                            logManualPairGuide();
                           }
                         }
                         await ocShell('cmd statusbar collapse').catch(() => {});
-                        await new Promise(r => setTimeout(r, 500));
+                        await new Promise(r => setTimeout(r, 450));
                       }
                     }
                   }
@@ -2582,6 +2670,7 @@ Read this guide and pair with my phone.
               }
             } catch (pairErr) {
               ocLog('Shizuku wireless pairing note: ' + (pairErr && pairErr.message ? pairErr.message : String(pairErr)));
+              logManualPairGuide();
               await ocShell('cmd statusbar collapse').catch(() => {});
             }
           }
@@ -2636,14 +2725,12 @@ Read this guide and pair with my phone.
 
         // 2b. Shizuku Settings 4 Defaults ON + Automation Auth Token Auto-Extract via WebADB UIAutomator
         let extractedShizukuToken = '';
-        const wantSzSettings = document.getElementById('oc-shizuku-settings-on')?.checked;
-        const wantSzToken = document.getElementById('oc-shizuku-token-sync')?.checked;
         if (wantSzSettings || wantSzToken) {
           const szPkg = 'moe.shizuku.privileged.api';
 
           try {
             await ocShell(`monkey -p ${szPkg} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`).catch(() => {});
-            await new Promise(r => setTimeout(r, 1200));
+            await new Promise(r => setTimeout(r, 1100));
 
             if (wantSzSettings) {
               ocLog('Opening Shizuku settings and enabling 4 recommended toggles...');
@@ -2651,11 +2738,10 @@ Read this guide and pair with my phone.
               const homeNodes = getNodes(homeDoc);
               let gearNode = homeNodes.find(n => /설정|settings/i.test(n.getAttribute('content-desc') || '') || /action_settings|menu_settings/i.test(n.getAttribute('resource-id') || ''));
               if (!gearNode) {
-                // Fallback: clickable toolbar icon near top-right (left of overflow menu)
                 const topIcons = homeNodes
                   .filter(n => n.getAttribute('clickable') === 'true' && parseBounds(n.getAttribute('bounds')))
                   .map(n => ({ n, b: parseBounds(n.getAttribute('bounds')) }))
-                  .filter(x => x.b.y1 < 260 && x.b.x1 > 500)
+                  .filter(x => x.b.y1 < screenH * 0.14 && x.b.x1 > screenW * 0.50)
                   .sort((a, b) => a.b.x1 - b.b.x1);
                 if (topIcons.length >= 2) gearNode = topIcons[topIcons.length - 2].n;
                 else if (topIcons.length === 1) gearNode = topIcons[0].n;
@@ -2663,7 +2749,7 @@ Read this guide and pair with my phone.
               const gearBounds = gearNode ? parseBounds(gearNode.getAttribute('bounds')) : null;
               if (gearBounds) {
                 await ocShell(`input tap ${gearBounds.cx} ${gearBounds.cy}`);
-                await new Promise(r => setTimeout(r, 950));
+                await new Promise(r => setTimeout(r, 900));
                 const setTargets = [
                   { label: 'Start on boot', re: /부팅 시 시작|Start on boot/i },
                   { label: 'Watchdog', re: /지키는 개|Watchdog/i },
@@ -2673,7 +2759,7 @@ Read this guide and pair with my phone.
                 let setDoc = await dumpUiDoc();
                 let toggledCnt = 0, alreadyOnCnt = 0;
                 const handled = new Set();
-                for (let pass = 0; pass < 3; pass++) {
+                for (let pass = 0; pass < 4; pass++) {
                   for (const t of setTargets) {
                     if (handled.has(t.label)) continue;
                     const nodes = getNodes(setDoc);
@@ -2701,21 +2787,24 @@ Read this guide and pair with my phone.
                     }
                   }
                   if (handled.size >= setTargets.length) break;
-                  await ocShell('input swipe 540 1650 540 650 260').catch(() => {});
-                  await new Promise(r => setTimeout(r, 500));
+                  await swipeRel(0.5, 0.75, 0.5, 0.30, 240);
+                  await new Promise(r => setTimeout(r, 450));
                   setDoc = await dumpUiDoc();
                 }
                 ocLog(`Shizuku defaults applied (newly enabled: ${toggledCnt}, already ON: ${alreadyOnCnt})`);
+                const missingSets = setTargets.filter(t => !handled.has(t.label)).map(t => t.label);
+                if (missingSets.length > 0) {
+                  ocLog(`→ Manual check needed: please enable [${missingSets.join(', ')}] in Shizuku Settings.`);
+                }
                 await ocShell('input keyevent 4').catch(() => {});
-                await new Promise(r => setTimeout(r, 700));
+                await new Promise(r => setTimeout(r, 600));
               } else {
-                ocLog('Notice: Could not find Shizuku settings button; skipping default toggles.');
+                ocLog('Notice: Could not find Shizuku settings button. Please enable the 4 toggles (Start on boot, Watchdog, TCP mode, Auto-disable USB debugging) manually.');
               }
             }
 
             if (wantSzToken) {
               ocLog('Extracting Shizuku automation auth token (View intents)...');
-              // Exact localized strings for resource 0x7f11009d ("View intents") across all 36 languages in shizuku-v13.7.0-thedjchi.apk
               const VIEW_INTENTS_LABELS = [
                 '의도 보기', 'view intents', '인텐트 보기', 'インテントを表示', '查看意图', '查看意圖',
                 'tingnan ang mga layunin', 'مشاهده اهداف', 'ხედვის განზრახვები', 'நோக்கங்களைக் காண்க',
@@ -2737,7 +2826,6 @@ Read this guide and pair with my phone.
                 const doc = await dumpUiDoc();
                 const nodes = getNodes(doc);
                 foundBtn = nodes.find(isViewIntentsNode);
-                // Language-independent fallback: find the automation card mentioning Tasker/MacroDroid and its clickable Button
                 if (!foundBtn) {
                   const taskerNode = nodes.find(n => /tasker|macrodroid/i.test(n.getAttribute('text') || ''));
                   if (taskerNode) {
@@ -2755,16 +2843,15 @@ Read this guide and pair with my phone.
                   }
                 }
                 if (foundBtn) break;
-                await ocShell('input swipe 540 1650 540 480 260').catch(() => {});
-                await new Promise(r => setTimeout(r, 550));
+                await swipeRel(0.5, 0.78, 0.5, 0.25, 250);
+                await new Promise(r => setTimeout(r, 450));
               }
               const btnBounds = foundBtn ? parseBounds(foundBtn.getAttribute('bounds')) : null;
               if (btnBounds) {
                 await ocShell(`input tap ${btnBounds.cx} ${btnBounds.cy}`);
-                await new Promise(r => setTimeout(r, 950));
+                await new Promise(r => setTimeout(r, 900));
                 const dlgDoc = await dumpUiDoc();
                 const dlgNodes = getNodes(dlgDoc);
-                // Layer 1 (Exact res/QY.xml structure): Intents bottom sheet has 4 EditTexts (Action, Package, Target, Extras[auth:]) -> LAST EditText is the auth token
                 const editTexts = dlgNodes
                   .filter(n => /EditText/i.test(n.getAttribute('class') || ''))
                   .map(n => (n.getAttribute('text') || '').trim())
@@ -2775,7 +2862,6 @@ Read this guide and pair with my phone.
                     extractedShizukuToken = lastVal;
                   }
                 }
-                // Layer 2: Look for sibling after "auth:" prefix TextView
                 if (!extractedShizukuToken) {
                   const allTexts = dlgNodes.map(n => (n.getAttribute('text') || '').trim()).filter(Boolean);
                   const authIdx = allTexts.findIndex(s => /^auth\s*:?$/i.test(s));
@@ -2783,7 +2869,6 @@ Read this guide and pair with my phone.
                     const nextVal = allTexts[authIdx + 1].trim();
                     if (/^[A-Za-z0-9_\-]{8,128}$/.test(nextVal)) extractedShizukuToken = nextVal;
                   }
-                  // Layer 3: Joined regex or standalone token fallback
                   if (!extractedShizukuToken) {
                     const joined = allTexts.join('\n');
                     const m = joined.match(/auth\s*[:=]\s*([A-Za-z0-9_\-]{8,128})/i);
@@ -2803,15 +2888,24 @@ Read this guide and pair with my phone.
                   ocLog('Notice: Could not locate token string in the Intents sheet.');
                 }
                 await ocShell('input keyevent 4').catch(() => {});
-                await new Promise(r => setTimeout(r, 400));
+                await new Promise(r => setTimeout(r, 350));
               } else {
                 ocLog('Notice: Could not find View intents button on Shizuku home.');
+              }
+              if (!extractedShizukuToken) {
+                ocLog('→ Manual input: Open Shizuku app home → "View intents" → copy the auth token under Extras and paste it below or in A11yMCP settings.');
+                const manualTok = window.prompt('Could not auto-extract Shizuku automation auth token.\nPaste the auth token from Shizuku app → "View intents" → Extras.\n(Cancel or leave blank to skip)');
+                if (manualTok && manualTok.trim()) {
+                  extractedShizukuToken = manualTok.trim();
+                  ocLog(`Applied manual Shizuku token (${extractedShizukuToken.length} chars) → will inject into A11yMCP`);
+                }
               }
             }
           } catch (szUiErr) {
             ocLog('Shizuku UI automation note: ' + (szUiErr && szUiErr.message ? szUiErr.message : String(szUiErr)));
           }
         }
+        await restoreAnims();
 
         // 3. Build Preset JSON & launch MainActivity with provision_b64
         const hostTpl = (document.getElementById('oc-ts-host').value || '').trim();
@@ -2912,6 +3006,7 @@ Read this guide and pair with my phone.
       } catch (err) {
         ocLog('Exception: ' + (err && err.message ? err.message : String(err)));
       } finally {
+        await restoreAnimsSafe().catch(() => {});
         btn.disabled = false;
       }
     });

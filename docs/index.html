@@ -1742,7 +1742,7 @@
         logUsb('USB 장치 선택됨. 스마트폰 화면의 "USB 디버깅 허용" 팝업을 확인하세요...');
         let lastErr = null;
         for (let attempt = 1; attempt <= 3; attempt++) {
-          try {
+      try {
             state.adb = await state.webusb.connectAdb('host::', () => {
               logUsb('기기에서 RSA 디버깅 인증 승인을 기다리고 있습니다...');
             });
@@ -1763,7 +1763,7 @@
         document.getElementById('btn-install-full').disabled = false;
         logUsb(`[성공] ADB 연결 완료${model ? `: ${model}` : ''}`);
         showToast('안드로이드 기기가 USB로 연결되었습니다.');
-        try {
+      try {
           await readShell(await state.adb.shell('settings put global adb_allowed_connection_time 0'));
           const v = await readShell(await state.adb.shell('settings get global adb_allowed_connection_time'));
           logUsb(v.trim() === '0'
@@ -1850,7 +1850,7 @@
       let label = 'latest-apk (a11ymcp-full.apk)';
       logFn('최신 릴리즈 버전 정보 확인 중...');
       for (const mUrl of metaUrls) {
-        try {
+      try {
           const metaRes = await fetch(mUrl, { cache: 'no-store' });
           if (metaRes.ok) {
             const meta = await metaRes.json();
@@ -1870,7 +1870,7 @@
 
       let lastErr = '';
       for (const url of apkMirrors) {
-        try {
+      try {
           const res = await fetch(url, { cache: 'no-store' });
           if (!res.ok) {
             lastErr = `HTTP ${res.status}`;
@@ -1909,7 +1909,7 @@
       let lastErr = '';
       logFn('Shizuku (v13.7.0-thedjchi) APK 다운로드 중...');
       for (const url of mirrors) {
-        try {
+      try {
           const res = await fetch(url, { cache: 'no-store' });
           if (!res.ok) {
             lastErr = `HTTP ${res.status}`;
@@ -2264,7 +2264,7 @@
     if (navigator.usb) {
       const refreshDetectedUsb = async () => {
         if (state.adb) return;
-        try {
+      try {
           const devs = await navigator.usb.getDevices();
           if (devs && devs.length > 0) {
             const name = devs[0].productName || devs[0].manufacturerName || 'Android';
@@ -2301,6 +2301,7 @@
       btn.disabled = true;
       document.getElementById('oc-log').textContent = '원스텝 사전 설정을 시작합니다...';
 
+      let restoreAnimsSafe = async () => {};
       try {
         const pkg = 'com.djjproject.a11ymcp';
         const serialRaw = await ocShell('getprop ro.serialno').catch(() => 'dev');
@@ -2309,7 +2310,7 @@
         // 0. Install Shizuku (v13.7.0-thedjchi) + A11yMCP Full APKs first
         if (document.getElementById('oc-install-apks')?.checked) {
           ocLog('Shizuku (v13.7.0-thedjchi) APK 다운로드 및 설치 중...');
-          try {
+      try {
             await installShizukuApk(ocLog);
           } catch (se) {
             ocLog('Shizuku 설치 안내: ' + (se && se.message ? se.message : String(se)));
@@ -2381,22 +2382,72 @@
           const m = b && b.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
           if (!m) return null;
           const x1 = +m[1], y1 = +m[2], x2 = +m[3], y2 = +m[4];
+          if (x2 <= x1 || y2 <= y1) return null;
           return { x1, y1, x2, y2, cx: Math.round((x1 + x2) / 2), cy: Math.round((y1 + y2) / 2) };
         };
-        const dumpUiDoc = async () => {
-          for (let tries = 0; tries < 2; tries++) {
-            const xml = await ocShell('rm -f /data/local/tmp/oc_ui.xml && uiautomator dump /data/local/tmp/oc_ui.xml >/dev/null 2>&1 && cat /data/local/tmp/oc_ui.xml 2>/dev/null || true');
+        let screenW = 1080, screenH = 2400;
+        const loadScreenSize = async () => {
+          const wm = await ocShell('wm size 2>/dev/null || true').catch(() => '');
+          const ms = [...(wm || '').matchAll(/(\d+)x(\d+)/g)];
+          if (ms.length > 0) {
+            const last = ms[ms.length - 1];
+            screenW = parseInt(last[1], 10) || 1080;
+            screenH = parseInt(last[2], 10) || 2400;
+          }
+        };
+        const swipeRel = async (x1r, y1r, x2r, y2r, dur = 240) => {
+          const x1 = Math.round(screenW * x1r), y1 = Math.round(screenH * y1r);
+          const x2 = Math.round(screenW * x2r), y2 = Math.round(screenH * y2r);
+          await ocShell(`input swipe ${x1} ${y1} ${x2} ${y2} ${dur}`).catch(() => {});
+        };
+        let origAnims = null;
+        const disableAnims = async () => {
+          if (origAnims) return;
+          const [w, t, d] = await Promise.all([
+            ocShell('settings get global window_animation_scale 2>/dev/null || true').catch(() => ''),
+            ocShell('settings get global transition_animation_scale 2>/dev/null || true').catch(() => ''),
+            ocShell('settings get global animator_duration_scale 2>/dev/null || true').catch(() => '')
+          ]);
+          origAnims = {
+            w: /^[0-9.]+$/.test((w || '').trim()) ? w.trim() : '1.0',
+            t: /^[0-9.]+$/.test((t || '').trim()) ? t.trim() : '1.0',
+            d: /^[0-9.]+$/.test((d || '').trim()) ? d.trim() : '1.0'
+          };
+          await ocShell('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0').catch(() => {});
+        };
+        const restoreAnims = async () => {
+          if (!origAnims) return;
+          const a = origAnims;
+          origAnims = null;
+          await ocShell(`settings put global window_animation_scale ${a.w}; settings put global transition_animation_scale ${a.t}; settings put global animator_duration_scale ${a.d}; rm -f /data/local/tmp/oc_ui.xml`).catch(() => {});
+        };
+        restoreAnimsSafe = restoreAnims;
+        const dumpUiDoc = async (maxTries = 3) => {
+          for (let tries = 0; tries < maxTries; tries++) {
+            const xml = await ocShell('rm -f /data/local/tmp/oc_ui.xml && (uiautomator dump --compressed /data/local/tmp/oc_ui.xml >/dev/null 2>&1 || uiautomator dump /data/local/tmp/oc_ui.xml >/dev/null 2>&1) && cat /data/local/tmp/oc_ui.xml 2>/dev/null || true');
             if (xml && xml.includes('<hierarchy')) {
               return new DOMParser().parseFromString(xml.slice(xml.indexOf('<')), 'text/xml');
             }
-            if (tries === 0) await new Promise(r => setTimeout(r, 350));
+            if (tries < maxTries - 1) await new Promise(r => setTimeout(r, 350 + tries * 250));
           }
           return null;
         };
         const getNodes = (doc) => doc ? Array.from(doc.querySelectorAll('node')) : [];
+        const logManualPairGuide = () => {
+          ocLog('→ 수동 페어링 안내 (재부팅 후 자동 기동 시 필요): 1) Shizuku 앱 "무선 디버깅으로 시작 → 페어링" 2) 개발자 옵션 → 무선 디버깅 → "페어링 코드로 기기 페어링" 3) 6자리 코드를 상단 Shizuku 알림에 입력 후 전송');
+        };
+
+        const wantSzAuto = document.getElementById('oc-shizuku-auto').checked;
+        const wantSzPair = !!document.getElementById('oc-shizuku-wireless-pair')?.checked;
+        const wantSzSettings = !!document.getElementById('oc-shizuku-settings-on')?.checked;
+        const wantSzToken = !!document.getElementById('oc-shizuku-token-sync')?.checked;
+        if ((wantSzAuto && wantSzPair) || wantSzSettings || wantSzToken) {
+          await loadScreenSize();
+          await disableAnims();
+        }
 
         // 2. Shizuku Permissions + First Launch + Wireless Debugging Pairing + Auto Start
-        if (document.getElementById('oc-shizuku-auto').checked) {
+        if (wantSzAuto) {
           const szPkg = 'moe.shizuku.privileged.api';
           ocLog('Shizuku 필수/확장 권한 일괄 승인 중...');
           await ocShell('settings put global adb_wifi_enabled 1').catch(() => {});
@@ -2415,21 +2466,22 @@
 
           ocLog('Shizuku 1회 초기 실행 중...');
           await ocShell(`monkey -p ${szPkg} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`).catch(() => {});
-          await new Promise(r => setTimeout(r, 1500));
+          await new Promise(r => setTimeout(r, 1400));
 
           // 2a. Automated Wireless Debugging Pairing (Shizuku AdbPairingService + 6-digit code + Notification RemoteInput)
-          if (document.getElementById('oc-shizuku-wireless-pair')?.checked) {
-            try {
+          if (wantSzPair) {
+      try {
               ocLog('Shizuku 무선 디버깅 자동 페어링 시작...');
               await ocShell('settings put global adb_wifi_enabled 1').catch(() => {});
               await new Promise(r => setTimeout(r, 600));
               const wifiDbgState = (await ocShell('settings get global adb_wifi_enabled').catch(() => '')).trim();
               if (wifiDbgState !== '1') {
                 ocLog('안내: 무선 디버깅이 켜지지 않았습니다(Wi-Fi 연결 필요). 무선 페어링을 건너뛰고 USB로 Shizuku를 기동합니다.');
+                logManualPairGuide();
               } else {
                 // Step A: Tap "페어링" / "Pairing" in Shizuku to start AdbPairingService
                 let pairBtn = null;
-                for (let attempt = 0; attempt < 3; attempt++) {
+                for (let attempt = 0; attempt < 4; attempt++) {
                   const doc = await dumpUiDoc();
                   const nodes = getNodes(doc);
                   pairBtn = nodes.find(n => {
@@ -2437,41 +2489,43 @@
                     return /^(페어링|Pairing)$/i.test(txt) && parseBounds(n.getAttribute('bounds'));
                   });
                   if (pairBtn) break;
-                  await ocShell('input swipe 540 1650 540 700 260').catch(() => {});
-                  await new Promise(r => setTimeout(r, 550));
+                  await swipeRel(0.5, 0.75, 0.5, 0.30, 240);
+                  await new Promise(r => setTimeout(r, 450));
                 }
                 if (!pairBtn) {
                   ocLog('안내: Shizuku 홈에서 페어링(Pairing) 버튼을 찾지 못해 무선 페어링을 건너뜁니다.');
+                  logManualPairGuide();
                 } else {
                   const pb = parseBounds(pairBtn.getAttribute('bounds'));
                   await ocShell(`input tap ${pb.cx} ${pb.cy}`);
-                  await new Promise(r => setTimeout(r, 1200));
+                  await new Promise(r => setTimeout(r, 1000));
                   ocLog('Shizuku 페어링 대기 서비스 시작됨 → 개발자 옵션(무선 디버깅) 이동 중...');
 
                   // Step B: Open Developer Options -> Wireless Debugging
                   await ocShell('am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null 2>&1').catch(() => {});
-                  await new Promise(r => setTimeout(r, 1200));
+                  await new Promise(r => setTimeout(r, 1000));
 
                   let wdNode = null;
-                  for (let scroll = 0; scroll < 12; scroll++) {
+                  for (let scroll = 0; scroll < 14; scroll++) {
                     const doc = await dumpUiDoc();
                     const nodes = getNodes(doc);
                     wdNode = nodes.find(n => /^(무선 디버깅|Wireless debugging)$/i.test((n.getAttribute('text') || '').trim()));
                     if (wdNode) break;
-                    await ocShell('input swipe 540 1700 540 520 260').catch(() => {});
-                    await new Promise(r => setTimeout(r, 500));
+                    await swipeRel(0.5, 0.78, 0.5, 0.25, 250);
+                    await new Promise(r => setTimeout(r, 400));
                   }
 
                   if (!wdNode) {
                     ocLog('안내: 개발자 옵션에서 "무선 디버깅" 항목을 찾지 못했습니다.');
+                    logManualPairGuide();
                   } else {
                     const wdb = parseBounds(wdNode.getAttribute('bounds'));
                     await ocShell(`input tap ${wdb.cx} ${wdb.cy}`);
-                    await new Promise(r => setTimeout(r, 1200));
+                    await new Promise(r => setTimeout(r, 1000));
 
                     // Ensure Wireless Debugging screen is active and tap "페어링 코드로 기기 페어링"
                     let codeBtn = null;
-                    for (let retry = 0; retry < 3; retry++) {
+                    for (let retry = 0; retry < 4; retry++) {
                       const doc = await dumpUiDoc();
                       const nodes = getNodes(doc);
                       codeBtn = nodes.find(n => /페어링 코드로 기기 페어링|Pair device with pairing code/i.test(n.getAttribute('text') || ''));
@@ -2482,26 +2536,36 @@
                         const sb = parseBounds(offSw.getAttribute('bounds'));
                         if (sb) {
                           await ocShell(`input tap ${sb.cx} ${sb.cy}`);
-                          await new Promise(r => setTimeout(r, 900));
+                          await new Promise(r => setTimeout(r, 800));
                           const dlgDoc = await dumpUiDoc();
-                          const allowBtn = getNodes(dlgDoc).find(n => /^(허용|Allow)$/i.test((n.getAttribute('text') || '').trim()));
+                          const dlgNodes = getNodes(dlgDoc);
+                          const alwaysChk = dlgNodes.find(n => n.getAttribute('checkable') === 'true' && n.getAttribute('checked') === 'false');
+                          if (alwaysChk) {
+                            const ab0 = parseBounds(alwaysChk.getAttribute('bounds'));
+                            if (ab0) {
+                              await ocShell(`input tap ${ab0.cx} ${ab0.cy}`);
+                              await new Promise(r => setTimeout(r, 250));
+                            }
+                          }
+                          const allowBtn = dlgNodes.find(n => /^(허용|Allow)$/i.test((n.getAttribute('text') || '').trim()));
                           if (allowBtn) {
                             const ab = parseBounds(allowBtn.getAttribute('bounds'));
                             if (ab) await ocShell(`input tap ${ab.cx} ${ab.cy}`);
                           }
-                          await new Promise(r => setTimeout(r, 800));
+                          await new Promise(r => setTimeout(r, 700));
                         }
                       } else {
-                        await new Promise(r => setTimeout(r, 600));
+                        await new Promise(r => setTimeout(r, 500));
                       }
                     }
 
                     if (!codeBtn) {
                       ocLog('안내: "페어링 코드로 기기 페어링" 항목을 찾지 못했습니다.');
+                      logManualPairGuide();
                     } else {
                       const cb = parseBounds(codeBtn.getAttribute('bounds'));
                       await ocShell(`input tap ${cb.cx} ${cb.cy}`);
-                      await new Promise(r => setTimeout(r, 1100));
+                      await new Promise(r => setTimeout(r, 950));
 
                       // Step C: Extract 6-digit pairing code while keeping the dialog open
                       const codeDoc = await dumpUiDoc();
@@ -2528,37 +2592,63 @@
 
                       if (!pairingCode) {
                         ocLog('안내: 화면에서 6자리 무선 페어링 코드를 읽지 못했습니다.');
+                        logManualPairGuide();
                       } else {
                         ocLog(`무선 페어링 코드 감지 (${pairingCode}) → Shizuku 알림에 자동 입력 중...`);
-                        await new Promise(r => setTimeout(r, 1500));
+                        await new Promise(r => setTimeout(r, 1200));
 
                         // Step D: Expand notification shade without closing the pairing dialog
                         await ocShell('cmd statusbar expand-notifications').catch(() => {});
-                        await new Promise(r => setTimeout(r, 900));
+                        await new Promise(r => setTimeout(r, 850));
 
                         let replyBtn = null;
-                        for (let wait = 0; wait < 5; wait++) {
+                        for (let wait = 0; wait < 8; wait++) {
                           const nDoc = await dumpUiDoc();
                           const nNodes = getNodes(nDoc);
                           replyBtn = nNodes.find(n => /페어링 코드 입력|Enter pairing code/i.test((n.getAttribute('text') || '') + ' ' + (n.getAttribute('content-desc') || '')));
                           if (replyBtn) break;
-                          // If Shizuku notification is collapsed, try tapping its header/expand button
+                          // If Shizuku notification is collapsed, try tapping expand chevron or swiping down
                           const szNoti = nNodes.find(n => /페어링 서비스를 찾았습니다|Pairing service found|페어링 서비스 검색|Searching for pairing/i.test(n.getAttribute('text') || ''));
                           if (szNoti) {
                             const nb = parseBounds(szNoti.getAttribute('bounds'));
                             if (nb) {
-                              await ocShell(`input swipe ${nb.cx} ${nb.cy} ${nb.cx} ${nb.cy + 180} 200`).catch(() => {});
+                              const yEnd = Math.min(screenH - 100, nb.cy + Math.round(screenH * 0.12));
+                              await ocShell(`input swipe ${nb.cx} ${nb.cy} ${nb.cx} ${yEnd} 220`).catch(() => {});
+                            }
+                          } else {
+                            const expBtn = nNodes.find(n =>
+                              /expand_button/i.test(n.getAttribute('resource-id') || '') ||
+                              (/확장|Expand/i.test(n.getAttribute('content-desc') || '') && !(n.getAttribute('text') || '').trim())
+                            );
+                            if (expBtn) {
+                              const eb = parseBounds(expBtn.getAttribute('bounds'));
+                              if (eb) await ocShell(`input tap ${eb.cx} ${eb.cy}`).catch(() => {});
                             }
                           }
-                          await new Promise(r => setTimeout(r, 1200));
+                          await new Promise(r => setTimeout(r, 1000));
                         }
 
                         if (!replyBtn) {
-                          ocLog('안내: Shizuku "페어링 코드 입력" 알림을 찾지 못했습니다. (수동 입력 필요)');
+                          ocLog(`안내: Shizuku "페어링 코드 입력" 알림을 찾지 못했습니다. (감지된 코드: ${pairingCode})`);
+                          logManualPairGuide();
                         } else {
                           const rb = parseBounds(replyBtn.getAttribute('bounds'));
                           await ocShell(`input tap ${rb.cx} ${rb.cy}`);
-                          await new Promise(r => setTimeout(r, 700));
+                          await new Promise(r => setTimeout(r, 650));
+
+                          // Ensure inline EditText has focus if present
+                          const inpDoc = await dumpUiDoc();
+                          const inpNodes = getNodes(inpDoc);
+                          const inlineEdits = inpNodes.filter(n => /EditText/i.test(n.getAttribute('class') || ''));
+                          const inlineEdit = inlineEdits.length ? inlineEdits[inlineEdits.length - 1] : null;
+                          if (inlineEdit && inlineEdit.getAttribute('focused') !== 'true') {
+                            const ib = parseBounds(inlineEdit.getAttribute('bounds'));
+                            if (ib) {
+                              await ocShell(`input tap ${ib.cx} ${ib.cy}`).catch(() => {});
+                              await new Promise(r => setTimeout(r, 300));
+                            }
+                          }
+
                           await ocShell(`input text ${pairingCode}`);
                           await new Promise(r => setTimeout(r, 450));
 
@@ -2575,18 +2665,19 @@
                           } else {
                             await ocShell('input keyevent 66').catch(() => {});
                           }
-                          await new Promise(r => setTimeout(r, 2000));
+                          await new Promise(r => setTimeout(r, 1800));
 
                           const resDoc = await dumpUiDoc();
                           const pairedOk = getNodes(resDoc).some(n => /페어링 성공|Pairing successful/i.test(n.getAttribute('text') || ''));
                           if (pairedOk) {
                             ocLog(`Shizuku 무선 디버깅 페어링 성공! (코드=${pairingCode})`);
                           } else {
-                            ocLog(`Shizuku 무선 페어링 코드(${pairingCode}) 전송 완료 (알림에서 상태 확인)`);
+                            ocLog(`Shizuku 무선 페어링 코드(${pairingCode}) 전송 완료 (알림에서 성공 여부 확인)`);
+                            logManualPairGuide();
                           }
                         }
                         await ocShell('cmd statusbar collapse').catch(() => {});
-                        await new Promise(r => setTimeout(r, 500));
+                        await new Promise(r => setTimeout(r, 450));
                       }
                     }
                   }
@@ -2594,6 +2685,7 @@
               }
             } catch (pairErr) {
               ocLog('Shizuku 무선 페어링 중 참고 메시지: ' + (pairErr && pairErr.message ? pairErr.message : String(pairErr)));
+              logManualPairGuide();
               await ocShell('cmd statusbar collapse').catch(() => {});
             }
           }
@@ -2601,7 +2693,7 @@
           // Pre-authorize A11yMCP in Shizuku (API_V23 runtime perm + shizuku.json FLAG_ALLOWED=2)
           ocLog('Shizuku → A11yMCP 앱 허용 사전 등록 중...');
           await ocShell(`pm grant ${pkg} moe.shizuku.manager.permission.API_V23`).catch(() => {});
-          try {
+      try {
             let uidRaw = await ocShell(`cmd package list packages -U ${pkg} 2>/dev/null || true`);
             let uidMatch = uidRaw && uidRaw.match(/uid:(\d+)/);
             if (!uidMatch) {
@@ -2612,7 +2704,7 @@
               const appUid = parseInt(uidMatch[1], 10);
               const cfgPath = '/data/user_de/0/com.android.shell/shizuku.json';
               let cfgObj = { version: 2, packages: [] };
-              try {
+      try {
                 const curJson = (await ocShell(`cat ${cfgPath} 2>/dev/null || true`)).trim();
                 if (curJson && curJson.startsWith('{')) {
                   const parsed = JSON.parse(curJson);
@@ -2648,14 +2740,12 @@
 
         // 2b. Shizuku Settings 4종 ON + Automation Auth Token Auto-Extract via WebADB UIAutomator
         let extractedShizukuToken = '';
-        const wantSzSettings = document.getElementById('oc-shizuku-settings-on')?.checked;
-        const wantSzToken = document.getElementById('oc-shizuku-token-sync')?.checked;
         if (wantSzSettings || wantSzToken) {
           const szPkg = 'moe.shizuku.privileged.api';
 
-          try {
+      try {
             await ocShell(`monkey -p ${szPkg} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`).catch(() => {});
-            await new Promise(r => setTimeout(r, 1200));
+            await new Promise(r => setTimeout(r, 1100));
 
             if (wantSzSettings) {
               ocLog('Shizuku 설정 화면 진입 및 기본 세팅 4종 ON 처리 중...');
@@ -2667,7 +2757,7 @@
                 const topIcons = homeNodes
                   .filter(n => n.getAttribute('clickable') === 'true' && parseBounds(n.getAttribute('bounds')))
                   .map(n => ({ n, b: parseBounds(n.getAttribute('bounds')) }))
-                  .filter(x => x.b.y1 < 260 && x.b.x1 > 500)
+                  .filter(x => x.b.y1 < screenH * 0.14 && x.b.x1 > screenW * 0.50)
                   .sort((a, b) => a.b.x1 - b.b.x1);
                 if (topIcons.length >= 2) gearNode = topIcons[topIcons.length - 2].n;
                 else if (topIcons.length === 1) gearNode = topIcons[0].n;
@@ -2675,7 +2765,7 @@
               const gearBounds = gearNode ? parseBounds(gearNode.getAttribute('bounds')) : null;
               if (gearBounds) {
                 await ocShell(`input tap ${gearBounds.cx} ${gearBounds.cy}`);
-                await new Promise(r => setTimeout(r, 950));
+                await new Promise(r => setTimeout(r, 900));
                 const setTargets = [
                   { label: '부팅 시 시작', re: /부팅 시 시작|Start on boot/i },
                   { label: '지키는 개', re: /지키는 개|Watchdog/i },
@@ -2685,7 +2775,7 @@
                 let setDoc = await dumpUiDoc();
                 let toggledCnt = 0, alreadyOnCnt = 0;
                 const handled = new Set();
-                for (let pass = 0; pass < 3; pass++) {
+                for (let pass = 0; pass < 4; pass++) {
                   for (const t of setTargets) {
                     if (handled.has(t.label)) continue;
                     const nodes = getNodes(setDoc);
@@ -2713,15 +2803,19 @@
                     }
                   }
                   if (handled.size >= setTargets.length) break;
-                  await ocShell('input swipe 540 1650 540 650 260').catch(() => {});
-                  await new Promise(r => setTimeout(r, 500));
+                  await swipeRel(0.5, 0.75, 0.5, 0.30, 240);
+                  await new Promise(r => setTimeout(r, 450));
                   setDoc = await dumpUiDoc();
                 }
                 ocLog(`Shizuku 기본 세팅 적용 완료 (신규 ON: ${toggledCnt}개, 이미 ON: ${alreadyOnCnt}개)`);
+                const missingSets = setTargets.filter(t => !handled.has(t.label)).map(t => t.label);
+                if (missingSets.length > 0) {
+                  ocLog(`→ 수동 확인 필요: Shizuku 설정에서 [${missingSets.join(', ')}] 항목을 직접 켜 주세요.`);
+                }
                 await ocShell('input keyevent 4').catch(() => {});
-                await new Promise(r => setTimeout(r, 700));
+                await new Promise(r => setTimeout(r, 600));
               } else {
-                ocLog('안내: Shizuku 설정 버튼을 찾지 못해 기본 세팅 자동 ON을 건너뜁니다.');
+                ocLog('안내: Shizuku 설정 버튼을 찾지 못했습니다. 앱 설정에서 4종(부팅 시 시작·지키는 개·TCP 모드·Auto-disable USB debugging)을 수동으로 켜 주세요.');
               }
             }
 
@@ -2767,13 +2861,13 @@
                   }
                 }
                 if (foundBtn) break;
-                await ocShell('input swipe 540 1650 540 480 260').catch(() => {});
-                await new Promise(r => setTimeout(r, 550));
+                await swipeRel(0.5, 0.78, 0.5, 0.25, 250);
+                await new Promise(r => setTimeout(r, 450));
               }
               const btnBounds = foundBtn ? parseBounds(foundBtn.getAttribute('bounds')) : null;
               if (btnBounds) {
                 await ocShell(`input tap ${btnBounds.cx} ${btnBounds.cy}`);
-                await new Promise(r => setTimeout(r, 950));
+                await new Promise(r => setTimeout(r, 900));
                 const dlgDoc = await dumpUiDoc();
                 const dlgNodes = getNodes(dlgDoc);
                 // Layer 1 (Exact res/QY.xml structure): Intents bottom sheet has 4 EditTexts (Action, Package, Target, Extras[auth:]) -> LAST EditText is the auth token
@@ -2815,15 +2909,24 @@
                   ocLog('안내: Intents 시트에서 토큰 문자열을 찾지 못했습니다.');
                 }
                 await ocShell('input keyevent 4').catch(() => {});
-                await new Promise(r => setTimeout(r, 400));
+                await new Promise(r => setTimeout(r, 350));
               } else {
                 ocLog('안내: Shizuku 홈에서 의도 보기(View intents) 버튼을 찾지 못했습니다.');
+              }
+              if (!extractedShizukuToken) {
+                ocLog('→ 수동 입력 안내: Shizuku 앱 홈 하단 "의도 보기(View intents)" → Extras의 auth 토큰을 복사해 아래 입력창 또는 A11yMCP 앱 설정에 넣어 주세요.');
+                const manualTok = window.prompt('Shizuku 자동화 인증 토큰 자동 추출에 실패했습니다.\nShizuku 앱 홈 → "의도 보기(View intents)" → Extras의 auth 토큰을 붙여넣으세요.\n(건너뛰려면 취소/빈칸)');
+                if (manualTok && manualTok.trim()) {
+                  extractedShizukuToken = manualTok.trim();
+                  ocLog(`수동 입력 Shizuku 토큰 적용 (${extractedShizukuToken.length}자) → A11yMCP에 자동 주입 예정`);
+                }
               }
             }
           } catch (szUiErr) {
             ocLog('Shizuku UI 자동 설정 중 참고 메시지: ' + (szUiErr && szUiErr.message ? szUiErr.message : String(szUiErr)));
           }
         }
+        await restoreAnims();
 
         // 3. Build Preset JSON & launch MainActivity with provision_b64
         const hostTpl = (document.getElementById('oc-ts-host').value || '').trim();
@@ -2924,6 +3027,7 @@
       } catch (err) {
         ocLog('예외 발생: ' + (err && err.message ? err.message : String(err)));
       } finally {
+        await restoreAnimsSafe().catch(() => {});
         btn.disabled = false;
       }
     });
