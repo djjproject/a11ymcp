@@ -2590,6 +2590,43 @@ public class McpHttpServer {
 
         tools.put(toolDef("a11y_automation_stop", "Immediately interrupt and stop the currently running script or automation routine.", new JSONObject()));
 
+        // Secret vault (AndroidKeyStore AES-256-GCM, zero-plaintext-leak)
+        tools.put(toolDef("a11y_vault_list", "List stored secret vault keys and metadata only (label, allowed_packages, require_confirm). Never returns plaintext values.", new JSONObject()));
+
+        JSONObject vaultPromptProps = new JSONObject();
+        vaultPromptProps.put("key", propDef("string", "Secret key name matching [A-Za-z0-9._-]{1,64} (e.g. naver_pw, card_pin)"));
+        vaultPromptProps.put("label", propDef("string", "Optional human-readable label displayed on the secure input sheet"));
+        vaultPromptProps.put("hint", propDef("string", "Optional short helper text shown to the user"));
+        vaultPromptProps.put("input_type", propDef("string", "Input mode: 'password' (default), 'pin', or 'text'"));
+        vaultPromptProps.put("allowed_packages", propDef("string", "Optional comma-separated Android package names allowed for blind fill (empty = any app)"));
+        vaultPromptProps.put("require_confirm", propDef("boolean", "Require interactive user confirmation before blind fill (default false)"));
+        vaultPromptProps.put("timeout_sec", propDef("integer", "Seconds to wait for user input on the device (15-300, default 90)"));
+        tools.put(toolDef("a11y_vault_prompt", "Show a FLAG_SECURE input sheet on the device so the user can enter or update a secret directly into the local encrypted vault. Never returns the entered value.", vaultPromptProps));
+
+        JSONObject vaultFillProps = new JSONObject();
+        vaultFillProps.put("key", propDef("string", "Stored secret key name to decrypt in memory and inject"));
+        vaultFillProps.put("node_id", propDef("integer", "Optional target node_id from a11y_dump"));
+        vaultFillProps.put("stable_key", propDef("string", "Optional target stable_key (@xxxxxxxx)"));
+        vaultFillProps.put("resource_id", propDef("string", "Optional target resourceId"));
+        vaultFillProps.put("submit", propDef("boolean", "Press IME Enter/Search after injecting secret (default false)"));
+        vaultFillProps.put("ime_fallback", propDef("boolean", "Android 13+: fall back to AccessibilityService InputMethod when no EditText node is found"));
+        vaultFillProps.put("append", propDef("boolean", "Append instead of replacing in ime_fallback mode (default false)"));
+        vaultFillProps.put("wait_ms", propDef("integer", "Optional event-driven wait timeout in ms if target input is not yet ready (0-15000, default 0)"));
+        vaultFillProps.put("then_click_text", propDef("string", "Optional button text to click immediately after filling"));
+        vaultFillProps.put("then_click_desc", propDef("string", "Optional contentDescription to click immediately after filling"));
+        vaultFillProps.put("then_click_resource_id", propDef("string", "Optional resourceId to click immediately after filling"));
+        vaultFillProps.put("then_click_node_id", propDef("integer", "Optional node_id to click immediately after filling"));
+        vaultFillProps.put("then_click_stable_key", propDef("string", "Optional stable_key (@xxxxxxxx) to click immediately after filling"));
+        vaultFillProps.put("then_click_index", propDef("integer", "Optional 0-based match index for then_click_* (default 0)"));
+        vaultFillProps.put("then_click_wait_ms", propDef("integer", "Optional event-driven wait timeout in ms for then_click_* (0-10000, default 0)"));
+        vaultFillProps.put("fallback_tap", propDef("boolean", "Fall back to coordinate tap on node center if then_click ACTION_CLICK fails (default true)"));
+        vaultFillProps.put("include_diff", propDef("boolean", "Optionally attach ui_diff after fill (default false to avoid exposing non-password fields)"));
+        tools.put(toolDef("a11y_vault_fill", "Blind-inject a secret from the local encrypted vault directly into an input field without exposing plaintext to the caller.", vaultFillProps));
+
+        JSONObject vaultDelProps = new JSONObject();
+        vaultDelProps.put("key", propDef("string", "Secret key name to delete"));
+        tools.put(toolDef("a11y_vault_delete", "Delete a stored secret entry from the local encrypted vault.", vaultDelProps));
+
         boolean fastSlim = McpToolConfig.isPhoneUseFastModeActive(ctx);
         boolean allowMultiVd = !McpToolConfig.isLiteFlavor(ctx);
         JSONArray enabled = new JSONArray();
@@ -2621,7 +2658,7 @@ public class McpHttpServer {
             "a11y_dump", "a11y_screenshot", "a11y_pixel_color", "a11y_ocr",
             "a11y_click_node", "a11y_click_text", "a11y_tap", "a11y_double_tap",
             "a11y_long_press", "a11y_swipe", "a11y_drag", "a11y_pinch",
-            "a11y_scroll", "a11y_scroll_to", "a11y_set_text", "a11y_clear_text",
+            "a11y_scroll", "a11y_scroll_to", "a11y_set_text", "a11y_vault_fill", "a11y_clear_text",
             "a11y_key", "a11y_global_action", "a11y_find_nodes",
             "a11y_wait_for_node", "a11y_wait_for_change", "a11y_get_current_app",
             "a11y_batch", "a11y_screen_info"
@@ -5660,6 +5697,104 @@ public class McpHttpServer {
 
     private JSONObject executeDeviceAndAutomationTools(
             String name, JSONObject args, AuthContext authCtx, JSONObject res, JSONArray content) throws Exception {
+        if ("a11y_vault_list".equals(name)) {
+            JSONArray items = new JSONArray();
+            for (SecretVaultStore.SecretMeta m : SecretVaultStore.listMetadata(ctx)) {
+                items.put(m.toJson());
+            }
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("count", items.length());
+            out.put("items", items);
+            content.put(textContent(out.toString()));
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_vault_prompt".equals(name)) {
+            String key = args.optString("key", "").trim();
+            if (!SecretVaultStore.isValidKey(key)) {
+                JSONObject err = new JSONObject();
+                err.put("ok", false);
+                err.put("error_code", "invalid_key");
+                err.put("error", "Key must match [A-Za-z0-9._-]{1,64}.");
+                content.put(textContent(err.toString()));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
+            String allowedRaw = "";
+            if (args.has("allowed_packages") && !args.isNull("allowed_packages")) {
+                JSONArray pkgArr = args.optJSONArray("allowed_packages");
+                if (pkgArr != null) {
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < pkgArr.length(); i++) {
+                        if (i > 0) sb.append(',');
+                        sb.append(pkgArr.optString(i, ""));
+                    }
+                    allowedRaw = sb.toString();
+                } else {
+                    allowedRaw = args.optString("allowed_packages", "");
+                }
+            }
+            Boolean requireConfirmOverride = (args.has("require_confirm") && !args.isNull("require_confirm"))
+                    ? Boolean.valueOf(args.optBoolean("require_confirm", false))
+                    : null;
+            SecretVaultStore.PromptResult pr = SecretVaultStore.requestUserSecretInput(
+                    ctx,
+                    key,
+                    args.optString("label", ""),
+                    args.optString("hint", ""),
+                    args.optString("input_type", "password"),
+                    SecretVaultStore.parsePackagesList(allowedRaw),
+                    requireConfirmOverride,
+                    authCtx != null ? authCtx.clientName : "MCP Client",
+                    args.optInt("timeout_sec", 90));
+            JSONObject out = new JSONObject();
+            out.put("ok", pr.ok);
+            out.put("key", key);
+            out.put("saved", pr.saved);
+            out.put("cancelled", pr.cancelled);
+            if (pr.timedOut) out.put("timed_out", true);
+            if (pr.errorCode != null && !pr.errorCode.isEmpty()) out.put("error_code", pr.errorCode);
+            if (pr.errorMessage != null && !pr.errorMessage.isEmpty()) out.put("error", pr.errorMessage);
+            content.put(textContent(out.toString()));
+            res.put("isError", !pr.ok);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_vault_delete".equals(name)) {
+            String key = args.optString("key", "").trim();
+            if (!SecretVaultStore.isValidKey(key)) {
+                JSONObject err = new JSONObject();
+                err.put("ok", false);
+                err.put("error_code", "invalid_key");
+                err.put("error", "Key must match [A-Za-z0-9._-]{1,64}.");
+                content.put(textContent(err.toString()));
+                res.put("isError", true);
+                res.put("content", content);
+                return res;
+            }
+            boolean deleted = SecretVaultStore.delete(ctx, key);
+            JSONObject out = new JSONObject();
+            out.put("ok", deleted);
+            out.put("key", key);
+            out.put("deleted", deleted);
+            if (!deleted) {
+                out.put("error_code", "secret_not_found");
+                out.put("error", "No secret found for key: " + key);
+            }
+            content.put(textContent(out.toString()));
+            res.put("isError", !deleted);
+            res.put("content", content);
+            return res;
+        }
+        if ("a11y_vault_fill".equals(name)) {
+            JSONObject out = executeVaultFill(args, authCtx);
+            content.put(textContent(out.toString()));
+            res.put("isError", !out.optBoolean("ok", false));
+            res.put("content", content);
+            return res;
+        }
         if ("a11y_set_volume".equals(name)) {
             JSONObject out = DeviceControlHelper.setVolume(
                     ctx,
@@ -6839,6 +6974,161 @@ public class McpHttpServer {
         });
     }
 
+    private JSONObject executeVaultFill(JSONObject args, AuthContext authCtx) throws Exception {
+        String key = args != null ? args.optString("key", "").trim() : "";
+        if (!SecretVaultStore.isValidKey(key)) {
+            JSONObject err = new JSONObject();
+            err.put("ok", false);
+            err.put("error_code", "invalid_key");
+            err.put("error", "Key must match [A-Za-z0-9._-]{1,64}.");
+            return err;
+        }
+        McpAccessibilityService svc = McpAccessibilityService.getInstance();
+        if (svc == null) {
+            JSONObject err = new JSONObject();
+            err.put("ok", false);
+            err.put("error_code", "a11y_unavailable");
+            err.put("error", "Accessibility service is not connected.");
+            return err;
+        }
+        SecretVaultStore.SecretMeta meta = SecretVaultStore.getMeta(ctx, key);
+        if (meta == null) {
+            JSONObject err = new JSONObject();
+            err.put("ok", false);
+            err.put("error_code", "secret_not_found");
+            err.put("error", "No secret found for key: " + key);
+            return err;
+        }
+        String fgPkg = svc.getForegroundPackage();
+        if (!meta.isPackageAllowed(fgPkg)) {
+            JSONObject err = new JSONObject();
+            err.put("ok", false);
+            err.put("error_code", "package_not_allowed");
+            err.put("error", "Current foreground app is not allowed for this secret key.");
+            err.put("foreground_package", fgPkg != null ? fgPkg : "");
+            err.put("allowed_packages", new JSONArray(meta.allowedPackages));
+            return err;
+        }
+        if (meta.requireConfirm) {
+            String clientLabel = (authCtx != null && authCtx.clientName != null)
+                    ? authCtx.clientName : "MCP Client";
+            boolean approved = SensitiveActionGuard.requestUserApproval(
+                    ctx, "vault:" + key, "secret_fill", clientLabel);
+            if (!approved) {
+                JSONObject err = new JSONObject();
+                err.put("ok", false);
+                err.put("error_code", "user_declined");
+                err.put("error", "User declined secret fill request.");
+                err.put("key", key);
+                return err;
+            }
+        }
+        final boolean submit = args.optBoolean("submit", false);
+        final boolean imeFallback = args.optBoolean("ime_fallback", false);
+        final boolean append = args.optBoolean("append", false);
+        final boolean wantDiff = args.optBoolean("include_diff", false);
+        final long waitMs = Math.max(0L, Math.min(15_000L, args.optLong("wait_ms", 0L)));
+
+        return SecretVaultStore.useSecret(ctx, key, (plaintext, m) -> {
+            JSONObject out = new JSONObject();
+            out.put("key", m.key);
+            out.put("masked", true);
+            out.put("submit", submit);
+
+            if (args.has("node_id")) {
+                int nodeId = args.optInt("node_id", -1);
+                String riskHit = svc.checkRiskForNodeId(nodeId);
+                if (riskHit != null) {
+                    return new JSONObject(riskBlockedJson(riskHit));
+                }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                McpAccessibilityService.NodeActionResult nr = svc.setTextById(nodeId, plaintext, submit);
+                out.put("ok", nr.ok);
+                out.put("node_id", nodeId);
+                if (nr.ok) {
+                    if (submit) scheduleVirtualDisplayPinCheck();
+                    long[] seqRef = new long[]{beforeSeq};
+                    boolean finalOk = true;
+                    if (hasThenClickArgs(args)) {
+                        finalOk = executeThenClick(svc, args, out, seqRef);
+                        out.put("ok", finalOk);
+                    }
+                    if (finalOk && wantDiff) {
+                        attachPiggybackUiDiff(out, svc, args, authCtx, seqRef[0]);
+                    }
+                } else {
+                    out.put("error_code", nr.errorCode);
+                    out.put("error", nr.errorMessage);
+                }
+                return out;
+            }
+
+            String stSk = args.optString("stable_key", "").trim();
+            if (!stSk.isEmpty()) {
+                String riskHit = svc.checkRiskForStableKey(stSk);
+                if (riskHit != null) {
+                    return new JSONObject(riskBlockedJson(riskHit));
+                }
+                long beforeSeq = McpAccessibilityService.getUiEventSeq();
+                McpAccessibilityService.NodeActionResult nr = svc.setTextByStableKey(stSk, plaintext, submit);
+                out.put("ok", nr.ok);
+                out.put("stable_key", stSk);
+                if (nr.ok) {
+                    if (submit) scheduleVirtualDisplayPinCheck();
+                    long[] seqRef = new long[]{beforeSeq};
+                    boolean finalOk = true;
+                    if (hasThenClickArgs(args)) {
+                        finalOk = executeThenClick(svc, args, out, seqRef);
+                        out.put("ok", finalOk);
+                    }
+                    if (finalOk && wantDiff) {
+                        attachPiggybackUiDiff(out, svc, args, authCtx, seqRef[0]);
+                    }
+                } else {
+                    out.put("error_code", nr.errorCode);
+                    out.put("error", nr.errorMessage);
+                }
+                return out;
+            }
+
+            String targetResId = args.optString("resource_id", "");
+            long beforeSeq = McpAccessibilityService.getUiEventSeq();
+            JSONObject stOut = svc.setTextWithFallback(plaintext, targetResId, submit, imeFallback, append);
+            boolean ok = stOut.optBoolean("ok", false);
+            if (!ok && waitMs > 0L) {
+                long wStart = android.os.SystemClock.uptimeMillis();
+                long wDeadline = wStart + waitMs;
+                while (!ok && android.os.SystemClock.uptimeMillis() < wDeadline) {
+                    long seqBefore = McpAccessibilityService.getUiEventSeq();
+                    long rem = wDeadline - android.os.SystemClock.uptimeMillis();
+                    if (rem <= 0L) break;
+                    McpAccessibilityService.awaitUiEvent(seqBefore, Math.min(300L, rem));
+                    if (Thread.currentThread().isInterrupted()) break;
+                    beforeSeq = McpAccessibilityService.getUiEventSeq();
+                    stOut = svc.setTextWithFallback(plaintext, targetResId, submit, imeFallback, append);
+                    ok = stOut.optBoolean("ok", false);
+                }
+                out.put("waited_ms", android.os.SystemClock.uptimeMillis() - wStart);
+            }
+            out.put("ok", ok);
+            if (ok) {
+                if (submit) scheduleVirtualDisplayPinCheck();
+                long[] seqRef = new long[]{beforeSeq};
+                if (hasThenClickArgs(args)) {
+                    ok = executeThenClick(svc, args, out, seqRef);
+                    out.put("ok", ok);
+                }
+                if (ok && wantDiff) {
+                    attachPiggybackUiDiff(out, svc, args, authCtx, seqRef[0]);
+                }
+            } else {
+                if (stOut.has("error_code")) out.put("error_code", stOut.optString("error_code", ""));
+                if (stOut.has("error")) out.put("error", stOut.optString("error", ""));
+            }
+            return out;
+        });
+    }
+
     private static String summarizeToolArgs(JSONObject args) {
         if (args == null || args.length() == 0) return "";
         try {
@@ -6846,7 +7136,13 @@ public class McpHttpServer {
             java.util.Iterator<String> keys = args.keys();
             while (keys.hasNext()) {
                 String k = keys.next();
-                if ("auth_token".equalsIgnoreCase(k) || "token".equalsIgnoreCase(k)) {
+                if ("auth_token".equalsIgnoreCase(k)
+                        || "token".equalsIgnoreCase(k)
+                        || "password".equalsIgnoreCase(k)
+                        || "pin".equalsIgnoreCase(k)
+                        || "secret".equalsIgnoreCase(k)
+                        || "passphrase".equalsIgnoreCase(k)
+                        || "value".equalsIgnoreCase(k)) {
                     copy.put(k, "***");
                 } else {
                     copy.put(k, args.opt(k));
@@ -6920,6 +7216,7 @@ public class McpHttpServer {
             case "a11y_scroll":
             case "a11y_click_node":
             case "a11y_set_text":
+            case "a11y_vault_fill":
             case "a11y_global_action":
             case "a11y_screenshot":
             case "a11y_pixel_color":

@@ -235,6 +235,14 @@
   Inspect installed app version, target SDK, install date, and granted permissions.
 - **`a11y_logcat`** (`Full`)  
   Query filtered Android `logcat` remotely via Shizuku/WADB shell.
+- **`a11y_vault_list`** (`Lite` · `Full`)  
+  List stored encrypted secret keys and metadata (`key`, `label`, `allowed_packages`, `require_confirm`, `updated_at`). Never returns plaintext values.
+- **`a11y_vault_prompt`** (`Lite` · `Full`)  
+  Open a `FLAG_SECURE` bottom-sheet input dialog on the device so the user can enter or update a secret directly into the local AndroidKeyStore (AES-256-GCM) vault. Never returns the entered value.
+- **`a11y_vault_fill`** (`Lite` · `Full`)  
+  Blind-inject a stored secret by key directly into the target input node (`node_id`, `stable_key`, `resource_id`, `ime_fallback`, `wait_ms`, `then_click_*`). Enforces `allowed_packages` and optional `require_confirm`; returns `{ ok, key, masked: true }` with `include_diff` defaulting to `false`.
+- **`a11y_vault_delete`** (`Lite` · `Full`)  
+  Delete a stored secret entry from the local encrypted vault by key.
 - **`a11y_generate_qr`** (`Lite` · `Full`)  
   Pure-Java QR code PNG generation (save to file and/or return Base64).
 - **`a11y_local_llm`** (`Lite` · `Full`)  

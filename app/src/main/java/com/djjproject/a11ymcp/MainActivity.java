@@ -289,6 +289,7 @@ public class MainActivity extends Activity {
     private LinearLayout segSecureScreen;
     private LinearLayout segRoutineSecurityGuards;
     private TextView tvRoutineSecurityGuardsHint;
+    private TextView tvVaultCount;
     private LinearLayout segDisconnectAlert;
     private TextView tvWebhookStatus;
     private TextView tvAutomationsSummary;
@@ -2253,7 +2254,182 @@ public class MainActivity extends Activity {
                     refreshUi();
                 });
 
+        LinearLayout cardVault = makeCard(root, getString(R.string.card_secret_vault));
+        TextView tvVaultDesc = new TextView(this);
+        tvVaultDesc.setText(getString(R.string.desc_secret_vault));
+        tvVaultDesc.setTextSize(12f);
+        tvVaultDesc.setTextColor(colTextSecondary);
+        LinearLayout.LayoutParams vDescLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vDescLp.bottomMargin = dp(8);
+        cardVault.addView(tvVaultDesc, vDescLp);
+
+        tvVaultCount = new TextView(this);
+        tvVaultCount.setTextSize(12.5f);
+        tvVaultCount.setTextColor(colTextPrimary);
+        tvVaultCount.setTypeface(null, Typeface.BOLD);
+        LinearLayout.LayoutParams vCntLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vCntLp.bottomMargin = dp(10);
+        cardVault.addView(tvVaultCount, vCntLp);
+
+        Button btnOpenVault = makeMaterialButton(cardVault, getString(R.string.vault_open_btn), Style.TONAL);
+        btnOpenVault.setOnClickListener(v -> showVaultManagerDialog());
+        refreshVaultSummary();
+
         return page;
+    }
+
+    private void refreshVaultSummary() {
+        if (tvVaultCount != null) {
+            tvVaultCount.setText(getString(R.string.vault_count_fmt, SecretVaultStore.getCount(this)));
+        }
+    }
+
+    private void openVaultEditor(SecretVaultStore.SecretMeta meta) {
+        Intent i = new Intent(this, VaultInputActivity.class);
+        i.putExtra(VaultInputActivity.EXTRA_EDIT_MODE, true);
+        if (meta != null) {
+            i.putExtra(VaultInputActivity.EXTRA_KEY, meta.key);
+            i.putExtra(VaultInputActivity.EXTRA_LABEL, meta.label);
+            i.putExtra(VaultInputActivity.EXTRA_ALLOWED_PKGS, meta.allowedPackagesCsv());
+            i.putExtra(VaultInputActivity.EXTRA_REQUIRE_CONFIRM, meta.requireConfirm);
+        }
+        startActivity(i);
+    }
+
+    private void showVaultManagerDialog() {
+        final java.util.List<SecretVaultStore.SecretMeta> entries = SecretVaultStore.listMetadata(this);
+        final AlertDialog[] dlgRef = new AlertDialog[1];
+
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(18), dp(14), dp(18), dp(8));
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout listLayout = new LinearLayout(this);
+        listLayout.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(listLayout);
+
+        if (entries.isEmpty()) {
+            TextView tvEmpty = new TextView(this);
+            tvEmpty.setText(getString(R.string.vault_empty_list));
+            tvEmpty.setTextColor(colTextSecondary);
+            tvEmpty.setTextSize(12.5f);
+            tvEmpty.setGravity(Gravity.CENTER);
+            tvEmpty.setPadding(dp(8), dp(20), dp(8), dp(20));
+            listLayout.addView(tvEmpty);
+        } else {
+            for (final SecretVaultStore.SecretMeta m : entries) {
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.VERTICAL);
+                row.setPadding(dp(12), dp(10), dp(12), dp(10));
+                GradientDrawable rBg = new GradientDrawable();
+                rBg.setColor(colSurfaceAlt);
+                rBg.setCornerRadius(dp(12));
+                rBg.setStroke(dp(1), colOutline);
+                row.setBackground(rBg);
+
+                TextView tvKey = new TextView(this);
+                tvKey.setText(m.label.isEmpty() ? m.key : (m.label + " (" + m.key + ")"));
+                tvKey.setTextColor(colTextPrimary);
+                tvKey.setTextSize(13.5f);
+                tvKey.setTypeface(null, Typeface.BOLD);
+                row.addView(tvKey);
+
+                StringBuilder sub = new StringBuilder();
+                if (!m.allowedPackages.isEmpty()) {
+                    sub.append(getString(R.string.vault_allowed_pkgs_badge, m.allowedPackagesCsv()));
+                }
+                if (m.requireConfirm) {
+                    if (sub.length() > 0) sub.append(" · ");
+                    sub.append(getString(R.string.vault_confirm_badge));
+                }
+                if (sub.length() > 0) {
+                    TextView tvMeta = new TextView(this);
+                    tvMeta.setText(sub.toString());
+                    tvMeta.setTextColor(colTextSecondary);
+                    tvMeta.setTextSize(11.5f);
+                    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    mlp.topMargin = dp(2);
+                    row.addView(tvMeta, mlp);
+                }
+
+                LinearLayout acts = new LinearLayout(this);
+                acts.setOrientation(LinearLayout.HORIZONTAL);
+                acts.setGravity(Gravity.END);
+                LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                alp.topMargin = dp(8);
+
+                Button btnEdit = makeCompactPillButton(getString(R.string.vault_btn_edit), Style.OUTLINED);
+                btnEdit.setOnClickListener(v -> {
+                    if (dlgRef[0] != null) dlgRef[0].dismiss();
+                    openVaultEditor(m);
+                });
+                LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(34));
+                elp.rightMargin = dp(8);
+                acts.addView(btnEdit, elp);
+
+                Button btnDel = makeCompactPillButton(getString(R.string.vault_btn_delete), Style.DANGER);
+                btnDel.setOnClickListener(v -> showCentered(new AlertDialog.Builder(this)
+                        .setTitle(R.string.vault_btn_delete)
+                        .setMessage(getString(R.string.vault_delete_confirm_msg, m.key))
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.vault_btn_delete, (d, w) -> {
+                            SecretVaultStore.delete(this, m.key);
+                            refreshVaultSummary();
+                            Toast.makeText(this, getString(R.string.vault_deleted_toast), Toast.LENGTH_SHORT).show();
+                            if (dlgRef[0] != null) dlgRef[0].dismiss();
+                            showVaultManagerDialog();
+                        })
+                        .create()));
+                acts.addView(btnDel, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)));
+
+                row.addView(acts, alp);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                rlp.bottomMargin = dp(8);
+                listLayout.addView(row, rlp);
+            }
+        }
+
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(260));
+        if (entries.size() < 2) {
+            slp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
+        }
+        wrap.addView(scroll, slp);
+
+        Button btnAdd = makeMaterialButton(wrap, getString(R.string.vault_btn_add), Style.FILLED);
+        LinearLayout.LayoutParams addLp = (LinearLayout.LayoutParams) btnAdd.getLayoutParams();
+        if (addLp != null) addLp.topMargin = dp(8);
+        btnAdd.setOnClickListener(v -> {
+            if (dlgRef[0] != null) dlgRef[0].dismiss();
+            openVaultEditor(null);
+        });
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(R.string.card_secret_vault)
+                .setView(wrap)
+                .setPositiveButton(R.string.vault_btn_close, null);
+        if (!entries.isEmpty()) {
+            builder.setNeutralButton(R.string.vault_btn_clear_all, (d, w) ->
+                    showCentered(new AlertDialog.Builder(this)
+                            .setTitle(R.string.vault_btn_clear_all)
+                            .setMessage(getString(R.string.vault_clear_confirm_msg, entries.size()))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(R.string.vault_btn_clear_all, (d2, w2) -> {
+                                SecretVaultStore.clearAll(this);
+                                refreshVaultSummary();
+                            })
+                            .create()));
+        }
+        dlgRef[0] = builder.create();
+        showCentered(dlgRef[0]);
     }
 
     // Tab 2: 인증 (OTP / OAuth 2.0 카드 탭)
@@ -7758,6 +7934,7 @@ public class MainActivity extends Activity {
         super.onResume();
         activeMainRef = new java.lang.ref.WeakReference<>(this);
         applySecureScreenFlag(isSecureScreenEnabled());
+        refreshVaultSummary();
         if (pager != null) {
             pager.snapImmediately();
         }
