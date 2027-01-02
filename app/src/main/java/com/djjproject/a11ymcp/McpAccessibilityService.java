@@ -3329,7 +3329,13 @@ public class McpAccessibilityService extends AccessibilityService {
         }
         if (displayId > 0) {
             if ("back".equals(act)) {
-                return ShizukuBridge.sendBackToVirtualDisplay(this);
+                return ShizukuBridge.sendBackToVirtualDisplay(this, displayId);
+            }
+            if ("home".equals(act)) {
+                return ShizukuBridge.sendKeyToDisplay(this, displayId, KeyEvent.KEYCODE_HOME);
+            }
+            if ("recents".equals(act)) {
+                return ShizukuBridge.sendKeyToDisplay(this, displayId, KeyEvent.KEYCODE_APP_SWITCH);
             }
             return false;
         }

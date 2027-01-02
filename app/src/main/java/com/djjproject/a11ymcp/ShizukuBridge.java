@@ -1480,12 +1480,19 @@ public class ShizukuBridge {
     }
 
     public static boolean sendBackToVirtualDisplay(Context ctx) {
+        return sendBackToVirtualDisplay(ctx, -1);
+    }
+
+    public static boolean sendBackToVirtualDisplay(Context ctx, int displayId) {
         IBinder b = ensureService(ctx);
         if (b == null) return false;
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
         try {
             data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+            if (displayId > 0) {
+                data.writeInt(displayId);
+            }
             b.transact(ShizukuControlService.TX_BACK_VD, data, reply, 0);
             reply.readException();
             return reply.readInt() == 1;

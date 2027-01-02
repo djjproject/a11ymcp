@@ -336,7 +336,8 @@ public class ShizukuControlService extends Binder {
             }
             case TX_BACK_VD: {
                 data.enforceInterface(DESCRIPTOR);
-                boolean ok = sendBackToVirtualDisplay();
+                int targetDid = data.dataAvail() > 0 ? data.readInt() : -1;
+                boolean ok = sendBackToVirtualDisplay(targetDid);
                 reply.writeNoException();
                 reply.writeInt(ok ? 1 : 0);
                 return true;
@@ -1089,8 +1090,9 @@ public class ShizukuControlService extends Binder {
         }
     }
 
-    private boolean sendBackToVirtualDisplay() {
-        if (virtualDisplayId <= 0) {
+    private boolean sendBackToVirtualDisplay(int requestedDisplayId) {
+        int targetDid = requestedDisplayId > 0 ? requestedDisplayId : virtualDisplayId;
+        if (targetDid <= 0) {
             return false;
         }
         // 1. Primary: inject KEYCODE_BACK with explicit displayId via InputManagerGlobal / InputManager
@@ -1108,8 +1110,8 @@ public class ShizukuControlService extends Binder {
                 long now = SystemClock.uptimeMillis();
                 KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0);
                 KeyEvent up = new KeyEvent(now, now + 20, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0);
-                setDisplay.invoke(down, virtualDisplayId);
-                setDisplay.invoke(up, virtualDisplayId);
+                setDisplay.invoke(down, targetDid);
+                setDisplay.invoke(up, targetDid);
                 boolean okDown = Boolean.TRUE.equals(inject.invoke(im, down, 0));
                 boolean okUp = Boolean.TRUE.equals(inject.invoke(im, up, 0));
                 if (okDown && okUp) {
@@ -1118,12 +1120,22 @@ public class ShizukuControlService extends Binder {
             }
         } catch (Throwable ignored) {
         }
-        // 2. Fallback: edge-swipe only if device is using gesture navigation (navigation_mode == 2)
+        // 2. Fallback: shell input -d <targetDid> keyevent 4
+        try {
+            String out = execShell("input -d " + targetDid + " keyevent " + KeyEvent.KEYCODE_BACK);
+            if (new JSONObject(out).optInt("exit", -1) == 0) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        // 3. Fallback: edge-swipe only if device is using gesture navigation (navigation_mode == 2)
         try {
             int navMode = Settings.Secure.getInt(ctx.getContentResolver(), "navigation_mode", 0);
             if (navMode == 2) {
-                int midY = vdHeight > 0 ? vdHeight / 2 : 780;
-                String out = execShell("input -d " + virtualDisplayId + " swipe 8 " + midY + " 280 " + midY + " 180");
+                ExtraVdSession ex = extraVds.get(targetDid);
+                int h = (ex != null && ex.height > 0) ? ex.height : vdHeight;
+                int midY = h > 0 ? h / 2 : 780;
+                String out = execShell("input -d " + targetDid + " swipe 8 " + midY + " 280 " + midY + " 180");
                 return new JSONObject(out).optInt("exit", -1) == 0;
             }
         } catch (Throwable ignored) {
