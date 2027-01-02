@@ -10,6 +10,7 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
@@ -23,8 +24,8 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.Switch;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -68,17 +69,19 @@ public class VaultInputActivity extends Activity {
     private EditText etLabel;
     private EditText etValue;
     private EditText etAllowedPkgs;
-    private CheckBox cbRequireConfirm;
-    private CheckBox cbPasswordOnly;
+    private Switch swRequireConfirm;
+    private Switch swPasswordOnly;
     private Button btnSave;
 
     private static final class AppEntry {
         final String label;
         final String pkg;
+        final Drawable icon;
 
-        AppEntry(String label, String pkg) {
+        AppEntry(String label, String pkg, Drawable icon) {
             this.label = label;
             this.pkg = pkg;
+            this.icon = icon;
         }
     }
 
@@ -462,7 +465,7 @@ public class VaultInputActivity extends Activity {
                 colTonalBg, 0, colOnTonal, colRipple);
         btnPickApps.setTextSize(12.5f);
         btnPickApps.setOnClickListener(v -> showAppPickerDialog(
-                isDark, colSurface, colSurfaceAlt, colOutline, colTextPrimary, colTextSecondary));
+                isDark, colSurface, colSurfaceAlt, colOutline, colPrimary, colOnPrimary, colTonalBg, colTextPrimary, colTextSecondary, colRipple));
         pkgRow.addView(btnPickApps, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(46)));
         body.addView(pkgRow, new LinearLayout.LayoutParams(
@@ -478,19 +481,25 @@ public class VaultInputActivity extends Activity {
         noteLp.bottomMargin = dp(4);
         body.addView(tvPkgNote, noteLp);
 
-        cbRequireConfirm = new CheckBox(this);
-        cbRequireConfirm.setText(getString(R.string.vault_field_require_confirm));
-        cbRequireConfirm.setTextColor(colTextPrimary);
-        cbRequireConfirm.setTextSize(12.5f);
-        cbRequireConfirm.setChecked(requireConfirm);
-        body.addView(cbRequireConfirm);
+        swRequireConfirm = addToggleRow(
+                body,
+                getString(R.string.vault_field_require_confirm),
+                requireConfirm,
+                isDark,
+                colSurfaceAlt,
+                colOutline,
+                colTextPrimary,
+                colRipple);
 
-        cbPasswordOnly = new CheckBox(this);
-        cbPasswordOnly.setText(getString(R.string.vault_field_password_only));
-        cbPasswordOnly.setTextColor(colTextPrimary);
-        cbPasswordOnly.setTextSize(12.5f);
-        cbPasswordOnly.setChecked(passwordOnly);
-        body.addView(cbPasswordOnly);
+        swPasswordOnly = addToggleRow(
+                body,
+                getString(R.string.vault_field_password_only),
+                passwordOnly,
+                isDark,
+                colSurfaceAlt,
+                colOutline,
+                colTextPrimary,
+                colRipple);
 
         // Action row (cancel / save)
         LinearLayout btnRow = new LinearLayout(this);
@@ -549,7 +558,16 @@ public class VaultInputActivity extends Activity {
     }
 
     private void showAppPickerDialog(
-            boolean isDark, int colSurface, int colSurfaceAlt, int colOutline, int colTextPrimary, int colTextSecondary) {
+            boolean isDark,
+            int colSurface,
+            int colSurfaceAlt,
+            int colOutline,
+            int colPrimary,
+            int colOnPrimary,
+            int colTonalBg,
+            int colTextPrimary,
+            int colTextSecondary,
+            int colRipple) {
         final Set<String> preSelected = new LinkedHashSet<>();
         try {
             preSelected.addAll(SecretVaultStore.parsePackagesStrict(etAllowedPkgs.getText().toString()));
@@ -594,7 +612,7 @@ public class VaultInputActivity extends Activity {
         listLayout.addView(tvStatus);
 
         wrap.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(220)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(320)));
 
         final Set<String> selected = new LinkedHashSet<>(preSelected);
         final List<AppEntry> allApps = new ArrayList<>();
@@ -610,20 +628,103 @@ public class VaultInputActivity extends Activity {
                     continue;
                 }
                 shown++;
-                CheckBox cb = new CheckBox(this);
-                cb.setText(app.label + "\n" + app.pkg);
-                cb.setTextColor(colTextPrimary);
-                cb.setTextSize(12.5f);
-                cb.setChecked(selected.contains(app.pkg));
-                cb.setPadding(dp(4), dp(6), dp(4), dp(6));
-                cb.setOnCheckedChangeListener((b, checked) -> {
-                    if (checked) {
+                final boolean[] isSel = new boolean[]{selected.contains(app.pkg)};
+
+                final LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(10), dp(9), dp(12), dp(9));
+
+                final GradientDrawable rowBg = new GradientDrawable();
+                rowBg.setCornerRadius(dp(12));
+                rowBg.setColor(isSel[0] ? colTonalBg : colSurfaceAlt);
+                rowBg.setStroke(dp(1), isSel[0] ? colPrimary : colOutline);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    row.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), rowBg, null));
+                } else {
+                    row.setBackground(rowBg);
+                }
+
+                ImageView ivApp = new ImageView(this);
+                ivApp.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                if (app.icon != null) {
+                    ivApp.setImageDrawable(app.icon);
+                } else {
+                    ivApp.setImageResource(android.R.drawable.sym_def_app_icon);
+                }
+                LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(34), dp(34));
+                iconLp.rightMargin = dp(10);
+                row.addView(ivApp, iconLp);
+
+                LinearLayout infoCol = new LinearLayout(this);
+                infoCol.setOrientation(LinearLayout.VERTICAL);
+
+                TextView tvName = new TextView(this);
+                tvName.setText(app.label);
+                tvName.setTextColor(colTextPrimary);
+                tvName.setTextSize(13f);
+                tvName.setTypeface(null, Typeface.BOLD);
+                tvName.setSingleLine(true);
+                tvName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                infoCol.addView(tvName);
+
+                TextView tvPkg = new TextView(this);
+                tvPkg.setText(app.pkg);
+                tvPkg.setTextColor(colTextSecondary);
+                tvPkg.setTextSize(11f);
+                tvPkg.setSingleLine(true);
+                tvPkg.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams pkgSubLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                pkgSubLp.topMargin = dp(1);
+                infoCol.addView(tvPkg, pkgSubLp);
+
+                LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                infoLp.rightMargin = dp(8);
+                row.addView(infoCol, infoLp);
+
+                final TextView badge = new TextView(this);
+                badge.setGravity(Gravity.CENTER);
+                badge.setTextSize(12.5f);
+                badge.setTypeface(null, Typeface.BOLD);
+                final GradientDrawable badgeBg = new GradientDrawable();
+                badgeBg.setShape(GradientDrawable.OVAL);
+                badge.setBackground(badgeBg);
+
+                final Runnable applySelStyle = () -> {
+                    if (isSel[0]) {
+                        rowBg.setColor(colTonalBg);
+                        rowBg.setStroke(dp(1), colPrimary);
+                        badgeBg.setColor(colPrimary);
+                        badgeBg.setStroke(0, Color.TRANSPARENT);
+                        badge.setText("✓");
+                        badge.setTextColor(colOnPrimary);
+                    } else {
+                        rowBg.setColor(colSurfaceAlt);
+                        rowBg.setStroke(dp(1), colOutline);
+                        badgeBg.setColor(Color.TRANSPARENT);
+                        badgeBg.setStroke(dp(2), colOutline);
+                        badge.setText("");
+                    }
+                };
+                applySelStyle.run();
+                row.addView(badge, new LinearLayout.LayoutParams(dp(22), dp(22)));
+
+                row.setOnClickListener(v -> {
+                    isSel[0] = !isSel[0];
+                    if (isSel[0]) {
                         selected.add(app.pkg);
                     } else {
                         selected.remove(app.pkg);
                     }
+                    applySelStyle.run();
                 });
-                listLayout.addView(cb);
+
+                LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                rowLp.bottomMargin = dp(6);
+                listLayout.addView(row, rowLp);
             }
             if (shown == 0) {
                 TextView empty = new TextView(this);
@@ -692,7 +793,12 @@ public class VaultInputActivity extends Activity {
                     }
                     CharSequence cs = ri.loadLabel(pm);
                     String lbl = (cs != null && cs.length() > 0) ? cs.toString().trim() : pkg;
-                    map.put(pkg, new AppEntry(lbl, pkg));
+                    Drawable icon = null;
+                    try {
+                        icon = ri.loadIcon(pm);
+                    } catch (Throwable ignored) {
+                    }
+                    map.put(pkg, new AppEntry(lbl, pkg, icon));
                 }
             }
         } catch (Throwable ignored) {
@@ -703,6 +809,62 @@ public class VaultInputActivity extends Activity {
             return c != 0 ? c : a.pkg.compareToIgnoreCase(b.pkg);
         });
         return out;
+    }
+
+    private Switch addToggleRow(
+            LinearLayout parent,
+            String title,
+            boolean initialChecked,
+            boolean isDark,
+            int colSurfaceAlt,
+            int colOutline,
+            int colTextPrimary,
+            int colRipple) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(12));
+        bg.setColor(colSurfaceAlt);
+        bg.setStroke(dp(1), colOutline);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(colRipple), bg, null));
+        } else {
+            row.setBackground(bg);
+        }
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(title);
+        tvTitle.setTextColor(colTextPrimary);
+        tvTitle.setTextSize(12.5f);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tLp.rightMargin = dp(10);
+        row.addView(tvTitle, tLp);
+
+        Switch sw = new Switch(this);
+        int[][] states = new int[][]{
+                new int[]{android.R.attr.state_checked},
+                new int[]{}
+        };
+        int[] thumbColors = isDark
+                ? new int[]{0xFFFFFFFF, 0xFF9AA0A6}
+                : new int[]{0xFFFFFFFF, 0xFFF1F3F4};
+        int[] trackColors = isDark
+                ? new int[]{0xFF3B82F6, 0xFF3A3F4B}
+                : new int[]{0xFF1A73E8, 0xFFBDC1C6};
+        sw.setThumbTintList(new ColorStateList(states, thumbColors));
+        sw.setTrackTintList(new ColorStateList(states, trackColors));
+        sw.setChecked(initialChecked);
+        row.addView(sw);
+
+        row.setOnClickListener(v -> sw.toggle());
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rLp.topMargin = dp(6);
+        parent.addView(row, rLp);
+        return sw;
     }
 
     private EditText addLabeledInput(
@@ -803,8 +965,8 @@ public class VaultInputActivity extends Activity {
         }
 
         final String label = editMode ? etLabel.getText().toString().trim() : promptLabel;
-        final boolean reqConfirm = cbRequireConfirm.isChecked() || allowedPkgs.isEmpty();
-        final boolean pwdOnly = cbPasswordOnly.isChecked();
+        final boolean reqConfirm = swRequireConfirm.isChecked() || allowedPkgs.isEmpty();
+        final boolean pwdOnly = swPasswordOnly.isChecked();
 
         if (edVal != null) edVal.clear();
         if (btnSave != null) btnSave.setEnabled(false);
