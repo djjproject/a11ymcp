@@ -293,9 +293,36 @@ final class VaultToolHandler {
         }
 
         final String finalTargetPackage = info.targetPackage;
+        final boolean waitedForApproval = meta.requireConfirm || meta.allowedPackages.isEmpty();
+        if (waitedForApproval) {
+            // Wait for VaultConfirmActivity to finish leaving the screen before decrypting the secret.
+            String ownPkg = ctx.getPackageName();
+            long dismissDeadline = android.os.SystemClock.uptimeMillis() + 2000L;
+            while ((SecretVaultStore.isVaultUiActive() || ownPkg.equals(svc.getForegroundPackage()))
+                    && android.os.SystemClock.uptimeMillis() < dismissDeadline) {
+                long seqBefore = McpAccessibilityService.getUiEventSeq();
+                long rem = dismissDeadline - android.os.SystemClock.uptimeMillis();
+                if (rem <= 0L) break;
+                McpAccessibilityService.awaitUiEvent(seqBefore, Math.min(150L, rem));
+                if (Thread.currentThread().isInterrupted()) break;
+            }
+        }
         return SecretVaultStore.useSecret(ctx, key, (plaintext, m) -> {
             McpAccessibilityService.NodeActionResult nr =
                     svc.fillSecretIntoTarget(nodeId, stableKey, resourceId, plaintext, m);
+            if (!nr.ok && waitedForApproval && isPostConfirmTransient(nr.errorCode)) {
+                // Allow the target app window/focus to settle right after confirmation sheet dismissal.
+                long deadline = android.os.SystemClock.uptimeMillis() + 2500L;
+                while (!nr.ok && isPostConfirmTransient(nr.errorCode)
+                        && android.os.SystemClock.uptimeMillis() < deadline) {
+                    long seqBefore = McpAccessibilityService.getUiEventSeq();
+                    long rem = deadline - android.os.SystemClock.uptimeMillis();
+                    if (rem <= 0L) break;
+                    McpAccessibilityService.awaitUiEvent(seqBefore, Math.min(250L, rem));
+                    if (Thread.currentThread().isInterrupted()) break;
+                    nr = svc.fillSecretIntoTarget(nodeId, stableKey, resourceId, plaintext, m);
+                }
+            }
             JSONObject out = new JSONObject();
             out.put("ok", nr.ok);
             out.put("key", m.key);
@@ -312,6 +339,11 @@ final class VaultToolHandler {
 
     private static boolean isRetryableTargetError(String code) {
         return "node_not_found".equals(code);
+    }
+
+    private static boolean isPostConfirmTransient(String code) {
+        return "node_not_found".equals(code)
+                || "self_package_blocked".equals(code);
     }
 
     private static List<String> parseAllowedPackagesArg(JSONObject args)

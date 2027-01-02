@@ -257,6 +257,15 @@ public class VaultConfirmActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (isFinishing() && visibleTracked) {
+            visibleTracked = false;
+            SecretVaultStore.onVaultUiVisible(false);
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onStop() {
         if (visibleTracked) {
             visibleTracked = false;
@@ -268,11 +277,22 @@ public class VaultConfirmActivity extends Activity {
     void finishFromTimeout() {
         if (resolved || isFinishing() || isDestroyed()) return;
         resolved = true;
+        if (visibleTracked) {
+            visibleTracked = false;
+            SecretVaultStore.onVaultUiVisible(false);
+        }
         Toast.makeText(this, getString(R.string.vault_prompt_expired), Toast.LENGTH_SHORT).show();
         finish();
+        overridePendingTransition(0, 0);
     }
 
     private void finishWithResult(boolean approved) {
+        if (visibleTracked) {
+            visibleTracked = false;
+            SecretVaultStore.onVaultUiVisible(false);
+        }
+        finish();
+        overridePendingTransition(0, 0);
         if (!resolved) {
             resolved = true;
             SecretVaultStore.completeConfirm(reqId, new SecretVaultStore.ConfirmResult(
@@ -282,7 +302,6 @@ public class VaultConfirmActivity extends Activity {
                     approved ? "" : "user_declined",
                     approved ? "" : "User declined secret fill request."));
         }
-        finish();
     }
 
     @Override
