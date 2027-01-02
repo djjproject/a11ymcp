@@ -276,3 +276,7 @@ adb install -r a11ymcp-lite.apk   # 또는 a11ymcp-full.apk
 - **멀티유저(`userId`) 가상 디스플레이 태스크 격리 (`v2026.12.27-01`)**:
   - TwinnDroid·워크 프로파일·듀얼 메신저 등 동일 패키지가 서로 다른 `userId`(`U=0` vs `U=10`)로 공존할 때, 패키지명만으로 태스크를 매칭해 Display #0의 메인 앱(`U=0`)이 VD로 끌려오는 버그를 수정.
   - `ShizukuControlService`·`ShizukuBridge`·`VdDriftWatchdog`·`EmbeddedWadbBackend` 전반에 `userId:pkg` 하위 호환 추적, `RootTaskInfo.userId`/`childTaskUserIds` 및 `am stack list` `userId=`/`u<N>` 필터링, VD 내 기존 실행 유저 자동 잠금 가드, `IActivityController` 보조 유저(`activeVdUserId > 0`) 오재실행 차단, `cleanupOrphanedSplitTasksOnDisplay` `userId:pkg` 단위 그룹화를 적용.
+- **로컬 암호화 저장소 (Secret Vault, Full 137개 / Lite 96개)**:
+  - `SecretVaultStore.java`: `AndroidKeyStore` AES-256-GCM(AAD=`key`) + 전용 SQLite(`a11y_secret_vault.db`, `.zip` 백업 제외) 기반 비밀값 저장소. 키 메타데이터만 반환하며 평문은 인메모리 콜백(`useSecret`)에서만 복호화.
+  - `VaultInputActivity.java`: `FLAG_SECURE`가 적용된 하단 시트 보안 입력 UI. 외부 MCP 요청(`a11y_vault_prompt`)이나 앱 내 `제어/상태 · 안전 → 암호화 저장소 관리` 다이얼로그에서 직접 입력·저장되며 입력값은 외부로 반환되지 않음.
+  - `McpHttpServer.java` / `McpScopeConfig.java` / `McpToolConfig.java`: `a11y_vault_list`(`phone:read`), `a11y_vault_prompt`, `a11y_vault_fill`(`allowed_packages`·`require_confirm` 검증 및 블라인드 입력, `include_diff` 기본 `false`), `a11y_vault_delete` 추가 및 `summarizeToolArgs` 민감 키 마스킹 강화.

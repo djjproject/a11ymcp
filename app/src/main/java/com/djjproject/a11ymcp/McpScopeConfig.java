@@ -76,6 +76,7 @@ public final class McpScopeConfig {
         m.put("a11y_ai_traces", Scope.READ);
         m.put("a11y_catalog", Scope.READ);
         m.put("a11y_read", Scope.READ);
+        m.put("a11y_vault_list", Scope.READ);
         m.put("a11y_action", Scope.CONTROL);
         m.put("a11y_guide_user", Scope.CONTROL);
         TOOL_SCOPES = Collections.unmodifiableMap(m);
