@@ -8011,7 +8011,7 @@ public class MainActivity extends Activity {
                     lastExtraVdRefreshMs = nowMs;
                     new Thread(() -> {
                         try {
-                            org.json.JSONArray arr = ShizukuBridge.listVirtualDisplaysOrNull();
+                            org.json.JSONArray arr = ShizukuBridge.listVirtualDisplaysOrNull(getApplicationContext());
                             final java.util.List<org.json.JSONObject> extras = new java.util.ArrayList<>();
                             StringBuilder ids = new StringBuilder();
                             if (arr != null) {

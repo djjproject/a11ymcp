@@ -3714,7 +3714,7 @@ public class McpHttpServer {
                 && !"a11y_launch_app".equals(name);
         if (hasDisplayOverride) {
             Integer parsedDid = parseStrictNonNegativeInt(args.opt("display_id"));
-            if (parsedDid == null || (parsedDid != 0 && !ShizukuBridge.isManagedVirtualDisplay(parsedDid))) {
+            if (parsedDid == null || (parsedDid != 0 && !ShizukuBridge.isManagedVirtualDisplay(ctx, parsedDid))) {
                 JSONObject err = new JSONObject();
                 err.put("ok", false);
                 err.put("error", "invalid_display_id");
@@ -3728,6 +3728,7 @@ public class McpHttpServer {
             }
             if (parsedDid > 0) {
                 ShizukuBridge.touchExtraVdActivity(parsedDid);
+                ShizukuBridge.ensureDisplayAwakeForDisplay(ctx, parsedDid);
             }
             prevDisplayOverride = McpAccessibilityService.setTargetDisplayOverride(parsedDid);
         }
@@ -3922,7 +3923,7 @@ public class McpHttpServer {
             int requestedDisplayId = -1;
             if (args.has("display_id") && !args.isNull("display_id")) {
                 Integer parsedDid = parseStrictNonNegativeInt(args.opt("display_id"));
-                if (parsedDid == null || (parsedDid > 0 && !ShizukuBridge.isManagedVirtualDisplay(parsedDid))) {
+                if (parsedDid == null || (parsedDid > 0 && !ShizukuBridge.isManagedVirtualDisplay(ctx, parsedDid))) {
                     JSONObject errOut = new JSONObject();
                     errOut.put("ok", false);
                     errOut.put("error", "invalid_display_id");
@@ -4006,7 +4007,7 @@ public class McpHttpServer {
                         out.put("elapsed_ms", wRes.optLong("elapsed_ms", 0L));
                         if (!arrived && useVd) {
                             boolean vdAlive = requestedDisplayId > 0
-                                    ? ShizukuBridge.isManagedVirtualDisplay(requestedDisplayId)
+                                    ? ShizukuBridge.isManagedVirtualDisplay(ctx, requestedDisplayId)
                                     : ShizukuBridge.getVirtualDisplayId() > 0;
                             out.put("vd_alive", vdAlive);
                             out.put("hint", vdAlive
@@ -5159,7 +5160,7 @@ public class McpHttpServer {
                 out.put("ok", false);
                 out.put("error", "Virtual display is only supported in Full build");
             } else {
-                JSONArray list = ShizukuBridge.listVirtualDisplaysOrNull();
+                JSONArray list = ShizukuBridge.listVirtualDisplaysOrNull(ctx);
                 if (list == null) {
                     out.put("ok", false);
                     out.put("error", "shizuku_unavailable");
@@ -5215,7 +5216,7 @@ public class McpHttpServer {
                     if (!closed) {
                         out.put("error", "virtual_display_not_found");
                     }
-                    JSONArray rem = ShizukuBridge.listVirtualDisplaysOrNull();
+                    JSONArray rem = ShizukuBridge.listVirtualDisplaysOrNull(ctx);
                     if (rem != null) {
                         out.put("remaining_count", rem.length());
                     }

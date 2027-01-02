@@ -334,20 +334,29 @@ public class ShizukuBridge {
         return isDisplayStrictlyOn(ctx, android.view.Display.DEFAULT_DISPLAY);
     }
 
+    public static void ensureDisplayAwakeForDisplay(Context ctx, int displayId) {
+        if (ctx == null || displayId <= 0 || !isVdScreenOffRun(ctx)) {
+            return;
+        }
+        try {
+            if (isDisplayStrictlyOn(ctx, displayId)) {
+                return;
+            }
+            // Wake ONLY the target Virtual Display group without waking Display 0.
+            if (hasPermission()) {
+                execShell(ctx, "input -d " + displayId + " keyevent 224 >/dev/null 2>&1 || true");
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void ensureDisplayAwakeForVd(Context ctx) {
         if (ctx == null || !isVdScreenOffRun(ctx) || !isUsingVirtualDisplay(ctx)) {
             return;
         }
-        try {
-            int vdId = getVirtualDisplayId();
-            if (vdId <= 0 || isDisplayStrictlyOn(ctx, vdId)) {
-                return;
-            }
-            // Wake ONLY the Virtual Display group without waking Display 0.
-            if (hasPermission()) {
-                execShell(ctx, "input -d " + vdId + " keyevent 224 >/dev/null 2>&1 || true");
-            }
-        } catch (Throwable ignored) {
+        int vdId = getVirtualDisplayId();
+        if (vdId > 0) {
+            ensureDisplayAwakeForDisplay(ctx, vdId);
         }
     }
 
@@ -1024,6 +1033,16 @@ public class ShizukuBridge {
             b.transact(ShizukuControlService.TX_CREATE_EXTRA_VD, data, reply, 0);
             reply.readException();
             String res = reply.readString();
+            if (res != null && isVdScreenOffRun(ctx)) {
+                try {
+                    JSONObject jo = new JSONObject(res);
+                    int createdDid = jo.optInt("display_id", -1);
+                    if (jo.optBoolean("ok", false) && createdDid > 0) {
+                        ensureDisplayAwakeForDisplay(ctx, createdDid);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
             return res != null ? res : "{\"ok\":false,\"error\":\"empty_response\"}";
         } catch (Exception e) {
             return "{\"ok\":false,\"error\":\"" + e.toString().replace("\"", "'") + "\"}";
@@ -1034,25 +1053,59 @@ public class ShizukuBridge {
     }
 
     public static org.json.JSONArray listVirtualDisplaysOrNull() {
-        IBinder b = remoteBinder;
-        if (b == null || !b.pingBinder()) {
-            return null;
+        return listVirtualDisplaysOrNull(null);
+    }
+
+    public static org.json.JSONArray listVirtualDisplaysOrNull(Context ctx) {
+        boolean canRebind = ctx != null
+                && android.os.Looper.myLooper() != android.os.Looper.getMainLooper();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            IBinder b = remoteBinder;
+            if (b == null || !b.pingBinder()) {
+                if (canRebind) {
+                    b = ensureService(ctx);
+                }
+                if (b == null || !b.pingBinder()) {
+                    return null;
+                }
+            }
+            Parcel data = Parcel.obtain();
+            Parcel reply = Parcel.obtain();
+            try {
+                data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
+                boolean ok = b.transact(ShizukuControlService.TX_LIST_VDS, data, reply, 0);
+                if (!ok) {
+                    if (canRebind && attempt == 0 && !b.pingBinder()) {
+                        remoteBinder = null;
+                        lastBindAttemptMs = 0L;
+                        continue;
+                    }
+                    return null;
+                }
+                reply.readException();
+                String raw = reply.readString();
+                return (raw != null && !raw.isEmpty()) ? new org.json.JSONArray(raw) : new org.json.JSONArray();
+            } catch (android.os.DeadObjectException doe) {
+                remoteBinder = null;
+                lastBindAttemptMs = 0L;
+                invalidateVirtualDisplayCache();
+                if (canRebind && attempt == 0) {
+                    continue;
+                }
+                return null;
+            } catch (Exception ignored) {
+                if (canRebind && attempt == 0 && !b.pingBinder()) {
+                    remoteBinder = null;
+                    lastBindAttemptMs = 0L;
+                    continue;
+                }
+                return null;
+            } finally {
+                data.recycle();
+                reply.recycle();
+            }
         }
-        Parcel data = Parcel.obtain();
-        Parcel reply = Parcel.obtain();
-        try {
-            data.writeInterfaceToken(ShizukuControlService.DESCRIPTOR);
-            boolean ok = b.transact(ShizukuControlService.TX_LIST_VDS, data, reply, 0);
-            if (!ok) return null;
-            reply.readException();
-            String raw = reply.readString();
-            return (raw != null && !raw.isEmpty()) ? new org.json.JSONArray(raw) : new org.json.JSONArray();
-        } catch (Exception ignored) {
-            return null;
-        } finally {
-            data.recycle();
-            reply.recycle();
-        }
+        return null;
     }
 
     public static org.json.JSONArray listVirtualDisplays() {
@@ -1068,8 +1121,16 @@ public class ShizukuBridge {
         if (ctx != null && displayId > 0) {
             BackgroundMuteManager.getInstance().onVdClosed(ctx, displayId);
         }
+        if (displayId <= 0) {
+            return false;
+        }
         IBinder b = remoteBinder;
-        if (b == null || !b.pingBinder() || displayId <= 0) {
+        if ((b == null || !b.pingBinder())
+                && ctx != null
+                && android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            b = ensureService(ctx);
+        }
+        if (b == null || !b.pingBinder()) {
             return false;
         }
         Parcel data = Parcel.obtain();
@@ -1186,7 +1247,7 @@ public class ShizukuBridge {
     }
 
     public static int destroyAllExtraVirtualDisplays(Context ctx) {
-        org.json.JSONArray arr = listVirtualDisplaysOrNull();
+        org.json.JSONArray arr = listVirtualDisplaysOrNull(ctx);
         if (arr == null) return -1;
         int closed = 0;
         for (int i = 0; i < arr.length(); i++) {
@@ -1225,9 +1286,13 @@ public class ShizukuBridge {
     }
 
     public static boolean isManagedVirtualDisplay(int displayId) {
+        return isManagedVirtualDisplay(null, displayId);
+    }
+
+    public static boolean isManagedVirtualDisplay(Context ctx, int displayId) {
         if (displayId <= 0) return false;
         if (getVirtualDisplayId() == displayId) return true;
-        org.json.JSONArray arr = listVirtualDisplaysOrNull();
+        org.json.JSONArray arr = listVirtualDisplaysOrNull(ctx);
         if (arr == null) return false;
         for (int i = 0; i < arr.length(); i++) {
             JSONObject item = arr.optJSONObject(i);
@@ -1274,6 +1339,7 @@ public class ShizukuBridge {
         if (resolvedComp != null && !resolvedComp.isEmpty() && !SAFE_COMP_PATTERN.matcher(resolvedComp).matches()) {
             return false;
         }
+        ensureDisplayAwakeForDisplay(ctx, displayId);
         setExtraVdPackage(displayId, cleanPkg, userId);
         BackgroundMuteManager.getInstance().onActiveVdPackageChanged(ctx, displayId, cleanPkg);
         movePkgStackToDisplay(ctx, cleanPkg, displayId, userId);
