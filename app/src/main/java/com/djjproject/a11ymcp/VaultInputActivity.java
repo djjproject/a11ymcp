@@ -26,6 +26,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -328,24 +329,66 @@ public class VaultInputActivity extends Activity {
                     | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         }
 
-        etValue = addLabeledInput(body, getString(R.string.vault_field_value),
-                hasExisting && editMode
-                        ? getString(R.string.vault_field_value_keep_hint)
-                        : getString(R.string.vault_field_value_hint),
-                "",
-                baseValueInputType,
-                colTextPrimary, colTextSecondary, colSurfaceAlt, colOutline);
-
-        boolean isSecretMasked = (baseValueInputType & InputType.TYPE_TEXT_VARIATION_PASSWORD) != 0
+        final boolean isSecretMasked = (baseValueInputType & InputType.TYPE_TEXT_VARIATION_PASSWORD) != 0
                 || (baseValueInputType & InputType.TYPE_NUMBER_VARIATION_PASSWORD) != 0;
-        if (isSecretMasked) {
-            CheckBox cbShow = new CheckBox(this);
-            cbShow.setText(getString(R.string.vault_show_value));
-            cbShow.setTextColor(colTextSecondary);
-            cbShow.setTextSize(12f);
-            cbShow.setOnCheckedChangeListener((btn, checked) -> {
+        final String valueHint = hasExisting && editMode
+                ? getString(R.string.vault_field_value_keep_hint)
+                : getString(R.string.vault_field_value_hint);
+        if (!isSecretMasked) {
+            etValue = addLabeledInput(body, getString(R.string.vault_field_value),
+                    valueHint,
+                    "",
+                    baseValueInputType,
+                    colTextPrimary, colTextSecondary, colSurfaceAlt, colOutline);
+        } else {
+            TextView tvValLabel = new TextView(this);
+            tvValLabel.setText(getString(R.string.vault_field_value));
+            tvValLabel.setTextColor(colTextSecondary);
+            tvValLabel.setTextSize(12f);
+            LinearLayout.LayoutParams valLblLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            valLblLp.topMargin = dp(8);
+            valLblLp.bottomMargin = dp(4);
+            body.addView(tvValLabel, valLblLp);
+
+            FrameLayout valueBox = new FrameLayout(this);
+            etValue = new EditText(this);
+            etValue.setSingleLine(true);
+            etValue.setGravity(Gravity.CENTER_VERTICAL);
+            etValue.setIncludeFontPadding(false);
+            etValue.setTextSize(14f);
+            etValue.setTextColor(colTextPrimary);
+            etValue.setHintTextColor(colTextSecondary);
+            etValue.setHint(valueHint);
+            etValue.setPadding(dp(14), dp(10), dp(48), dp(10));
+            final Typeface origTf = etValue.getTypeface();
+            etValue.setInputType(baseValueInputType);
+            etValue.setTypeface(origTf);
+            GradientDrawable valBg = new GradientDrawable();
+            valBg.setColor(colSurfaceAlt);
+            valBg.setCornerRadius(dp(12));
+            valBg.setStroke(dp(1), colOutline);
+            etValue.setBackground(valBg);
+            valueBox.addView(etValue, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+            final ImageButton btnToggleVal = new ImageButton(this);
+            btnToggleVal.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            btnToggleVal.setPadding(dp(10), dp(10), dp(10), dp(10));
+            GradientDrawable rippleMask = new GradientDrawable();
+            rippleMask.setShape(GradientDrawable.OVAL);
+            rippleMask.setColor(Color.WHITE);
+            btnToggleVal.setBackground(new RippleDrawable(
+                    ColorStateList.valueOf(colRipple), null, rippleMask));
+            btnToggleVal.setImageResource(R.drawable.ic_visibility_off);
+            btnToggleVal.setColorFilter(colTextSecondary);
+            btnToggleVal.setContentDescription(getString(R.string.vault_show_value));
+
+            final boolean[] valueVisible = new boolean[]{false};
+            btnToggleVal.setOnClickListener(v -> {
+                valueVisible[0] = !valueVisible[0];
                 int sel = etValue.getSelectionEnd();
-                if (checked) {
+                if (valueVisible[0]) {
                     if ("pin".equals(lowType) || "number_password".equals(lowType)) {
                         etValue.setInputType(InputType.TYPE_CLASS_NUMBER);
                     } else {
@@ -353,14 +396,28 @@ public class VaultInputActivity extends Activity {
                                 | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
                                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
                     }
+                    btnToggleVal.setImageResource(R.drawable.ic_visibility);
+                    btnToggleVal.setContentDescription(getString(R.string.vault_hide_value));
                 } else {
                     etValue.setInputType(baseValueInputType);
+                    btnToggleVal.setImageResource(R.drawable.ic_visibility_off);
+                    btnToggleVal.setContentDescription(getString(R.string.vault_show_value));
                 }
+                etValue.setTypeface(origTf);
                 if (sel >= 0 && sel <= etValue.length()) {
                     etValue.setSelection(sel);
                 }
             });
-            body.addView(cbShow);
+
+            FrameLayout.LayoutParams eyeLp = new FrameLayout.LayoutParams(
+                    dp(44), dp(44), Gravity.END | Gravity.CENTER_VERTICAL);
+            eyeLp.rightMargin = dp(2);
+            valueBox.addView(btnToggleVal, eyeLp);
+
+            LinearLayout.LayoutParams vbLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
+            vbLp.bottomMargin = dp(4);
+            body.addView(valueBox, vbLp);
         }
 
         // Allowed packages row + app picker (shown in BOTH editMode and external prompt mode)

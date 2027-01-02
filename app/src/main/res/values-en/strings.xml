@@ -1831,6 +1831,7 @@ Proceed?</string>
     <string name="vault_field_value_hint">Enter password, PIN, or token</string>
     <string name="vault_field_value_keep_hint">Leave blank to keep existing value</string>
     <string name="vault_show_value">Show input</string>
+    <string name="vault_hide_value">Hide input</string>
     <string name="vault_field_allowed_pkgs">Allowed packages (comma-separated)</string>
     <string name="vault_field_allowed_pkgs_hint">e.g. com.nhn.android.search</string>
     <string name="vault_empty_pkgs_confirm_note">Leaving allowed apps blank forces confirmation on every fill. (External prompts require at least one app.)</string>

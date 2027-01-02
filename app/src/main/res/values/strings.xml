@@ -1831,6 +1831,7 @@
     <string name="vault_field_value_hint">저장할 비밀번호/PIN/토큰 입력</string>
     <string name="vault_field_value_keep_hint">비워두면 기존 값 유지</string>
     <string name="vault_show_value">입력값 표시</string>
+    <string name="vault_hide_value">입력값 숨기기</string>
     <string name="vault_field_allowed_pkgs">허용 앱 패키지 (쉼표 구분)</string>
     <string name="vault_field_allowed_pkgs_hint">예: com.nhn.android.search</string>
     <string name="vault_empty_pkgs_confirm_note">허용 앱을 비워두면 입력 시 매번 확인 팝업을 강제합니다. (외부 요청 시 최소 1개 필수)</string>
