@@ -52,7 +52,10 @@ public final class LocalLlmAgent {
     // Block only recursive self-invocation; all other a11y_* MCP tools are open
     // (existing AppAccessConfig / RiskGuard / SensitiveActionGuard policies still apply).
     private static final Set<String> BLOCKED_TOOLS = new HashSet<>(Arrays.asList(
-            "a11y_local_llm"
+            "a11y_local_llm",
+            "a11y_vault_list",
+            "a11y_vault_prompt",
+            "a11y_vault_fill"
     ));
 
     private static final Set<String> CORE_TOOL_NAMES = new HashSet<>(Arrays.asList(

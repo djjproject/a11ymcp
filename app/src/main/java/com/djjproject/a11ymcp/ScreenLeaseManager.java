@@ -114,6 +114,8 @@ public final class ScreenLeaseManager {
             "a11y_pinch_zoom",
             "a11y_click_node",
             "a11y_set_text",
+            "a11y_vault_prompt",
+            "a11y_vault_fill",
             "a11y_scroll",
             "a11y_scroll_to",
             "a11y_global_action",
@@ -167,6 +169,8 @@ public final class ScreenLeaseManager {
             case "a11y_pinch_zoom":
             case "a11y_click_node":
             case "a11y_set_text":
+            case "a11y_vault_prompt":
+            case "a11y_vault_fill":
             case "a11y_scroll":
             case "a11y_scroll_to":
             case "a11y_global_action":

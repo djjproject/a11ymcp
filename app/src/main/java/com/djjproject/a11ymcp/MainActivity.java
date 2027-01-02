@@ -2264,12 +2264,23 @@ public class MainActivity extends Activity {
         vDescLp.bottomMargin = dp(8);
         cardVault.addView(tvVaultDesc, vDescLp);
 
+        addPrivacyToggleRow(
+                cardVault,
+                getString(R.string.label_vault_mcp_enabled),
+                getString(R.string.desc_vault_mcp_enabled),
+                SecretVaultStore.isMcpEnabled(this),
+                checked -> {
+                    SecretVaultStore.setMcpEnabled(this, checked);
+                    refreshUi();
+                });
+
         tvVaultCount = new TextView(this);
         tvVaultCount.setTextSize(12.5f);
         tvVaultCount.setTextColor(colTextPrimary);
         tvVaultCount.setTypeface(null, Typeface.BOLD);
         LinearLayout.LayoutParams vCntLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vCntLp.topMargin = dp(8);
         vCntLp.bottomMargin = dp(10);
         cardVault.addView(tvVaultCount, vCntLp);
 
@@ -2281,9 +2292,15 @@ public class MainActivity extends Activity {
     }
 
     private void refreshVaultSummary() {
-        if (tvVaultCount != null) {
-            tvVaultCount.setText(getString(R.string.vault_count_fmt, SecretVaultStore.getCount(this)));
-        }
+        if (tvVaultCount == null) return;
+        final Context appCtx = getApplicationContext();
+        SecretVaultStore.IO_EXEC.execute(() -> {
+            int count = SecretVaultStore.getCount(appCtx);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || tvVaultCount == null) return;
+                tvVaultCount.setText(getString(R.string.vault_count_fmt, count));
+            });
+        });
     }
 
     private void openVaultEditor(SecretVaultStore.SecretMeta meta) {
@@ -2294,12 +2311,32 @@ public class MainActivity extends Activity {
             i.putExtra(VaultInputActivity.EXTRA_LABEL, meta.label);
             i.putExtra(VaultInputActivity.EXTRA_ALLOWED_PKGS, meta.allowedPackagesCsv());
             i.putExtra(VaultInputActivity.EXTRA_REQUIRE_CONFIRM, meta.requireConfirm);
+            i.putExtra(VaultInputActivity.EXTRA_PASSWORD_ONLY, meta.passwordOnly);
         }
         startActivity(i);
     }
 
     private void showVaultManagerDialog() {
-        final java.util.List<SecretVaultStore.SecretMeta> entries = SecretVaultStore.listMetadata(this);
+        final Context appCtx = getApplicationContext();
+        SecretVaultStore.IO_EXEC.execute(() -> {
+            final java.util.List<SecretVaultStore.SecretMeta> entries;
+            try {
+                entries = SecretVaultStore.listMetadataStrict(appCtx);
+            } catch (SecretVaultStore.VaultDbException e) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    Toast.makeText(this, getString(R.string.vault_load_failed), Toast.LENGTH_SHORT).show();
+                });
+                return;
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                renderVaultManagerDialog(entries);
+            });
+        });
+    }
+
+    private void renderVaultManagerDialog(final java.util.List<SecretVaultStore.SecretMeta> entries) {
         final AlertDialog[] dlgRef = new AlertDialog[1];
 
         LinearLayout wrap = new LinearLayout(this);
@@ -2345,16 +2382,19 @@ public class MainActivity extends Activity {
                     if (sub.length() > 0) sub.append(" · ");
                     sub.append(getString(R.string.vault_confirm_badge));
                 }
-                if (sub.length() > 0) {
-                    TextView tvMeta = new TextView(this);
-                    tvMeta.setText(sub.toString());
-                    tvMeta.setTextColor(colTextSecondary);
-                    tvMeta.setTextSize(11.5f);
-                    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                    mlp.topMargin = dp(2);
-                    row.addView(tvMeta, mlp);
-                }
+                if (sub.length() > 0) sub.append(" · ");
+                sub.append(getString(m.passwordOnly
+                        ? R.string.vault_password_only_badge
+                        : R.string.vault_any_field_badge));
+
+                TextView tvMeta = new TextView(this);
+                tvMeta.setText(sub.toString());
+                tvMeta.setTextColor(colTextSecondary);
+                tvMeta.setTextSize(11.5f);
+                LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                mlp.topMargin = dp(2);
+                row.addView(tvMeta, mlp);
 
                 LinearLayout acts = new LinearLayout(this);
                 acts.setOrientation(LinearLayout.HORIZONTAL);
@@ -2379,11 +2419,25 @@ public class MainActivity extends Activity {
                         .setMessage(getString(R.string.vault_delete_confirm_msg, m.key))
                         .setNegativeButton(android.R.string.cancel, null)
                         .setPositiveButton(R.string.vault_btn_delete, (d, w) -> {
-                            SecretVaultStore.delete(this, m.key);
-                            refreshVaultSummary();
-                            Toast.makeText(this, getString(R.string.vault_deleted_toast), Toast.LENGTH_SHORT).show();
-                            if (dlgRef[0] != null) dlgRef[0].dismiss();
-                            showVaultManagerDialog();
+                            final Context appCtx = getApplicationContext();
+                            SecretVaultStore.IO_EXEC.execute(() -> {
+                                boolean deleted = false;
+                                try {
+                                    deleted = SecretVaultStore.deleteStrict(appCtx, m.key);
+                                } catch (SecretVaultStore.VaultDbException ignored) {
+                                    deleted = false;
+                                }
+                                final boolean okDel = deleted;
+                                runOnUiThread(() -> {
+                                    if (isFinishing() || isDestroyed()) return;
+                                    refreshVaultSummary();
+                                    Toast.makeText(this,
+                                            getString(okDel ? R.string.vault_deleted_toast : R.string.vault_delete_failed),
+                                            Toast.LENGTH_SHORT).show();
+                                    if (dlgRef[0] != null) dlgRef[0].dismiss();
+                                    showVaultManagerDialog();
+                                });
+                            });
                         })
                         .create()));
                 acts.addView(btnDel, new LinearLayout.LayoutParams(
@@ -2423,8 +2477,24 @@ public class MainActivity extends Activity {
                             .setMessage(getString(R.string.vault_clear_confirm_msg, entries.size()))
                             .setNegativeButton(android.R.string.cancel, null)
                             .setPositiveButton(R.string.vault_btn_clear_all, (d2, w2) -> {
-                                SecretVaultStore.clearAll(this);
-                                refreshVaultSummary();
+                                final Context appCtx = getApplicationContext();
+                                SecretVaultStore.IO_EXEC.execute(() -> {
+                                    boolean okClear = false;
+                                    try {
+                                        SecretVaultStore.clearAllStrict(appCtx);
+                                        okClear = true;
+                                    } catch (SecretVaultStore.VaultDbException ignored) {
+                                        okClear = false;
+                                    }
+                                    final boolean cleared = okClear;
+                                    runOnUiThread(() -> {
+                                        if (isFinishing() || isDestroyed()) return;
+                                        refreshVaultSummary();
+                                        if (!cleared) {
+                                            Toast.makeText(this, getString(R.string.vault_delete_failed), Toast.LENGTH_SHORT).show();
+                                        }
+                                    });
+                                });
                             })
                             .create()));
         }
@@ -3671,11 +3741,13 @@ public class MainActivity extends Activity {
 
         String[] categories = new String[]{
                 ScriptToolGuardConfig.CAT_SCHEDULE,
-                ScriptToolGuardConfig.CAT_ROUTINE
+                ScriptToolGuardConfig.CAT_ROUTINE,
+                ScriptToolGuardConfig.CAT_VAULT
         };
         int[] categoryLabels = new int[]{
                 R.string.routine_tool_guard_cat_schedule,
-                R.string.routine_tool_guard_cat_routine
+                R.string.routine_tool_guard_cat_routine,
+                R.string.routine_tool_guard_cat_vault
         };
 
         for (int cIdx = 0; cIdx < categories.length; cIdx++) {

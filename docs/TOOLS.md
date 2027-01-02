@@ -1,10 +1,10 @@
-# A11yMCP — 131 MCP Tools Reference
+# A11yMCP — 136 MCP Tools Reference
 
 > **AI Agent Summary**  
 > MCP Endpoint: `POST /mcp` (`Authorization: Bearer <token>` or `X-OTP: <8-digit>`)  
 > **High-Speed Control Tip (`include_diff` · `diff_wait_ms`)**: UI action and app launch tools (`a11y_tap`, `a11y_click_node`, `a11y_set_text`, `a11y_swipe`, `a11y_global_action`, `a11y_scroll_to`, `a11y_launch_app`, `a11y_open_url`, etc.) default to `include_diff: true` for external MCP callers, returning **`ui_diff`** (incremental diff or full compact tree on screen transition) right after event-driven settle (`settle_ms`). Read `ui_diff` and continue directly without an extra `a11y_dump`. Defaults (`diff_interactive_only: true`, shortened settle: `250ms` actions / `300ms` launches) keep responses fast and compact; for slow WebViews/network loads, pass `diff_wait_until` (returns immediately when target text appears) or `diff_wait_gone` (returns immediately when loading text disappears; `diff_wait_ms` up to `10000ms`). Pass `diff_interactive_only: false` when static text is needed, or `include_diff: false` to skip diffs (default `false` in `goja` routines and intermediate `a11y_batch` steps).  
 > Pass **`finish: true`** on your final control tool call to release the screen lease, stop edge lighting, and trigger completion feedback in one turn.  
-> **Full**: all 131 tools · **Lite**: 90 tools (no Shizuku required)
+> **Full**: all 136 tools · **Lite**: 95 tools (no Shizuku required)
 
 ## UI Control & App Launch (28)
 - **`a11y_dump`** (`Lite` · `Full`)  
@@ -235,14 +235,12 @@
   Inspect installed app version, target SDK, install date, and granted permissions.
 - **`a11y_logcat`** (`Full`)  
   Query filtered Android `logcat` remotely via Shizuku/WADB shell.
-- **`a11y_vault_list`** (`Lite` · `Full`)  
-  List stored encrypted secret keys and metadata (`key`, `label`, `allowed_packages`, `require_confirm`, `updated_at`). Never returns plaintext values.
-- **`a11y_vault_prompt`** (`Lite` · `Full`)  
-  Open a `FLAG_SECURE` bottom-sheet input dialog on the device so the user can enter or update a secret directly into the local AndroidKeyStore (AES-256-GCM) vault. Never returns the entered value.
-- **`a11y_vault_fill`** (`Lite` · `Full`)  
-  Blind-inject a stored secret by key directly into the target input node (`node_id`, `stable_key`, `resource_id`, `ime_fallback`, `wait_ms`, `then_click_*`). Enforces `allowed_packages` and optional `require_confirm`; returns `{ ok, key, masked: true }` with `include_diff` defaulting to `false`.
-- **`a11y_vault_delete`** (`Lite` · `Full`)  
-  Delete a stored secret entry from the local encrypted vault by key.
+- **`a11y_vault_list`** (`Lite` · `Full` · opt-in)  
+  List stored encrypted secret keys and policy metadata (`key`, `label`, `entry_type`, `allowed_packages`, `require_confirm`, `password_only`, `updated_at`). Never returns plaintext values. Disabled by default until enabled in `Safety -> Secret Vault`.
+- **`a11y_vault_prompt`** (`Lite` · `Full` · opt-in)  
+  Open a `FLAG_SECURE` bottom-sheet input dialog on the device so the user can enter or update a secret directly into the local AndroidKeyStore (AES-256-GCM) vault (`allowed_packages` required; defaults to current foreground app if omitted; `require_confirm` defaults to `true`; `password_only` defaults to `true`). Never returns the entered value; falls back to a heads-up notification when overlay permission is missing.
+- **`a11y_vault_fill`** (`Lite` · `Full` · opt-in)  
+  Blind-inject a stored secret by key directly into a verified editable field (`node_id`, `stable_key`, `resource_id`, `wait_ms` up to 10s). Enforces `AppAccessConfig`, atomic target-node package/editability/`password_only` re-checks, and dedicated `VaultConfirmActivity` approval; never returns plaintext, diffs, or follow-up actions. Deletion is app-UI-only.
 - **`a11y_generate_qr`** (`Lite` · `Full`)  
   Pure-Java QR code PNG generation (save to file and/or return Base64).
 - **`a11y_local_llm`** (`Lite` · `Full`)  

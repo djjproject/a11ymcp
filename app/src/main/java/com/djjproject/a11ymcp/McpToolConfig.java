@@ -271,7 +271,6 @@ public class McpToolConfig {
         list.add(new ToolInfo("a11y_vault_list", R.string.tool_a11y_vault_list_label, catSys, R.string.tool_a11y_vault_list_desc));
         list.add(new ToolInfo("a11y_vault_prompt", R.string.tool_a11y_vault_prompt_label, catSys, R.string.tool_a11y_vault_prompt_desc));
         list.add(new ToolInfo("a11y_vault_fill", R.string.tool_a11y_vault_fill_label, catSys, R.string.tool_a11y_vault_fill_desc));
-        list.add(new ToolInfo("a11y_vault_delete", R.string.tool_a11y_vault_delete_label, catSys, R.string.tool_a11y_vault_delete_desc));
 
         ALL_TOOLS = Collections.unmodifiableList(list);
     }

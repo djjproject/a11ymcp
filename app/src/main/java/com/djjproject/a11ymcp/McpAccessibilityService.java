@@ -1394,6 +1394,9 @@ public class McpAccessibilityService extends AccessibilityService {
         CharSequence textCs = node.getText();
         CharSequence descCs = node.getContentDescription();
         String text = RiskGuard.stripInvisible(textCs != null ? textCs.toString() : "");
+        if (node.isPassword() && !text.isEmpty()) {
+            text = "••••";
+        }
         String desc = RiskGuard.stripInvisible(descCs != null ? descCs.toString() : "");
         String resId = node.getViewIdResourceName() != null ? node.getViewIdResourceName() : "";
         String cls = node.getClassName() != null ? node.getClassName().toString() : "";
@@ -1440,6 +1443,9 @@ public class McpAccessibilityService extends AccessibilityService {
                 obj.put("package", pkg);
                 obj.put("clickable", node.isClickable());
                 obj.put("editable", node.isEditable());
+                if (node.isPassword()) {
+                    obj.put("password", true);
+                }
                 obj.put("scrollable", node.isScrollable());
                 obj.put("checked", node.isChecked());
                 obj.put("focused", node.isFocused());
@@ -2816,6 +2822,9 @@ public class McpAccessibilityService extends AccessibilityService {
         CharSequence textCs = node.getText();
         CharSequence descCs = node.getContentDescription();
         String text = RiskGuard.stripInvisible(textCs != null ? textCs.toString() : "");
+        if (node.isPassword() && !text.isEmpty()) {
+            text = "••••";
+        }
         String desc = RiskGuard.stripInvisible(descCs != null ? descCs.toString() : "");
         String resId = node.getViewIdResourceName() != null ? node.getViewIdResourceName() : "";
         String cls = node.getClassName() != null ? node.getClassName().toString() : "";
@@ -3268,6 +3277,243 @@ public class McpAccessibilityService extends AccessibilityService {
         } finally {
             for (AccessibilityNodeInfo r : roots) {
                 r.recycle();
+            }
+        }
+    }
+
+    public static final class VaultTargetInfo {
+        public final boolean ok;
+        public final String errorCode;
+        public final String errorMessage;
+        public final String targetPackage;
+        public final String targetAppName;
+        public final boolean isPassword;
+        public final boolean isEditable;
+        public final int displayId;
+
+        VaultTargetInfo(boolean ok, String errorCode, String errorMessage,
+                        String targetPackage, String targetAppName,
+                        boolean isPassword, boolean isEditable, int displayId) {
+            this.ok = ok;
+            this.errorCode = errorCode;
+            this.errorMessage = errorMessage;
+            this.targetPackage = targetPackage != null ? targetPackage : "";
+            this.targetAppName = targetAppName != null ? targetAppName : "";
+            this.isPassword = isPassword;
+            this.isEditable = isEditable;
+            this.displayId = displayId;
+        }
+
+        static VaultTargetInfo fail(String code, String msg, int displayId) {
+            return new VaultTargetInfo(false, code, msg, "", "", false, false, displayId);
+        }
+    }
+
+    private AccessibilityNodeInfo resolveVaultTargetNode(
+            int displayId,
+            Integer nodeId,
+            String stableKey,
+            String resourceId,
+            List<AccessibilityNodeInfo> roots,
+            String[] outFailCode,
+            String[] outFailMsg) {
+        if (nodeId != null) {
+            int curGen = treeGeneration.get();
+            int effId = nodeId.intValue();
+            NodeRef ref = nodeRefs.get(effId);
+            if (ref == null && effId > 0 && effId < 1000) {
+                effId = curGen * 1000 + effId;
+                ref = nodeRefs.get(effId);
+            }
+            if (ref == null || (effId / 1000) != curGen) {
+                outFailCode[0] = "stale_node";
+                outFailMsg[0] = "node_id " + nodeId + " is stale (current generation=" + curGen + ")";
+                return null;
+            }
+            for (AccessibilityNodeInfo root : roots) {
+                AccessibilityNodeInfo hit = findNodeByRef(root, ref);
+                if (hit != null) {
+                    return hit;
+                }
+            }
+            outFailCode[0] = "node_not_found";
+            outFailMsg[0] = "Target node_id is no longer visible.";
+            return null;
+        }
+        if (stableKey != null && !stableKey.isEmpty()) {
+            AccessibilityNodeInfo hit = findLiveNodeByStableKey(stableKey);
+            if (hit == null) {
+                outFailCode[0] = "node_not_found";
+                outFailMsg[0] = "No visible node matched stable_key.";
+            }
+            return hit;
+        }
+        for (AccessibilityNodeInfo root : roots) {
+            AccessibilityNodeInfo target = null;
+            if (resourceId != null && !resourceId.isEmpty()) {
+                target = findMatchingNode(root, null, null, resourceId);
+            } else {
+                target = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                if (target == null) {
+                    target = findFirstEditable(root);
+                }
+            }
+            if (target != null) {
+                return target;
+            }
+        }
+        outFailCode[0] = "node_not_found";
+        outFailMsg[0] = "No matching editable node found on the active display.";
+        return null;
+    }
+
+    private String resolveAppLabel(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return "";
+        try {
+            android.content.pm.PackageManager pm = getPackageManager();
+            android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            CharSequence lbl = pm.getApplicationLabel(ai);
+            return (lbl != null && lbl.length() > 0) ? lbl.toString() : pkg;
+        } catch (Throwable ignored) {
+            return pkg;
+        }
+    }
+
+    public VaultTargetInfo inspectVaultTarget(Integer nodeId, String stableKey, String resourceId) {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) {
+            return VaultTargetInfo.fail("virtual_display_inactive", "Target display is inactive.", displayId);
+        }
+        String blocked = AppAccessConfig.findBlockedPackage(this, getActivePackagesOnTargetDisplay());
+        if (blocked != null) {
+            return VaultTargetInfo.fail("app_blocked",
+                    AppAccessConfig.buildBlockedMessage(this, blocked, true), displayId);
+        }
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        AccessibilityNodeInfo target = null;
+        try {
+            String[] failCode = new String[]{"node_not_found"};
+            String[] failMsg = new String[]{"No matching editable node found."};
+            target = resolveVaultTargetNode(displayId, nodeId, stableKey, resourceId, roots, failCode, failMsg);
+            if (target == null) {
+                return VaultTargetInfo.fail(failCode[0], failMsg[0], displayId);
+            }
+            String targetPkg = target.getPackageName() != null
+                    ? target.getPackageName().toString().trim() : "";
+            if (targetPkg.isEmpty()) {
+                return VaultTargetInfo.fail("unknown_target_package",
+                        "Could not verify the target node package.", displayId);
+            }
+            if (targetPkg.equals(getPackageName())) {
+                return VaultTargetInfo.fail("self_package_blocked",
+                        "Refusing to inject secrets into A11yMCP itself.", displayId);
+            }
+            if (!AppAccessConfig.isAppAllowed(this, targetPkg)) {
+                return VaultTargetInfo.fail("app_blocked",
+                        AppAccessConfig.buildBlockedMessage(this, targetPkg, true), displayId);
+            }
+            return new VaultTargetInfo(
+                    true, "", "",
+                    targetPkg,
+                    resolveAppLabel(targetPkg),
+                    target.isPassword(),
+                    target.isEditable(),
+                    displayId);
+        } finally {
+            if (target != null) {
+                try { target.recycle(); } catch (Throwable ignored) {}
+            }
+            for (AccessibilityNodeInfo r : roots) {
+                try { r.recycle(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    /**
+     * Atomically re-checks display, AppAccessConfig, target node package, editability,
+     * password-only constraint, and RiskGuard immediately before ACTION_SET_TEXT.
+     * Never falls back to coordinate tap, IME input method, submit, or follow-up click.
+     */
+    public NodeActionResult fillSecretIntoTarget(
+            Integer nodeId,
+            String stableKey,
+            String resourceId,
+            String plaintext,
+            SecretVaultStore.SecretMeta meta) {
+        int displayId = getTargetDisplayId();
+        if (displayId < 0) {
+            return NodeActionResult.fail("virtual_display_inactive", "Target display is inactive.");
+        }
+        if (meta == null) {
+            return NodeActionResult.fail("secret_not_found", "Secret metadata unavailable.");
+        }
+        String blocked = AppAccessConfig.findBlockedPackage(this, getActivePackagesOnTargetDisplay());
+        if (blocked != null) {
+            return NodeActionResult.fail("app_blocked",
+                    AppAccessConfig.buildBlockedMessage(this, blocked, true));
+        }
+        List<AccessibilityNodeInfo> roots = getRootsForDisplay(displayId);
+        AccessibilityNodeInfo target = null;
+        try {
+            String[] failCode = new String[]{"node_not_found"};
+            String[] failMsg = new String[]{"No matching editable node found."};
+            target = resolveVaultTargetNode(displayId, nodeId, stableKey, resourceId, roots, failCode, failMsg);
+            if (target == null) {
+                if ("stale_node".equals(failCode[0])) {
+                    return NodeActionResult.stale(failMsg[0]);
+                }
+                return NodeActionResult.fail(failCode[0], failMsg[0]);
+            }
+            String targetPkg = target.getPackageName() != null
+                    ? target.getPackageName().toString().trim() : "";
+            if (targetPkg.isEmpty()) {
+                return NodeActionResult.fail("unknown_target_package",
+                        "Could not verify the target node package.");
+            }
+            if (targetPkg.equals(getPackageName())) {
+                return NodeActionResult.fail("self_package_blocked",
+                        "Refusing to inject secrets into A11yMCP itself.");
+            }
+            if (!AppAccessConfig.isAppAllowed(this, targetPkg)) {
+                return NodeActionResult.fail("app_blocked",
+                        AppAccessConfig.buildBlockedMessage(this, targetPkg, true));
+            }
+            if (!meta.isPackageAllowed(targetPkg)) {
+                return NodeActionResult.fail("package_not_allowed",
+                        "Target app is not allowed for this secret key.");
+            }
+            if (!target.isEditable()) {
+                return NodeActionResult.fail("target_not_editable",
+                        "Target UI node is not editable.");
+            }
+            if (meta.passwordOnly && !target.isPassword()) {
+                return NodeActionResult.fail("target_not_password",
+                        "This secret is restricted to password fields only.");
+            }
+            if (RiskGuard.isEnabled(this)) {
+                String riskHit = checkNodeAndClickableAncestorRisk(target);
+                if (riskHit != null) {
+                    return NodeActionResult.fail("risk_blocked", "Blocked by RiskGuard: " + riskHit);
+                }
+            }
+            markUiMutated();
+            Bundle args = new Bundle();
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                    plaintext != null ? plaintext : "");
+            boolean ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+            if (!ok && displayId == Display.DEFAULT_DISPLAY) {
+                target.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                ok = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+            }
+            return ok
+                    ? NodeActionResult.ok()
+                    : NodeActionResult.fail("set_text_failed", "ACTION_SET_TEXT failed on target field.");
+        } finally {
+            if (target != null) {
+                try { target.recycle(); } catch (Throwable ignored) {}
+            }
+            for (AccessibilityNodeInfo r : roots) {
+                try { r.recycle(); } catch (Throwable ignored) {}
             }
         }
     }
