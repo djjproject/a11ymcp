@@ -30,6 +30,7 @@ public final class ScriptToolGuardConfig {
 
     public static final String CAT_SCHEDULE = "schedule";
     public static final String CAT_ROUTINE = "routine";
+    public static final String CAT_VAULT = "vault";
 
     public static final class GuardedTool {
         public final String name;
@@ -56,7 +57,9 @@ public final class ScriptToolGuardConfig {
                 new GuardedTool("a11y_script_run", CAT_ROUTINE, false),
                 new GuardedTool("a11y_automation_run", CAT_ROUTINE, false),
                 new GuardedTool("a11y_automation_save", CAT_ROUTINE, false),
-                new GuardedTool("a11y_automation_delete", CAT_ROUTINE, false)
+                new GuardedTool("a11y_automation_delete", CAT_ROUTINE, false),
+                new GuardedTool("a11y_vault_prompt", CAT_VAULT, false),
+                new GuardedTool("a11y_vault_fill", CAT_VAULT, false)
         );
         MANAGED_TOOLS = Collections.unmodifiableList(list);
         Map<String, GuardedTool> map = new LinkedHashMap<>();

@@ -7,7 +7,7 @@
 **안드로이드 스마트폰을 AI 에이전트와 연결하는 MCP 서버 앱**
 
 [![Release](https://badgen.net/github/release/djjproject/a11ymcp?label=Release&color=06b6d4)](https://github.com/djjproject/a11ymcp/releases/latest)
-[![Tools](https://badgen.net/badge/MCP%20Tools/130%20Full%20%7C%2090%20Lite/34d399)](./docs/TOOLS.md)
+[![Tools](https://badgen.net/badge/MCP%20Tools/136%20Full%20%7C%2095%20Lite/34d399)](./docs/TOOLS.md)
 [![License](https://badgen.net/badge/License/MIT/blue)](./LICENSE)
 
 <p>
@@ -16,7 +16,7 @@
   <strong><img src="./docs/flags/kr.png" width="18" height="13" alt="KO" /> 한국어</strong>
 </p>
 
-**[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[루틴 스토어](https://djjproject.github.io/a11ymcp-routines/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI 에이전트 통합 가이드](./docs/AI_GUIDE.md)** · **[130개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[루틴 제작 가이드](./docs/ROUTINES.md)**
+**[웹 설치 · 연동 마법사](https://djjproject.github.io/a11ymcp/)** · **[루틴 스토어](https://djjproject.github.io/a11ymcp-routines/)** · **[최신 APK](https://github.com/djjproject/a11ymcp/releases/latest)** · **[AI 에이전트 통합 가이드](./docs/AI_GUIDE.md)** · **[136개 도구 명세](./docs/TOOLS.md)** · **[REST API / Webhook](./docs/API.md)** · **[루틴 제작 가이드](./docs/ROUTINES.md)**
 
 </div>
 
@@ -26,7 +26,7 @@
 
 
 > **AI 에이전트 안내**  
-> AI에게 전달할 단일 통합 가이드(연결·고속 제어 규칙·프롬프트)는 **[docs/AI_GUIDE.md](./docs/AI_GUIDE.md)** 를 참고하세요. 세부 문서는 **[docs/TOOLS.md](./docs/TOOLS.md)**(130개 도구), **[docs/API.md](./docs/API.md)**(HTTP/Webhook), **[docs/ROUTINES.md](./docs/ROUTINES.md)**(`goja` JS 루틴 제작·변환)로 분리되어 있습니다.
+> AI에게 전달할 단일 통합 가이드(연결·고속 제어 규칙·프롬프트)는 **[docs/AI_GUIDE.md](./docs/AI_GUIDE.md)** 를 참고하세요. 세부 문서는 **[docs/TOOLS.md](./docs/TOOLS.md)**(136개 도구), **[docs/API.md](./docs/API.md)**(HTTP/Webhook), **[docs/ROUTINES.md](./docs/ROUTINES.md)**(`goja` JS 루틴 제작·변환)로 분리되어 있습니다.
 
 ---
 
@@ -143,8 +143,8 @@
 
 - **[AI 에이전트 통합 가이드 (`docs/AI_GUIDE.md`)](./docs/AI_GUIDE.md)**  
   AI에 링크 1개로 전달하는 연결·고속 제어(`ui_diff`·`diff_wait_ms`·`a11y_batch`)·안전 규칙 및 복사용 프롬프트
-- **[137개 MCP 도구 목록 (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
-  AI가 바로 읽고 호출할 수 있는 전체 도구 카탈로그 (Full 137개 / Lite 96개)
+- **[136개 MCP 도구 목록 (`docs/TOOLS.md`)](./docs/TOOLS.md)**  
+  AI가 바로 읽고 호출할 수 있는 전체 도구 카탈로그 (Full 136개 / Lite 95개)
 - **[REST API & 알림 Webhook (`docs/API.md`)](./docs/API.md)**  
   `/api/*` 엔드포인트 JSON 예시 및 HMAC 서명 Webhook 페이로드
 

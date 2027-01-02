@@ -1257,7 +1257,8 @@ public class McpHttpServer {
                 || "a11y_guide_user".equals(toolName)
                 || "a11y_script_run".equals(toolName)
                 || "a11y_automation_run".equals(toolName)
-                || "a11y_batch".equals(toolName);
+                || "a11y_batch".equals(toolName)
+                || "a11y_vault_prompt".equals(toolName);
     }
 
     private boolean handleMcp(
@@ -1356,7 +1357,7 @@ public class McpHttpServer {
             String toolName = params.optString("name", "");
             JSONObject args = params.optJSONObject("arguments");
             if (args == null) args = new JSONObject();
-            String summary = summarizeToolArgs(args);
+            String summary = summarizeToolArgs(toolName, args);
             long t0 = System.currentTimeMillis();
             boolean streamSse = !serverPaused
                     && McpToolConfig.isToolEnabled(ctx, toolName)
@@ -2590,42 +2591,7 @@ public class McpHttpServer {
 
         tools.put(toolDef("a11y_automation_stop", "Immediately interrupt and stop the currently running script or automation routine.", new JSONObject()));
 
-        // Secret vault (AndroidKeyStore AES-256-GCM, zero-plaintext-leak)
-        tools.put(toolDef("a11y_vault_list", "List stored secret vault keys and metadata only (label, allowed_packages, require_confirm). Never returns plaintext values.", new JSONObject()));
-
-        JSONObject vaultPromptProps = new JSONObject();
-        vaultPromptProps.put("key", propDef("string", "Secret key name matching [A-Za-z0-9._-]{1,64} (e.g. naver_pw, card_pin)"));
-        vaultPromptProps.put("label", propDef("string", "Optional human-readable label displayed on the secure input sheet"));
-        vaultPromptProps.put("hint", propDef("string", "Optional short helper text shown to the user"));
-        vaultPromptProps.put("input_type", propDef("string", "Input mode: 'password' (default), 'pin', or 'text'"));
-        vaultPromptProps.put("allowed_packages", propDef("string", "Optional comma-separated Android package names allowed for blind fill (empty = any app)"));
-        vaultPromptProps.put("require_confirm", propDef("boolean", "Require interactive user confirmation before blind fill (default false)"));
-        vaultPromptProps.put("timeout_sec", propDef("integer", "Seconds to wait for user input on the device (15-300, default 90)"));
-        tools.put(toolDef("a11y_vault_prompt", "Show a FLAG_SECURE input sheet on the device so the user can enter or update a secret directly into the local encrypted vault. Never returns the entered value.", vaultPromptProps));
-
-        JSONObject vaultFillProps = new JSONObject();
-        vaultFillProps.put("key", propDef("string", "Stored secret key name to decrypt in memory and inject"));
-        vaultFillProps.put("node_id", propDef("integer", "Optional target node_id from a11y_dump"));
-        vaultFillProps.put("stable_key", propDef("string", "Optional target stable_key (@xxxxxxxx)"));
-        vaultFillProps.put("resource_id", propDef("string", "Optional target resourceId"));
-        vaultFillProps.put("submit", propDef("boolean", "Press IME Enter/Search after injecting secret (default false)"));
-        vaultFillProps.put("ime_fallback", propDef("boolean", "Android 13+: fall back to AccessibilityService InputMethod when no EditText node is found"));
-        vaultFillProps.put("append", propDef("boolean", "Append instead of replacing in ime_fallback mode (default false)"));
-        vaultFillProps.put("wait_ms", propDef("integer", "Optional event-driven wait timeout in ms if target input is not yet ready (0-15000, default 0)"));
-        vaultFillProps.put("then_click_text", propDef("string", "Optional button text to click immediately after filling"));
-        vaultFillProps.put("then_click_desc", propDef("string", "Optional contentDescription to click immediately after filling"));
-        vaultFillProps.put("then_click_resource_id", propDef("string", "Optional resourceId to click immediately after filling"));
-        vaultFillProps.put("then_click_node_id", propDef("integer", "Optional node_id to click immediately after filling"));
-        vaultFillProps.put("then_click_stable_key", propDef("string", "Optional stable_key (@xxxxxxxx) to click immediately after filling"));
-        vaultFillProps.put("then_click_index", propDef("integer", "Optional 0-based match index for then_click_* (default 0)"));
-        vaultFillProps.put("then_click_wait_ms", propDef("integer", "Optional event-driven wait timeout in ms for then_click_* (0-10000, default 0)"));
-        vaultFillProps.put("fallback_tap", propDef("boolean", "Fall back to coordinate tap on node center if then_click ACTION_CLICK fails (default true)"));
-        vaultFillProps.put("include_diff", propDef("boolean", "Optionally attach ui_diff after fill (default false to avoid exposing non-password fields)"));
-        tools.put(toolDef("a11y_vault_fill", "Blind-inject a secret from the local encrypted vault directly into an input field without exposing plaintext to the caller.", vaultFillProps));
-
-        JSONObject vaultDelProps = new JSONObject();
-        vaultDelProps.put("key", propDef("string", "Secret key name to delete"));
-        tools.put(toolDef("a11y_vault_delete", "Delete a stored secret entry from the local encrypted vault.", vaultDelProps));
+        VaultToolHandler.appendToolsSchema(tools);
 
         boolean fastSlim = McpToolConfig.isPhoneUseFastModeActive(ctx);
         boolean allowMultiVd = !McpToolConfig.isLiteFlavor(ctx);
@@ -3375,6 +3341,20 @@ public class McpHttpServer {
                 out.put("error", "toolName is required");
                 return out;
             }
+            String cleanTool = toolName.trim();
+            if (VaultToolHandler.isVaultTool(cleanTool)) {
+                out.put("ok", false);
+                out.put("isError", true);
+                out.put("error_code", "vault_blocked_internal");
+                out.put("error", "Secret vault tools are disabled for the internal local LLM agent.");
+                return out;
+            }
+            if (!McpToolConfig.isToolEnabled(ctx, cleanTool)) {
+                out.put("ok", false);
+                out.put("isError", true);
+                out.put("error", "Tool '" + cleanTool + "' is disabled in app settings.");
+                return out;
+            }
             McpHttpServer srv = activeInstance;
             if (srv == null || !srv.isRunning()) {
                 srv = new McpHttpServer(ctx, McpBridgeService.getServerPort(ctx));
@@ -3382,7 +3362,7 @@ public class McpHttpServer {
             Set<String> fullScopes = new HashSet<>(Arrays.asList(
                     McpScopeConfig.SCOPE_READ, McpScopeConfig.SCOPE_CONTROL));
             AuthContext internalAuth = new AuthContext("local_llm_agent", "Local LLM Agent", fullScopes, false);
-            JSONObject toolRes = srv.executeTool(toolName.trim(), args != null ? args : new JSONObject(), internalAuth);
+            JSONObject toolRes = srv.executeTool(cleanTool, args != null ? args : new JSONObject(), internalAuth);
             boolean isErr = toolRes != null && toolRes.optBoolean("isError", false);
             JSONArray cArr = toolRes != null ? toolRes.optJSONArray("content") : null;
             if (cArr != null && cArr.length() > 0) {
@@ -3691,14 +3671,14 @@ public class McpHttpServer {
         addIncludeDiffProp(props);
     }
 
-    private static JSONObject propDef(String type, String desc) throws Exception {
+    static JSONObject propDef(String type, String desc) throws Exception {
         JSONObject o = new JSONObject();
         o.put("type", type);
         o.put("description", desc);
         return o;
     }
 
-    private static JSONObject toolDef(String name, String desc, JSONObject props) throws Exception {
+    static JSONObject toolDef(String name, String desc, JSONObject props, String... required) throws Exception {
         if (props != null && !props.has("finish") && !"a11y_release".equals(name)) {
             props.put("finish", propDef("boolean", "Optional. Set true on the final step to release screen lock, stop edge glow, flash VD pill, play completion cue, and auto-skip trailing ui_diff unless include_diff=true."));
             if (!props.has("close_vd")) {
@@ -3708,6 +3688,9 @@ public class McpHttpServer {
         JSONObject schema = new JSONObject();
         schema.put("type", "object");
         schema.put("properties", props);
+        if (required != null && required.length > 0) {
+            schema.put("required", new JSONArray(Arrays.asList(required)));
+        }
         JSONObject t = new JSONObject();
         t.put("name", name);
         t.put("description", desc);
@@ -3876,6 +3859,19 @@ public class McpHttpServer {
         if (!McpToolConfig.isToolEnabled(ctx, name)) {
             res.put("isError", true);
             content.put(textContent("Tool '" + name + "' is disabled in app settings."));
+            res.put("content", content);
+            return res;
+        }
+        if (SecretVaultStore.isVaultUiActive() && ScreenLeaseManager.isScreenTool(name)) {
+            res.put("isError", true);
+            content.put(textContent("{\"ok\":false,\"error_code\":\"vault_ui_active\",\"error\":\"Blocked while a secure vault dialog is open on screen.\"}"));
+            res.put("content", content);
+            return res;
+        }
+        if (VaultToolHandler.isVaultTool(name)) {
+            JSONObject vaultOut = VaultToolHandler.handleTool(ctx, name, args, authCtx);
+            content.put(textContent(vaultOut.toString()));
+            res.put("isError", !vaultOut.optBoolean("ok", false));
             res.put("content", content);
             return res;
         }
@@ -5697,104 +5693,6 @@ public class McpHttpServer {
 
     private JSONObject executeDeviceAndAutomationTools(
             String name, JSONObject args, AuthContext authCtx, JSONObject res, JSONArray content) throws Exception {
-        if ("a11y_vault_list".equals(name)) {
-            JSONArray items = new JSONArray();
-            for (SecretVaultStore.SecretMeta m : SecretVaultStore.listMetadata(ctx)) {
-                items.put(m.toJson());
-            }
-            JSONObject out = new JSONObject();
-            out.put("ok", true);
-            out.put("count", items.length());
-            out.put("items", items);
-            content.put(textContent(out.toString()));
-            res.put("content", content);
-            return res;
-        }
-        if ("a11y_vault_prompt".equals(name)) {
-            String key = args.optString("key", "").trim();
-            if (!SecretVaultStore.isValidKey(key)) {
-                JSONObject err = new JSONObject();
-                err.put("ok", false);
-                err.put("error_code", "invalid_key");
-                err.put("error", "Key must match [A-Za-z0-9._-]{1,64}.");
-                content.put(textContent(err.toString()));
-                res.put("isError", true);
-                res.put("content", content);
-                return res;
-            }
-            String allowedRaw = "";
-            if (args.has("allowed_packages") && !args.isNull("allowed_packages")) {
-                JSONArray pkgArr = args.optJSONArray("allowed_packages");
-                if (pkgArr != null) {
-                    StringBuilder sb = new StringBuilder();
-                    for (int i = 0; i < pkgArr.length(); i++) {
-                        if (i > 0) sb.append(',');
-                        sb.append(pkgArr.optString(i, ""));
-                    }
-                    allowedRaw = sb.toString();
-                } else {
-                    allowedRaw = args.optString("allowed_packages", "");
-                }
-            }
-            Boolean requireConfirmOverride = (args.has("require_confirm") && !args.isNull("require_confirm"))
-                    ? Boolean.valueOf(args.optBoolean("require_confirm", false))
-                    : null;
-            SecretVaultStore.PromptResult pr = SecretVaultStore.requestUserSecretInput(
-                    ctx,
-                    key,
-                    args.optString("label", ""),
-                    args.optString("hint", ""),
-                    args.optString("input_type", "password"),
-                    SecretVaultStore.parsePackagesList(allowedRaw),
-                    requireConfirmOverride,
-                    authCtx != null ? authCtx.clientName : "MCP Client",
-                    args.optInt("timeout_sec", 90));
-            JSONObject out = new JSONObject();
-            out.put("ok", pr.ok);
-            out.put("key", key);
-            out.put("saved", pr.saved);
-            out.put("cancelled", pr.cancelled);
-            if (pr.timedOut) out.put("timed_out", true);
-            if (pr.errorCode != null && !pr.errorCode.isEmpty()) out.put("error_code", pr.errorCode);
-            if (pr.errorMessage != null && !pr.errorMessage.isEmpty()) out.put("error", pr.errorMessage);
-            content.put(textContent(out.toString()));
-            res.put("isError", !pr.ok);
-            res.put("content", content);
-            return res;
-        }
-        if ("a11y_vault_delete".equals(name)) {
-            String key = args.optString("key", "").trim();
-            if (!SecretVaultStore.isValidKey(key)) {
-                JSONObject err = new JSONObject();
-                err.put("ok", false);
-                err.put("error_code", "invalid_key");
-                err.put("error", "Key must match [A-Za-z0-9._-]{1,64}.");
-                content.put(textContent(err.toString()));
-                res.put("isError", true);
-                res.put("content", content);
-                return res;
-            }
-            boolean deleted = SecretVaultStore.delete(ctx, key);
-            JSONObject out = new JSONObject();
-            out.put("ok", deleted);
-            out.put("key", key);
-            out.put("deleted", deleted);
-            if (!deleted) {
-                out.put("error_code", "secret_not_found");
-                out.put("error", "No secret found for key: " + key);
-            }
-            content.put(textContent(out.toString()));
-            res.put("isError", !deleted);
-            res.put("content", content);
-            return res;
-        }
-        if ("a11y_vault_fill".equals(name)) {
-            JSONObject out = executeVaultFill(args, authCtx);
-            content.put(textContent(out.toString()));
-            res.put("isError", !out.optBoolean("ok", false));
-            res.put("content", content);
-            return res;
-        }
         if ("a11y_set_volume".equals(name)) {
             JSONObject out = DeviceControlHelper.setVolume(
                     ctx,
@@ -6974,185 +6872,91 @@ public class McpHttpServer {
         });
     }
 
-    private JSONObject executeVaultFill(JSONObject args, AuthContext authCtx) throws Exception {
-        String key = args != null ? args.optString("key", "").trim() : "";
-        if (!SecretVaultStore.isValidKey(key)) {
-            JSONObject err = new JSONObject();
-            err.put("ok", false);
-            err.put("error_code", "invalid_key");
-            err.put("error", "Key must match [A-Za-z0-9._-]{1,64}.");
-            return err;
-        }
-        McpAccessibilityService svc = McpAccessibilityService.getInstance();
-        if (svc == null) {
-            JSONObject err = new JSONObject();
-            err.put("ok", false);
-            err.put("error_code", "a11y_unavailable");
-            err.put("error", "Accessibility service is not connected.");
-            return err;
-        }
-        SecretVaultStore.SecretMeta meta = SecretVaultStore.getMeta(ctx, key);
-        if (meta == null) {
-            JSONObject err = new JSONObject();
-            err.put("ok", false);
-            err.put("error_code", "secret_not_found");
-            err.put("error", "No secret found for key: " + key);
-            return err;
-        }
-        String fgPkg = svc.getForegroundPackage();
-        if (!meta.isPackageAllowed(fgPkg)) {
-            JSONObject err = new JSONObject();
-            err.put("ok", false);
-            err.put("error_code", "package_not_allowed");
-            err.put("error", "Current foreground app is not allowed for this secret key.");
-            err.put("foreground_package", fgPkg != null ? fgPkg : "");
-            err.put("allowed_packages", new JSONArray(meta.allowedPackages));
-            return err;
-        }
-        if (meta.requireConfirm) {
-            String clientLabel = (authCtx != null && authCtx.clientName != null)
-                    ? authCtx.clientName : "MCP Client";
-            boolean approved = SensitiveActionGuard.requestUserApproval(
-                    ctx, "vault:" + key, "secret_fill", clientLabel);
-            if (!approved) {
-                JSONObject err = new JSONObject();
-                err.put("ok", false);
-                err.put("error_code", "user_declined");
-                err.put("error", "User declined secret fill request.");
-                err.put("key", key);
-                return err;
-            }
-        }
-        final boolean submit = args.optBoolean("submit", false);
-        final boolean imeFallback = args.optBoolean("ime_fallback", false);
-        final boolean append = args.optBoolean("append", false);
-        final boolean wantDiff = args.optBoolean("include_diff", false);
-        final long waitMs = Math.max(0L, Math.min(15_000L, args.optLong("wait_ms", 0L)));
+    private static final Set<String> SENSITIVE_LOG_KEYS = new HashSet<>(Arrays.asList(
+            "auth_token", "token", "password", "pin", "secret", "passphrase", "value", "otp", "client_secret"
+    ));
 
-        return SecretVaultStore.useSecret(ctx, key, (plaintext, m) -> {
-            JSONObject out = new JSONObject();
-            out.put("key", m.key);
-            out.put("masked", true);
-            out.put("submit", submit);
+    private static final Set<String> VAULT_LOG_ALLOWED_KEYS = new HashSet<>(Arrays.asList(
+            "key", "node_id", "stable_key", "resource_id", "input_type", "display_id", "wait_ms"
+    ));
 
-            if (args.has("node_id")) {
-                int nodeId = args.optInt("node_id", -1);
-                String riskHit = svc.checkRiskForNodeId(nodeId);
-                if (riskHit != null) {
-                    return new JSONObject(riskBlockedJson(riskHit));
-                }
-                long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                McpAccessibilityService.NodeActionResult nr = svc.setTextById(nodeId, plaintext, submit);
-                out.put("ok", nr.ok);
-                out.put("node_id", nodeId);
-                if (nr.ok) {
-                    if (submit) scheduleVirtualDisplayPinCheck();
-                    long[] seqRef = new long[]{beforeSeq};
-                    boolean finalOk = true;
-                    if (hasThenClickArgs(args)) {
-                        finalOk = executeThenClick(svc, args, out, seqRef);
-                        out.put("ok", finalOk);
-                    }
-                    if (finalOk && wantDiff) {
-                        attachPiggybackUiDiff(out, svc, args, authCtx, seqRef[0]);
-                    }
-                } else {
-                    out.put("error_code", nr.errorCode);
-                    out.put("error", nr.errorMessage);
-                }
-                return out;
-            }
-
-            String stSk = args.optString("stable_key", "").trim();
-            if (!stSk.isEmpty()) {
-                String riskHit = svc.checkRiskForStableKey(stSk);
-                if (riskHit != null) {
-                    return new JSONObject(riskBlockedJson(riskHit));
-                }
-                long beforeSeq = McpAccessibilityService.getUiEventSeq();
-                McpAccessibilityService.NodeActionResult nr = svc.setTextByStableKey(stSk, plaintext, submit);
-                out.put("ok", nr.ok);
-                out.put("stable_key", stSk);
-                if (nr.ok) {
-                    if (submit) scheduleVirtualDisplayPinCheck();
-                    long[] seqRef = new long[]{beforeSeq};
-                    boolean finalOk = true;
-                    if (hasThenClickArgs(args)) {
-                        finalOk = executeThenClick(svc, args, out, seqRef);
-                        out.put("ok", finalOk);
-                    }
-                    if (finalOk && wantDiff) {
-                        attachPiggybackUiDiff(out, svc, args, authCtx, seqRef[0]);
-                    }
-                } else {
-                    out.put("error_code", nr.errorCode);
-                    out.put("error", nr.errorMessage);
-                }
-                return out;
-            }
-
-            String targetResId = args.optString("resource_id", "");
-            long beforeSeq = McpAccessibilityService.getUiEventSeq();
-            JSONObject stOut = svc.setTextWithFallback(plaintext, targetResId, submit, imeFallback, append);
-            boolean ok = stOut.optBoolean("ok", false);
-            if (!ok && waitMs > 0L) {
-                long wStart = android.os.SystemClock.uptimeMillis();
-                long wDeadline = wStart + waitMs;
-                while (!ok && android.os.SystemClock.uptimeMillis() < wDeadline) {
-                    long seqBefore = McpAccessibilityService.getUiEventSeq();
-                    long rem = wDeadline - android.os.SystemClock.uptimeMillis();
-                    if (rem <= 0L) break;
-                    McpAccessibilityService.awaitUiEvent(seqBefore, Math.min(300L, rem));
-                    if (Thread.currentThread().isInterrupted()) break;
-                    beforeSeq = McpAccessibilityService.getUiEventSeq();
-                    stOut = svc.setTextWithFallback(plaintext, targetResId, submit, imeFallback, append);
-                    ok = stOut.optBoolean("ok", false);
-                }
-                out.put("waited_ms", android.os.SystemClock.uptimeMillis() - wStart);
-            }
-            out.put("ok", ok);
-            if (ok) {
-                if (submit) scheduleVirtualDisplayPinCheck();
-                long[] seqRef = new long[]{beforeSeq};
-                if (hasThenClickArgs(args)) {
-                    ok = executeThenClick(svc, args, out, seqRef);
-                    out.put("ok", ok);
-                }
-                if (ok && wantDiff) {
-                    attachPiggybackUiDiff(out, svc, args, authCtx, seqRef[0]);
-                }
-            } else {
-                if (stOut.has("error_code")) out.put("error_code", stOut.optString("error_code", ""));
-                if (stOut.has("error")) out.put("error", stOut.optString("error", ""));
-            }
-            return out;
-        });
+    private static boolean isSensitiveLogKey(String key, boolean inVaultContext) {
+        if (key == null) return false;
+        String low = key.toLowerCase(Locale.US);
+        if (SENSITIVE_LOG_KEYS.contains(low)) return true;
+        return inVaultContext && ("text".equals(low) || "hint".equals(low) || "label".equals(low));
     }
 
-    private static String summarizeToolArgs(JSONObject args) {
-        if (args == null || args.length() == 0) return "";
-        try {
-            JSONObject copy = new JSONObject();
-            java.util.Iterator<String> keys = args.keys();
-            while (keys.hasNext()) {
-                String k = keys.next();
-                if ("auth_token".equalsIgnoreCase(k)
-                        || "token".equalsIgnoreCase(k)
-                        || "password".equalsIgnoreCase(k)
-                        || "pin".equalsIgnoreCase(k)
-                        || "secret".equalsIgnoreCase(k)
-                        || "passphrase".equalsIgnoreCase(k)
-                        || "value".equalsIgnoreCase(k)) {
-                    copy.put(k, "***");
-                } else {
-                    copy.put(k, args.opt(k));
+    private static Object sanitizeLogValue(String key, Object val, boolean inVaultContext, int depth) {
+        if (val == null || val == JSONObject.NULL) return JSONObject.NULL;
+        if (isSensitiveLogKey(key, inVaultContext)) return "***";
+        if (depth > 4) return "...";
+        if (val instanceof JSONObject) {
+            JSONObject src = (JSONObject) val;
+            boolean nextVault = inVaultContext || VaultToolHandler.isVaultTool(src.optString("tool", ""));
+            JSONObject out = new JSONObject();
+            java.util.Iterator<String> it = src.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                try {
+                    out.put(k, sanitizeLogValue(k, src.opt(k), nextVault, depth + 1));
+                } catch (Throwable ignored) {
                 }
             }
+            return out;
+        }
+        if (val instanceof JSONArray) {
+            JSONArray src = (JSONArray) val;
+            JSONArray out = new JSONArray();
+            int limit = Math.min(20, src.length());
+            for (int i = 0; i < limit; i++) {
+                out.put(sanitizeLogValue(key, src.opt(i), inVaultContext, depth + 1));
+            }
+            return out;
+        }
+        return val;
+    }
+
+    private static String summarizeToolArgs(String toolName, JSONObject args) {
+        if (args == null || args.length() == 0) return "";
+        try {
+            boolean isVault = VaultToolHandler.isVaultTool(toolName);
+            if (!isVault && ("a11y_read".equals(toolName) || "a11y_action".equals(toolName))) {
+                String innerTool = args.optString("tool", "").trim();
+                if (VaultToolHandler.isVaultTool(innerTool)) {
+                    JSONObject innerArgs = args.optJSONObject("arguments");
+                    JSONObject copy = new JSONObject();
+                    copy.put("tool", innerTool);
+                    if (innerArgs != null) {
+                        copy.put("arguments", filterVaultLogArgs(innerArgs));
+                    }
+                    String s = copy.toString();
+                    return s.length() > 240 ? s.substring(0, 237) + "..." : s;
+                }
+            }
+            JSONObject copy = isVault
+                    ? filterVaultLogArgs(args)
+                    : (JSONObject) sanitizeLogValue("", args, false, 0);
             String s = copy.toString();
             return s.length() > 240 ? s.substring(0, 237) + "..." : s;
         } catch (Throwable ignored) {
             return "";
         }
+    }
+
+    private static JSONObject filterVaultLogArgs(JSONObject args) {
+        JSONObject out = new JSONObject();
+        java.util.Iterator<String> keys = args.keys();
+        while (keys.hasNext()) {
+            String k = keys.next();
+            if (VAULT_LOG_ALLOWED_KEYS.contains(k)) {
+                try {
+                    out.put(k, args.opt(k));
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return out;
     }
 
     private static String buildRequestMeta(Socket sock, Map<String, String> headers, String path) {

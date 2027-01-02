@@ -1,7 +1,11 @@
 package com.djjproject.a11ymcp;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -12,7 +16,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
-import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -27,7 +31,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * FLAG_SECURE bottom-sheet input Activity for storing/updating secrets directly into
@@ -41,21 +52,34 @@ public class VaultInputActivity extends Activity {
     public static final String EXTRA_INPUT_TYPE = "vault_input_type";
     public static final String EXTRA_ALLOWED_PKGS = "vault_allowed_pkgs";
     public static final String EXTRA_REQUIRE_CONFIRM = "vault_require_confirm";
+    public static final String EXTRA_PASSWORD_ONLY = "vault_password_only";
     public static final String EXTRA_CLIENT_NAME = "vault_client_name";
     public static final String EXTRA_EDIT_MODE = "vault_edit_mode";
 
     private String reqId;
     private String fixedKey;
-    private String initialAllowedPkgs;
     private boolean editMode;
     private boolean hasExisting;
     private boolean resolved = false;
+    private boolean visibleTracked = false;
 
     private EditText etKey;
     private EditText etLabel;
     private EditText etValue;
     private EditText etAllowedPkgs;
     private CheckBox cbRequireConfirm;
+    private CheckBox cbPasswordOnly;
+    private Button btnSave;
+
+    private static final class AppEntry {
+        final String label;
+        final String pkg;
+
+        AppEntry(String label, String pkg) {
+            this.label = label;
+            this.pkg = pkg;
+        }
+    }
 
     @Override
     protected void attachBaseContext(Context newBase) {
@@ -66,6 +90,21 @@ public class VaultInputActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        reqId = getIntent().getStringExtra(EXTRA_REQ_ID);
+        fixedKey = getIntent().getStringExtra(EXTRA_KEY);
+        if (fixedKey == null) fixedKey = "";
+        fixedKey = fixedKey.trim();
+        editMode = getIntent().getBooleanExtra(EXTRA_EDIT_MODE, reqId == null);
+
+        if (!editMode) {
+            SecretVaultStore.registerPromptActivity(reqId, this);
+            if (!SecretVaultStore.isPromptActive(reqId)) {
+                resolved = true;
+                finish();
+                return;
+            }
+        }
 
         Window w = getWindow();
         if (w != null) {
@@ -82,21 +121,20 @@ public class VaultInputActivity extends Activity {
                     | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         }
 
-        reqId = getIntent().getStringExtra(EXTRA_REQ_ID);
-        fixedKey = getIntent().getStringExtra(EXTRA_KEY);
-        if (fixedKey == null) fixedKey = "";
-        fixedKey = fixedKey.trim();
-
-        editMode = getIntent().getBooleanExtra(EXTRA_EDIT_MODE, reqId == null);
         String label = getIntent().getStringExtra(EXTRA_LABEL);
         if (label == null) label = "";
         String hint = getIntent().getStringExtra(EXTRA_HINT);
         if (hint == null) hint = "";
         String inputTypeStr = getIntent().getStringExtra(EXTRA_INPUT_TYPE);
         if (inputTypeStr == null || inputTypeStr.trim().isEmpty()) inputTypeStr = "password";
-        initialAllowedPkgs = getIntent().getStringExtra(EXTRA_ALLOWED_PKGS);
+        String initialAllowedPkgs = getIntent().getStringExtra(EXTRA_ALLOWED_PKGS);
         if (initialAllowedPkgs == null) initialAllowedPkgs = "";
-        boolean requireConfirm = getIntent().getBooleanExtra(EXTRA_REQUIRE_CONFIRM, false);
+        boolean requireConfirm = getIntent().hasExtra(EXTRA_REQUIRE_CONFIRM)
+                ? getIntent().getBooleanExtra(EXTRA_REQUIRE_CONFIRM, true)
+                : true;
+        boolean passwordOnly = getIntent().hasExtra(EXTRA_PASSWORD_ONLY)
+                ? getIntent().getBooleanExtra(EXTRA_PASSWORD_ONLY, true)
+                : true;
         String clientName = getIntent().getStringExtra(EXTRA_CLIENT_NAME);
         if (clientName == null || clientName.trim().isEmpty()) clientName = "MCP Client";
 
@@ -107,7 +145,7 @@ public class VaultInputActivity extends Activity {
         if (existing != null) {
             if (label.isEmpty()) label = existing.label;
             if (!editMode && !existing.allowedPackages.isEmpty()) {
-                // Keep existing package restrictions when prompted externally so callers cannot widen scope
+                // Keep existing package restrictions as default so external callers cannot widen them silently.
                 initialAllowedPkgs = existing.allowedPackagesCsv();
             } else if (initialAllowedPkgs.isEmpty()) {
                 initialAllowedPkgs = existing.allowedPackagesCsv();
@@ -117,25 +155,30 @@ public class VaultInputActivity extends Activity {
             } else if (!getIntent().hasExtra(EXTRA_REQUIRE_CONFIRM)) {
                 requireConfirm = existing.requireConfirm;
             }
+            if (!editMode && existing.passwordOnly) {
+                passwordOnly = true;
+            } else if (!getIntent().hasExtra(EXTRA_PASSWORD_ONLY)) {
+                passwordOnly = existing.passwordOnly;
+            }
         }
 
-        boolean isDark = (getResources().getConfiguration().uiMode
+        final boolean isDark = (getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
 
-        int colSurface = isDark ? 0xFF1D2026 : 0xFFFFFFFF;
-        int colSurfaceAlt = isDark ? 0xFF252A33 : 0xFFEFF3FA;
-        int colCardStroke = isDark ? 0xFF2E3440 : 0xFFE3E7EE;
-        int colOutline = isDark ? 0xFF44474F : 0xFFC4C7C5;
-        int colTextPrimary = isDark ? 0xFFE3E2E6 : 0xFF1F1F1F;
-        int colTextSecondary = isDark ? 0xFFAAB0BC : 0xFF5E6368;
-        int colPrimary = isDark ? 0xFFA8C7FA : 0xFF1A73E8;
-        int colOnPrimary = isDark ? 0xFF062E6F : 0xFFFFFFFF;
-        int colTonalBg = isDark ? 0xFF2B3447 : 0xFFD3E3FD;
-        int colOnTonal = isDark ? 0xFFD3E3FD : 0xFF041E49;
-        int colDeclineBg = isDark ? 0xFF282D37 : 0xFFEFF3FA;
-        int colDeclineStroke = isDark ? 0xFF3A4150 : 0xFFD0D7E2;
-        int colHandle = isDark ? 0x33FFFFFF : 0x220F172A;
-        int colRipple = isDark ? 0x33FFFFFF : 0x22000000;
+        final int colSurface = isDark ? 0xFF1D2026 : 0xFFFFFFFF;
+        final int colSurfaceAlt = isDark ? 0xFF252A33 : 0xFFEFF3FA;
+        final int colCardStroke = isDark ? 0xFF2E3440 : 0xFFE3E7EE;
+        final int colOutline = isDark ? 0xFF44474F : 0xFFC4C7C5;
+        final int colTextPrimary = isDark ? 0xFFE3E2E6 : 0xFF1F1F1F;
+        final int colTextSecondary = isDark ? 0xFFAAB0BC : 0xFF5E6368;
+        final int colPrimary = isDark ? 0xFFA8C7FA : 0xFF1A73E8;
+        final int colOnPrimary = isDark ? 0xFF062E6F : 0xFFFFFFFF;
+        final int colTonalBg = isDark ? 0xFF2B3447 : 0xFFD3E3FD;
+        final int colOnTonal = isDark ? 0xFFD3E3FD : 0xFF041E49;
+        final int colDeclineBg = isDark ? 0xFF282D37 : 0xFFEFF3FA;
+        final int colDeclineStroke = isDark ? 0xFF3A4150 : 0xFFD0D7E2;
+        final int colHandle = isDark ? 0x33FFFFFF : 0x220F172A;
+        final int colRipple = isDark ? 0x33FFFFFF : 0x22000000;
 
         FrameLayout root = new FrameLayout(this);
         final int baseSidePad = dp(16);
@@ -224,17 +267,15 @@ public class VaultInputActivity extends Activity {
         card.addView(scroll, slp);
 
         TextView tvSub = new TextView(this);
-        if (editMode) {
-            tvSub.setText(getString(R.string.vault_secure_note));
-        } else {
-            tvSub.setText(getString(R.string.vault_prompt_body, clientName, fixedKey));
-        }
+        tvSub.setText(editMode
+                ? getString(R.string.vault_secure_note)
+                : getString(R.string.vault_prompt_body, clientName, fixedKey));
         tvSub.setTextColor(colTextSecondary);
         tvSub.setTextSize(12.5f);
         tvSub.setLineSpacing(dp(2), 1f);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        subLp.bottomMargin = dp(10);
+        subLp.bottomMargin = dp(8);
         body.addView(tvSub, subLp);
 
         if (!editMode && !label.isEmpty()) {
@@ -256,26 +297,8 @@ public class VaultInputActivity extends Activity {
             tvHint.setTextSize(12f);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = dp(8);
+            lp.bottomMargin = dp(6);
             body.addView(tvHint, lp);
-        }
-
-        if (!editMode && !initialAllowedPkgs.isEmpty()) {
-            TextView tvPkgBadge = new TextView(this);
-            tvPkgBadge.setText(getString(R.string.vault_allowed_pkgs_badge, initialAllowedPkgs));
-            tvPkgBadge.setTextColor(colOnTonal);
-            tvPkgBadge.setTextSize(11.5f);
-            tvPkgBadge.setPadding(dp(10), dp(5), dp(10), dp(5));
-            tvPkgBadge.setMaxLines(2);
-            tvPkgBadge.setEllipsize(TextUtils.TruncateAt.END);
-            GradientDrawable badgeBg = new GradientDrawable();
-            badgeBg.setColor(colTonalBg);
-            badgeBg.setCornerRadius(dp(10));
-            tvPkgBadge.setBackground(badgeBg);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = dp(10);
-            body.addView(tvPkgBadge, lp);
         }
 
         if (editMode) {
@@ -294,7 +317,7 @@ public class VaultInputActivity extends Activity {
         }
 
         final int baseValueInputType;
-        String lowType = inputTypeStr.toLowerCase(java.util.Locale.US);
+        final String lowType = inputTypeStr.toLowerCase(Locale.US);
         if ("pin".equals(lowType) || "number_password".equals(lowType)) {
             baseValueInputType = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD;
         } else if ("text".equals(lowType)) {
@@ -340,19 +363,77 @@ public class VaultInputActivity extends Activity {
             body.addView(cbShow);
         }
 
-        if (editMode) {
-            etAllowedPkgs = addLabeledInput(body, getString(R.string.vault_field_allowed_pkgs),
-                    getString(R.string.vault_field_allowed_pkgs_hint), initialAllowedPkgs,
-                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
-                    colTextPrimary, colTextSecondary, colSurfaceAlt, colOutline);
+        // Allowed packages row + app picker (shown in BOTH editMode and external prompt mode)
+        TextView tvPkgLabel = new TextView(this);
+        tvPkgLabel.setText(getString(R.string.vault_field_allowed_pkgs));
+        tvPkgLabel.setTextColor(colTextSecondary);
+        tvPkgLabel.setTextSize(12f);
+        LinearLayout.LayoutParams pkgLblLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        pkgLblLp.topMargin = dp(8);
+        pkgLblLp.bottomMargin = dp(4);
+        body.addView(tvPkgLabel, pkgLblLp);
 
-            cbRequireConfirm = new CheckBox(this);
-            cbRequireConfirm.setText(getString(R.string.vault_field_require_confirm));
-            cbRequireConfirm.setTextColor(colTextPrimary);
-            cbRequireConfirm.setTextSize(12.5f);
-            cbRequireConfirm.setChecked(requireConfirm);
-            body.addView(cbRequireConfirm);
+        LinearLayout pkgRow = new LinearLayout(this);
+        pkgRow.setOrientation(LinearLayout.HORIZONTAL);
+        pkgRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        etAllowedPkgs = new EditText(this);
+        etAllowedPkgs.setSingleLine(true);
+        etAllowedPkgs.setGravity(Gravity.CENTER_VERTICAL);
+        etAllowedPkgs.setIncludeFontPadding(false);
+        etAllowedPkgs.setTextSize(13.5f);
+        etAllowedPkgs.setTextColor(colTextPrimary);
+        etAllowedPkgs.setHintTextColor(colTextSecondary);
+        etAllowedPkgs.setHint(getString(R.string.vault_field_allowed_pkgs_hint));
+        etAllowedPkgs.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        etAllowedPkgs.setPadding(dp(12), dp(10), dp(12), dp(10));
+        if (!initialAllowedPkgs.isEmpty()) {
+            etAllowedPkgs.setText(initialAllowedPkgs);
         }
+        GradientDrawable pkgBg = new GradientDrawable();
+        pkgBg.setColor(colSurfaceAlt);
+        pkgBg.setCornerRadius(dp(12));
+        pkgBg.setStroke(dp(1), colOutline);
+        etAllowedPkgs.setBackground(pkgBg);
+        LinearLayout.LayoutParams pkgEtLp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        pkgEtLp.rightMargin = dp(8);
+        pkgRow.addView(etAllowedPkgs, pkgEtLp);
+
+        Button btnPickApps = makePillButton(
+                getString(R.string.vault_pick_apps_btn),
+                colTonalBg, 0, colOnTonal, colRipple);
+        btnPickApps.setTextSize(12.5f);
+        btnPickApps.setOnClickListener(v -> showAppPickerDialog(
+                colSurface, colSurfaceAlt, colOutline, colTextPrimary, colTextSecondary));
+        pkgRow.addView(btnPickApps, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(46)));
+        body.addView(pkgRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView tvPkgNote = new TextView(this);
+        tvPkgNote.setText(getString(R.string.vault_empty_pkgs_confirm_note));
+        tvPkgNote.setTextColor(colTextSecondary);
+        tvPkgNote.setTextSize(11.5f);
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        noteLp.topMargin = dp(4);
+        noteLp.bottomMargin = dp(4);
+        body.addView(tvPkgNote, noteLp);
+
+        cbRequireConfirm = new CheckBox(this);
+        cbRequireConfirm.setText(getString(R.string.vault_field_require_confirm));
+        cbRequireConfirm.setTextColor(colTextPrimary);
+        cbRequireConfirm.setTextSize(12.5f);
+        cbRequireConfirm.setChecked(requireConfirm);
+        body.addView(cbRequireConfirm);
+
+        cbPasswordOnly = new CheckBox(this);
+        cbPasswordOnly.setText(getString(R.string.vault_field_password_only));
+        cbPasswordOnly.setTextColor(colTextPrimary);
+        cbPasswordOnly.setTextSize(12.5f);
+        cbPasswordOnly.setChecked(passwordOnly);
+        body.addView(cbPasswordOnly);
 
         // Action row (cancel / save)
         LinearLayout btnRow = new LinearLayout(this);
@@ -369,21 +450,188 @@ public class VaultInputActivity extends Activity {
         btnRow.addView(btnCancel, clp);
 
         final String finalPromptLabel = label;
-        final boolean finalPromptRequireConfirm = requireConfirm;
-        Button btnSave = makePillButton(getString(R.string.vault_save_btn),
+        btnSave = makePillButton(getString(R.string.vault_save_btn),
                 colPrimary, 0, colOnPrimary, colRipple);
-        btnSave.setOnClickListener(v -> handleSave(finalPromptLabel, finalPromptRequireConfirm));
+        btnSave.setOnClickListener(v -> handleSave(finalPromptLabel));
         LinearLayout.LayoutParams svlp = new LinearLayout.LayoutParams(0, dp(46), 1f);
         svlp.leftMargin = dp(6);
         btnRow.addView(btnSave, svlp);
 
         card.addView(btnRow, brlp);
-
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        root.addView(card, cardLp);
+        root.addView(card, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         setContentView(root);
         etValue.requestFocus();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (!visibleTracked) {
+            visibleTracked = true;
+            SecretVaultStore.onVaultUiVisible(true);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (visibleTracked) {
+            visibleTracked = false;
+            SecretVaultStore.onVaultUiVisible(false);
+        }
+        super.onStop();
+    }
+
+    private void showAppPickerDialog(
+            int colSurface, int colSurfaceAlt, int colOutline, int colTextPrimary, int colTextSecondary) {
+        final Set<String> preSelected = new LinkedHashSet<>();
+        try {
+            preSelected.addAll(SecretVaultStore.parsePackagesStrict(etAllowedPkgs.getText().toString()));
+        } catch (SecretVaultStore.InvalidPackageException ignored) {
+            // Keep loading picker; invalid text will be overwritten if user confirms selection.
+        }
+
+        final LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(18), dp(12), dp(18), dp(6));
+
+        final EditText etSearch = new EditText(this);
+        etSearch.setSingleLine(true);
+        etSearch.setGravity(Gravity.CENTER_VERTICAL);
+        etSearch.setIncludeFontPadding(false);
+        etSearch.setTextSize(13.5f);
+        etSearch.setTextColor(colTextPrimary);
+        etSearch.setHintTextColor(colTextSecondary);
+        etSearch.setHint(getString(R.string.vault_picker_search_hint));
+        etSearch.setPadding(dp(12), dp(9), dp(12), dp(9));
+        GradientDrawable sBg = new GradientDrawable();
+        sBg.setColor(colSurfaceAlt);
+        sBg.setCornerRadius(dp(10));
+        sBg.setStroke(dp(1), colOutline);
+        etSearch.setBackground(sBg);
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
+        sLp.bottomMargin = dp(8);
+        wrap.addView(etSearch, sLp);
+
+        ScrollView scroll = new ScrollView(this);
+        final LinearLayout listLayout = new LinearLayout(this);
+        listLayout.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(listLayout);
+
+        final TextView tvStatus = new TextView(this);
+        tvStatus.setText(getString(R.string.vault_picker_loading));
+        tvStatus.setTextColor(colTextSecondary);
+        tvStatus.setTextSize(12.5f);
+        tvStatus.setGravity(Gravity.CENTER);
+        tvStatus.setPadding(dp(8), dp(18), dp(8), dp(18));
+        listLayout.addView(tvStatus);
+
+        wrap.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(280)));
+
+        final Set<String> selected = new LinkedHashSet<>(preSelected);
+        final List<AppEntry> allApps = new ArrayList<>();
+
+        final Runnable renderList = () -> {
+            listLayout.removeAllViews();
+            String q = etSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
+            int shown = 0;
+            for (final AppEntry app : allApps) {
+                if (!q.isEmpty()
+                        && !app.label.toLowerCase(Locale.ROOT).contains(q)
+                        && !app.pkg.toLowerCase(Locale.ROOT).contains(q)) {
+                    continue;
+                }
+                shown++;
+                CheckBox cb = new CheckBox(this);
+                cb.setText(app.label + "\n" + app.pkg);
+                cb.setTextColor(colTextPrimary);
+                cb.setTextSize(12.5f);
+                cb.setChecked(selected.contains(app.pkg));
+                cb.setPadding(dp(4), dp(6), dp(4), dp(6));
+                cb.setOnCheckedChangeListener((b, checked) -> {
+                    if (checked) {
+                        selected.add(app.pkg);
+                    } else {
+                        selected.remove(app.pkg);
+                    }
+                });
+                listLayout.addView(cb);
+            }
+            if (shown == 0) {
+                TextView empty = new TextView(this);
+                empty.setText(getString(R.string.vault_picker_empty));
+                empty.setTextColor(colTextSecondary);
+                empty.setTextSize(12.5f);
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(dp(8), dp(18), dp(8), dp(18));
+                listLayout.addView(empty);
+            }
+        };
+
+        etSearch.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                renderList.run();
+            }
+        });
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(R.string.vault_picker_title)
+                .setView(wrap)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, which) -> {
+                    List<String> sorted = new ArrayList<>(selected);
+                    Collections.sort(sorted);
+                    etAllowedPkgs.setText(SecretVaultStore.joinPackages(sorted));
+                })
+                .create();
+        dlg.show();
+
+        final Context appCtx = getApplicationContext();
+        SecretVaultStore.IO_EXEC.execute(() -> {
+            List<AppEntry> loaded = loadLaunchableApps(appCtx);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || !dlg.isShowing()) return;
+                allApps.clear();
+                allApps.addAll(loaded);
+                renderList.run();
+            });
+        });
+    }
+
+    private static List<AppEntry> loadLaunchableApps(Context ctx) {
+        Map<String, AppEntry> map = new LinkedHashMap<>();
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            Intent main = new Intent(Intent.ACTION_MAIN);
+            main.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> infos = pm.queryIntentActivities(main, 0);
+            if (infos != null) {
+                for (ResolveInfo ri : infos) {
+                    if (ri == null || ri.activityInfo == null || ri.activityInfo.packageName == null) continue;
+                    String pkg = ri.activityInfo.packageName.trim();
+                    if (pkg.isEmpty()
+                            || "com.djjproject.a11ymcp".equals(pkg)
+                            || "com.djjproject.a11ymcplite".equals(pkg)
+                            || map.containsKey(pkg)) {
+                        continue;
+                    }
+                    CharSequence cs = ri.loadLabel(pm);
+                    String lbl = (cs != null && cs.length() > 0) ? cs.toString().trim() : pkg;
+                    map.put(pkg, new AppEntry(lbl, pkg));
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        List<AppEntry> out = new ArrayList<>(map.values());
+        Collections.sort(out, (a, b) -> {
+            int c = a.label.compareToIgnoreCase(b.label);
+            return c != 0 ? c : a.pkg.compareToIgnoreCase(b.pkg);
+        });
+        return out;
     }
 
     private EditText addLabeledInput(
@@ -453,51 +701,96 @@ public class VaultInputActivity extends Activity {
         return b;
     }
 
-    private void handleSave(String promptLabel, boolean promptRequireConfirm) {
-        String key = editMode ? etKey.getText().toString().trim() : fixedKey;
+    private void handleSave(final String promptLabel) {
+        if (!editMode && !SecretVaultStore.isPromptActive(reqId)) {
+            finishFromTimeout();
+            return;
+        }
+        final String key = editMode ? etKey.getText().toString().trim() : fixedKey;
         if (!SecretVaultStore.isValidKey(key)) {
             Toast.makeText(this, getString(R.string.vault_invalid_key), Toast.LENGTH_SHORT).show();
             return;
         }
         Editable edVal = etValue.getText();
-        String value = edVal != null ? edVal.toString() : "";
-        boolean updatingMetadataOnly = editMode && hasExisting && value.isEmpty();
+        final String value = edVal != null ? edVal.toString() : "";
+        final boolean updatingMetadataOnly = editMode && hasExisting && value.isEmpty();
         if (!updatingMetadataOnly && value.isEmpty()) {
             Toast.makeText(this, getString(R.string.vault_empty_value), Toast.LENGTH_SHORT).show();
             return;
         }
-        String label = editMode ? etLabel.getText().toString().trim() : promptLabel;
-        List<String> allowedPkgs = SecretVaultStore.parsePackagesList(
-                editMode ? etAllowedPkgs.getText().toString() : initialAllowedPkgs);
-        boolean reqConfirm = editMode ? cbRequireConfirm.isChecked() : promptRequireConfirm;
 
+        final List<String> allowedPkgs;
         try {
-            SecretVaultStore.put(
-                    this,
-                    key,
-                    label,
-                    updatingMetadataOnly ? null : value,
-                    allowedPkgs,
-                    reqConfirm);
-            if (edVal != null) edVal.clear();
-            Toast.makeText(this, getString(R.string.vault_saved_toast, key), Toast.LENGTH_SHORT).show();
-            if (!resolved) {
-                resolved = true;
-                SecretVaultStore.completePrompt(reqId,
-                        new SecretVaultStore.PromptResult(true, true, false, false, "", ""));
-            }
-            finish();
-        } catch (Throwable t) {
-            if (edVal != null) edVal.clear();
-            Toast.makeText(this, getString(R.string.vault_save_failed), Toast.LENGTH_SHORT).show();
-            if (!editMode && !resolved) {
-                resolved = true;
-                SecretVaultStore.completePrompt(reqId,
-                        new SecretVaultStore.PromptResult(false, false, false, false,
-                                "vault_save_failed", t.getMessage()));
-                finish();
-            }
+            allowedPkgs = SecretVaultStore.parsePackagesStrict(etAllowedPkgs.getText().toString());
+        } catch (SecretVaultStore.InvalidPackageException e) {
+            Toast.makeText(this, getString(R.string.vault_invalid_package, e.invalidToken), Toast.LENGTH_SHORT).show();
+            return;
         }
+        if (!editMode && allowedPkgs.isEmpty()) {
+            Toast.makeText(this, getString(R.string.vault_allowed_pkgs_required), Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final String label = editMode ? etLabel.getText().toString().trim() : promptLabel;
+        final boolean reqConfirm = cbRequireConfirm.isChecked() || allowedPkgs.isEmpty();
+        final boolean pwdOnly = cbPasswordOnly.isChecked();
+
+        if (edVal != null) edVal.clear();
+        if (btnSave != null) btnSave.setEnabled(false);
+
+        final Context appCtx = getApplicationContext();
+        SecretVaultStore.IO_EXEC.execute(() -> {
+            if (!editMode && !SecretVaultStore.isPromptActive(reqId)) {
+                runOnUiThread(this::finishFromTimeout);
+                return;
+            }
+            boolean ok = false;
+            try {
+                SecretVaultStore.put(
+                        appCtx,
+                        key,
+                        label,
+                        updatingMetadataOnly ? null : value,
+                        allowedPkgs,
+                        reqConfirm,
+                        pwdOnly);
+                ok = true;
+            } catch (Throwable ignored) {
+                ok = false;
+            }
+            final boolean savedOk = ok;
+            runOnUiThread(() -> {
+                if (savedOk) {
+                    Toast.makeText(this, getString(R.string.vault_saved_toast, key), Toast.LENGTH_SHORT).show();
+                    if (!resolved) {
+                        resolved = true;
+                        SecretVaultStore.completePrompt(reqId,
+                                new SecretVaultStore.PromptResult(true, true, false, false, "", ""));
+                    }
+                    if (!isFinishing() && !isDestroyed()) finish();
+                } else {
+                    if (btnSave != null) btnSave.setEnabled(true);
+                    Toast.makeText(this, getString(R.string.vault_save_failed), Toast.LENGTH_SHORT).show();
+                    if (!editMode && !resolved) {
+                        resolved = true;
+                        SecretVaultStore.completePrompt(reqId,
+                                new SecretVaultStore.PromptResult(false, false, false, false,
+                                        "vault_save_failed", "Failed to encrypt and save secret."));
+                        if (!isFinishing() && !isDestroyed()) finish();
+                    }
+                }
+            });
+        });
+    }
+
+    void finishFromTimeout() {
+        if (etValue != null && etValue.getText() != null) {
+            etValue.getText().clear();
+        }
+        if (resolved || isFinishing() || isDestroyed()) return;
+        resolved = true;
+        Toast.makeText(this, getString(R.string.vault_prompt_expired), Toast.LENGTH_SHORT).show();
+        finish();
     }
 
     private void finishWithCancel() {
@@ -507,7 +800,8 @@ public class VaultInputActivity extends Activity {
         if (!resolved) {
             resolved = true;
             SecretVaultStore.completePrompt(reqId,
-                    new SecretVaultStore.PromptResult(true, false, true, false, "", ""));
+                    new SecretVaultStore.PromptResult(false, false, true, false,
+                            "user_cancelled", "User cancelled secret input."));
         }
         finish();
     }
@@ -517,10 +811,11 @@ public class VaultInputActivity extends Activity {
         if (etValue != null && etValue.getText() != null) {
             etValue.getText().clear();
         }
-        if (!resolved) {
+        if (!isChangingConfigurations() && !resolved) {
             resolved = true;
             SecretVaultStore.completePrompt(reqId,
-                    new SecretVaultStore.PromptResult(true, false, true, false, "", ""));
+                    new SecretVaultStore.PromptResult(false, false, true, false,
+                            "user_cancelled", "User cancelled secret input."));
         }
         super.onDestroy();
     }
