@@ -405,7 +405,7 @@ public class VaultInputActivity extends Activity {
                 colTonalBg, 0, colOnTonal, colRipple);
         btnPickApps.setTextSize(12.5f);
         btnPickApps.setOnClickListener(v -> showAppPickerDialog(
-                colSurface, colSurfaceAlt, colOutline, colTextPrimary, colTextSecondary));
+                isDark, colSurface, colSurfaceAlt, colOutline, colTextPrimary, colTextSecondary));
         pkgRow.addView(btnPickApps, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(46)));
         body.addView(pkgRow, new LinearLayout.LayoutParams(
@@ -474,6 +474,15 @@ public class VaultInputActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (isFinishing() && visibleTracked) {
+            visibleTracked = false;
+            SecretVaultStore.onVaultUiVisible(false);
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onStop() {
         if (visibleTracked) {
             visibleTracked = false;
@@ -483,7 +492,7 @@ public class VaultInputActivity extends Activity {
     }
 
     private void showAppPickerDialog(
-            int colSurface, int colSurfaceAlt, int colOutline, int colTextPrimary, int colTextSecondary) {
+            boolean isDark, int colSurface, int colSurfaceAlt, int colOutline, int colTextPrimary, int colTextSecondary) {
         final Set<String> preSelected = new LinkedHashSet<>();
         try {
             preSelected.addAll(SecretVaultStore.parsePackagesStrict(etAllowedPkgs.getText().toString()));
@@ -528,7 +537,7 @@ public class VaultInputActivity extends Activity {
         listLayout.addView(tvStatus);
 
         wrap.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(280)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(220)));
 
         final Set<String> selected = new LinkedHashSet<>(preSelected);
         final List<AppEntry> allApps = new ArrayList<>();
@@ -578,7 +587,9 @@ public class VaultInputActivity extends Activity {
             }
         });
 
-        AlertDialog dlg = new AlertDialog.Builder(this)
+        AlertDialog dlg = new AlertDialog.Builder(this,
+                isDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle(R.string.vault_picker_title)
                 .setView(wrap)
                 .setNegativeButton(android.R.string.cancel, null)
@@ -588,6 +599,9 @@ public class VaultInputActivity extends Activity {
                     etAllowedPkgs.setText(SecretVaultStore.joinPackages(sorted));
                 })
                 .create();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
         dlg.show();
 
         final Context appCtx = getApplicationContext();
@@ -762,21 +776,35 @@ public class VaultInputActivity extends Activity {
             runOnUiThread(() -> {
                 if (savedOk) {
                     Toast.makeText(this, getString(R.string.vault_saved_toast, key), Toast.LENGTH_SHORT).show();
+                    if (visibleTracked) {
+                        visibleTracked = false;
+                        SecretVaultStore.onVaultUiVisible(false);
+                    }
+                    if (!isFinishing() && !isDestroyed()) {
+                        finish();
+                        overridePendingTransition(0, 0);
+                    }
                     if (!resolved) {
                         resolved = true;
                         SecretVaultStore.completePrompt(reqId,
                                 new SecretVaultStore.PromptResult(true, true, false, false, "", ""));
                     }
-                    if (!isFinishing() && !isDestroyed()) finish();
                 } else {
                     if (btnSave != null) btnSave.setEnabled(true);
                     Toast.makeText(this, getString(R.string.vault_save_failed), Toast.LENGTH_SHORT).show();
                     if (!editMode && !resolved) {
+                        if (visibleTracked) {
+                            visibleTracked = false;
+                            SecretVaultStore.onVaultUiVisible(false);
+                        }
+                        if (!isFinishing() && !isDestroyed()) {
+                            finish();
+                            overridePendingTransition(0, 0);
+                        }
                         resolved = true;
                         SecretVaultStore.completePrompt(reqId,
                                 new SecretVaultStore.PromptResult(false, false, false, false,
                                         "vault_save_failed", "Failed to encrypt and save secret."));
-                        if (!isFinishing() && !isDestroyed()) finish();
                     }
                 }
             });
@@ -789,21 +817,31 @@ public class VaultInputActivity extends Activity {
         }
         if (resolved || isFinishing() || isDestroyed()) return;
         resolved = true;
+        if (visibleTracked) {
+            visibleTracked = false;
+            SecretVaultStore.onVaultUiVisible(false);
+        }
         Toast.makeText(this, getString(R.string.vault_prompt_expired), Toast.LENGTH_SHORT).show();
         finish();
+        overridePendingTransition(0, 0);
     }
 
     private void finishWithCancel() {
         if (etValue != null && etValue.getText() != null) {
             etValue.getText().clear();
         }
+        if (visibleTracked) {
+            visibleTracked = false;
+            SecretVaultStore.onVaultUiVisible(false);
+        }
+        finish();
+        overridePendingTransition(0, 0);
         if (!resolved) {
             resolved = true;
             SecretVaultStore.completePrompt(reqId,
                     new SecretVaultStore.PromptResult(false, false, true, false,
                             "user_cancelled", "User cancelled secret input."));
         }
-        finish();
     }
 
     @Override

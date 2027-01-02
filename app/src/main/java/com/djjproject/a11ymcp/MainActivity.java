@@ -2414,7 +2414,10 @@ public class MainActivity extends Activity {
                 acts.addView(btnEdit, elp);
 
                 Button btnDel = makeCompactPillButton(getString(R.string.vault_btn_delete), Style.DANGER);
-                btnDel.setOnClickListener(v -> showCentered(new AlertDialog.Builder(this)
+                int dlgTheme = isDark
+                        ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+                btnDel.setOnClickListener(v -> showCentered(new AlertDialog.Builder(this, dlgTheme)
                         .setTitle(R.string.vault_btn_delete)
                         .setMessage(getString(R.string.vault_delete_confirm_msg, m.key))
                         .setNegativeButton(android.R.string.cancel, null)
@@ -2466,13 +2469,16 @@ public class MainActivity extends Activity {
             openVaultEditor(null);
         });
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+        int vaultDlgTheme = isDark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+        AlertDialog.Builder builder = new AlertDialog.Builder(this, vaultDlgTheme)
                 .setTitle(R.string.card_secret_vault)
                 .setView(wrap)
                 .setPositiveButton(R.string.vault_btn_close, null);
         if (!entries.isEmpty()) {
             builder.setNeutralButton(R.string.vault_btn_clear_all, (d, w) ->
-                    showCentered(new AlertDialog.Builder(this)
+                    showCentered(new AlertDialog.Builder(this, vaultDlgTheme)
                             .setTitle(R.string.vault_btn_clear_all)
                             .setMessage(getString(R.string.vault_clear_confirm_msg, entries.size()))
                             .setNegativeButton(android.R.string.cancel, null)

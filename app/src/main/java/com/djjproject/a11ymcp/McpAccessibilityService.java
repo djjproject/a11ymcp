@@ -744,42 +744,45 @@ public class McpAccessibilityService extends AccessibilityService {
 
     private List<AccessibilityNodeInfo> getRootsForDisplay(int displayId) {
         List<AccessibilityNodeInfo> roots = new ArrayList<>();
+        List<AccessibilityWindowInfo> wins = null;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
             if (all != null) {
-                List<AccessibilityWindowInfo> wins = all.get(displayId);
-                if (wins != null && !wins.isEmpty()) {
-                    // Sort windows so topmost active/focused TYPE_APPLICATION comes first,
-                    // preventing status bar or background windows from consuming max_nodes.
-                    List<AccessibilityWindowInfo> sorted = new ArrayList<>();
-                    Rect wb = new Rect();
-                    for (AccessibilityWindowInfo w : wins) {
-                        if (w == null || isOwnOverlayWindow(w)) continue;
-                        w.getBoundsInScreen(wb);
-                        if (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION
-                                && (wb.width() < 200 || wb.height() < 200)) {
-                            continue;
-                        }
-                        sorted.add(w);
+                wins = all.get(displayId);
+            }
+        } else if (displayId == Display.DEFAULT_DISPLAY) {
+            wins = getWindows();
+        }
+        if (wins != null && !wins.isEmpty()) {
+            // Sort windows so topmost active/focused TYPE_APPLICATION comes first,
+            // preventing status bar or background windows from consuming max_nodes.
+            List<AccessibilityWindowInfo> sorted = new ArrayList<>();
+            Rect wb = new Rect();
+            for (AccessibilityWindowInfo w : wins) {
+                if (w == null || isOwnOverlayWindow(w)) continue;
+                w.getBoundsInScreen(wb);
+                if (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION
+                        && (wb.width() < 200 || wb.height() < 200)) {
+                    continue;
+                }
+                sorted.add(w);
+            }
+            sorted.sort((a, b) -> {
+                int pa = windowPriority(a);
+                int pb = windowPriority(b);
+                if (pa != pb) return Integer.compare(pb, pa);
+                return Integer.compare(b.getLayer(), a.getLayer());
+            });
+            for (AccessibilityWindowInfo w : sorted) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r != null) {
+                    CharSequence rp = r.getPackageName();
+                    if (rp != null && isOverlayUtilityPkg(rp.toString())
+                            && w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                        r.recycle();
+                        continue;
                     }
-                    sorted.sort((a, b) -> {
-                        int pa = windowPriority(a);
-                        int pb = windowPriority(b);
-                        if (pa != pb) return Integer.compare(pb, pa);
-                        return Integer.compare(b.getLayer(), a.getLayer());
-                    });
-                    for (AccessibilityWindowInfo w : sorted) {
-                        AccessibilityNodeInfo r = w.getRoot();
-                        if (r != null) {
-                            CharSequence rp = r.getPackageName();
-                            if (rp != null && isOverlayUtilityPkg(rp.toString())
-                                    && w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
-                                r.recycle();
-                                continue;
-                            }
-                            roots.add(r);
-                        }
-                    }
+                    roots.add(r);
                 }
             }
         }
